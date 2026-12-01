@@ -87,8 +87,8 @@
 |---|---|---|---|
 | B1 | **Hermes** — ไม่พบใน repo หรือใน environment นี้ ไม่รู้ว่ารันที่ไหน เรียก tool แบบใด (HTTP/MCP/อื่น) | ออกแบบ Hermes adapter ได้แค่ระดับ contract | COO: บอกว่า Hermes รันบนอะไร และเรียก HTTP API ภายนอกได้หรือไม่ |
 | B2 | Deployment จริงของ GAS แต่ละตัว (access mode ปัจจุบัน, เจ้าของบัญชี) — เห็นแค่ไฟล์ใน repo | อาจต่างจาก production | ผู้ดูแล GAS |
-| B3 | บัญชี Google ของทีมเป็น **Google Workspace หรือ gmail ทั่วไป** | กำหนดวิธี login (ดู Architecture §5) | COO |
+| B3 | ~~บัญชี Google ของทีมเป็น Workspace หรือ gmail~~ **ปิดแล้ว 2026-12-01: gmail ทั่วไป** → ใช้ ADR-004 ตามเดิม | — | — |
 | B4 | Schema ของ Brands, Companies, Contacts — เห็นแค่ผ่าน relation/rollup ยังไม่ได้ fetch ตรง | relation Company/Brand อาจต้องปรับ | ตรวจเพิ่มได้ทันทีเมื่ออนุมัติ |
-| B5 | Notion integration ตัวไหนจะใช้กับ Task Hub (ใช้ตัวเดิมของ Capacity Board หรือแยกใหม่) | สิทธิ์และ rate limit | COO / ผู้ดูแล Notion |
+| B5 | ~~Notion integration~~ **ตัดสินแล้ว 2026-12-01: สร้างใหม่ "GEM Task Hub API"** รอ COO สร้าง | — | COO |
 | B6 | Google Cloud OAuth Client ID สำหรับ Google Sign-In | จำเป็นถ้าเลือกแนวทาง login ที่เสนอ | ผู้ดูแลบัญชี Google |
 | B7 | Meeting Agent ใน production ตรงกับโค้ดใน repo หรือไม่ | Phase Meeting Agent integration | ผู้ดูแล |
