@@ -245,6 +245,9 @@ body[data-client-theme] .day-num.today-badge {
       <span id="data-mode-badge" class="text-xs px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
         <i class="fa-solid fa-flask"></i> Phase 1 · ข้อมูลจำลอง (ยังไม่บันทึกจริง)
       </span>
+      <button id="data-reload-btn" onclick="retryLoadFromApi()" class="hidden text-sm font-medium px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 flex items-center gap-2">
+        <i class="fa-solid fa-rotate-right"></i> ลองใหม่
+      </button>
       <a id="manual-link" href="content-planner-manual.html" target="_blank" class="text-sm font-medium px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center gap-2">
         <i class="fa-solid fa-book"></i> คู่มือการใช้งาน
       </a>
@@ -2354,25 +2357,56 @@ async function initApp(){
   if (sigParam) clientSig = sigParam;
 
   if (API_URL) {
-    const badge = document.getElementById('data-mode-badge');
     const ok = await loadFromApi();
-    if (ok) {
-      await loadFollowUps();
-      badge.className = 'text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
-      badge.innerHTML = '<i class="fa-solid fa-database"></i> เชื่อมต่อฐานข้อมูลจริงแล้ว';
-      if (isRealClientLink()) applyClientTheme_(clientTheme);
-    } else if (isRealClientLink() && clientLinkInvalid) {
+    if (ok) await loadFollowUps();
+    if (isRealClientLink() && clientLinkInvalid) {
       showClientLinkBlockedPage(clientLinkReason);
       return;
-    } else {
-      badge.className = 'text-xs px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200';
-      badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> เชื่อมฐานข้อมูลไม่สำเร็จ — กำลังใช้ข้อมูลจำลอง (ดู Console เพื่อดูข้อผิดพลาด)';
     }
+    applyApiLoadResult(ok);
   }
   populateFilters();
   document.getElementById('list-month-label').textContent = monthFilterCursor.toLocaleDateString('th-TH', { month:'long', year:'numeric' });
   document.getElementById('report-month-label').textContent = document.getElementById('list-month-label').textContent;
   refreshAll();
+}
+
+// Mock `items` (declared above) is only meant for local dev when API_URL is
+// blank -- a production build always has API_URL set, so a real connection
+// failure here must never leave the mock sample data on screen looking like
+// real work. Clearing it is safer than letting someone act on fake items
+// that will silently fail to save.
+function applyApiLoadResult(ok){
+  const badge = document.getElementById('data-mode-badge');
+  const reloadBtn = document.getElementById('data-reload-btn');
+  if (ok) {
+    badge.className = 'text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+    badge.innerHTML = '<i class="fa-solid fa-database"></i> เชื่อมต่อฐานข้อมูลจริงแล้ว';
+    if (isRealClientLink()) applyClientTheme_(clientTheme);
+    reloadBtn.classList.add('hidden');
+  } else {
+    items = [];
+    badge.className = 'text-xs px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200';
+    badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> เชื่อมต่อฐานข้อมูลไม่สำเร็จ — ดู Console เพื่อดูข้อผิดพลาด';
+    reloadBtn.classList.remove('hidden');
+  }
+}
+
+async function retryLoadFromApi(){
+  const reloadBtn = document.getElementById('data-reload-btn');
+  const originalHtml = reloadBtn.innerHTML;
+  reloadBtn.disabled = true;
+  reloadBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังเชื่อมต่อ...';
+  try {
+    const ok = await loadFromApi();
+    if (ok) await loadFollowUps();
+    applyApiLoadResult(ok);
+    populateFilters();
+    refreshAll();
+  } finally {
+    reloadBtn.disabled = false;
+    reloadBtn.innerHTML = originalHtml;
+  }
 }
 initApp();
 
