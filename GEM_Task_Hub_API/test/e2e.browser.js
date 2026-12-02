@@ -1,0 +1,196 @@
+'use strict';
+// Browser end-to-end: real task-hub.html/js in Chromium; every API call is
+// routed into the real GAS backend running in Node (Notion + Sheets faked).
+// Google Sign-In itself cannot run here, so tests start with a session.
+// Run: node GEM_Task_Hub_API/test/e2e.browser.js
+const path = require('path');
+const http = require('http');
+const fs = require('fs');
+const assert = require('assert');
+const { chromium, devices } = require('playwright');
+const { test, done } = require('./harness');
+const { IDS, setup } = require('./fixtures');
+
+const ROOT = path.join(__dirname, '..', '..');
+const SHOTS = process.env.SHOTS_DIR || '';
+
+function serve() {
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      const u = new URL(req.url, 'http://localhost');
+      let p = u.pathname === '/' ? '/task-hub.html' : u.pathname;
+      if (p === '/frame.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><body style="margin:0"><iframe id="f" src="/task-hub.html' + u.search + '" style="width:1200px;height:900px;border:0"></iframe>'); return; }
+      const f = path.join(ROOT, path.normalize(p));
+      if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+      const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] || 'text/plain';
+      res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
+      res.end(fs.readFileSync(f));
+    });
+    srv.listen(0, () => resolve(srv));
+  });
+}
+
+async function newPage(browser, env, memberId, opts) {
+  opts = opts || {};
+  const ctx = await browser.newContext(opts.device ? devices[opts.device] : { viewport: { width: 1280, height: 900 } });
+  const state = { apiDown: false, dropNextCreateResponse: false };
+  await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+  await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await ctx.route('**/fake-api', async route => {
+    if (state.apiDown) return route.abort('failed');
+    const body = JSON.parse(route.request().postData());
+    const out = env.call(body.action, body.data, { session: body.session, requestId: body.requestId });
+    if (state.dropNextCreateResponse && body.action === 'createTask') { state.dropNextCreateResponse = false; return route.abort('failed'); }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) });
+  });
+  const session = env.session(memberId);
+  const me = { memberId, nickname: memberId === IDS.coo ? 'COO' : 'ยู้', roles: [], permissions: [] };
+  await ctx.addInitScript(([s, m]) => { sessionStorage.setItem('th_session', JSON.stringify(s)); sessionStorage.setItem('th_me', JSON.stringify(m)); }, [session, me]);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error' && !/fonts|gsi|ERR_FAILED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  return { ctx, page, state, errors };
+}
+
+(async () => {
+  const srv = await serve();
+  const base = 'http://localhost:' + srv.address().port;
+  const browser = await chromium.launch();
+  const url = base + '/task-hub.html?env=staging&api=' + encodeURIComponent(base + '/fake-api');
+
+  console.log('E2E — desktop');
+  await test('board loads, quick capture with subject only creates an Inbox task', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.fill('input[name=subject]', 'ส่งราคาโฆษณา Q1 ให้คุณเอ');
+    await page.click('#captureSubmit');
+    await page.waitForSelector('#toast:not([hidden])');
+    assert.match(await page.textContent('#toast'), /บันทึกแล้ว HUBSTG-1/);
+    await page.click('.tab:has-text("Inbox")');
+    await page.waitForSelector('.task');
+    assert.match(await page.textContent('.task'), /ส่งราคาโฆษณา/);
+    const created = Object.values(env.notion.pages).find(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(created.properties['Priority'].select.name, 'Normal', 'default priority must be Normal');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-board.png'), fullPage: true });
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('assign -> owner sees pending ack, acknowledges; manager has no ack button', async () => {
+    const env = setup();
+    const coo = await newPage(browser, env, IDS.coo);
+    await coo.page.goto(url);
+    await coo.page.waitForSelector('.card');
+    await coo.page.click('#newTaskBtn');
+    await coo.page.fill('input[name=subject]', 'ตาม Feedback Artwork AIS');
+    await coo.page.selectOption('select[name=ownerId]', IDS.pm);
+    await coo.page.fill('input[name=dueDate]', '2026-12-04');
+    await coo.page.click('#captureSubmit');
+    await coo.page.waitForSelector('#toast:not([hidden])');
+    await coo.page.click('.tab:has-text("ที่ฉันมอบหมาย")');
+    await coo.page.click('.task');
+    await coo.page.waitForSelector('.drawer-body h2');
+    assert.strictEqual(await coo.page.locator('.drawer-body button:has-text("รับทราบ")').count(), 0);
+    const pm = await newPage(browser, env, IDS.pm);
+    await pm.page.goto(url);
+    await pm.page.waitForSelector('.task');
+    assert.match(await pm.page.textContent('.task'), /รอรับทราบ/);
+    await pm.page.click('.task');
+    await pm.page.click('.drawer-body button:has-text("รับทราบ")');
+    await pm.page.waitForFunction(() => /บันทึกแล้ว/.test(document.getElementById('toast').textContent));
+    await coo.ctx.close(); await pm.ctx.close();
+  });
+
+  await test('close without outcome is refused with the server message', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    env.call('createTask', { subject: 'งานทดสอบปิด', ownerId: IDS.coo, nextAction: 'x' }, { session: env.session(IDS.coo), requestId: 'seed-0001' });
+    await page.goto(url);
+    await page.waitForSelector('.task');
+    await page.click('.task');
+    await page.click('button:has-text("ปิดงาน (Done)")');
+    await page.waitForSelector('#toast.err:not([hidden])');
+    assert.match(await page.textContent('#toast'), /ผลลัพธ์/);
+    await ctx.close();
+  });
+
+  await test('#31 network lost after create -> pending bar; refresh confirms without duplicate', async () => {
+    const env = setup();
+    const { page, state, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    state.dropNextCreateResponse = true;
+    await page.click('#newTaskBtn');
+    await page.fill('input[name=subject]', 'งานที่เน็ตหลุด');
+    await page.click('#captureSubmit');
+    await page.waitForSelector('#pendingBar:not([hidden])');
+    await page.waitForFunction(() => !/กำลังบันทึก/.test(document.getElementById('captureMsg').textContent));
+    assert.match(await page.textContent('#captureMsg'), /ไม่สร้างซ้ำ|ยังไม่แน่ใจ/);
+    await page.reload();
+    await page.waitForFunction(() => /ยืนยันแล้ว/.test(document.getElementById('toast').textContent));
+    assert.ok(await page.locator('#pendingBar').isHidden());
+    const pages = Object.values(env.notion.pages).filter(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(pages.length, 1);
+    await ctx.close();
+  });
+
+  await test('#13 API down -> board shows an error, never old numbers', async () => {
+    const env = setup();
+    const { page, state, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    state.apiDown = true;
+    await page.click('#refreshBtn');
+    await page.waitForSelector('#boardError:not([hidden])');
+    assert.strictEqual(await page.locator('.card').count(), 0);
+    await ctx.close();
+  });
+
+  await test('expired session returns to the login screen', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    env.clock.now += 13 * 3600000;
+    await page.goto(url);
+    await page.waitForSelector('#loginView:not([hidden])');
+    await ctx.close();
+  });
+
+  await test('#32 runs inside the Hub iframe (same origin)', async () => {
+    const env = setup();
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(base + '/frame.html?env=staging&api=' + encodeURIComponent(base + '/fake-api'));
+    const frame = page.frameLocator('#f');
+    await frame.locator('.card').first().waitFor();
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  console.log('E2E — mobile');
+  await test('#32 mobile (iPhone) layout: capture + drawer usable, no horizontal scroll', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.fill('input[name=subject]', 'งานจากมือถือ');
+    await page.click('#captureSubmit');
+    await page.waitForSelector('#toast:not([hidden])');
+    await page.click('.tab:has-text("Inbox")');
+    await page.click('.task');
+    await page.waitForSelector('.drawer-body h2');
+    const mob = Object.values(env.notion.pages).find(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(mob.properties['Priority'].select.name, 'Normal', 'reset() must not change default priority');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, 'horizontal overflow ' + overflow);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mobile-drawer.png') });
+    await ctx.close();
+  });
+
+  await browser.close();
+  srv.close();
+  done();
+})();

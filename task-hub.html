@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Only our own script, Google Sign-In and the Task Hub API are allowed. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>GEM Task Hub</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+  <link rel="stylesheet" href="task-hub.css?v=2">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="task-hub.js?v=2" defer></script>
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand">GEM <span>Task Hub</span><em id="envBadge" class="env-badge" hidden>STAGING</em></div>
+      <div class="topbar-right" id="userArea" hidden>
+        <button id="newTaskBtn" class="btn btn-primary">+ New Task</button>
+        <span id="meName" class="me"></span>
+        <button id="logoutBtn" class="btn btn-ghost">ออกจากระบบ</button>
+      </div>
+    </header>
+
+    <div id="pendingBar" class="pending-bar" hidden></div>
+    <div id="bannerArea"></div>
+
+    <section id="loginView" class="login" hidden>
+      <h1>เข้าสู่ระบบ Task Hub</h1>
+      <p>ใช้บัญชี Google ที่ลงทะเบียนไว้ใน GEM Team Member</p>
+      <div id="gsiButton"></div>
+      <p id="loginMsg" class="muted"></p>
+    </section>
+
+    <main id="mainView" hidden>
+      <section class="board">
+        <div class="section-head">
+          <h2>Morning Board</h2>
+          <button id="refreshBtn" class="btn btn-ghost">รีเฟรช</button>
+          <span id="boardTime" class="muted"></span>
+        </div>
+        <div id="cards" class="cards"></div>
+        <div id="boardError" class="error-box" hidden></div>
+        <div id="teamWrap" hidden>
+          <h3>Team Accountability</h3>
+          <div class="table-scroll"><table id="teamTable" class="table"></table></div>
+        </div>
+      </section>
+
+      <section class="tasks">
+        <div class="tabs" id="tabs"></div>
+        <div class="filters">
+          <input id="searchInput" type="search" placeholder="ค้นหา Task ID หรือคำในหัวข้อ" maxlength="100">
+          <select id="fStatus"><option value="">ทุกสถานะ</option></select>
+          <select id="fPriority"><option value="">ทุก Priority</option></select>
+          <select id="fOwner"><option value="">ทุกผู้รับผิดชอบ</option></select>
+          <button id="clearCard" class="btn btn-ghost" hidden>ล้างตัวกรองการ์ด</button>
+        </div>
+        <div id="listInfo" class="muted"></div>
+        <div id="taskList" class="task-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Task detail drawer -->
+  <aside id="drawer" class="drawer" hidden aria-label="รายละเอียดงาน">
+    <div class="drawer-head">
+      <span id="dTaskId" class="task-id"></span>
+      <button id="drawerClose" class="btn btn-ghost" aria-label="ปิด">✕</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+  <div id="drawerShade" class="shade" hidden></div>
+
+  <!-- Quick capture -->
+  <div id="captureModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="captureTitle">
+    <form id="captureForm" class="modal-card" novalidate>
+      <h2 id="captureTitle">บันทึกงานใหม่</h2>
+      <label>หัวข้อ <span class="req">*</span><input name="subject" required maxlength="500" autocomplete="off"></label>
+      <div class="row">
+        <label>ผู้รับผิดชอบ<select name="ownerId"><option value="">— ยังไม่ระบุ (Inbox) —</option></select></label>
+        <label>Due Date<input name="dueDate" type="date"></label>
+        <label>Follow-up<input name="followUpDate" type="date"></label>
+      </div>
+      <label>รายละเอียด<textarea name="context" rows="2" maxlength="2000"></textarea></label>
+      <details>
+        <summary>ข้อมูลเพิ่มเติม</summary>
+        <label>Next Action<input name="nextAction" maxlength="500"></label>
+        <div class="row">
+          <label>Priority<select name="priority"></select></label>
+          <label>Task Type<select name="taskType"><option value="">—</option></select></label>
+        </div>
+        <div class="row">
+          <label>Brand<span class="lookup"><input name="brandQ" placeholder="พิมพ์ชื่อแบรนด์แล้วกดค้นหา"><button type="button" class="btn btn-ghost" data-lookup="brands">ค้นหา</button></span><select name="brandId"><option value="">—</option></select></label>
+          <label>Company<span class="lookup"><input name="companyQ" placeholder="ไม่ต้องเลือกถ้าแบรนด์ผูกบริษัทเดียว"><button type="button" class="btn btn-ghost" data-lookup="companies">ค้นหา</button></span><select name="companyId"><option value="">—</option></select></label>
+        </div>
+        <label>Related Project<span class="lookup"><input name="projectQ" placeholder="พิมพ์ชื่อโปรเจกต์"><button type="button" class="btn btn-ghost" data-lookup="projects">ค้นหา</button></span><select name="projectId"><option value="">—</option></select></label>
+        <label>Source Ref (ลิงก์)<input name="sourceRef" type="url" maxlength="2000"></label>
+      </details>
+      <p id="captureMsg" class="form-msg"></p>
+      <div class="actions">
+        <button type="button" id="captureCancel" class="btn btn-ghost">ยกเลิก</button>
+        <button type="submit" id="captureSubmit" class="btn btn-primary">บันทึก</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
