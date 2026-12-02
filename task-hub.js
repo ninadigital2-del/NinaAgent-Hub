@@ -89,7 +89,28 @@
   };
 
   // ---------- API ----------
+  // Every request moves the top progress bar, so users always see that
+  // something is happening (UI rule: any press must show activity).
+  var inflight = 0;
+  function netBusy(delta) {
+    inflight = Math.max(0, inflight + delta);
+    var bar = $('netbar');
+    if (bar) bar.classList.toggle('on', inflight > 0);
+    document.body.setAttribute('aria-busy', inflight > 0 ? 'true' : 'false');
+  }
+
+  // Button feedback: spinner + label + disabled until done. Returns restore().
+  function busy(btn, label) {
+    if (!btn) return function () {};
+    var orig = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add('is-busy');
+    if (label) btn.textContent = label;
+    return function () { btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = orig; };
+  }
+
   function api(action, data, extra) {
+    netBusy(1);
     var body = Object.assign({ action: action, data: data || {} }, extra || {});
     var s = store.get('session');
     if (s && action !== 'login' && action !== 'loginStart') body.session = s;
@@ -101,6 +122,7 @@
       .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อไม่ได้ — ยังไม่แน่ใจว่าบันทึกหรือยัง', retryable: true } }; })
       .then(function (res) {
         clearTimeout(timer);
+        netBusy(-1);
         if (!res.ok && res.error && res.error.code === 'UNAUTHENTICATED' && action !== 'login') { signedOut(res.error.message); }
         return res;
       });
@@ -141,7 +163,7 @@
     bar.appendChild(el('strong', { text: 'มี ' + list.length + ' รายการรอยืนยันการบันทึก:' }));
     list.forEach(function (p) {
       bar.appendChild(el('span', { text: p.label }));
-      bar.appendChild(el('button', { class: 'btn', text: 'ลองใหม่', onclick: function () { send(p).then(afterWrite); } }));
+      bar.appendChild(el('button', { class: 'btn', text: 'ลองใหม่', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังลอง...'); send(p).then(function (r) { done(); afterWrite(r); }); } }));
       bar.appendChild(el('button', { class: 'btn btn-ghost', text: 'ทิ้ง', onclick: function () {
         if (confirm('ทิ้งรายการนี้? ถ้าระบบบันทึกไปแล้ว งานจะยังอยู่ใน Task Hub')) savePending(pendingList().filter(function (x) { return x.requestId !== p.requestId; }));
       } }));
@@ -188,7 +210,9 @@
   }
 
   function onCredential(resp) {
-    $('loginMsg').textContent = 'กำลังเข้าสู่ระบบ…';
+    $('loginMsg').textContent = '';
+    $('loginMsg').appendChild(el('span', { class: 'spinner' }));
+    $('loginMsg').appendChild(document.createTextNode(' กำลังเข้าสู่ระบบ...'));
     api('login', { idToken: resp.credential }).then(function (r) {
       if (!r.ok) { showLogin(r.error.message); return; }
       store.set('session', r.data.session);
@@ -198,11 +222,13 @@
   }
 
   function signedOut(msg) {
+    $('logoutBtn').disabled = false; $('logoutBtn').classList.remove('is-busy'); $('logoutBtn').textContent = 'ออกจากระบบ';
     store.del('session'); store.del('me'); state.me = null;
     showLogin(msg);
   }
 
   function logout() {
+    busy($('logoutBtn'), 'กำลังออก...');
     api('logout').then(function () {
       if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
       store.del('pending');
@@ -295,9 +321,12 @@
   function loadList() {
     var q = $('searchInput').value.trim();
     var list = clear($('taskList'));
-    $('listInfo').textContent = 'กำลังโหลด…';
+    clear($('listInfo')).appendChild(el('span', { class: 'spinner' }));
+    $('listInfo').appendChild(document.createTextNode(' กำลังโหลด...'));
+    list.classList.add('is-loading');
     var p = q.length >= 2 ? api('searchTasks', { q: q }) : api('listTasks', { view: state.view, card: state.card, filters: filters(), pageSize: 100 });
     return p.then(function (r) {
+      list.classList.remove('is-loading');
       if (!r.ok) { $('listInfo').textContent = 'โหลดรายการไม่สำเร็จ: ' + r.error.message; return; }
       var tasks = r.data.tasks;
       $('listInfo').textContent = tasks.length ? ((r.data.total || tasks.length) + ' รายการ') : 'ไม่มีงานในมุมมองนี้';
@@ -325,7 +354,7 @@
     $('drawer').hidden = false; $('drawerShade').hidden = false;
     $('dTaskId').textContent = taskId;
     var body = clear($('drawerBody'));
-    body.appendChild(el('p', { class: 'muted', text: 'กำลังโหลด…' }));
+    body.appendChild(el('p', { class: 'muted' }, [el('span', { class: 'spinner' }), ' กำลังโหลด...']));
     api('getTask', { taskId: taskId }).then(function (r) {
       clear(body);
       if (!r.ok) { body.appendChild(el('div', { class: 'error-box', text: r.error.message })); return; }
@@ -354,7 +383,7 @@
 
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var v = t.version, id = t.taskId;
-    if (t.can.acknowledge) body.appendChild(group('รับทราบงาน', [el('button', { class: 'btn btn-primary', text: 'รับทราบ', onclick: function () { write('acknowledgeTask', { taskId: id }, 'รับทราบ ' + id).then(afterWrite); } })]));
+    if (t.can.acknowledge) body.appendChild(group('รับทราบงาน', [el('button', { class: 'btn btn-primary', text: 'รับทราบ', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังบันทึก...'); write('acknowledgeTask', { taskId: id }, 'รับทราบ ' + id).then(function (r) { done(); afterWrite(r); }); } })]));
     if (t.can.write && !closed) {
       body.appendChild(formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
         'บันทึก', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; return ['updateProgress', data]; }));
@@ -395,8 +424,8 @@
     btn.addEventListener('click', function () {
       var d = {}; Object.keys(inputs).forEach(function (k) { d[k] = inputs[k].value.trim(); });
       var call = build(d);
-      btn.disabled = true;
-      write(call[0], call[1], btnLabel + ' ' + state.current.taskId).then(function (r) { btn.disabled = false; afterWrite(r); });
+      var done = busy(btn, 'กำลังบันทึก...');
+      write(call[0], call[1], btnLabel + ' ' + state.current.taskId).then(function (r) { done(); afterWrite(r); });
     });
     return group(title, kids.concat([btn]));
   }
@@ -406,10 +435,10 @@
     if (t.ownerId) sel.value = t.ownerId;
     var btn = el('button', { class: 'btn btn-primary', type: 'button', text: 'มอบหมาย' });
     btn.addEventListener('click', function () {
-      if (!sel.value) return;
-      btn.disabled = true;
+      if (!sel.value) { sel.focus(); return; }
+      var done = busy(btn, 'กำลังมอบหมาย...');
       write('assignTask', { taskId: t.taskId, ownerId: sel.value, expectedVersion: t.version }, 'มอบหมาย ' + t.taskId + ' ให้ ' + memberName(sel.value))
-        .then(function (r) { btn.disabled = false; afterWrite(r); });
+        .then(function (r) { done(); afterWrite(r); });
     });
     return group('มอบหมาย / เปลี่ยนผู้รับผิดชอบ', [sel, btn]);
   }
@@ -435,20 +464,22 @@
       var v = f[k].value.trim(); if (v) data[k] = v;
     });
     if (data.priority === 'Normal') delete data.priority;
-    $('captureSubmit').disabled = true;
-    $('captureMsg').textContent = 'กำลังบันทึก…';
+    var done = busy($('captureSubmit'), 'กำลังบันทึก...');
+    $('captureMsg').textContent = '';
     write('createTask', data, 'งานใหม่: ' + subject.slice(0, 40)).then(function (r) {
-      $('captureSubmit').disabled = false;
+      done();
       if (r.ok) { closeCapture(); afterWrite(r); }
       else $('captureMsg').textContent = r.error.message + (r.error.retryable ? ' — ดูแถบ "รอยืนยัน" ด้านบนเพื่อลองใหม่ (ไม่สร้างซ้ำ)' : '');
     });
   }
 
-  function lookupInto(type) {
+  function lookupInto(type, btn) {
+    var done = busy(btn, 'กำลังค้นหา...');
     var f = $('captureForm');
     var q = { brands: f.brandQ, companies: f.companyQ, projects: f.projectQ }[type].value.trim();
     var sel = { brands: f.brandId, companies: f.companyId, projects: f.projectId }[type];
     api('lookup', { type: type, q: q }).then(function (r) {
+      done();
       clear(sel).appendChild(opt('', r.ok ? (r.data.items.length ? '— เลือก (' + r.data.items.length + ') —' : 'ไม่พบ') : r.error.message));
       if (r.ok) r.data.items.forEach(function (i) { sel.appendChild(opt(i.id, i.name)); });
     });
@@ -494,10 +525,13 @@
     $('newTaskBtn').addEventListener('click', openCapture);
     $('captureCancel').addEventListener('click', closeCapture);
     $('captureForm').addEventListener('submit', submitCapture);
-    Array.prototype.forEach.call(document.querySelectorAll('[data-lookup]'), function (b) { b.addEventListener('click', function () { lookupInto(b.getAttribute('data-lookup')); }); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lookup]'), function (b) { b.addEventListener('click', function () { lookupInto(b.getAttribute('data-lookup'), b); }); });
     $('drawerClose').addEventListener('click', closeDrawer);
     $('drawerShade').addEventListener('click', closeDrawer);
-    $('refreshBtn').addEventListener('click', function () { loadBoard(); loadList(); });
+    $('refreshBtn').addEventListener('click', function () {
+      var done = busy($('refreshBtn'), 'กำลังโหลด...');
+      Promise.all([loadBoard(), loadList()]).then(done, done);
+    });
     $('clearCard').addEventListener('click', function () { state.card = null; state.view = 'my'; renderTabs(); loadBoardHighlight(); loadList(); });
     ['fStatus', 'fPriority', 'fOwner'].forEach(function (id) { $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
