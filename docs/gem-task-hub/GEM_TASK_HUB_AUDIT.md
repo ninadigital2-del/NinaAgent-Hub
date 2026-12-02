@@ -85,7 +85,7 @@
 
 | # | เรื่อง | ผลกระทบ | ต้องการจากใคร |
 |---|---|---|---|
-| B1 | **Hermes** — ไม่พบใน repo หรือใน environment นี้ ไม่รู้ว่ารันที่ไหน เรียก tool แบบใด (HTTP/MCP/อื่น) | ออกแบบ Hermes adapter ได้แค่ระดับ contract | COO: บอกว่า Hermes รันบนอะไร และเรียก HTTP API ภายนอกได้หรือไม่ |
+| B1 | **Hermes** — อัปเดต 2026-12-01: รันบน MacBook Air M5 ของ COO (อาจย้ายไปเครื่องที่เปิดตลอดเวลา) · ยังไม่ทราบวิธีเพิ่ม tool (HTTP / MCP / script) | ออกแบบแบบ host-independent แล้ว (ADR-005) เหลือรายละเอียดวิธีต่อ | COO: Hermes เพิ่ม tool แบบไหน |
 | B2 | Deployment จริงของ GAS แต่ละตัว (access mode ปัจจุบัน, เจ้าของบัญชี) — เห็นแค่ไฟล์ใน repo | อาจต่างจาก production | ผู้ดูแล GAS |
 | B3 | ~~บัญชี Google ของทีมเป็น Workspace หรือ gmail~~ **ปิดแล้ว 2026-12-01: gmail ทั่วไป** → ใช้ ADR-004 ตามเดิม | — | — |
 | B4 | Schema ของ Brands, Companies, Contacts — เห็นแค่ผ่าน relation/rollup ยังไม่ได้ fetch ตรง | relation Company/Brand อาจต้องปรับ | ตรวจเพิ่มได้ทันทีเมื่ออนุมัติ |
