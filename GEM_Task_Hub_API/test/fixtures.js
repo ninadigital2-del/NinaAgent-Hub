@@ -26,10 +26,11 @@ function signJwt(payload, opts) {
 
 function setup(opts) {
   opts = opts || {};
-  const env = makeEnv(Object.assign({ jwks: [jwk], props: Object.assign({
+  const props = Object.assign({
     PILOT_MEMBER_IDS: JSON.stringify([IDS.coo, IDS.pm, IDS.pm2, IDS.ceo]),
     SYSTEM_ADMIN_MEMBER_IDS: JSON.stringify([IDS.coo]),
-  }, opts.props || {}) }, opts));
+  }, opts.props || {});
+  const env = makeEnv(Object.assign({}, opts, { jwks: [jwk], props }));
   env.notion.addMember({ id: IDS.coo, nickname: 'COO', email: 'coo@gmail.com', roles: ['COO'] });
   env.notion.addMember({ id: IDS.pm, nickname: 'ยู้', email: 'yu@gmail.com', roles: ['PM'] });
   env.notion.addMember({ id: IDS.pm2, nickname: 'อ้อ', email: 'or@gmail.com', roles: ['PM'] });

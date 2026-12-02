@@ -130,8 +130,10 @@ function makeEnv(opts) {
     JSON, Math, Object, Array, String, Number, Boolean, Error, RegExp, BigInt, parseInt, isNaN, encodeURIComponent,
   };
   vm.createContext(ctx);
-  const code = FILES.filter(f => fs.existsSync(path.join(SRC_DIR, f)))
-    .map(f => fs.readFileSync(path.join(SRC_DIR, f), 'utf8')).join('\n;\n');
+  // TEST_BUNDLE=1 runs the suites against the single-file build instead.
+  const code = process.env.TEST_BUNDLE
+    ? fs.readFileSync(path.join(SRC_DIR, 'dist', 'TaskHubAPI.gs'), 'utf8')
+    : FILES.filter(f => fs.existsSync(path.join(SRC_DIR, f))).map(f => fs.readFileSync(path.join(SRC_DIR, f), 'utf8')).join('\n;\n');
   vm.runInContext(code, ctx, { filename: 'gas-bundle.js' });
   const g = name => vm.runInContext(name, ctx);
 
