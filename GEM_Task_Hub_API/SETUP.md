@@ -1,4 +1,4 @@
-# GEM Task Hub API — คู่มือ Deploy (Staging)
+# GEM Task Hub API — คู่มือ Deploy
 
 ทำตามลำดับ ใช้เวลาประมาณ 30–40 นาที **ห้ามวาง secret ลงในแชท อีเมล หรือไฟล์ใน repo** ใส่ใน Script Properties เท่านั้น
 
@@ -27,14 +27,14 @@ clasp push
 
 ## 2. Script Properties (Project Settings → Script Properties)
 
-| Key | ค่า (Staging) |
+| Key | ค่า |
 |---|---|
 | `NOTION_API_KEY` | Internal Integration Secret (`ntn_…`) — พิมพ์เองตรงนี้เท่านั้น |
-| `TASK_HUB_DB_ID` | `42a9dccd181d814ea27af83e0b781745` |
+| `TASK_HUB_DB_ID` | `42a9dccd181d811b9de2deba3eb14cb5` (production `GEM Task Hub`) · staging: `42a9dccd181d814ea27af83e0b781745` |
 | `TEAM_MEMBER_DB_ID` | `092e35e997424e4a9b20d7df03c31dc6` |
 | `GOOGLE_CLIENT_ID` | `….apps.googleusercontent.com` |
 | `ADMIN_ALERT_EMAIL` | อีเมลที่รับ alert ของระบบ |
-| `PILOT_MEMBER_IDS` | `["3669dccd-181d-8037-ab23-eb01c4e8a17f"]` (COO) |
+| `PILOT_MEMBER_IDS` | `["3669dccd-181d-8037-ab23-eb01c4e8a17f","3b59dccd-181d-80d4-970c-c335469c96b7","3b59dccd-181d-8179-865c-caa22a96e193"]` (ชัย, Ning, ยู้) |
 | `SYSTEM_ADMIN_MEMBER_IDS` | `["3669dccd-181d-8037-ab23-eb01c4e8a17f"]` |
 | `TRIAGE_ALERT_EMAILS` | (ไม่บังคับ) อีเมลรับสรุปรายวัน คั่นด้วย comma — ว่าง = ใช้ `ADMIN_ALERT_EMAIL` |
 | `NOTION_BOT_ID` | ไม่ต้องใส่เอง — ขั้น 3 ตั้งให้ |
