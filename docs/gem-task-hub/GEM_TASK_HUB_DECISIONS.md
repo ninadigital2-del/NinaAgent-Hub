@@ -83,6 +83,6 @@
 
 ### ADR-015 — ขึ้นระบบจริงโดยตรง ใช้ Apps Script ตัวเดียว (COO, 2026-12-02)
 **Context:** COO ต้องการใช้งานจริงทันทีกับ 3 คน (ชัย COO, Ning CEO, ยู้ PM) และไม่ต้องการดูแล Apps Script 2 ตัว
-**Decision:** ข้ามการ deploy staging · Apps Script `GEM Task Hub API` ชี้ไปที่ Notion DB ตัวจริง `GEM Task Hub` (prefix `HUB`) · pilot 3 คนแทน COO คนเดียว · DB staging เก็บไว้สำหรับทดสอบในอนาคต
+**Decision:** ข้ามการ deploy staging · Apps Script `GEM Task Hub API` ชี้ไปที่ Notion DB ตัวจริง `GEM Task Hub` (prefix `HUB`) · pilot 3 คนแทน COO คนเดียว · DB staging ถูกลบ (ย้ายไป Trash ของ Notion) 2026-12-03 ตามที่ COO สั่ง
 **Consequences:** ไม่มีสภาพแวดล้อมทดสอบแยกบน Google · ป้องกันด้วย (1) รัน test ทั้งหมด (rules/auth/service/hermes + browser e2e) ก่อนส่งโค้ดทุกครั้ง (2) Apps Script เก็บทุกเวอร์ชัน ย้อนกลับได้ทันทีผ่าน Manage deployments (3) acceptance ข้อที่ต้องทำบนระบบจริงทำในวันแรกด้วยงานทดสอบแล้วยกเลิก
 

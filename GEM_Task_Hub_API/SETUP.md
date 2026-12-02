@@ -30,7 +30,7 @@ clasp push
 | Key | ค่า |
 |---|---|
 | `NOTION_API_KEY` | Internal Integration Secret (`ntn_…`) — พิมพ์เองตรงนี้เท่านั้น |
-| `TASK_HUB_DB_ID` | `42a9dccd181d811b9de2deba3eb14cb5` (production `GEM Task Hub`) · staging: `42a9dccd181d814ea27af83e0b781745` |
+| `TASK_HUB_DB_ID` | `42a9dccd181d811b9de2deba3eb14cb5` (`GEM Task Hub`) |
 | `TEAM_MEMBER_DB_ID` | `092e35e997424e4a9b20d7df03c31dc6` |
 | `GOOGLE_CLIENT_ID` | `….apps.googleusercontent.com` |
 | `ADMIN_ALERT_EMAIL` | อีเมลที่รับ alert ของระบบ |
