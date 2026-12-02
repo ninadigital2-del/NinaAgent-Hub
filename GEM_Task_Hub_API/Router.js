@@ -1,0 +1,92 @@
+// ============================================================
+// Router — the ONLY doGet/doPost in this project (same rule as the
+// Capacity Board Router.js: never add another one anywhere).
+// Every response is JSON {ok, data, warnings} | {ok:false, error}.
+// Credentials travel in the POST body only.
+// ============================================================
+
+var PUBLIC_ACTIONS = ['loginStart', 'login', 'logout'];
+
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, service: 'GEM Task Hub API' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  return json(handleRequest_(e));
+}
+
+function handleRequest_(e) {
+  var req = null;
+  try {
+    var cfg = Config.load();
+    req = Guard.parse(e, cfg);
+    if (req.action === 'loginStart') return ok(Auth.loginStart());
+    if (req.action === 'login') return ok(Auth.login(req.data));
+    if (req.action === 'logout') return ok(Auth.logout(req.session));
+    if (req.action === 'health') {
+      var pa = Auth.authenticate(req);
+      if (!pa.isAdmin) throw apiError('FORBIDDEN', 'admin only');
+      return ok(Jobs.health());
+    }
+    if (!TaskService.isKnown(req.action)) throw apiError('VALIDATION', 'unknown action');
+    var p = Auth.authenticate(req);
+    var out = TaskService.handle(p, req);
+    var warnings = (out && out.warnings) || [];
+    if (out && out.warnings) delete out.warnings;
+    return ok(out, warnings);
+  } catch (err) {
+    return fail(err, req);
+  }
+}
+
+function ok(data, warnings) { return { ok: true, data: data || {}, warnings: warnings || [] }; }
+
+function fail(err, req) {
+  if (err && err.isApiError) {
+    return { ok: false, error: { code: err.code, message: err.message, retryable: RETRYABLE_CODES.indexOf(err.code) !== -1 } };
+  }
+  Logs.error('Router', (req && req.action) || 'unknown', err);
+  return { ok: false, error: { code: 'INTERNAL', message: 'เกิดข้อผิดพลาดภายในระบบ', retryable: false } };
+}
+
+function json(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ---------- admin helpers (run from the Apps Script editor) ----------
+
+function setupOpsSheet() {
+  var id = Config.prop('OPS_SHEET_ID');
+  if (!id) {
+    var ss = SpreadsheetApp.create('GEM Task Hub — Ops');
+    PropertiesService.getScriptProperties().setProperty('OPS_SHEET_ID', ss.getId());
+  }
+  OpsStore._reset();
+  return OpsStore.setup();
+}
+
+function installTriggers() { return Jobs.installTriggers(); }
+function healthCheck() { return JSON.stringify(Jobs.health(), null, 2); }
+function revokeAllSessions() { return Auth.revokeSessions(null); }
+function revokeSessionsFor(memberId) { Principal.invalidate(memberId); return Auth.revokeSessions(memberId); }
+
+// Registers an agent key by its SHA-256 hash. The key itself is generated
+// on the agent's host (e.g. `openssl rand -hex 32`) and never reaches this
+// server, the editor or any log. Hash it there with:
+//   printf %s "$KEY" | shasum -a 256
+function registerAgentKeyHash(agentId, memberId, sha256Hex) {
+  if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
+  var allowed = ['createTask', 'searchTasks', 'listTasks', 'updateProgress', 'completeTask'];
+  var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
+  map[sha256Hex] = { agentId: agentId, memberId: memberId, allowedActions: allowed, enabled: true, createdAt: new Date().toISOString() };
+  PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
+  return 'registered ' + agentId;
+}
+
+function disableAgent(agentId) {
+  var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
+  Object.keys(map).forEach(function (h) { if (map[h].agentId === agentId) map[h].enabled = false; });
+  PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
+  return 'disabled';
+}

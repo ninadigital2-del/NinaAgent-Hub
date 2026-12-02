@@ -1,0 +1,179 @@
+'use strict';
+// Run: node GEM_Task_Hub_API/test/auth.test.js
+const assert = require('assert');
+const { test, done } = require('./harness');
+const { IDS, signJwt, otherKey, setup } = require('./fixtures');
+
+const CLIENT = 'client-123.apps.googleusercontent.com';
+
+function claims(env, over) {
+  const now = Math.floor(env.clock.now / 1000);
+  return Object.assign({ iss: 'https://accounts.google.com', aud: CLIENT, azp: CLIENT, sub: 'g-sub-coo',
+    email: 'coo@gmail.com', email_verified: true, iat: now - 10, exp: now + 3500 }, over);
+}
+
+function loginWith(env, over, opts) {
+  const start = env.call('loginStart', {});
+  const nonce = start.data.nonce;
+  const token = signJwt(claims(env, Object.assign({ nonce }, over)), opts);
+  return env.call('login', { idToken: token });
+}
+
+(async () => {
+  console.log('Auth — Google ID token verification');
+  await test('valid token logs in, binds sub, returns session + me', () => {
+    const env = setup();
+    const r = loginWith(env);
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.ok(r.data.session && r.data.session.length >= 32);
+    assert.strictEqual(r.data.me.memberId, IDS.coo);
+    assert.strictEqual(env.tabs.Identity.length, 2);
+    assert.strictEqual(env.tabs.Identity[1][0], 'g-sub-coo');
+  });
+  const bad = [
+    ['wrong signing key', {}, { key: otherKey }],
+    ['alg none', {}, { header: { alg: 'none' } }],
+    ['unknown kid', {}, { header: { kid: 'nope' } }],
+    ['wrong audience', { aud: 'other.apps.googleusercontent.com' }],
+    ['wrong azp', { azp: 'other' }],
+    ['wrong issuer', { iss: 'https://evil.example.com' }],
+    ['expired', { exp: Math.floor(Date.parse('2026-12-02T01:00:00Z') / 1000), iat: Math.floor(Date.parse('2026-12-02T00:00:00Z') / 1000) }],
+    ['email not verified', { email_verified: false }],
+    ['issued in the future', { iat: Math.floor(Date.parse('2026-12-02T04:00:00Z') / 1000) }],
+  ];
+  for (const [name, over, opts] of bad) {
+    await test('rejects: ' + name, () => {
+      const env = setup();
+      const r = loginWith(env, over, opts);
+      assert.strictEqual(r.ok, false);
+      assert.strictEqual(r.error.code, 'UNAUTHENTICATED');
+      assert.strictEqual(env.tabs.Identity.length, 1, 'must not bind on failure');
+    });
+  }
+  await test('rejects tampered payload (signature over different claims)', () => {
+    const env = setup();
+    const start = env.call('loginStart', {});
+    const good = signJwt(claims(env, { nonce: start.data.nonce }));
+    const parts = good.split('.');
+    parts[1] = Buffer.from(JSON.stringify(claims(env, { nonce: start.data.nonce, email: 'ceo@gmail.com' }))).toString('base64url');
+    const r = env.call('login', { idToken: parts.join('.') });
+    assert.strictEqual(r.error.code, 'UNAUTHENTICATED');
+  });
+  await test('nonce is single-use and must be one we issued', () => {
+    const env = setup();
+    const start = env.call('loginStart', {});
+    const tok = signJwt(claims(env, { nonce: start.data.nonce }));
+    assert.strictEqual(env.call('login', { idToken: tok }).ok, true);
+    assert.strictEqual(env.call('login', { idToken: tok }).error.code, 'UNAUTHENTICATED');
+    const forged = signJwt(claims(env, { nonce: 'made-up-nonce-0000000000000000000000' }));
+    assert.strictEqual(env.call('login', { idToken: forged }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('email of an inactive member cannot log in', () => {
+    const env = setup();
+    const r = loginWith(env, { sub: 'g-gone', email: 'gone@gmail.com' });
+    assert.strictEqual(r.error.code, 'UNAUTHENTICATED');
+  });
+  await test('member outside the pilot allowlist cannot log in', () => {
+    const env = setup({ props: { PILOT_MEMBER_IDS: JSON.stringify([IDS.coo]) } });
+    const r = loginWith(env, { sub: 'g-pm', email: 'yu@gmail.com' });
+    assert.strictEqual(r.error.code, 'UNAUTHENTICATED');
+  });
+  await test('bound sub whose member email changed is refused', () => {
+    const env = setup();
+    assert.strictEqual(loginWith(env).ok, true);
+    env.notion.pages[IDS.coo].properties['Email'].email = 'new@gmail.com';
+    env.g('Principal').invalidate(IDS.coo);
+    assert.strictEqual(loginWith(env).error.code, 'UNAUTHENTICATED');
+  });
+  await test('login throttle closes login after repeated failures (global)', () => {
+    const env = setup();
+    for (let i = 0; i < 30; i++) env.call('login', { idToken: 'x.y.z' });
+    const r = loginWith(env);
+    assert.strictEqual(r.error.code, 'RATE_LIMITED');
+  });
+
+  console.log('Auth — sessions');
+  await test('no / fake session -> UNAUTHENTICATED, without touching Notion', () => {
+    const env = setup();
+    const before = env.notion.calls.length;
+    assert.strictEqual(env.call('getBoard', {}).error.code, 'UNAUTHENTICATED');
+    assert.strictEqual(env.call('getBoard', {}, { session: 'f'.repeat(64) }).error.code, 'UNAUTHENTICATED');
+    assert.strictEqual(env.notion.calls.length, before);
+  });
+  await test('logout invalidates the session immediately', () => {
+    const env = setup();
+    const s = env.session(IDS.coo);
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).ok, true);
+    env.call('logout', {}, { session: s });
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('idle and absolute expiry', () => {
+    const env = setup();
+    const s = env.session(IDS.coo);
+    env.clock.now += 5 * 3600000; // > 4h idle
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('deactivated member: existing session revoked on next request after cache TTL', () => {
+    const env = setup();
+    const s = env.session(IDS.pm);
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).ok, true);
+    env.notion.pages[IDS.pm].properties['Active'].checkbox = false;
+    env.clock.now += 301000; // principal cache 300s
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).error.code, 'UNAUTHENTICATED');
+    assert.ok(!Object.keys(env.props).some(k => k.startsWith('sess_') && JSON.parse(env.props[k]).memberId === IDS.pm));
+  });
+  await test('deactivation takes effect immediately with invalidate()', () => {
+    const env = setup();
+    const s = env.session(IDS.pm);
+    env.call('getBoard', {}, { session: s });
+    env.notion.pages[IDS.pm].properties['Active'].checkbox = false;
+    env.g('revokeSessionsFor')(IDS.pm);
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('role change during a session applies to the next request after cache TTL', () => {
+    const env = setup();
+    const s = env.session(IDS.pm);
+    let r = env.call('getBoard', {}, { session: s });
+    assert.strictEqual(r.data.canTriage, false);
+    env.notion.pages[IDS.pm].properties['Role'].multi_select = [{ name: 'COO' }];
+    env.clock.now += 301000;
+    r = env.call('getBoard', {}, { session: s });
+    assert.strictEqual(r.data.canTriage, true);
+  });
+  await test('session token never stored in plain text', () => {
+    const env = setup();
+    const s = env.session(IDS.coo);
+    assert.ok(!JSON.stringify(env.props).includes(s));
+  });
+
+  console.log('Auth — agent keys');
+  const KEY = 'a'.repeat(64);
+  function agentEnv(memberId, enabled) {
+    const env = setup();
+    const hash = env.g('Auth').sha256Hex(KEY);
+    env.props.AGENT_KEYS = JSON.stringify({ [hash]: { agentId: 'hermes', memberId: memberId || IDS.coo, allowedActions: ['createTask', 'searchTasks', 'listTasks', 'updateProgress', 'completeTask'], enabled: enabled !== false } });
+    return env;
+  }
+  await test('agent can create within allowlist; Created By is the bound member', () => {
+    const env = agentEnv();
+    const r = env.call('createTask', { subject: 'ตาม Feedback Artwork AIS' }, { agentKey: KEY, requestId: 'hermes-0001' });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    const page = Object.values(env.notion.pages).find(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(page.properties['Created By'].relation[0].id, IDS.coo);
+    assert.strictEqual(page.properties['Source'].select.name, 'Hermes');
+  });
+  await test('agent action outside allowlist -> FORBIDDEN', () => {
+    const env = agentEnv();
+    assert.strictEqual(env.call('cancelTask', { taskId: '1', reason: 'x' }, { agentKey: KEY, requestId: 'hermes-0002' }).error.code, 'FORBIDDEN');
+  });
+  await test('agent bound to a deactivated member -> UNAUTHENTICATED', () => {
+    const env = agentEnv(IDS.gone);
+    assert.strictEqual(env.call('listTasks', {}, { agentKey: KEY }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('disabled / unknown agent key -> UNAUTHENTICATED', () => {
+    const env = agentEnv(IDS.coo, false);
+    assert.strictEqual(env.call('listTasks', {}, { agentKey: KEY }).error.code, 'UNAUTHENTICATED');
+    assert.strictEqual(env.call('listTasks', {}, { agentKey: 'b'.repeat(64) }).error.code, 'UNAUTHENTICATED');
+  });
+  done();
+})();

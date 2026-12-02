@@ -1,0 +1,315 @@
+'use strict';
+// Run: node GEM_Task_Hub_API/test/service.test.js
+const assert = require('assert');
+const { test, done } = require('./harness');
+const { IDS, setup } = require('./fixtures');
+
+function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.parent.database_id === 'db-hub'); }
+
+(async () => {
+  console.log('Capture & lifecycle');
+  await test('#1 subject only -> Inbox, Task ID from backend', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const r = coo('createTask', { subject: 'ส่งราคาโฆษณา Q1' });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(r.data.task.status, 'Inbox');
+    assert.ok(/^HUBSTG-\d+$/.test(r.data.task.taskId));
+  });
+  await test('owner + next action -> Open; self-assign is auto-acknowledged', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo, nextAction: 'โทร' }).data.task;
+    assert.strictEqual(t.status, 'Open');
+    assert.ok(t.acknowledgedAt);
+    assert.ok(!t.flags.includes('acknowledgementPending'));
+  });
+  await test('empty subject rejected; nothing written', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    assert.strictEqual(coo('createTask', { subject: '  ' }).error.code, 'VALIDATION');
+    assert.strictEqual(hubPages(env).length, 0);
+  });
+  await test('brand with exactly one company auto-fills Company', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const brand = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', company = 'cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee';
+    env.notion.pages[brand] = { id: brand, parent: { database_id: 'db-brand' }, properties: { Companies: { relation: [{ id: company }] } }, children: [] };
+    const t = coo('createTask', { subject: 'x', brandId: brand }).data.task;
+    assert.strictEqual(t.companyId, company);
+  });
+
+  console.log('Assignment & acknowledgement');
+  await test('#18 pending acknowledgement visible immediately to assigner and owner', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'ตาม feedback AIS', ownerId: IDS.pm, dueDate: '2026-12-04' });
+    assert.strictEqual(coo('getBoard').data.cards.acknowledgementPending, 1);
+    const mine = pm('listTasks', { view: 'my' }).data.tasks;
+    assert.strictEqual(mine.length, 1);
+    assert.ok(mine[0].flags.includes('acknowledgementPending'));
+    assert.strictEqual(mine[0].can.acknowledge, true);
+  });
+  await test('#20 manager cannot acknowledge on behalf of the owner', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.pm }).data.task;
+    assert.strictEqual(coo('acknowledgeTask', { taskId: t.taskId }).error.code, 'FORBIDDEN');
+  });
+  await test('owner acknowledges; counts as first progress', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.pm }).data.task;
+    const r = pm('acknowledgeTask', { taskId: t.taskId });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.ok(r.data.task.acknowledgedAt && r.data.task.lastProgressAt);
+  });
+  await test('#5 reassign restarts acknowledgement and sets Assigned By', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    let t = coo('createTask', { subject: 'x', ownerId: IDS.pm }).data.task;
+    t = pm('acknowledgeTask', { taskId: t.taskId }).data.task;
+    const r = coo('assignTask', { taskId: t.taskId, ownerId: IDS.pm2, expectedVersion: t.version });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(r.data.task.ownerId, IDS.pm2);
+    assert.strictEqual(r.data.task.assignedById, IDS.coo);
+    assert.strictEqual(r.data.task.acknowledgedAt, null);
+    assert.ok(r.data.task.flags.includes('acknowledgementPending'));
+  });
+  await test('#19 assignment by someone other than the creator shows in THEIR Delegated view', () => {
+    const env = setup(); const pm = env.as(IDS.pm); const coo = env.as(IDS.coo);
+    const t = pm('createTask', { subject: 'ของ ยู้', ownerId: IDS.pm }).data.task;   // created by PM
+    coo('assignTask', { taskId: t.taskId, ownerId: IDS.pm2, expectedVersion: t.version }); // assigned by COO
+    assert.strictEqual(coo('listTasks', { view: 'delegated' }).data.tasks.length, 1);
+    assert.strictEqual(pm('listTasks', { view: 'delegated' }).data.tasks.length, 0);
+  });
+
+  console.log('Permissions & cache isolation');
+  await test('#14 PM cannot see or edit unrelated tasks; Inbox of others hidden', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    const t = coo('createTask', { subject: 'ลับ: งานของ CEO', ownerId: IDS.ceo }).data.task;
+    coo('createTask', { subject: 'inbox ของ COO' });
+    assert.strictEqual(pm('getTask', { taskId: t.taskId }).error.code, 'NOT_FOUND');
+    assert.strictEqual(pm('updateProgress', { taskId: t.taskId, note: 'แอบแก้งาน' }).error.code, 'NOT_FOUND');
+    assert.strictEqual(pm('listTasks', { view: 'all' }).data.tasks.length, 0);
+    assert.strictEqual(pm('searchTasks', { q: 'ลับ' }).data.tasks.length, 0);
+    assert.strictEqual(pm('getBoard').data.cards.inbox, 0);
+  });
+  await test('#23 cross-user cache isolation: COO loads board, PM right after sees only own', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'a', ownerId: IDS.coo, nextAction: 'x' });
+    coo('createTask', { subject: 'b', ownerId: IDS.pm, nextAction: 'x' });
+    assert.strictEqual(coo('getBoard').data.cards.open, 2);
+    const pb = pm('getBoard').data;
+    assert.strictEqual(pb.cards.open, 1);
+    assert.ok(pb.team.every(r => r.ownerId === IDS.pm), 'PM must not see other owners in team summary');
+    assert.strictEqual(coo('getBoard').data.team.length, 2);
+  });
+  await test('getRequestStatus is scoped to the caller', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'x' }, 'shared-request-1');
+    assert.strictEqual(coo('getRequestStatus', { requestId: 'shared-request-1', action: 'createTask' }).data.state, 'SUCCEEDED');
+    assert.strictEqual(pm('getRequestStatus', { requestId: 'shared-request-1', action: 'createTask' }).data.state, 'UNKNOWN');
+  });
+  await test('member lookup never returns emails', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const r = coo('lookup', { type: 'members' });
+    assert.ok(r.data.items.length >= 4);
+    assert.ok(!JSON.stringify(r).includes('@gmail.com'));
+  });
+
+  console.log('Progress & closure rules');
+  await test('#9 metadata / next-action / deadline edits do not reset stale timer', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    let t = coo('createTask', { subject: 'x', ownerId: IDS.coo, nextAction: 'a' }).data.task;
+    env.clock.now += 6 * 86400000;
+    t = coo('updateTask', { taskId: t.taskId, nextAction: 'b', priority: 'High', expectedVersion: t.version }).data.task;
+    t = coo('changeDueDate', { taskId: t.taskId, date: '2026-12-20', expectedVersion: t.version }).data.task;
+    assert.ok(t.flags.includes('stale'), JSON.stringify(t.flags));
+    assert.strictEqual(t.lastProgressAt, null);
+  });
+  await test('progress note resets stale; repeated identical note does not', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    let t = coo('createTask', { subject: 'x', ownerId: IDS.coo, nextAction: 'a' }).data.task;
+    env.clock.now += 6 * 86400000;
+    let r = coo('updateProgress', { taskId: t.taskId, note: 'โทรตามลูกค้าแล้ว' });
+    assert.ok(!r.data.task.flags.includes('stale'));
+    env.clock.now += 6 * 86400000;
+    r = coo('updateProgress', { taskId: t.taskId, note: 'โทรตามลูกค้าแล้ว' });
+    assert.ok(r.warnings.includes('NOTE_NOT_COUNTED_AS_PROGRESS'));
+    assert.ok(r.data.task.flags.includes('stale'));
+    assert.strictEqual(coo('updateProgress', { taskId: t.taskId, note: 'ok' }).error.code, 'VALIDATION');
+  });
+  await test('status toggling without a note never resets stale', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    let t = coo('createTask', { subject: 'x', ownerId: IDS.coo, nextAction: 'a' }).data.task;
+    env.clock.now += 6 * 86400000;
+    t = coo('setWaiting', { taskId: t.taskId, waitingFor: 'ลูกค้า', followUpDate: '2026-12-20', expectedVersion: t.version }).data.task;
+    assert.ok(t.flags.includes('stale'));
+  });
+  await test('#6 waiting requires waiting-for and follow-up', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo }).data.task;
+    assert.strictEqual(coo('setWaiting', { taskId: t.taskId, waitingFor: 'ลูกค้า', expectedVersion: t.version }).error.code, 'VALIDATION');
+  });
+  await test('#10 cannot close without outcome / cancel without reason', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo }).data.task;
+    assert.strictEqual(coo('completeTask', { taskId: t.taskId, completionNote: ' ' }).error.code, 'VALIDATION');
+    assert.strictEqual(coo('cancelTask', { taskId: t.taskId, reason: '' }).error.code, 'VALIDATION');
+    assert.strictEqual(coo('completeTask', { taskId: t.taskId, completionNote: 'ส่งราคาแล้ว' }).data.task.status, 'Done');
+  });
+  await test('#11 related production task does not close the commitment', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const prod = 'dddddddd-1111-2222-3333-444444444444';
+    let t = coo('createTask', { subject: 'x', ownerId: IDS.coo }).data.task;
+    t = coo('updateTask', { taskId: t.taskId, relatedTaskIds: [prod], expectedVersion: t.version }).data.task;
+    assert.notStrictEqual(t.status, 'Done');
+  });
+  await test('#17 inbox aging: staleInbox after 1 business day + daily email lists IDs only', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'ลับมาก ห้ามอยู่ในอีเมล' });
+    env.clock.now += 3 * 86400000;
+    assert.strictEqual(coo('getBoard').data.cards.staleInbox, 1);
+    env.g('Jobs').dailyCheck();
+    assert.strictEqual(env.mails.length, 1);
+    assert.ok(env.mails[0].body.includes('HUBSTG-1'));
+    assert.ok(!env.mails[0].body.includes('ลับมาก'));
+  });
+
+  console.log('Idempotency & reliability');
+  await test('#4 retry with same requestId returns the same task (no duplicate)', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const a = coo('createTask', { subject: 'x' }, 'same-request-01');
+    const b = coo('createTask', { subject: 'x' }, 'same-request-01');
+    assert.strictEqual(a.data.task.taskId, b.data.task.taskId);
+    assert.ok(b.warnings.includes('REPLAYED'));
+    assert.strictEqual(hubPages(env).length, 1);
+  });
+  await test('#24 retry after cache expiry still deduplicated (durable ledger)', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'x' }, 'same-request-02');
+    env.cacheStore.clear();
+    const s2 = env.session(IDS.coo);
+    const r = env.call('createTask', { subject: 'x' }, { session: s2, requestId: 'same-request-02' });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(hubPages(env).length, 1);
+  });
+  await test('#25 same requestId with different payload -> IDEMPOTENCY_MISMATCH', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'x' }, 'same-request-03');
+    assert.strictEqual(coo('createTask', { subject: 'y' }, 'same-request-03').error.code, 'IDEMPOTENCY_MISMATCH');
+  });
+  await test('requestId is scoped per actor (no cross-user collision)', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'x' }, 'same-request-04');
+    assert.strictEqual(pm('createTask', { subject: 'y' }, 'same-request-04').ok, true);
+    assert.strictEqual(hubPages(env).length, 2);
+  });
+  await test('#26 Notion created the page but the response was lost -> found by Request ID, not duplicated', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    env.notion.failNext.push({ match: (p, m) => p === 'pages' && m === 'post', mode: 'timeout-after-write' });
+    const r = coo('createTask', { subject: 'x' }, 'lost-response-1');
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(hubPages(env).length, 1);
+  });
+  await test('#12 ambiguous failure never reports success; retry recovers without duplicate', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    env.notion.failNext.push({ match: (p, m) => p === 'pages' && m === 'post', mode: 'timeout' });
+    const r1 = coo('createTask', { subject: 'x' }, 'uncertain-01');
+    assert.strictEqual(r1.ok, false);
+    assert.strictEqual(r1.error.code, 'UPSTREAM_UNCERTAIN');
+    assert.strictEqual(r1.error.retryable, true);
+    const r2 = coo('createTask', { subject: 'x' }, 'uncertain-01');
+    assert.strictEqual(r2.ok, true);
+    assert.strictEqual(hubPages(env).length, 1);
+  });
+  await test('#27 created but log write failed -> success + LOG_DEFERRED, repaired later', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const g = env.g;
+    const realActivity = g('Logs').activity;
+    env.ctx.Logs.activity = function () { return false; };
+    const r = coo('createTask', { subject: 'x' });
+    env.ctx.Logs.activity = realActivity;
+    assert.strictEqual(r.ok, true);
+    assert.ok(r.warnings.includes('LOG_DEFERRED'));
+    const before = env.tabs.Activity.length;
+    const out = g('Jobs').repairLogs();
+    assert.strictEqual(out.repaired, 1);
+    assert.strictEqual(env.tabs.Activity.length, before + 1);
+  });
+  await test('ledger unavailable -> write refused before Notion is called', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    env.setSheetFail(true);
+    const r = coo('createTask', { subject: 'x' });
+    env.setSheetFail(false);
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(hubPages(env).length, 0);
+  });
+  await test('#28 concurrent updates: second writer with stale version gets CONFLICT', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo }).data.task;
+    env.clock.now += 120000;
+    assert.strictEqual(coo('updateTask', { taskId: t.taskId, priority: 'High', expectedVersion: t.version }).ok, true);
+    assert.strictEqual(coo('updateTask', { taskId: t.taskId, priority: 'Low', expectedVersion: t.version }).error.code, 'CONFLICT');
+  });
+  await test('lock busy -> BUSY (retryable), nothing written', () => {
+    const env = setup({ lockBusy: true }); const coo = env.as(IDS.coo);
+    const r = coo('createTask', { subject: 'x' });
+    assert.strictEqual(r.error.code, 'BUSY');
+    assert.strictEqual(r.error.retryable, true);
+    assert.strictEqual(hubPages(env).length, 0);
+  });
+  await test('#13 Notion down on read -> explicit error, not stale numbers', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    for (let i = 0; i < 4; i++) env.notion.failNext.push({ match: p => p.indexOf('databases/db-hub') === 0, mode: '500' });
+    const r = coo('getBoard');
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.error.code, 'UPSTREAM');
+  });
+
+  console.log('Reconciliation & monitoring');
+  await test('#29 direct Notion edit -> editedOutsideHub + invalidClosure, logged once', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo }).data.task;
+    env.clock.now += 120000;
+    env.notion.humanEdit(t.pageId, { Status: { status: { name: 'Done' } } }, IDS.pm);
+    const got = coo('getTask', { taskId: t.taskId }).data.task;
+    assert.ok(got.flags.includes('editedOutsideHub') && got.flags.includes('invalidClosure'), JSON.stringify(got.flags));
+    const n0 = env.tabs.Activity.length;
+    env.g('Jobs').reconcile(); env.g('Jobs').reconcile();
+    assert.strictEqual(env.tabs.Activity.length, n0 + 1, 'incident must be logged once');
+  });
+  await test('"reviewed" clears editedOutsideHub', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo }).data.task;
+    env.clock.now += 120000;
+    env.notion.humanEdit(t.pageId, { Priority: { select: { name: 'High' } } }, IDS.pm);
+    env.clock.now += 120000;
+    const cur = coo('getTask', { taskId: t.taskId }).data.task;
+    const r = coo('updateTask', { taskId: t.taskId, markReviewed: true, note: 'ยืนยันการแก้', expectedVersion: cur.version });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.ok(!r.data.task.flags.includes('editedOutsideHub'));
+  });
+  await test('#30 missing scheduled job and missing trigger are detected', () => {
+    const env = setup({ triggers: ['job_dailyCheck'] });
+    const h = env.g('Jobs').health();
+    assert.ok(h.staleJobs.some(s => s.job === 'reconcile'));
+    assert.ok(h.missingTriggers.includes('job_watchdog'));
+    const coo = env.as(IDS.coo);
+    assert.ok(coo('getBoard').data.banners.length > 0, 'admin sees a health banner');
+  });
+  await test('watchdog alerts once per day, not every hour', () => {
+    const env = setup({ triggers: [] });
+    env.g('Jobs').watchdog(); env.g('Jobs').watchdog();
+    assert.strictEqual(env.mails.filter(m => m.subject === 'Task Hub health problems').length, 1);
+  });
+  await test('#35 logs never contain secrets or session tokens', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const s = env.session(IDS.coo);
+    coo('createTask', { subject: 'x' });
+    env.g('Logs').error('Test', 'x', new Error('failed with ntn_ABC123 Bearer xyz.abc token ' + s + ' for coo@gmail.com'));
+    const all = JSON.stringify(env.tabs);
+    assert.ok(!all.includes('ntn_ABC123') && !all.includes(s) && !all.includes('coo@gmail.com'));
+  });
+  await test('Activity log keeps no free text (subject / notes)', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'ข้อมูลลับลูกค้า', ownerId: IDS.coo, context: 'ราคาพิเศษ 1.2 ล้าน' }).data.task;
+    coo('updateProgress', { taskId: t.taskId, note: 'โทรคุยเรื่องราคาลับ' });
+    const logs = JSON.stringify([env.tabs.Activity, env.tabs.Intake]);
+    assert.ok(!logs.includes('ข้อมูลลับ') && !logs.includes('ราคาพิเศษ') && !logs.includes('ราคาลับ'));
+  });
+  done();
+})();
