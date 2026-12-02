@@ -39,21 +39,34 @@ var Auth = (function () {
     } finally { lock.releaseLock(); }
   }
 
+  // Login emails come from the admin-only Ops "Logins" tab (email ->
+  // memberId), NOT from GEM Team Member.Email. First login binds the stable
+  // Google `sub`; later logins must still match an existing Logins row, so
+  // deleting the row blocks login.
+  function loginRowFor(email) {
+    var rows = OpsStore.readAll('Logins').filter(function (r) {
+      return String(r.email).trim().toLowerCase() === email && String(r.memberId).trim();
+    });
+    if (rows.length !== 1) return null;
+    return String(rows[0].memberId).trim();
+  }
+
   function bindIdentity(claims) {
     var email = String(claims.email).toLowerCase();
+    var memberId = loginRowFor(email);
+    if (!memberId) throw apiError('UNAUTHENTICATED', 'อีเมลนี้ยังไม่ได้ลงทะเบียนใช้ Task Hub กรุณาติดต่อผู้ดูแลระบบ');
     var bound = OpsStore.findBy('Identity', 'sub', claims.sub);
     if (bound) {
-      var m = Principal.getMember(bound.memberId);
-      if (!m || m.email !== email) {
-        Logs.error('Auth', 'login', { code: 'IDENTITY_MISMATCH', message: 'sub bound to member whose email changed' });
+      if (bound.memberId !== memberId) {
+        Logs.error('Auth', 'login', { code: 'IDENTITY_MISMATCH', message: 'Google account bound to a different member' });
         throw apiError('UNAUTHENTICATED', 'ข้อมูลบัญชีไม่ตรงกับที่ลงทะเบียนไว้ กรุณาติดต่อผู้ดูแลระบบ');
       }
-      return bound.memberId;
+      return memberId;
     }
-    var matches = Principal.findActiveByEmail(email);
-    if (matches.length !== 1) throw apiError('UNAUTHENTICATED', 'อีเมลนี้ไม่ตรงกับสมาชิก GEM ที่ใช้งานอยู่');
-    OpsStore.append('Identity', { sub: claims.sub, memberId: matches[0].id, email: email, boundAt: new Date().toISOString(), boundBy: 'email' });
-    return matches[0].id;
+    var m = Principal.getMember(memberId);
+    if (!m || !m.active) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ถูกปิดการใช้งานแล้ว');
+    OpsStore.append('Identity', { sub: claims.sub, memberId: memberId, email: email, boundAt: new Date().toISOString(), boundBy: 'Logins' });
+    return memberId;
   }
 
   function login(data) {

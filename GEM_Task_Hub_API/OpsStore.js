@@ -6,6 +6,10 @@
 
 var OPS_TABS = {
   Requests:  ['key', 'actorId', 'action', 'payloadHash', 'state', 'pageId', 'taskId', 'response', 'logState', 'createdAt', 'updatedAt'],
+  // Admin-maintained allowlist: which Google login email belongs to which
+  // GEM Team Member. Kept here (private sheet) so Team Member.Email, which
+  // other workflows use, is never touched and members cannot edit it.
+  Logins:    ['email', 'memberId', 'note'],
   Identity:  ['sub', 'memberId', 'email', 'boundAt', 'boundBy'],
   Reconcile: ['pageId', 'lastSeenEditTime', 'loggedAt'],
   Intake:    ['ts', 'source', 'requestKey', 'actorId', 'payloadHash', 'payloadBytes', 'fieldCount', 'status', 'taskId', 'errorCode'],

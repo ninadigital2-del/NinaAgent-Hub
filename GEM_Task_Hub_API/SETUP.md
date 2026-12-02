@@ -43,6 +43,7 @@ clasp push
 
 ## 3. รันฟังก์ชันตั้งค่า (เลือกชื่อฟังก์ชันด้านบน editor → Run, อนุญาตสิทธิ์ครั้งแรก)
 1. `setupOpsSheet` — สร้าง Sheet "GEM Task Hub — Ops" (private) และตั้ง `OPS_SHEET_ID`
+   → เปิด Sheet นั้น แท็บ **Logins** เพิ่มแถว: `email` = อีเมล Google ที่จะใช้ login Task Hub · `memberId` = ID ใน GEM Team Member (COO: `3669dccd-181d-8037-ab23-eb01c4e8a17f`) · `note` = ชื่อ
 2. `detectNotionBotId` — ตั้ง `NOTION_BOT_ID`
 3. `installTriggers` — ตั้งงานอัตโนมัติ 5 ตัว
 4. `healthCheck` — ดูผลใน Execution log ต้องได้ `missingProps: []`, `missingTriggers: []`, `opsSheetPrivate: true`
@@ -61,7 +62,7 @@ Deploy → New deployment → Select type: **Web app**
 **อัปเดตโค้ดครั้งถัดไป:** Deploy → Manage deployments → ✏️ → Version: New version (URL เดิม)
 
 ## 5. เปิดใช้
-`https://<origin ของ Hub>/task-hub.html?env=staging` → Sign in with Google ด้วย **บัญชีที่มีอีเมลตรงกับใน GEM Team Member** ของคุณ
+`https://<origin ของ Hub>/task-hub.html?env=staging` → Sign in with Google ด้วย **บัญชีที่กรอกไว้ในแท็บ Logins**
 
 ## 6. Hermes (บนเครื่องที่รัน Hermes)
 ```bash

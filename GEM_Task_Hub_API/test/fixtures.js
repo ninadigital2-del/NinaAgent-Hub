@@ -37,6 +37,9 @@ function setup(opts) {
   env.notion.addMember({ id: IDS.ceo, nickname: 'CEO', email: 'ceo@gmail.com', roles: ['CEO'] });
   env.notion.addMember({ id: IDS.gone, nickname: 'Gone', email: 'gone@gmail.com', roles: ['PM'], active: false });
   env.g('OpsStore').setup();
+  // Login emails deliberately differ from Team Member.Email.
+  [['coo-login@gmail.com', IDS.coo], ['yu-login@gmail.com', IDS.pm], ['gone-login@gmail.com', IDS.gone]]
+    .forEach(([email, memberId]) => env.tabs.Logins.push([email, memberId, 'test']));
   env.session = id => env.g('Auth').createSession(id);
   let n = 0;
   env.call = (action, data, cred) => {

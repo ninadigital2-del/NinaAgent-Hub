@@ -95,10 +95,12 @@ GAS โปรเจกต์ใหม่ 1 ตัว (**Task Hub API**) เป�
    - `exp` > now − 60s · `iat` ≤ now + 60s · token อายุไม่เกิน 1 ชม.
    - `nonce` ตรงกับที่ออกไป และใช้ได้ครั้งเดียว (ลบทันที)
    - `email_verified` = true
-4. **Identity binding ด้วย `sub` (stable Google ID):** tab `Identity` ใน Ops sheet `(sub, memberId, email, boundAt, boundBy)`
-   - login ครั้งแรก: email ตรงกับ GEM Team Member ที่ Active พอดี 1 คน → bind `sub` → member
-   - ครั้งต่อไป: lookup ด้วย `sub` เท่านั้น · ถ้า email ใน Team Member เปลี่ยน หรือ `sub` เดิมมาพร้อม email ไม่ตรง → ปฏิเสธและแจ้ง admin ให้ rebind
-   - **ไม่แก้ GEM Team Member DB** (V1 ไม่แตะ production DB เดิม)
+4. **Login email allowlist + binding ด้วย `sub` (Rev 2.1, 2026-12-02):** อีเมลที่ใช้ login **ไม่ใช่** `Email` ใน GEM Team Member (field นั้นมี workflow อื่นใช้อยู่ และเป็นคนละอีเมล)
+   - ผู้ดูแลกรอก tab `Logins` ใน Ops sheet (private): `email | memberId | note`
+   - login ครั้งแรก: verified email ต้องตรงกับแถวใน `Logins` พอดี 1 แถว และ member ต้อง Active → bind `sub` ลง tab `Identity`
+   - ครั้งต่อไป: ต้องยังมีแถวใน `Logins` และ `sub` ต้องผูกกับ member เดิม → ย้ายบัญชี Google ไปเป็นคนอื่นด้วยการแก้ `Logins` ไม่ได้
+   - ถอดสิทธิ์: ลบแถวใน `Logins` (login ใหม่ไม่ได้) + `revokeSessionsFor(memberId)` (ตัด session ที่ค้างอยู่ทันที)
+   - **ไม่แก้ GEM Team Member DB** · Team Member ยังเป็นแหล่งจริงของชื่อ, Role และ Active
 5. ผ่านแล้วตรวจ Principal (§4.3) → ออก session
 
 ### 4.2 Session

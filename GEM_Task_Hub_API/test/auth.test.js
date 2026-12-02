@@ -9,7 +9,7 @@ const CLIENT = 'client-123.apps.googleusercontent.com';
 function claims(env, over) {
   const now = Math.floor(env.clock.now / 1000);
   return Object.assign({ iss: 'https://accounts.google.com', aud: CLIENT, azp: CLIENT, sub: 'g-sub-coo',
-    email: 'coo@gmail.com', email_verified: true, iat: now - 10, exp: now + 3500 }, over);
+    email: 'coo-login@gmail.com', email_verified: true, iat: now - 10, exp: now + 3500 }, over);
 }
 
 function loginWith(env, over, opts) {
@@ -28,6 +28,7 @@ function loginWith(env, over, opts) {
     assert.ok(r.data.session && r.data.session.length >= 32);
     assert.strictEqual(r.data.me.memberId, IDS.coo);
     assert.strictEqual(env.tabs.Identity.length, 2);
+    assert.strictEqual(env.notion.pages[IDS.coo].properties['Email'].email, 'coo@gmail.com', 'Team Member email untouched');
     assert.strictEqual(env.tabs.Identity[1][0], 'g-sub-coo');
   });
   const bad = [
@@ -70,19 +71,28 @@ function loginWith(env, over, opts) {
   });
   await test('email of an inactive member cannot log in', () => {
     const env = setup();
-    const r = loginWith(env, { sub: 'g-gone', email: 'gone@gmail.com' });
+    const r = loginWith(env, { sub: 'g-gone', email: 'gone-login@gmail.com' });
     assert.strictEqual(r.error.code, 'UNAUTHENTICATED');
   });
   await test('member outside the pilot allowlist cannot log in', () => {
     const env = setup({ props: { PILOT_MEMBER_IDS: JSON.stringify([IDS.coo]) } });
-    const r = loginWith(env, { sub: 'g-pm', email: 'yu@gmail.com' });
+    const r = loginWith(env, { sub: 'g-pm', email: 'yu-login@gmail.com' });
     assert.strictEqual(r.error.code, 'UNAUTHENTICATED');
   });
-  await test('bound sub whose member email changed is refused', () => {
+  await test('Team Member email (used by other workflows) does NOT grant login', () => {
+    const env = setup();
+    assert.strictEqual(loginWith(env, { sub: 'g-x', email: 'coo@gmail.com' }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('removing the Logins row blocks the next login', () => {
     const env = setup();
     assert.strictEqual(loginWith(env).ok, true);
-    env.notion.pages[IDS.coo].properties['Email'].email = 'new@gmail.com';
-    env.g('Principal').invalidate(IDS.coo);
+    env.tabs.Logins = env.tabs.Logins.filter(r => r[0] !== 'coo-login@gmail.com');
+    assert.strictEqual(loginWith(env).error.code, 'UNAUTHENTICATED');
+  });
+  await test('Google account bound to one member cannot be moved to another by editing Logins', () => {
+    const env = setup();
+    assert.strictEqual(loginWith(env).ok, true);
+    env.tabs.Logins.forEach(r => { if (r[0] === 'coo-login@gmail.com') r[1] = IDS.pm; });
     assert.strictEqual(loginWith(env).error.code, 'UNAUTHENTICATED');
   });
   await test('login throttle closes login after repeated failures (global)', () => {

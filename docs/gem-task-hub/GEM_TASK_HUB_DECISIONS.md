@@ -29,6 +29,8 @@
 **Consequences:** ไม่พึ่ง endpoint debug · revoke ได้จริง · ตัวตรวจ JWT เขียนเอง (~80 บรรทัด) จึงต้องมี test เทียบกับ Node `crypto` รวมถึงกรณีโจมตี (alg=none, kid ปลอม, signature สลับ) · สิทธิ์ที่ถูกถอนมีผลช้าสุด 5 นาที (ทันทีถ้า admin invalidate)
 **Alternatives ที่ไม่เลือก:** tokeninfo (debug only) · ใส่ library ภายนอกใน GAS (เพิ่ม dependency และตรวจสอบยาก) · Cloud Run/Functions (เพิ่ม infrastructure และค่าใช้จ่าย)
 
+**Addendum 2026-12-02 (Rev 2.1):** อีเมลใน GEM Team Member ใช้กับ workflow อื่นและไม่ใช่อีเมลที่ใช้ login จึงย้ายการจับคู่อีเมล login → member ไปไว้ที่ tab `Logins` ใน Ops sheet ที่มีแต่ผู้ดูแลแก้ได้ · ข้อดี: ไม่แตะ production DB และสมาชิกแก้ข้อมูลเพื่อสวมรอยคนอื่นไม่ได้ (Notion ให้หลายคนแก้ได้ แต่ Ops sheet เป็น private) · ข้อเสีย: ผู้ดูแลต้องเพิ่มแถวเองเมื่อมีผู้ใช้ใหม่
+
 ### ADR-005 (Rev 2) — Hermes ใช้ agent key ที่ผูก member + allowlist + ตรวจสิทธิ์ทุก request
 **Context:** Hermes รันบน MacBook ของ COO และอาจย้ายไปเครื่องที่เปิดตลอดเวลา · ต้องไม่ผูกกับเครื่องใดเครื่องหนึ่ง และต้องไม่เป็น dependency ของ Hub
 **Decision:** key สุ่มต่อ agent (server เก็บ hash) ผูกกับ memberId และ allowlist 5 actions ที่ครอบคลุม 7 capability · ทุก request ตรวจ key + Principal check ของ member · Hermes เรียก HTTPS ออกอย่างเดียว เก็บ key ใน Keychain · rotation ใช้ได้ 2 key พร้อมกัน · ทดสอบ Hermes บน staging ก่อน pilot
