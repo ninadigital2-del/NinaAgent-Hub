@@ -96,7 +96,7 @@ textarea { resize: vertical; }
 .lookup { display: flex; gap: 4px; } .lookup input { flex: 1; }
 .req { color: var(--red); }
 details summary { cursor: pointer; color: var(--primary); margin: 4px 0; }
-details[open] { display: flex; flex-direction: column; gap: 8px; }
+details[open] { display: flex; flex-direction: column; gap: 12px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .form-msg { color: var(--red); font-size: 13px; min-height: 18px; }
 

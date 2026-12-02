@@ -8,9 +8,9 @@
   <meta name="referrer" content="no-referrer">
   <title>GEM Task Hub</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=4">
+  <link rel="stylesheet" href="task-hub.css?v=5">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=3" defer></script>
+  <script src="task-hub.js?v=4" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
@@ -93,10 +93,10 @@
           <label>Task Type<select name="taskType"><option value="">—</option></select></label>
         </div>
         <div class="row">
-          <label>Brand<span class="lookup"><input name="brandQ" placeholder="พิมพ์ชื่อแบรนด์แล้วกดค้นหา"><button type="button" class="btn btn-ghost" data-lookup="brands">ค้นหา</button></span><select name="brandId"><option value="">—</option></select></label>
-          <label>Company<span class="lookup"><input name="companyQ" placeholder="ไม่ต้องเลือกถ้าแบรนด์ผูกบริษัทเดียว"><button type="button" class="btn btn-ghost" data-lookup="companies">ค้นหา</button></span><select name="companyId"><option value="">—</option></select></label>
+          <label>Brand<select name="brandId"><option value="">— ไม่ระบุ —</option></select></label>
+          <label>Company<select name="companyId"><option value="">— ไม่ระบุ —</option></select></label>
         </div>
-        <label>Related Project<span class="lookup"><input name="projectQ" placeholder="พิมพ์ชื่อโปรเจกต์"><button type="button" class="btn btn-ghost" data-lookup="projects">ค้นหา</button></span><select name="projectId"><option value="">—</option></select></label>
+        <label>Related Project<select name="projectId"><option value="">— ไม่ระบุ —</option></select></label>
         <label>Source Ref (ลิงก์)<input name="sourceRef" type="url" maxlength="2000"></label>
       </details>
       <p id="captureMsg" class="form-msg"></p>
