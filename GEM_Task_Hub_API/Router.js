@@ -77,7 +77,7 @@ function revokeSessionsFor(memberId) { Principal.invalidate(memberId); return Au
 //   printf %s "$KEY" | shasum -a 256
 function registerAgentKeyHash(agentId, memberId, sha256Hex) {
   if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
-  var allowed = ['createTask', 'searchTasks', 'listTasks', 'updateProgress', 'completeTask'];
+  var allowed = ['createTask', 'searchTasks', 'listTasks', 'updateProgress', 'completeTask', 'getRequestStatus'];
   var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
   map[sha256Hex] = { agentId: agentId, memberId: memberId, allowedActions: allowed, enabled: true, createdAt: new Date().toISOString() };
   PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
@@ -89,4 +89,13 @@ function disableAgent(agentId) {
   Object.keys(map).forEach(function (h) { if (map[h].agentId === agentId) map[h].enabled = false; });
   PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
   return 'disabled';
+}
+
+// Reads the integration's own bot user id from Notion and stores it as
+// NOTION_BOT_ID (used to tell our writes apart from people's edits).
+function detectNotionBotId() {
+  var res = NotionRepo.request('users/me', 'get');
+  if (!res.ok || !res.json || res.json.type !== 'bot') throw new Error('Notion users/me failed — check NOTION_API_KEY');
+  PropertiesService.getScriptProperties().setProperty('NOTION_BOT_ID', res.json.id);
+  return 'NOTION_BOT_ID set';
 }

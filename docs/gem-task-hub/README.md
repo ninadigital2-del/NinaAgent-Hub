@@ -2,7 +2,15 @@
 
 > Every commitment has an owner. Every open task has a next action. Nothing gets lost.
 
-**สถานะ:** Design Rev 2 (แก้ตาม Technical Design Review — Conditional Approval 2026-12-01) **รอ Final Approval** · ยังไม่มีการสร้าง Database แก้ production code หรือ deploy
+**สถานะ:** Design Rev 2 **อนุมัติแล้ว** (2026-12-02) · **Staging build เสร็จ รอ deploy** · ยังไม่แตะ production
+
+| ส่วน | ที่อยู่ |
+|---|---|
+| Backend (GAS) | [`GEM_Task_Hub_API/`](../../GEM_Task_Hub_API) · คู่มือ deploy [`SETUP.md`](../../GEM_Task_Hub_API/SETUP.md) |
+| Frontend | [`task-hub.html`](../../task-hub.html) (+ `task-hub.js`, `task-hub.css`) — ยังไม่ใส่ในเมนู Hub |
+| Hermes client | [`tools/hermes-taskhub/`](../../tools/hermes-taskhub) |
+| Notion staging DB | `GEM Task Hub (Staging)` ใต้ Projects Manager |
+| Tests | `GEM_Task_Hub_API/test/run-all.sh` (90 tests) + `test/e2e.browser.js` (8 browser tests) |
 
 **Backlog แยก (สำคัญสูง):** ตรวจซ้ำและแก้ security findings ของเครื่องมือเดิม — [Audit §7](GEM_TASK_HUB_AUDIT.md)
 

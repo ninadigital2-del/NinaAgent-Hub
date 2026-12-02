@@ -1,6 +1,6 @@
 # GEM Task Hub — B. Proposed V1 Technical Architecture
 
-**สถานะ:** Rev 2 — แก้ตาม Technical Design Review (Conditional Approval, 2026-12-01) · รอ Final Approval ก่อน production implementation/deploy
+**สถานะ:** Rev 2 — **Approved** (COO, 2026-12-02) · Staging build เสร็จ ดู [README](README.md) · production ต้องผ่าน acceptance บน staging และขออนุมัติอีกครั้ง
 **อ้างอิง:** [SPEC](GEM_TASK_HUB_SPEC.md) · [AUDIT](GEM_TASK_HUB_AUDIT.md) · [DECISIONS](GEM_TASK_HUB_DECISIONS.md)
 
 ---
@@ -119,7 +119,8 @@ GAS โปรเจกต์ใหม่ 1 ตัว (**Task Hub API**) เป�
 - key สุ่ม 32 bytes ต่อ agent · server เก็บ `SHA-256(key)` → `{agentId, memberId, allowedActions[], enabled}` ใน Script Properties (`AGENT_KEYS`) · มีได้ 2 key ต่อ agent ระหว่าง rotation
 - **ทุก request:** key ถูกต้อง + enabled + action อยู่ใน allowlist + **Principal check ของ member ที่ผูก (§4.3)**
 - actor = member ที่ผูกเสมอ · payload ระบุตัวตนเองไม่ได้
-- Pilot allowlist: `createTask`, `searchTasks`, `listTasks`, `updateProgress`, `completeTask` (`listTasks` ครอบคลุม view `delegated` และ `attention`)
+- Pilot allowlist: `createTask`, `searchTasks`, `listTasks`, `updateProgress`, `completeTask`, `getRequestStatus` (`listTasks` ครอบคลุม view `delegated` และ `attention`)
+- **Key ไม่เคยผ่าน server:** สร้างบนเครื่อง Hermes แล้วลงทะเบียนเฉพาะ hash ด้วย `registerAgentKeyHash()`
 - Host-independent: Hermes เรียก HTTPS ออกไปอย่างเดียว ไม่ต้องเปิด port · key เก็บใน macOS Keychain ของเครื่องที่รัน · ย้ายเครื่อง = ติดตั้ง key ใหม่หรือ rotate
 - Hermes ต้องสร้าง `requestId` 1 ตัวต่อ 1 คำสั่งผู้ใช้ และใช้ตัวเดิมเมื่อ retry
 

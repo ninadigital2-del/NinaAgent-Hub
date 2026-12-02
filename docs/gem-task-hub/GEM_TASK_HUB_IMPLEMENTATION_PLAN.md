@@ -1,6 +1,21 @@
 # GEM Task Hub — C. Implementation Plan (V1)
 
-**สถานะ:** Rev 2 — แก้ตาม Technical Design Review (2026-12-01) · รอ Final Approval · งาน staging (ขั้น 1–9) เริ่มได้หลัง Final Approval ส่วน production (ขั้น 10–11) ต้องผ่าน Acceptance บน staging ก่อน
+**สถานะ:** Rev 2 — **Approved** (COO, 2026-12-02: ADR-013, retention 24 เดือน, note ≥ 5 ตัวอักษร, pilot 2 สัปดาห์ COO คนเดียว, Notion Plus)
+
+## ความคืบหน้า (อัปเดต 2026-12-02)
+
+| ขั้น | สถานะ | หลักฐาน |
+|---|---|---|
+| 1 Staging DB | ✅ | Notion `GEM Task Hub (Staging)` ใต้ Projects Manager · prefix `HUBSTG` · views Inbox / Waiting / By Status |
+| 2 Rules | ✅ | `test/rules.test.js` 23 ผ่าน |
+| 3 Auth / Principal / Permissions | ✅ | `test/auth.test.js` 27 ผ่าน (รวม token ปลอม, alg none, nonce ซ้ำ, revoke, role change, agent key) |
+| 4 Idempotency / Notion / Service / Logs | ✅ | `test/service.test.js` 37 ผ่าน |
+| 5 Jobs + watchdog | ✅ | อยู่ใน service tests (#17, #27, #29, #30) |
+| 6 Deploy staging | ⏳ รอ COO | ต้องมี integration, OAuth Client ID, Script ID → `GEM_Task_Hub_API/SETUP.md` |
+| 7 Frontend | ✅ (โค้ด) | `task-hub.html/js/css` · `test/e2e.browser.js` 8 ผ่าน (desktop, iframe, iPhone) · รอใส่ API URL หลังขั้น 6 |
+| 8 Hermes | ✅ (client) | `tools/hermes-taskhub/` · `test/hermes-client.test.js` 3 ผ่าน · ทดสอบจริงหลังขั้น 6 |
+| 9 Acceptance บน staging | ⏳ | ทำร่วมกับ COO หลังขั้น 6 — ข้อที่ต้องทำบนระบบจริง: #2, #3, #15, #21, #32 (Google Sign-In จริง), #34 (สิทธิ์ Notion) |
+| 10–11 Production + Pilot | ⏳ | ขออนุมัติแยก |
 
 ---
 
