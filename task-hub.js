@@ -7,7 +7,7 @@
   // Fill in after deploying each GAS web app (see GEM_Task_Hub_API/SETUP.md).
   var API_URLS = {
     staging: '',
-    production: ''
+    production: 'https://script.google.com/macros/s/AKfycbyOMGwYwEv8q91yG2ElQCjbr0P0725h65IejsmT98v-xLXEr7asBi6mK7_i8BGIqVnr/exec'
   };
   var ENV = new URLSearchParams(location.search).get('env') === 'staging' ? 'staging' : 'production';
   var API_URL = API_URLS[ENV];
