@@ -157,3 +157,7 @@ select {
   .spinner, .btn.is-busy::before, .netbar::after { animation-duration: 2s; }
   .btn:active:not(:disabled), .card:active, .task:active, .tab:active { transform: none; }
 }
+
+/* Notification badge: red square-ish pill, white bold number. */
+.badge { display: inline-block; min-width: 20px; padding: 1px 6px; margin-left: 6px; border-radius: 6px; background: var(--red); color: #fff;
+  font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; vertical-align: 1px; }

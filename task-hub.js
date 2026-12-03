@@ -253,6 +253,7 @@
       $('boardTime').textContent = 'อัปเดต ' + fmtDate(r.data.generatedAt);
       renderBanners(r.data.banners || []);
       renderCards();
+      renderTabs();
       renderTeam(r.data.team || []);
     });
   }
@@ -273,7 +274,7 @@
       if (x[0] === 'inbox' && !data.canTriage) return;
       if (i) sum.appendChild(el('span', { class: 'sum-sep', text: '·' }));
       sum.appendChild(el('button', { class: 'sum-item' + (state.card === x[0] ? ' active' : ''), type: 'button', onclick: function () { pickCard(x[0]); } },
-        [el('span', { text: x[1] + ' ' }), el('b', { text: String(data.cards[x[0]] || 0) })]));
+        [el('span', { text: x[1] + ' ' }), x[0] === 'inbox' && data.cards.inbox ? el('span', { class: 'badge', text: String(data.cards.inbox) }) : el('b', { text: String(data.cards[x[0]] || 0) })]));
     });
     // "No owner" outside Inbox only happens when an owner was removed in Notion: show it then.
     var strayUnassigned = (data.cards.unassigned || 0) - (data.cards.inbox || 0);
@@ -322,8 +323,11 @@
   function renderTabs() {
     var tabs = clear($('tabs'));
     TABS.forEach(function (t) {
-      tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button', text: t[1],
-        onclick: function () { state.view = t[0]; state.card = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } }));
+      // Inbox tab carries a red notification badge with the count of tasks waiting to be assigned.
+      var n = t[0] === 'inbox' && state.board ? (state.board.cards.inbox || 0) : 0;
+      tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
+        onclick: function () { state.view = t[0]; state.card = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } },
+        [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
     });
   }
 
