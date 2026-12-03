@@ -238,6 +238,49 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('Inbox badge clears when opened (stays cleared after reload) and comes back for a new task', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เข้า Inbox 1' }); coo('createTask', { subject: 'เข้า Inbox 2' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.clock.install();
+    await page.goto(url);
+    const badge = page.locator('.tab:has-text("Inbox") .badge');
+    await badge.waitFor();
+    assert.strictEqual(await badge.textContent(), '2');
+    await page.click('.tab:has-text("Inbox")');
+    await badge.waitFor({ state: 'detached' });
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.reload();
+    await page.waitForSelector('.card');
+    await page.waitForTimeout(300);
+    assert.strictEqual(await badge.count(), 0, 'seen on the server, not just in this browser');
+    // Someone else adds a task; within a minute the page updates by itself.
+    env.as(IDS.ceo)('createTask', { subject: 'งานใหม่จาก CEO' });
+    await page.clock.fastForward(61000);
+    await badge.waitFor({ timeout: 5000 });
+    assert.strictEqual(await badge.textContent(), '1');
+    await page.waitForFunction(() => /มีงานใหม่เข้า Inbox 1 งาน/.test(document.getElementById('toast').textContent));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('auto update waits while a task is open, then refreshes when it closes', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'งานเดิม', ownerId: IDS.coo });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.clock.install();
+    await page.goto(url);
+    await page.click('.task');
+    await page.waitForSelector('.drawer-body h2');
+    coo('createTask', { subject: 'งานเพิ่ม', ownerId: IDS.coo });
+    await page.clock.fastForward(61000);
+    await page.waitForTimeout(500);
+    assert.strictEqual(await page.locator('.task').count(), 1, 'no refresh under an open task');
+    await page.click('#drawerClose');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2, null, { timeout: 5000 });
+    await ctx.close();
+  });
+
   console.log('E2E — mobile');
   await test('#32 mobile (iPhone) layout: capture + drawer usable, no horizontal scroll', async () => {
     const env = setup();

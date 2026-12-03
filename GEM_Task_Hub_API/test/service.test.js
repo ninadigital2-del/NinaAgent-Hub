@@ -397,5 +397,30 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(env.call('getInsights', {}, { agentKey: KEY }).error.code, 'FORBIDDEN');
   });
 
+  console.log('Inbox badge & change check');
+  await test('Inbox badge counts unseen Inbox tasks; opening Inbox clears it; a new task brings it back', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'a' }); coo('createTask', { subject: 'b' });
+    assert.strictEqual(coo('getBoard').data.inboxNew, 2);
+    assert.strictEqual(coo('markInboxSeen', {}).data.seen, 2);
+    assert.strictEqual(coo('getBoard').data.inboxNew, 0);
+    assert.strictEqual(coo('getBoard').data.cards.inbox, 2, 'total Inbox count unchanged');
+    coo('createTask', { subject: 'c' });
+    assert.strictEqual(coo('getBoard').data.inboxNew, 1);
+  });
+  await test('PM cannot mark the Inbox seen and gets no Inbox badge', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'a' });
+    assert.strictEqual(pm('markInboxSeen', {}).error.code, 'FORBIDDEN');
+    assert.strictEqual(pm('getBoard').data.inboxNew, 0);
+  });
+  await test('getVersion changes after any write and stays put otherwise', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const v1 = coo('getVersion', {}).data.version;
+    assert.strictEqual(coo('getVersion', {}).data.version, v1);
+    coo('createTask', { subject: 'a' });
+    assert.notStrictEqual(coo('getVersion', {}).data.version, v1);
+  });
+
   done();
 })();

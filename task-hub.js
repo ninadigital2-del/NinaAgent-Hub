@@ -110,8 +110,10 @@
     return function () { btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = orig; };
   }
 
-  function api(action, data, extra) {
-    netBusy(1);
+  // opts.quiet: background check — no top bar (it would flash every minute).
+  function api(action, data, extra, opts) {
+    var quiet = !!(opts && opts.quiet);
+    if (!quiet) netBusy(1);
     var body = Object.assign({ action: action, data: data || {} }, extra || {});
     var s = store.get('session');
     if (s && action !== 'login' && action !== 'loginStart') body.session = s;
@@ -123,7 +125,7 @@
       .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อไม่ได้ — ยังไม่แน่ใจว่าบันทึกหรือยัง', retryable: true } }; })
       .then(function (res) {
         clearTimeout(timer);
-        netBusy(-1);
+        if (!quiet) netBusy(-1);
         if (!res.ok && res.error && res.error.code === 'UNAUTHENTICATED' && action !== 'login') { signedOut(res.error.message); }
         return res;
       });
@@ -251,6 +253,7 @@
         return;
       }
       state.board = r.data;
+      if (r.data.version) state.version = r.data.version;
       state.boardAt = Date.parse(r.data.generatedAt) || Date.now();
       renderBoardTime();
       renderBanners(r.data.banners || []);
@@ -266,7 +269,7 @@
   var ACTION_CARDS = ['overdue', 'dueToday', 'followUpDue', 'stale'];
   var TRIAGE_CARDS = ['staleInbox'];
   var SUMMARY = [['open', 'เปิดอยู่'], ['waiting', 'รออยู่'], ['inbox', 'Inbox']];
-  function pickCard(key) { state.card = key; state.xf = null; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
+  function pickCard(key) { if (key === 'inbox' || key === 'staleInbox') markInboxSeen(); state.card = key; state.xf = null; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
 
   function renderCards() {
     var cards = clear($('cards'));
@@ -277,7 +280,8 @@
       if (x[0] === 'inbox' && !data.canTriage) return;
       if (i) sum.appendChild(el('span', { class: 'sum-sep', text: '·' }));
       sum.appendChild(el('button', { class: 'sum-item' + (state.card === x[0] ? ' active' : ''), type: 'button', onclick: function () { pickCard(x[0]); } },
-        [el('span', { text: x[1] + ' ' }), x[0] === 'inbox' && data.cards.inbox ? el('span', { class: 'badge', text: String(data.cards.inbox) }) : el('b', { text: String(data.cards[x[0]] || 0) })]));
+        [el('span', { text: x[1] + ' ' }), el('b', { text: String(data.cards[x[0]] || 0) }),
+          x[0] === 'inbox' && inboxBadge() ? el('span', { class: 'badge', title: 'งานใหม่ที่ยังไม่ได้เปิดดู', text: 'ใหม่ ' + inboxBadge() }) : null]));
     });
     // "No owner" outside Inbox only happens when an owner was removed in Notion: show it then.
     var strayUnassigned = (data.cards.unassigned || 0) - (data.cards.inbox || 0);
@@ -511,6 +515,50 @@
     }
   }
 
+  // ---------- Inbox badge (notification style) ----------
+  // Old Apps Script without inboxNew: fall back to the total, as before.
+  function inboxBadge() {
+    var b = state.board;
+    if (!b || !b.canTriage) return 0;
+    return typeof b.inboxNew === 'number' ? b.inboxNew : (b.cards.inbox || 0);
+  }
+  function markInboxSeen() {
+    if (!state.board || !state.board.canTriage || !inboxBadge()) return;
+    state.board.inboxNew = 0;          // clear right away; the server keeps it cleared
+    renderTabs(); renderCards();
+    api('markInboxSeen', {}, null, { quiet: true });
+  }
+
+  // ---------- auto update ----------
+  // Every minute while the page is visible, ask whether anything changed
+  // (one cache read on the server). If so, reload board + list in place.
+  // Never while a task or the capture form is open: then right after it closes.
+  var POLL_MS = 60000;
+  function formOpen() { return !$('drawer').hidden || !$('captureModal').hidden; }
+  function checkForChanges() {
+    if (!state.me || !state.version || document.hidden || state.polling === false) return;
+    api('getVersion', {}, null, { quiet: true }).then(function (r) {
+      if (!r.ok) { if (r.error && r.error.code === 'VALIDATION') state.polling = false; return; } // old Apps Script
+      if (r.data.version === state.version) return;
+      state.version = r.data.version;
+      if (formOpen()) { state.stale = true; return; }
+      autoRefresh();
+    });
+  }
+  function autoRefresh() {
+    state.stale = false;
+    var before = state.board ? (state.board.cards.inbox || 0) : null;
+    var y = window.scrollY;
+    loadBoard().then(function () {
+      var after = state.board ? (state.board.cards.inbox || 0) : null;
+      if (before !== null && after > before && state.board.canTriage) toast('มีงานใหม่เข้า Inbox ' + (after - before) + ' งาน');
+      if (state.view === 'inbox' && !state.card) markInboxSeen();   // already looking at it
+    });
+    var p = loadList();
+    if (p && p.then) p.then(function () { window.scrollTo(0, y); });
+  }
+  function afterFormClosed() { if (state.stale) autoRefresh(); }
+
   // ---------- list ----------
   // Tasks someone handed to me that I have not acknowledged yet → red badge on "งานของฉัน".
   function loadMyNewCount() {
@@ -525,10 +573,10 @@
     var tabs = clear($('tabs'));
     var tabList = TABS.concat(state.board && state.board.canInsights ? [INSIGHTS_TAB] : []);
     tabList.forEach(function (t) {
-      // Inbox and งานของฉัน carry a red notification badge with the count of tasks waiting to be assigned.
-      var n = t[0] === 'inbox' && state.board ? (state.board.cards.inbox || 0) : t[0] === 'my' ? (state.myNew || 0) : 0;
+      // Red badges: Inbox = new tasks not seen yet (clears on open); งานของฉัน = handed to me, not acknowledged yet.
+      var n = t[0] === 'inbox' ? inboxBadge() : t[0] === 'my' ? (state.myNew || 0) : 0;
       tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
-        onclick: function () { state.view = t[0]; state.card = null; state.xf = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } },
+        onclick: function () { state.view = t[0]; state.card = null; state.xf = null; $('searchInput').value = ''; if (t[0] === 'inbox') markInboxSeen(); renderTabs(); loadBoardHighlight(); loadList(); } },
         [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
     });
   }
@@ -592,7 +640,7 @@
     });
   }
 
-  function closeDrawer() { $('drawer').hidden = true; $('drawerShade').hidden = true; state.current = null; }
+  function closeDrawer() { var was = !$('drawer').hidden; $('drawer').hidden = true; $('drawerShade').hidden = true; state.current = null; if (was) afterFormClosed(); }
 
   function memberName(id) { var m = state.members.filter(function (x) { return x.id === id; })[0]; return m ? m.name : '—'; }
 
@@ -682,7 +730,7 @@
     ensureLookups();
     f.subject.focus();
   }
-  function closeCapture() { $('captureModal').hidden = true; }
+  function closeCapture() { var was = !$('captureModal').hidden; $('captureModal').hidden = true; if (was) afterFormClosed(); }
 
   function submitCapture(ev) {
     ev.preventDefault();
@@ -776,6 +824,8 @@
     });
     $('clearCard').addEventListener('click', function () { state.card = null; state.xf = null; state.view = 'my'; $('fOwner').value = ''; renderTabs(); loadBoardHighlight(); loadList(); });
     setInterval(renderBoardTime, 60000);
+    setInterval(checkForChanges, POLL_MS);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
     ['fStatus', 'fPriority', 'fOwner'].forEach(function (id) { $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeCapture(); closeDrawer(); } });

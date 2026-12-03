@@ -102,9 +102,35 @@ var TaskService = (function () {
     var canTeam = Permissions.has(p, 'task.read.all');
     return { cards: sum.cards, team: team, generatedAt: new Date(now).toISOString(),
       canTriage: Permissions.has(p, 'inbox.triage'), canInsights: Permissions.has(p, 'summary.team'),
+      inboxNew: Permissions.has(p, 'inbox.triage') ? inboxNew(tasks, p) : 0, version: rowsVersion(),
       upcoming: Insights.upcoming(tasks, now, cfg(), p.memberId, canTeam, names),
       banners: p.isAdmin ? Jobs.healthBanners() : [] };
   }
+
+  // ---------- Inbox "unread" badge + change check ----------
+  // The badge counts Inbox tasks this person has not seen yet: opening the
+  // Inbox tab stores the Inbox task ids it showed (per person, on the server,
+  // so phone and computer agree). Never set = every Inbox task is new.
+  function seenKey(p) { return 'INBOX_SEEN:' + p.memberId; }
+  function seenIds(p) {
+    try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(seenKey(p)) || 'null'); } catch (e) { return null; }
+  }
+  function inboxTasks(p) {
+    return workingSet().filter(function (t) { return t.status === STATUS.INBOX && Permissions.canSeeTask(p, t); });
+  }
+  function inboxNew(tasks, p) {
+    var seen = seenIds(p) || [];
+    return tasks.filter(function (t) { return t.status === STATUS.INBOX && seen.indexOf(t.pageId) === -1; }).length;
+  }
+  function markInboxSeen(p) {
+    if (!Permissions.has(p, 'inbox.triage')) throw apiError('FORBIDDEN', 'not allowed');
+    var ids = inboxTasks(p).map(function (t) { return t.pageId; }).slice(0, 200); // property value limit
+    PropertiesService.getScriptProperties().setProperty(seenKey(p), JSON.stringify(ids));
+    return { seen: ids.length };
+  }
+  // Cheap poll for the page: one cache read, no Notion call. Changes whenever
+  // the Hub (web, Hermes, Shortcuts) writes a task.
+  function getVersion() { return { version: rowsVersion() }; }
 
   // CEO/COO "ภาพรวมทีม": working set + tasks closed in the last 4 weeks.
   function getInsights(p, d) {
@@ -692,6 +718,8 @@ var TaskService = (function () {
   var READS = {
     getBoard: function (p) { return getBoard(p); },
     getInsights: getInsights,
+    getVersion: function () { return getVersion(); },
+    markInboxSeen: function (p) { return markInboxSeen(p); },
     listTasks: listTasks,
     searchTasks: searchTasks,
     getTask: getTask,
