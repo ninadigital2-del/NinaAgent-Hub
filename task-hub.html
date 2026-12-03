@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
   <link rel="stylesheet" href="task-hub.css?v=5">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=4" defer></script>
+  <script src="task-hub.js?v=5" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
@@ -92,11 +92,7 @@
           <label>Priority<select name="priority"></select></label>
           <label>Task Type<select name="taskType"><option value="">—</option></select></label>
         </div>
-        <div class="row">
-          <label>Brand<select name="brandId"><option value="">— ไม่ระบุ —</option></select></label>
-          <label>Company<select name="companyId"><option value="">— ไม่ระบุ —</option></select></label>
-        </div>
-        <label>Related Project<select name="projectId"><option value="">— ไม่ระบุ —</option></select></label>
+        <label>Brand<select name="brandId"><option value="">— ไม่ระบุ —</option></select></label>
         <label>Source Ref (ลิงก์)<input name="sourceRef" type="url" maxlength="2000"></label>
       </details>
       <p id="captureMsg" class="form-msg"></p>

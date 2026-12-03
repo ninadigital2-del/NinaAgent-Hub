@@ -461,7 +461,7 @@
     var subject = f.subject.value.trim();
     if (!subject) { $('captureMsg').textContent = 'ต้องระบุหัวข้องาน'; f.subject.focus(); return; }
     var data = { subject: subject };
-    ['ownerId', 'dueDate', 'followUpDate', 'context', 'nextAction', 'priority', 'taskType', 'brandId', 'companyId', 'projectId', 'sourceRef'].forEach(function (k) {
+    ['ownerId', 'dueDate', 'followUpDate', 'context', 'nextAction', 'priority', 'taskType', 'brandId', 'sourceRef'].forEach(function (k) {
       var v = f[k].value.trim(); if (v) data[k] = v;
     });
     if (data.priority === 'Normal') delete data.priority;
@@ -474,9 +474,10 @@
     });
   }
 
-  // Brand / Company / Project: ready-to-pick dropdowns with the full list,
-  // loaded once per page (same as the Capacity Board create-task form).
-  var LOOKUP_FIELDS = { brands: 'brandId', companies: 'companyId', projects: 'projectId' };
+  // Brand: ready-to-pick dropdown with the full list, loaded once per page
+  // (same as the Capacity Board create-task form). Company is filled in by the
+  // server from the brand; Project is not asked for.
+  var LOOKUP_FIELDS = { brands: 'brandId' };
   function fillLookup(type, items) {
     var sel = $('captureForm')[LOOKUP_FIELDS[type]];
     var keep = sel.value;
@@ -498,13 +499,6 @@
       });
     });
   }
-  // Picking a brand that belongs to exactly one company fills Company.
-  function onBrandPicked() {
-    var f = $('captureForm');
-    var b = (state.lookups && state.lookups.brands || []).filter(function (x) { return x.id === f.brandId.value; })[0];
-    if (b && b.companyIds && b.companyIds.length === 1 && !f.companyId.value) f.companyId.value = b.companyIds[0];
-  }
-
   // ---------- boot ----------
   function fillStatic() {
     STATUSES.forEach(function (s) { $('fStatus').appendChild(opt(s, s)); });
@@ -545,7 +539,6 @@
     $('newTaskBtn').addEventListener('click', openCapture);
     $('captureCancel').addEventListener('click', closeCapture);
     $('captureForm').addEventListener('submit', submitCapture);
-    $('captureForm').brandId.addEventListener('change', onBrandPicked);
     $('drawerClose').addEventListener('click', closeDrawer);
     $('drawerShade').addEventListener('click', closeDrawer);
     $('refreshBtn').addEventListener('click', function () {
