@@ -8,7 +8,7 @@ const vm = require('vm');
 const crypto = require('crypto');
 
 const SRC_DIR = path.join(__dirname, '..');
-const FILES = ['Config.js', 'Rules.js', 'Logs.js', 'OpsStore.js', 'Jwt.js', 'Principal.js',
+const FILES = ['Config.js', 'Rules.js', 'Insights.js', 'Logs.js', 'OpsStore.js', 'Jwt.js', 'Principal.js',
   'Permissions.js', 'Auth.js', 'Idempotency.js', 'NotionRepo.js', 'TaskService.js',
   'Guard.js', 'Jobs.js', 'Router.js'];
 
@@ -202,6 +202,7 @@ function makeFakeNotion(clock) {
       return v.toLowerCase().indexOf(String(filter.title.contains).toLowerCase()) !== -1;
     }
     if (filter.email) return (p.email || '').toLowerCase() === String(filter.email.equals).toLowerCase();
+    if (filter.date) { const v = p && p.date && p.date.start; if ('on_or_after' in filter.date) return !!v && v.slice(0, 10) >= filter.date.on_or_after; if ('is_empty' in filter.date) return !v; }
     if (filter.unique_id) return p.unique_id && p.unique_id.number === filter.unique_id.equals;
     if (filter.checkbox) return p.checkbox === filter.checkbox.equals;
     if (filter.relation) { const has = (p.relation || []).some(r => r.id === (filter.relation.contains || filter.relation.does_not_contain)); return 'does_not_contain' in filter.relation ? !has : has; }

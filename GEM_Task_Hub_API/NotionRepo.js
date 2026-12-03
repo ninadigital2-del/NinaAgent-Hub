@@ -12,7 +12,7 @@ var P = {
   FOLLOW_UP: 'Follow-up Date', WAITING_FOR: 'Waiting For', SOURCE: 'Source', SOURCE_REF: 'Source Ref',
   ASSIGNED_AT: 'Assigned At', ACK_AT: 'Acknowledged At', LAST_PROGRESS: 'Last Progress Update',
   PROJECT: 'Related Project', TASKS: 'Related Tasks', COMPLETION: 'Completion Note',
-  REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write'
+  REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write', CLOSED_AT: 'Closed At'
 };
 
 var NotionRepo = (function () {
@@ -109,6 +109,7 @@ var NotionRepo = (function () {
       completionNote: plain(pr[P.COMPLETION] && pr[P.COMPLETION].rich_text),
       requestId: plain(pr[P.REQUEST_ID] && pr[P.REQUEST_ID].rich_text),
       lastHubWrite: dateStart(pr[P.LAST_HUB_WRITE]),
+      closedAt: dateStart(pr[P.CLOSED_AT]),
       lastEditedTime: page.last_edited_time || null,
       lastEditedByBot: !!(page.last_edited_by && (page.last_edited_by.id === botId)),
       lastEditedById: (page.last_edited_by && page.last_edited_by.id) || '',
@@ -167,6 +168,16 @@ var NotionRepo = (function () {
     ] } }).map(toTask);
   }
 
+  // Done/Cancelled tasks closed on/after sinceDate ('YYYY-MM-DD'); tasks
+  // closed before Closed At existed are caught by last_edited_time.
+  function queryClosedSince(sinceDate, editedSinceIso) {
+    return queryAll(dbId(), { filter: { and: [
+      { or: [{ property: P.STATUS, status: { equals: STATUS.DONE } }, { property: P.STATUS, status: { equals: STATUS.CANCELLED } }] },
+      { or: [{ property: P.CLOSED_AT, date: { on_or_after: sinceDate } },
+        { timestamp: 'last_edited_time', last_edited_time: { on_or_after: editedSinceIso } }] }
+    ] } }).map(toTask);
+  }
+
   function searchBySubject(q) {
     return queryAll(dbId(), { filter: { property: P.SUBJECT, title: { contains: String(q).slice(0, 100) } } }).map(toTask);
   }
@@ -195,6 +206,6 @@ var NotionRepo = (function () {
 
   return { request: request, read: read, queryAll: queryAll, toTask: toTask, W: W,
     getTask: getTask, getTaskByPageId: getTaskByPageId, findByRequestId: findByRequestId,
-    queryWorkingSet: queryWorkingSet, searchBySubject: searchBySubject,
+    queryWorkingSet: queryWorkingSet, queryClosedSince: queryClosedSince, searchBySubject: searchBySubject,
     createTask: createTask, updateTask: updateTask, appendProgress: appendProgress, getPageRaw: getPageRaw };
 })();

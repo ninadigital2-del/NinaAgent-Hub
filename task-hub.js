@@ -32,15 +32,16 @@
     ['missingNextAction', 'ไม่มี Next Action', 'warn'], ['missingFollowUp', 'Waiting ไม่ครบ', 'alert'],
     ['invalidClosure', 'ปิดไม่มีผลลัพธ์', 'alert'], ['editedOutsideHub', 'แก้ใน Notion', 'warn']
   ];
-  var TEAM_COLS = [['open', 'เปิด'], ['overdue', 'เลยกำหนด'], ['dueToday', 'ครบวันนี้'], ['waiting', 'รอ'],
-    ['followUpDue', 'ติดตาม'], ['stale', 'ไม่คืบหน้า'], ['unacknowledged', 'ไม่รับทราบ']];
   var TABS = [['my', 'งานของฉัน'], ['delegated', 'ที่ฉันมอบหมาย'], ['attention', 'ต้องดูแล'], ['inbox', 'Inbox'],
     ['waiting', 'Waiting & Follow-up'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
   var STATUSES = ['Inbox', 'Open', 'In Progress', 'Waiting', 'Done', 'Cancelled'];
   var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
   var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
 
-  var state = { me: null, view: 'my', card: null, members: [], board: null, current: null };
+  var INSIGHTS_TAB = ['insights', '📊 ภาพรวมทีม'];
+  var DOW = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+  // xf = extra list filters set by clicking a day or a number in ภาพรวมทีม (xfLabel says what they are).
+  var state = { me: null, view: 'my', card: null, xf: null, xfLabel: '', members: [], board: null, current: null, insights: null };
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------- small DOM helpers (textContent only) ----------
@@ -243,19 +244,20 @@
       if (!r.ok) {
         state.board = null;
         clear($('cards'));
-        $('teamWrap').hidden = true;
-        $('boardTime').textContent = '';
+        $('upcomingWrap').hidden = true;
+        state.boardAt = null; renderBoardTime();
         $('boardError').textContent = 'โหลด Morning Board ไม่สำเร็จ: ' + r.error.message + ' (ไม่แสดงตัวเลขเก่า)';
         $('boardError').hidden = false;
         return;
       }
       state.board = r.data;
-      $('boardTime').textContent = 'อัปเดต ' + fmtDate(r.data.generatedAt);
+      state.boardAt = Date.parse(r.data.generatedAt) || Date.now();
+      renderBoardTime();
       renderBanners(r.data.banners || []);
       renderCards();
       renderTabs();
       loadMyNewCount();
-      renderTeam(r.data.team || []);
+      renderUpcoming();
     });
   }
 
@@ -264,7 +266,7 @@
   var ACTION_CARDS = ['overdue', 'dueToday', 'followUpDue', 'stale'];
   var TRIAGE_CARDS = ['staleInbox'];
   var SUMMARY = [['open', 'เปิดอยู่'], ['waiting', 'รออยู่'], ['inbox', 'Inbox']];
-  function pickCard(key) { state.card = key; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
+  function pickCard(key) { state.card = key; state.xf = null; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
 
   function renderCards() {
     var cards = clear($('cards'));
@@ -292,8 +294,10 @@
   }
 
   function loadBoardHighlight() {
-    $('clearCard').hidden = !state.card;
+    $('clearCard').hidden = !state.card && !state.xf;
+    $('clearCard').textContent = state.xf && state.xfLabel ? 'ล้างตัวกรอง: ' + state.xfLabel : 'ล้างตัวกรองการ์ด';
     renderCards();
+    renderUpcoming();
   }
 
   function renderBanners(list) {
@@ -304,20 +308,207 @@
     area.appendChild(box);
   }
 
-  function renderTeam(rows) {
-    var tbl = clear($('teamTable'));
-    $('teamWrap').hidden = !rows.length;
-    if (!rows.length) return;
-    var head = el('tr', {}, [el('th', { text: 'ผู้รับผิดชอบ' })].concat(TEAM_COLS.map(function (c) { return el('th', { text: c[1] }); })));
-    tbl.appendChild(el('thead', {}, [head]));
-    var body = el('tbody');
-    rows.forEach(function (r) {
-      body.appendChild(el('tr', {}, [el('td', { text: r.ownerName || '—' })].concat(TEAM_COLS.map(function (c) {
-        var v = r.counts[c[0]] || 0;
-        return el('td', { class: v && ['overdue', 'unacknowledged'].indexOf(c[0]) !== -1 ? 'hot' : '', text: String(v) });
-      }))));
+  // "อัปเดต 08:42 (5 นาทีที่แล้ว)" — ticks every minute, orange after 30 minutes.
+  function renderBoardTime() {
+    var box = $('boardTime');
+    if (!state.boardAt) { box.textContent = ''; box.classList.remove('old'); return; }
+    var mins = Math.max(0, Math.floor((Date.now() - state.boardAt) / 60000));
+    var d = new Date(state.boardAt);
+    var hhmm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    box.textContent = 'อัปเดต ' + hhmm + ' (' + (mins ? mins + ' นาทีที่แล้ว' : 'เมื่อสักครู่') + ')';
+    box.classList.toggle('old', mins > 30);
+  }
+
+  // ---------- 7 days ahead ----------
+  function upcomingMode() {
+    var u = state.board && state.board.upcoming;
+    if (!u || !u.days[0].team) return 'mine';
+    try { return localStorage.getItem('th_upMode') === 'team' ? 'team' : 'mine'; } catch (e) { return state.upMode || 'mine'; }
+  }
+  function setUpcomingMode(m) {
+    state.upMode = m;
+    try { localStorage.setItem('th_upMode', m); } catch (e) { /* private mode: keep in memory */ }
+    if (state.xf && state.xf.onDate) pickDay(state.xf.onDate); else renderUpcoming();
+  }
+  function dayLabel(date) {
+    var d = new Date(date + 'T00:00:00Z');
+    return DOW[d.getUTCDay()] + ' ' + d.getUTCDate();
+  }
+
+  function renderUpcoming() {
+    var wrap = $('upcomingWrap'), u = state.board && state.board.upcoming;
+    wrap.hidden = !(u && u.days && u.days.length);   // old Apps Script: no strip, nothing breaks
+    if (wrap.hidden) return;
+    var mode = upcomingMode(), canTeam = !!u.days[0].team;
+    var tog = clear($('upToggle'));
+    tog.hidden = !canTeam;
+    if (canTeam) [['mine', 'ของฉัน'], ['team', 'ทั้งทีม']].forEach(function (x) {
+      tog.appendChild(el('button', { type: 'button', class: 'seg-btn' + (mode === x[0] ? ' on' : ''), 'aria-pressed': String(mode === x[0]), text: x[1],
+        onclick: function () { setUpcomingMode(x[0]); } }));
     });
-    tbl.appendChild(body);
+    var strip = clear($('upStrip'));
+    u.days.forEach(function (d, i) {
+      var b = mode === 'team' ? d.team : d.mine;
+      var who = mode === 'team' && b.busiest && b.busiest.total >= u.threshold ? b.busiest : null;
+      var busy = mode === 'team' ? !!who : b.total >= u.threshold;
+      var dow = new Date(d.date + 'T00:00:00Z').getUTCDay();
+      var cls = 'day' + (i === 0 ? ' today' : '') + (dow === 0 || dow === 6 ? ' weekend' : '') + (busy ? ' busy' : '') +
+        (b.total ? '' : ' empty') + (state.xf && state.xf.onDate === d.date ? ' active' : '');
+      var tip = busy ? (who ? (who.name || 'มีคน') + ' ' + who.total + ' งาน' : 'คุณมี ' + b.total + ' งาน') : '';
+      strip.appendChild(el('button', { type: 'button', class: cls, title: tip, onclick: function () { pickDay(d.date); } }, [
+        el('span', { class: 'd', text: (i === 0 ? 'วันนี้ · ' : '') + dayLabel(d.date) }),
+        el('span', { class: 'n', text: String(b.total) }),
+        el('span', { class: 's', text: 'ครบ ' + b.due + ' · ติดตาม ' + b.followUp }),
+        busy ? el('span', { class: 'w', text: '⚠ ' + tip }) : null
+      ]));
+    });
+  }
+
+  function pickDay(date) {
+    var team = upcomingMode() === 'team';
+    state.card = null; state.view = team ? 'all' : 'my';
+    state.xf = { onDate: date }; state.xfLabel = dayLabel(date) + (team ? ' (ทั้งทีม)' : '');
+    renderTabs(); loadBoardHighlight(); loadList();
+  }
+
+  // ---------- ภาพรวมทีม (CEO/COO) ----------
+  // Every number jumps back to the task list with a matching filter.
+  function goList(o) {
+    state.view = o.view || 'all'; state.card = o.card || null;
+    state.xf = o.xf || null; state.xfLabel = o.label || '';
+    $('searchInput').value = ''; $('fStatus').value = ''; $('fPriority').value = '';
+    $('fOwner').value = o.ownerId || '';
+    renderTabs(); loadBoardHighlight(); loadList();
+    window.scrollTo(0, 0);
+  }
+
+  function loadInsights(fresh, btn) {
+    var box = clear($('insightsView'));
+    var done = busy(btn, 'กำลังโหลด...');
+    if (!btn) box.appendChild(el('p', { class: 'muted' }, [el('span', { class: 'spinner' }), ' กำลังโหลดภาพรวมทีม...']));
+    return api('getInsights', fresh ? { fresh: true } : {}).then(function (r) {
+      done();
+      if (state.view !== INSIGHTS_TAB[0]) return;
+      if (!r.ok) {   // never show old numbers
+        state.insights = null;
+        clear(box).appendChild(el('div', { class: 'error-box' }, [
+          el('span', { text: 'โหลดภาพรวมทีมไม่สำเร็จ: ' + r.error.message + ' ' }),
+          el('button', { class: 'btn', type: 'button', text: 'ลองใหม่', onclick: function (e) { loadInsights(true, e.currentTarget); } })]));
+        return;
+      }
+      state.insights = r.data;
+      renderInsights(r.data);
+    });
+  }
+
+  function num(v, o, cls) {
+    return el('button', { type: 'button', class: 'num' + (cls ? ' ' + cls : '') + (v ? '' : ' zero'), text: String(v), onclick: function () { goList(o); } });
+  }
+  function pctText(v) { return v === null || v === undefined ? '–' : v + '%'; }
+  function shortDate(d) { return Number(d.slice(8, 10)) + '/' + Number(d.slice(5, 7)); }
+
+  function bars(values, weeks, fmt) {
+    var max = Math.max.apply(null, values.map(function (v) { return v || 0; }).concat([1]));
+    return el('div', { class: 'bars' }, values.map(function (v, i) {
+      return el('div', { class: 'bar-col' + (i === values.length - 1 ? ' now' : '') }, [
+        el('span', { class: 'bv', text: v === null ? '–' : fmt(v) }),
+        el('div', { class: 'bar-track' }, [el('div', { class: 'bar', style: 'height:' + (v === null ? 0 : Math.max(4, Math.round(v / max * 100))) + '%' })]),
+        el('span', { class: 'bl', text: i === values.length - 1 ? 'สัปดาห์นี้' : shortDate(weeks[i]) })]);
+    }));
+  }
+
+  function tile(title, big, bigCls, sub, kids, onclick) {
+    return el('div', { class: 'tile' }, [
+      el('h4', { text: title }),
+      el('button', { type: 'button', class: 'tile-big ' + (bigCls || ''), text: big, onclick: onclick }),
+      sub ? el('p', { class: 'muted', text: sub }) : null].concat(kids || []));
+  }
+
+  function renderInsights(o) {
+    var box = clear($('insightsView'));
+    var sc = o.scorecard, w = o.weeks, ot = sc.onTime[3], ack = sc.ackHours[3], hy = sc.hygiene;
+    var refresh = el('button', { class: 'btn btn-refresh', type: 'button', onclick: function (e) { loadInsights(true, e.currentTarget); } },
+      [el('span', { class: 'ico', 'aria-hidden': 'true', text: '⟳' }), ' รีเฟรช']);
+    box.appendChild(el('div', { class: 'section-head' }, [el('h2', { text: 'ภาพรวมทีม' }), refresh,
+      el('span', { class: 'board-time', text: 'ข้อมูล ณ ' + fmtDate(o.generatedAt) })]));
+    box.appendChild(el('p', { class: 'muted ins-note', text: 'ใช้วัดระบบและกระจายงาน ไม่ใช่จัดอันดับคน · สัปดาห์เริ่มวันจันทร์' }));
+
+    // 1) keeping promises
+    box.appendChild(el('h3', { text: 'ทีมรักษาคำสัญญาได้ดีแค่ไหน' }));
+    var onTimeVals = sc.onTime.map(function (x) { return x.pct; });
+    var ackVals = sc.ackHours.map(function (x) { return x.hours; });
+    var hyRow = function (label, v, card) {
+      return el('button', { type: 'button', class: 'hy-row', onclick: function () { goList({ card: card }); } },
+        [el('span', { text: label }), el('b', { class: v !== null && v < 80 ? 'warn' : '', text: pctText(v) })]);
+    };
+    box.appendChild(el('div', { class: 'tiles' }, [
+      tile('ปิดงานตรงเวลา', pctText(ot.pct), ot.pct !== null && ot.pct < 80 ? 'warn' : 'good',
+        ot.total ? ot.onTime + ' จาก ' + ot.total + ' งานที่มี Due Date (สัปดาห์นี้)' : 'สัปดาห์นี้ยังไม่มีงานที่มี Due Date ปิด',
+        [bars(onTimeVals, w, function (v) { return v + '%'; })], function () { goList({ view: 'completed' }); }),
+      tile('เวลาเฉลี่ยจนกดรับทราบ', ack.hours === null ? '–' : ack.hours + ' ชม.', ack.hours !== null && ack.hours > 24 ? 'warn' : '',
+        ack.n ? 'จาก ' + ack.n + ' งานที่มอบให้คนอื่น (สัปดาห์นี้)' : 'สัปดาห์นี้ยังไม่มีงานที่ถูกรับทราบ',
+        [bars(ackVals, w, function (v) { return v + 'ช'; })], function () { goList({ card: 'acknowledgementPending' }); }),
+      tile('งานข้อมูลครบ', pctText(hy.overall), hy.overall !== null && hy.overall < 80 ? 'warn' : 'good', 'ค่าเฉลี่ยของ 4 ข้อ', [
+        el('div', { class: 'hy' }, [hyRow('มีเจ้าของ', hy.owner, 'unassigned'), hyRow('มี Next Action', hy.nextAction, 'missingNextAction'),
+          hyRow('Waiting มีวันติดตาม', hy.followUp, 'missingFollowUp'), hyRow('ปิดพร้อมผลลัพธ์ (28 วัน)', hy.outcome, 'invalidClosure')])],
+        function () { goList({ view: 'attention' }); }),
+      tile('เลยกำหนดแต่ไม่มีคนขยับ', String(sc.overdueNoAttention), sc.overdueNoAttention ? 'bad' : 'good',
+        'ไม่มีความคืบหน้าเกิน 2 วันทำการ · เป้าหมาย 0', null, function () { goList({ card: 'overdue' }); })
+    ]));
+
+    // 2) workload per person
+    box.appendChild(el('h3', { text: 'ภาระงานรายคน' }));
+    var maxOpen = Math.max.apply(null, o.people.map(function (r) { return r.open; }).concat([1]));
+    var today = state.board && state.board.upcoming ? state.board.upcoming.days[0].date : null;
+    var in7 = state.board && state.board.upcoming ? state.board.upcoming.days[6].date : null;
+    var ptbl = el('table', { class: 'table ins-table' });
+    ptbl.appendChild(el('thead', {}, [el('tr', {}, ['คน', 'งานเปิด', 'ครบใน 7 วัน', 'เลยกำหนด', 'รอรับทราบ', 'ไม่คืบหน้า', 'ปิดตรงเวลา (4 สัปดาห์)']
+      .map(function (h) { return el('th', { text: h }); }))]));
+    var pb = el('tbody');
+    o.people.forEach(function (r) {
+      var who = { ownerId: r.memberId };
+      pb.appendChild(el('tr', { class: r.busy ? 'busy' : '' }, [
+        el('td', {}, [el('div', { class: 'who' }, [el('span', { text: r.name }),
+          el('span', { class: 'load', title: r.busy ? 'มีวันที่งาน ' + r.busiestDay + ' ชิ้นใน 7 วันข้างหน้า' : '' },
+            [el('i', { style: 'width:' + Math.round(r.open / maxOpen * 100) + '%' })]),
+          r.busy ? el('span', { class: 'busy-tag', text: '⚠ วันละ ' + r.busiestDay + ' งาน' }) : null])]),
+        el('td', {}, [num(r.open, Object.assign({ card: 'open', label: r.name + ' · งานเปิด' }, who))]),
+        el('td', {}, [num(r.dueIn7, Object.assign({ card: 'open', xf: today ? { dueFrom: today, dueBefore: in7 } : null, label: r.name + ' · ครบใน 7 วัน' }, who))]),
+        el('td', {}, [num(r.overdue, Object.assign({ card: 'overdue' }, who), r.overdue ? 'hot' : '')]),
+        el('td', {}, [num(r.ackPending, Object.assign({ card: 'acknowledgementPending' }, who), r.ackPending ? 'warn' : '')]),
+        el('td', {}, [num(r.stale, Object.assign({ card: 'stale' }, who), r.stale ? 'warn' : '')]),
+        el('td', {}, [el('button', { type: 'button', class: 'num', text: pctText(r.onTime4w), onclick: function () { goList(Object.assign({ view: 'completed' }, who)); } })])
+      ]));
+    });
+    ptbl.appendChild(pb);
+    box.appendChild(el('div', { class: 'table-scroll' }, [ptbl]));
+    box.appendChild(el('p', { class: 'muted', text: 'แถบหลังชื่อ = งานเปิดเทียบคนที่มากที่สุด · สีแดง = มีวันที่งาน ≥ 3 ชิ้นใน 7 วันข้างหน้า' }));
+
+    // 3) clients to watch
+    box.appendChild(el('h3', { text: 'ลูกค้าที่ต้องจับตา' }));
+    if (!o.brands.length) {
+      box.appendChild(el('p', { class: 'muted ok-line', text: '✓ ไม่มีลูกค้าที่มีความเสี่ยงตอนนี้' }));
+    } else {
+      var btbl = el('table', { class: 'table ins-table' });
+      btbl.appendChild(el('thead', {}, [el('tr', {}, ['Brand', 'ความเสี่ยง', 'งานเปิด', 'เลยกำหนด', 'ถึงวันติดตาม', 'ครบใน 7 วัน', 'ค้างนานสุด']
+        .map(function (h) { return el('th', { text: h }); }))]));
+      var bb = el('tbody');
+      o.brands.forEach(function (b) {
+        var nm = b.name || 'Brand';
+        var xf = function (extra) { return Object.assign({ brandId: b.brandId }, extra || {}); };
+        bb.appendChild(el('tr', {}, [
+          el('td', { text: nm }),
+          el('td', {}, [el('span', { class: 'risk ' + b.risk, text: b.risk === 'high' ? 'สูง' : 'กลาง' })]),
+          el('td', {}, [num(b.open, { card: 'open', xf: xf(), label: nm })]),
+          el('td', {}, [num(b.overdue, { card: 'overdue', xf: xf(), label: nm }, b.overdue ? 'hot' : '')]),
+          el('td', {}, [num(b.followUpDue, { card: 'followUpDue', xf: xf(), label: nm }, b.followUpDue ? 'warn' : '')]),
+          el('td', {}, [num(b.dueIn7, { card: 'open', xf: xf(today ? { dueFrom: today, dueBefore: in7 } : null), label: nm + ' · ครบใน 7 วัน' })]),
+          el('td', {}, [num(b.oldestDays + ' วัน', { xf: xf(), label: nm }, b.oldestDays > 14 ? 'warn' : '')])
+        ]));
+      });
+      btbl.appendChild(bb);
+      box.appendChild(el('div', { class: 'table-scroll' }, [btbl]));
+    }
   }
 
   // ---------- list ----------
@@ -332,11 +523,12 @@
 
   function renderTabs() {
     var tabs = clear($('tabs'));
-    TABS.forEach(function (t) {
+    var tabList = TABS.concat(state.board && state.board.canInsights ? [INSIGHTS_TAB] : []);
+    tabList.forEach(function (t) {
       // Inbox and งานของฉัน carry a red notification badge with the count of tasks waiting to be assigned.
       var n = t[0] === 'inbox' && state.board ? (state.board.cards.inbox || 0) : t[0] === 'my' ? (state.myNew || 0) : 0;
       tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
-        onclick: function () { state.view = t[0]; state.card = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } },
+        onclick: function () { state.view = t[0]; state.card = null; state.xf = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } },
         [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
     });
   }
@@ -346,10 +538,16 @@
     if ($('fStatus').value) f.status = $('fStatus').value;
     if ($('fPriority').value) f.priority = $('fPriority').value;
     if ($('fOwner').value) f.ownerId = $('fOwner').value;
+    if (state.xf) Object.keys(state.xf).forEach(function (k) { f[k] = state.xf[k]; });
     return f;
   }
 
   function loadList() {
+    // ภาพรวมทีม replaces the board, filters and list.
+    var ins = state.view === INSIGHTS_TAB[0];
+    ['boardSection', 'filtersBar', 'listInfo', 'taskList'].forEach(function (id) { $(id).hidden = ins; });
+    $('insightsView').hidden = !ins;
+    if (ins) return loadInsights(false);
     var q = $('searchInput').value.trim();
     var list = clear($('taskList'));
     clear($('listInfo')).appendChild(el('span', { class: 'spinner' }));
@@ -576,7 +774,8 @@
       var done = busy($('refreshBtn'), 'กำลังโหลด...');
       Promise.all([loadBoard(), loadList()]).then(done, done);
     });
-    $('clearCard').addEventListener('click', function () { state.card = null; state.view = 'my'; renderTabs(); loadBoardHighlight(); loadList(); });
+    $('clearCard').addEventListener('click', function () { state.card = null; state.xf = null; state.view = 'my'; $('fOwner').value = ''; renderTabs(); loadBoardHighlight(); loadList(); });
+    setInterval(renderBoardTime, 60000);
     ['fStatus', 'fPriority', 'fOwner'].forEach(function (id) { $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeCapture(); closeDrawer(); } });

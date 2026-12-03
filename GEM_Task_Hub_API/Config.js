@@ -24,6 +24,10 @@ var CONFIG_DEFAULTS = {
   REQUEST_RETENTION_DAYS: 30,
   LOG_RETENTION_DAYS: 180,
   ARCHIVE_DELETE_MONTHS: 24,
+  BUSY_DAY_THRESHOLD: 3,           // tasks on one day for one person = busy (orange)
+  STALE_BRAND_DAYS: 14,            // brand at medium risk when a task is open longer
+  OVERDUE_ATTENTION_BD: 2,         // overdue + no progress this long = no attention
+  INSIGHTS_CACHE_SEC: 120,
   PERMISSIONS: {
     'task.read.all': ['CEO', 'COO'],
     'inbox.triage': ['COO'],

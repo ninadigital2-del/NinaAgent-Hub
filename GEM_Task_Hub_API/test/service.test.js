@@ -319,8 +319,11 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
   });
   await test('#30 missing scheduled job and missing trigger are detected', () => {
     const env = setup({ triggers: ['job_dailyCheck'] });
+    // Triggers installed 3h ago: hourly jobs that never ran are late, monthly retention is not.
+    env.props.TRIGGERS_INSTALLED_AT = new Date(env.clock.now - 3 * 3600000).toISOString();
     const h = env.g('Jobs').health();
     assert.ok(h.staleJobs.some(s => s.job === 'reconcile'));
+    assert.ok(!h.staleJobs.some(s => s.job === 'retention'), 'monthly job not late before its first run');
     assert.ok(h.missingTriggers.includes('job_watchdog'));
     const coo = env.as(IDS.coo);
     assert.ok(coo('getBoard').data.banners.length > 0, 'admin sees a health banner');
@@ -345,5 +348,54 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     const logs = JSON.stringify([env.tabs.Activity, env.tabs.Intake]);
     assert.ok(!logs.includes('ข้อมูลลับ') && !logs.includes('ราคาพิเศษ') && !logs.includes('ราคาลับ'));
   });
+  console.log('Morning Board v2 & ภาพรวมทีม');
+  await test('board carries 7-day strip: own view for PM, team view with busiest person for COO', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'ส่งราคา', ownerId: IDS.pm, dueDate: '2026-12-04' });
+    const pb = pm('getBoard').data;
+    assert.strictEqual(pb.upcoming.days[0].date, '2026-12-02');
+    assert.strictEqual(pb.upcoming.days[2].mine.due, 1);
+    assert.strictEqual(pb.upcoming.days[2].team, null, 'PM gets no team view');
+    assert.strictEqual(pb.canInsights, false);
+    const cb = coo('getBoard').data;
+    assert.strictEqual(cb.upcoming.days[2].mine.total, 0);
+    assert.strictEqual(cb.upcoming.days[2].team.due, 1);
+    assert.strictEqual(cb.upcoming.days[2].team.busiest.name, 'ยู้');
+    assert.strictEqual(cb.canInsights, true);
+  });
+  await test('onDate filter lists open tasks due or following up that day', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'a', ownerId: IDS.coo, dueDate: '2026-12-04' });
+    coo('createTask', { subject: 'b', ownerId: IDS.coo, dueDate: '2026-12-05' });
+    const r = coo('listTasks', { view: 'all', filters: { onDate: '2026-12-04' } }).data;
+    assert.deepStrictEqual(r.tasks.map(t => t.subject), ['a']);
+  });
+  await test('closing writes Closed At; reopening clears it', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    let t = coo('createTask', { subject: 'x', ownerId: IDS.coo }).data.task;
+    t = coo('completeTask', { taskId: t.taskId, completionNote: 'ส่งแล้ว' }).data.task;
+    assert.ok(env.notion.pages[t.pageId].properties['Closed At'].date.start);
+    t = coo('reopenTask', { taskId: t.taskId, reason: 'ลูกค้าขอแก้', expectedVersion: t.version }).data.task;
+    assert.strictEqual(env.notion.pages[t.pageId].properties['Closed At'].date, null);
+  });
+  await test('ภาพรวมทีม: CEO/COO only; PM gets FORBIDDEN', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm); const ceo = env.as(IDS.ceo);
+    assert.strictEqual(pm('getInsights', {}).error.code, 'FORBIDDEN');
+    assert.strictEqual(ceo('getInsights', {}).ok, true);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.pm, dueDate: '2026-12-04' }).data.task;
+    coo('completeTask', { taskId: t.taskId, completionNote: 'ส่งแล้ว' });
+    const o = coo('getInsights', { fresh: true }).data;
+    assert.strictEqual(o.weeks[3], '2026-11-30');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(o.scorecard.onTime[3])), { pct: 100, onTime: 1, total: 1 });
+    assert.deepStrictEqual(o.people.map(r => r.name).sort(), ['CEO', 'COO', 'ยู้', 'อ้อ'].sort());
+  });
+  await test('agent keys cannot read ภาพรวมทีม', () => {
+    const env = setup();
+    const KEY = 'c'.repeat(64);
+    env.props.AGENT_KEYS = JSON.stringify({ [env.g('Auth').sha256Hex(KEY)]: { agentId: 'hermes', memberId: IDS.coo,
+      allowedActions: ['createTask', 'searchTasks', 'listTasks', 'updateProgress', 'completeTask', 'getRequestStatus'], enabled: true } });
+    assert.strictEqual(env.call('getInsights', {}, { agentKey: KEY }).error.code, 'FORBIDDEN');
+  });
+
   done();
 })();

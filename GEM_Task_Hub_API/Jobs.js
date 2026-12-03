@@ -57,10 +57,19 @@ var Jobs = (function () {
     var out = [];
     Object.keys(JOB_SPECS).forEach(function (name) {
       var last = props().getProperty('HB_' + name + '_success');
-      var gapH = last ? (Date.now() - Date.parse(last)) / 3600000 : Infinity;
+      // A job that never ran is only late once its first window has passed
+      // since the triggers were installed (retention runs monthly).
+      var since = last || installedAt();
+      var gapH = (Date.now() - Date.parse(since)) / 3600000;
       if (gapH > JOB_SPECS[name].maxGapHours) out.push({ job: name, lastSuccess: last || null });
     });
     return out;
+  }
+
+  function installedAt() {
+    var v = props().getProperty('TRIGGERS_INSTALLED_AT');
+    if (!v) { v = new Date().toISOString(); props().setProperty('TRIGGERS_INSTALLED_AT', v); }
+    return v;
   }
 
   function missingTriggers() {
@@ -236,6 +245,7 @@ var Jobs = (function () {
     ScriptApp.newTrigger('job_repairLogs').timeBased().everyHours(1).create();
     ScriptApp.newTrigger('job_watchdog').timeBased().everyHours(1).create();
     ScriptApp.newTrigger('job_retention').timeBased().onMonthDay(1).atHour(2).inTimezone('Asia/Bangkok').create();
+    props().setProperty('TRIGGERS_INSTALLED_AT', new Date().toISOString());
     return missingTriggers();
   }
 

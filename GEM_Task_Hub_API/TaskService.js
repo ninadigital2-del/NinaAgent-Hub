@@ -99,8 +99,40 @@ var TaskService = (function () {
       if (Permissions.has(p, 'summary.team') || ownerId === p.memberId) team.push({ ownerId: ownerId, ownerName: names[ownerId] || '', counts: sum.byOwner[ownerId] });
     });
     team.sort(function (a, b) { return (b.counts.overdue - a.counts.overdue) || (b.counts.open - a.counts.open); });
+    var canTeam = Permissions.has(p, 'task.read.all');
     return { cards: sum.cards, team: team, generatedAt: new Date(now).toISOString(),
-      canTriage: Permissions.has(p, 'inbox.triage'), banners: p.isAdmin ? Jobs.healthBanners() : [] };
+      canTriage: Permissions.has(p, 'inbox.triage'), canInsights: Permissions.has(p, 'summary.team'),
+      upcoming: Insights.upcoming(tasks, now, cfg(), p.memberId, canTeam, names),
+      banners: p.isAdmin ? Jobs.healthBanners() : [] };
+  }
+
+  // CEO/COO "ภาพรวมทีม": working set + tasks closed in the last 4 weeks.
+  function getInsights(p, d) {
+    if (!Permissions.has(p, 'summary.team')) throw apiError('FORBIDDEN', 'ไม่มีสิทธิ์ดูภาพรวมทีม');
+    var c = CacheService.getScriptCache();
+    var key = 'insights:' + rowsVersion() + ':' + p.memberId;
+    if (d.fresh) {
+      var throttle = 'insights:fresh:' + p.memberId;
+      if (!c.get(throttle)) { c.remove(key); c.put(throttle, '1', 30); }
+    }
+    var hit = c.get(key);
+    if (hit) return JSON.parse(hit);
+    var now = Date.now();
+    var since = Rules.addDays(Insights.weekStart(Rules.localDate(now, cfg())), -21);
+    var byId = {};
+    markDuplicates(workingSet()).forEach(function (t) { byId[t.pageId] = t; });
+    NotionRepo.queryClosedSince(since, new Date(now - 35 * 86400000).toISOString()).forEach(function (t) { byId[t.pageId] = t; });
+    var tasks = Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (t) { return Permissions.canSeeTask(p, t); });
+    var pilot = Config.list('PILOT_MEMBER_IDS');
+    var members = Principal.listActiveMembers().filter(function (m) { return !pilot.length || pilot.indexOf(m.id) !== -1; })
+      .map(function (m) { return { id: m.id, name: m.nickname }; });
+    var brandNames = {};
+    try { lookup(p, { type: 'brands' }).items.forEach(function (b) { brandNames[b.id] = b.name; }); } catch (e) { /* names optional */ }
+    var out = Insights.overview(tasks, now, cfg(), members, brandNames);
+    out.generatedAt = new Date(now).toISOString();
+    var s = JSON.stringify(out);
+    if (s.length < 95000) c.put(key, s, cfg().INSIGHTS_CACHE_SEC);
+    return out;
   }
 
   function inView(t, v, p, flags) {
@@ -135,6 +167,12 @@ var TaskService = (function () {
     if (f.priority && t.priority !== f.priority) return false;
     if (f.taskType && t.taskType !== f.taskType) return false;
     if (f.dueBefore && (!t.dueDate || t.dueDate.slice(0, 10) > f.dueBefore)) return false;
+    if (f.dueFrom && (!t.dueDate || t.dueDate.slice(0, 10) < f.dueFrom)) return false;
+    if (f.onDate) {
+      if (Rules.isClosed(t)) return false;
+      var c = cfg();
+      if (Insights.dayOf(t.dueDate, c) !== f.onDate && Insights.dayOf(t.followUpDate, c) !== f.onDate) return false;
+    }
     return true;
   }
 
@@ -618,6 +656,7 @@ var TaskService = (function () {
       var props = {}, intended = { status: target, completionNote: String(note).trim() };
       props[P.STATUS] = W.status(target);
       props[P.COMPLETION] = W.text(String(note).trim());
+      props[P.CLOSED_AT] = W.date(nowIso());
       return { task: applyPatch(t, props, intended), before: t };
     });
   }
@@ -632,6 +671,7 @@ var TaskService = (function () {
     var props = {}, intended = { status: status };
     props[P.STATUS] = W.status(status);
     props[P.LAST_PROGRESS] = W.date(nowIso());
+    props[P.CLOSED_AT] = W.date(null);
     return { task: applyPatch(t, props, intended), before: t };
   });
 
@@ -651,6 +691,7 @@ var TaskService = (function () {
 
   var READS = {
     getBoard: function (p) { return getBoard(p); },
+    getInsights: getInsights,
     listTasks: listTasks,
     searchTasks: searchTasks,
     getTask: getTask,
