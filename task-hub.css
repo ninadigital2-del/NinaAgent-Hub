@@ -267,3 +267,17 @@ tr.busy .load i { background: var(--red); }
 .task .right .due.none { color: var(--muted); font-weight: 400; }
 .task .right .made { color: var(--muted); font-size: 11px; }
 @media (max-width: 640px) { .task .meta { grid-column: 1; } .task .right { grid-column: 1; grid-row: auto; justify-content: flex-start; flex-direction: row; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; } }
+
+/* Client Visible: dark, clearly readable label; usable only once a brand is picked */
+.brand-row { align-items: flex-end; }
+.client-visible { flex: 0 1 auto !important; cursor: pointer; }
+.cv-box { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--text); border-radius: 8px; background-color: #fff; }
+.cv-box input { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: var(--text); cursor: pointer; }
+.cv-text { color: var(--text); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.cv-hint { color: var(--text-2); font-size: 11px; white-space: nowrap; }
+.client-visible.is-disabled { cursor: not-allowed; }
+.client-visible.is-disabled .cv-box { border-color: var(--line); background-color: var(--bg); }
+.client-visible.is-disabled .cv-text, .client-visible.is-disabled input { opacity: .45; }
+.client-visible.is-disabled input { cursor: not-allowed; }
+.client-visible:not(.is-disabled) .cv-hint { display: none; }
+.cv-yes { color: var(--text); font-weight: 700; }

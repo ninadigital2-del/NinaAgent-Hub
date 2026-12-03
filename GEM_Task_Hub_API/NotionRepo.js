@@ -12,7 +12,8 @@ var P = {
   FOLLOW_UP: 'Follow-up Date', WAITING_FOR: 'Waiting For', SOURCE: 'Source', SOURCE_REF: 'Source Ref',
   ASSIGNED_AT: 'Assigned At', ACK_AT: 'Acknowledged At', LAST_PROGRESS: 'Last Progress Update',
   PROJECT: 'Related Project', TASKS: 'Related Tasks', COMPLETION: 'Completion Note',
-  REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write', CLOSED_AT: 'Closed At'
+  REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write', CLOSED_AT: 'Closed At',
+  CLIENT_VISIBLE: 'Client Visible'
 };
 
 var NotionRepo = (function () {
@@ -110,6 +111,7 @@ var NotionRepo = (function () {
       requestId: plain(pr[P.REQUEST_ID] && pr[P.REQUEST_ID].rich_text),
       lastHubWrite: dateStart(pr[P.LAST_HUB_WRITE]),
       closedAt: dateStart(pr[P.CLOSED_AT]),
+      clientVisible: !!(pr[P.CLIENT_VISIBLE] && pr[P.CLIENT_VISIBLE].checkbox),
       lastEditedTime: page.last_edited_time || null,
       lastEditedByBot: !!(page.last_edited_by && (page.last_edited_by.id === botId)),
       lastEditedById: (page.last_edited_by && page.last_edited_by.id) || '',
@@ -128,7 +130,8 @@ var NotionRepo = (function () {
     rel: function (id) { return { relation: id ? [{ id: id }] : [] }; },
     rels: function (ids) { return { relation: (ids || []).map(function (id) { return { id: id }; }) }; },
     date: function (s) { return { date: s ? { start: s } : null }; },
-    url: function (s) { return { url: s || null }; }
+    url: function (s) { return { url: s || null }; },
+    check: function (b) { return { checkbox: !!b }; }
   };
 
   // ---------- task operations ----------

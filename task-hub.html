@@ -8,9 +8,9 @@
   <meta name="referrer" content="no-referrer">
   <title>GEM Task Hub</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=10">
+  <link rel="stylesheet" href="task-hub.css?v=11">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=11" defer></script>
+  <script src="task-hub.js?v=12" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
@@ -85,6 +85,10 @@
     <form id="captureForm" class="modal-card" novalidate>
       <h2 id="captureTitle">บันทึกงานใหม่</h2>
       <label><span>หัวข้อ <span class="req">*</span></span><input name="subject" required maxlength="500" autocomplete="off"></label>
+      <div class="row brand-row">
+        <label>แบรนด์<select name="brandId"><option value="">— ไม่ระบุ —</option></select></label>
+        <label class="client-visible is-disabled" id="cvLabel"><span class="cv-box"><input type="checkbox" name="clientVisible" disabled><span class="cv-text">ให้ลูกค้าเห็น</span><small class="cv-hint">(เลือกแบรนด์ก่อน)</small></span></label>
+      </div>
       <div class="row">
         <label>ผู้รับผิดชอบ<select name="ownerId"><option value="">— ยังไม่ระบุ (Inbox) —</option></select></label>
         <label>Due Date<input name="dueDate" type="date"></label>
@@ -98,7 +102,6 @@
           <label>Priority<select name="priority"></select></label>
           <label>Task Type<select name="taskType"><option value="">—</option></select></label>
         </div>
-        <label>Brand<select name="brandId"><option value="">— ไม่ระบุ —</option></select></label>
         <label>Source Ref (ลิงก์)<input name="sourceRef" type="url" maxlength="2000"></label>
       </details>
       <p id="captureMsg" class="form-msg"></p>

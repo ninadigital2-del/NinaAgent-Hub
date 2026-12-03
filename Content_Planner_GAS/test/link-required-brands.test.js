@@ -42,8 +42,8 @@ test('multiple comma-separated brands are trimmed and returned', () => {
 test('the brands API action includes linkRequiredBrands alongside brands', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'Code.gs'), 'utf8');
   assert.ok(
-    src.includes("if (action === 'brands') return jsonResponse({ success: true, brands: listBrands(), linkRequiredBrands: getLinkRequiredBrands() });"),
-    "doGet's 'brands' action must attach linkRequiredBrands to the same response, not a separate endpoint"
+    src.includes("if (action === 'brands') return { success: true, brands: listBrands(), linkRequiredBrands: getLinkRequiredBrands() };"),
+    "the team 'brands' read must attach linkRequiredBrands to the same response, not a separate endpoint"
   );
 });
 

@@ -1784,14 +1784,18 @@ function pushPostsToContentPlanner(body) {
     const res = UrlFetchApp.fetch(url, {
       method: 'post',
       contentType: 'text/plain;charset=utf-8',
-      payload: JSON.stringify({ action: 'bulkCreate', items: items }),
+      // The planner only accepts this import with its service key (Script
+      // Property CONTENT_PLANNER_SERVICE_KEY = the planner's PLANNER_SERVICE_KEY).
+      payload: JSON.stringify({ action: 'bulkCreate', items: items,
+        serviceKey: PropertiesService.getScriptProperties().getProperty('CONTENT_PLANNER_SERVICE_KEY') || undefined }),
       muteHttpExceptions: true,
       followRedirects: true
     });
     let json = null;
     try { json = JSON.parse(res.getContentText()); } catch (e) { json = null; }
     if (!json || !json.success) {
-      const why = (json && json.error) || ('HTTP ' + res.getResponseCode());
+      let why = (json && json.error) || ('HTTP ' + res.getResponseCode());
+      if (/^AUTH_/.test(String(why))) why = 'Content Planner ไม่รับคำขอ — ตั้งค่า CONTENT_PLANNER_SERVICE_KEY ใน Script Properties ให้ตรงกับ PLANNER_SERVICE_KEY ของ Content Planner';
       return { ok: false, error: 'ส่งเข้า Content Planner ไม่สำเร็จ: ' + why };
     }
     return { ok: true, createdCount: (json.items || []).length };

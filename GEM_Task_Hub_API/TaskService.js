@@ -11,7 +11,7 @@ var ATTENTION_FLAGS = ['overdue', 'followUpDue', 'stale', 'unassigned', 'staleIn
   'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate'];
 // Fields safe to copy into the Activity log (no free text).
 var SAFE_LOG_FIELDS = ['status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType',
-  'brandId', 'companyId', 'projectId', 'acknowledgedAt'];
+  'brandId', 'companyId', 'projectId', 'acknowledgedAt', 'clientVisible'];
 // Same lists and filters as the Capacity Board create-task form.
 var SERVICE_TYPE_BRAND_MANAGEMENT_ID = '2f09dccd-181d-8059-b2a6-cfa7b4a18b1e';
 var LOOKUP_DBS = {
@@ -25,6 +25,8 @@ var LOOKUP_DBS = {
       { property: 'Service Type', relation: { does_not_contain: SERVICE_TYPE_BRAND_MANAGEMENT_ID } }
     ] } }
 };
+
+var NEED_BRAND = 'ต้องเลือกแบรนด์ก่อน จึงจะให้ลูกค้าเห็นงานนี้ได้';
 
 var TaskService = (function () {
   var W = NotionRepo.W;
@@ -73,7 +75,7 @@ var TaskService = (function () {
       taskType: t.taskType, priority: t.priority, companyId: t.companyId, brandId: t.brandId, projectId: t.projectId,
       relatedTaskIds: t.relatedTaskIds, context: t.context, nextAction: t.nextAction, dueDate: t.dueDate,
       followUpDate: t.followUpDate, waitingFor: t.waitingFor, completionNote: t.completionNote,
-      source: t.source, sourceRef: t.sourceRef, version: t.version, flags: flags,
+      source: t.source, sourceRef: t.sourceRef, clientVisible: !!t.clientVisible, version: t.version, flags: flags,
       editedBy: flags.indexOf('editedOutsideHub') !== -1 ? (names[t.lastEditedById] || 'Notion') : '',
       can: { write: Permissions.canWrite(p, t), acknowledge: Permissions.canAcknowledge(p, t) && Rules.acknowledgementPending(t) }
     };
@@ -308,6 +310,37 @@ var TaskService = (function () {
     return { items: items };
   }
 
+  // ---------- Content Planner feed ----------
+  // Tasks of one brand for the Content Planner (agent key only). The planner
+  // passes clientOnly for a client share link: then only tasks marked
+  // Client Visible come back, with no internal fields at all.
+  var CLIENT_DONE_DAYS = 14;
+  function brandTasks(p, d) {
+    if (p.via !== 'agent') throw apiError('FORBIDDEN', 'not allowed');
+    var name = String(d.brand || '').trim().toLowerCase(), clientOnly = !!d.clientOnly;
+    var all = !name && d.allBrands === true && !clientOnly; // team view with no brand filter
+    if (!name && !all) throw apiError('VALIDATION', 'brand required');
+    var brands = lookup(p, { type: 'brands' }).items, brandNames = {};
+    brands.forEach(function (b) { brandNames[b.id] = b.name; });
+    var ids = all ? Object.keys(brandNames) : brands.filter(function (b) { return b.name.trim().toLowerCase() === name; })
+      .map(function (b) { return b.id; });
+    if (!ids.length) return { brandFound: false, tasks: [] };
+    var now = Date.now(), names = memberNames();
+    var since = new Date(now - CLIENT_DONE_DAYS * 86400000).toISOString();
+    var tasks = workingSet().filter(function (t) {
+      if (ids.indexOf(t.brandId) === -1) return false;
+      if (Rules.isClosed(t) && String(t.closedAt || t.lastEditedTime || '') < since) return false;
+      if (clientOnly) return t.clientVisible && t.status !== STATUS.CANCELLED;
+      return true;
+    }).map(function (t) {
+      if (clientOnly) return { taskId: t.taskId, subject: t.subject, status: t.status, dueDate: t.dueDate, closedAt: t.closedAt };
+      return { taskId: t.taskId, subject: t.subject, status: t.status, brand: brandNames[t.brandId] || '', dueDate: t.dueDate, followUpDate: t.followUpDate,
+        waitingFor: t.waitingFor, ownerName: names[t.ownerId] || '', clientVisible: !!t.clientVisible,
+        createdAt: t.createdAt, closedAt: t.closedAt, flags: Rules.computeFlags(t, now, cfg()) };
+    });
+    return { brandFound: true, tasks: tasks };
+  }
+
   function getRequestStatus(p, d) {
     if (!Idempotency.validRequestId(d.requestId) || !d.action) throw apiError('VALIDATION', 'requestId/action required');
     var rec = Idempotency.lookup(Idempotency.keyFor(p.memberId, d.action, d.requestId));
@@ -330,7 +363,7 @@ var TaskService = (function () {
 
   function diffFields(before, after) {
     var keys = ['subject', 'status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType', 'brandId',
-      'companyId', 'projectId', 'context', 'nextAction', 'waitingFor', 'completionNote', 'acknowledgedAt', 'lastProgressAt', 'sourceRef'];
+      'companyId', 'projectId', 'context', 'nextAction', 'waitingFor', 'completionNote', 'acknowledgedAt', 'lastProgressAt', 'sourceRef', 'clientVisible'];
     return keys.filter(function (k) { return JSON.stringify((before || {})[k]) !== JSON.stringify((after || {})[k]); });
   }
 
@@ -493,6 +526,10 @@ var TaskService = (function () {
     if (d.dueDate) props[P.DUE] = W.date(d.dueDate);
     if (d.followUpDate) props[P.FOLLOW_UP] = W.date(d.followUpDate);
     if (d.sourceRef) props[P.SOURCE_REF] = W.url(String(d.sourceRef).slice(0, 2000));
+    if (d.clientVisible) {
+      if (!d.brandId) throw apiError('VALIDATION', NEED_BRAND);
+      props[P.CLIENT_VISIBLE] = W.check(true);
+    }
     return props;
   }
 
@@ -572,6 +609,14 @@ var TaskService = (function () {
       props[P.TASKS] = W.rels(d.relatedTaskIds);
     }
     if (d.sourceRef !== undefined) props[P.SOURCE_REF] = W.url(d.sourceRef);
+    // Client Visible needs a brand: the Content Planner shows tasks per brand.
+    // Clearing the brand also hides the task from the client.
+    var brandAfter = d.brandId !== undefined ? (d.brandId || null) : t.brandId;
+    if (d.clientVisible !== undefined || (!brandAfter && t.clientVisible)) {
+      var visible = d.clientVisible !== undefined ? !!d.clientVisible : false;
+      if (visible && !brandAfter) throw apiError('VALIDATION', NEED_BRAND);
+      props[P.CLIENT_VISIBLE] = W.check(visible); intended.clientVisible = visible;
+    }
     // "Reviewed" clears editedOutsideHub (new Last Hub Write) — needs a note.
     if (d.markReviewed) {
       if (blank(d.note)) throw apiError('VALIDATION', 'ต้องระบุบันทึกการตรวจ');
@@ -724,7 +769,9 @@ var TaskService = (function () {
     searchTasks: searchTasks,
     getTask: getTask,
     lookup: lookup,
-    getRequestStatus: getRequestStatus
+    getRequestStatus: getRequestStatus,
+    brandTasks: brandTasks,
+    whoami: function (p) { if (p.via !== 'session') throw apiError('FORBIDDEN', 'not allowed'); return { me: Auth.publicMe(p) }; }
   };
 
   function handle(p, req) {

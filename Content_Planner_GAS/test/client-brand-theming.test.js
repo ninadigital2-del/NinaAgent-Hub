@@ -96,7 +96,8 @@ test('doGet source: action=theme lives inside the verified client branch, after 
 test('doGet source: action=theme is unreachable from the admin (non-client-link) branch', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
   const doGetBody = src.slice(src.indexOf('function doGet'), src.indexOf('function doPost'));
-  const clientBranchEnd = doGetBody.indexOf("if (action === 'list') return jsonResponse({ success: true, items: listContent() });");
+  const clientBranchEnd = doGetBody.indexOf("return jsonResponse({ success: false, error: 'AUTH_REQUIRED' });");
+  assert.ok(clientBranchEnd !== -1, 'the admin GET branch must exist');
   const adminBranch = doGetBody.slice(clientBranchEnd);
   assert.ok(!adminBranch.includes('getClientTheme_'), 'the admin branch must never call getClientTheme_ directly');
 });

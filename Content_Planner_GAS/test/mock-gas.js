@@ -134,12 +134,19 @@ function loadCodeGs(contentRows) {
       formatDate(date) { return date.toISOString(); },
       // Real HMAC-SHA256, same as Apps Script's own, so signClientLink_'s
       // signatures in tests match what production would actually produce.
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      Charset: { UTF_8: 'utf8' },
+      computeDigest(alg, value) {
+        const crypto = require('crypto');
+        return Array.from(crypto.createHash('sha256').update(value, 'utf8').digest()).map(b => (b > 127 ? b - 256 : b));
+      },
       computeHmacSha256Signature(payload, key) {
         const crypto = require('crypto');
         const mac = crypto.createHmac('sha256', key).update(payload, 'utf8').digest();
         return Array.from(mac).map(b => (b > 127 ? b - 256 : b)); // signed bytes, like Apps Script
       },
     },
+    CacheService: (() => { const store = {}; const c = { get: k => (k in store ? store[k] : null), put: (k, v) => { store[k] = v; }, remove: k => { delete store[k]; }, _store: store }; return { getScriptCache: () => c }; })(),
     Logger: { log() {} },
     ContentService: { createTextOutput: () => ({ setMimeType: () => ({}) }), MimeType: { JSON: 'JSON' } },
     ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ atHour: () => ({ nearMinute: () => ({ everyDays: () => ({ inTimezone: () => ({ create() {} } ) }) }) }) }) }) },
