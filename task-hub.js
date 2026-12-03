@@ -257,17 +257,34 @@
     });
   }
 
+  // Big cards = things to act on this morning. Context counts (open / waiting /
+  // inbox) sit on one small summary line above them.
+  var ACTION_CARDS = ['overdue', 'dueToday', 'followUpDue', 'stale'];
+  var TRIAGE_CARDS = ['staleInbox'];
+  var SUMMARY = [['open', 'เปิดอยู่'], ['waiting', 'รออยู่'], ['inbox', 'Inbox']];
+  function pickCard(key) { state.card = key; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
+
   function renderCards() {
     var cards = clear($('cards'));
+    var sum = clear($('summaryLine'));
     var data = state.board;
     if (!data) return;
+    SUMMARY.forEach(function (x, i) {
+      if (x[0] === 'inbox' && !data.canTriage) return;
+      if (i) sum.appendChild(el('span', { class: 'sum-sep', text: '·' }));
+      sum.appendChild(el('button', { class: 'sum-item' + (state.card === x[0] ? ' active' : ''), type: 'button', onclick: function () { pickCard(x[0]); } },
+        [el('span', { text: x[1] + ' ' }), el('b', { text: String(data.cards[x[0]] || 0) })]));
+    });
+    // "No owner" outside Inbox only happens when an owner was removed in Notion: show it then.
+    var strayUnassigned = (data.cards.unassigned || 0) - (data.cards.inbox || 0);
     CARDS.forEach(function (c) {
       var key = c[0], n = data.cards[key] || 0;
-      var alwaysShow = ['open', 'overdue', 'dueToday', 'waiting', 'followUpDue', 'stale'].indexOf(key) !== -1 ||
-        (data.canTriage && ['inbox', 'staleInbox', 'unassigned'].indexOf(key) !== -1);
+      if (key === 'open' || key === 'waiting' || key === 'inbox') return;
+      if (key === 'unassigned') n = Math.max(0, strayUnassigned);
+      var alwaysShow = ACTION_CARDS.indexOf(key) !== -1 || (data.canTriage && TRIAGE_CARDS.indexOf(key) !== -1);
       if (!n && !alwaysShow) return;
       cards.appendChild(el('button', { class: 'card ' + (n ? c[2] : 'zero') + (state.card === key ? ' active' : ''), type: 'button',
-        onclick: function () { state.card = key; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); } },
+        onclick: function () { pickCard(key); } },
         [el('span', { class: 'n', text: String(n) }), el('span', { class: 'l', text: c[1] })]));
     });
   }
@@ -335,8 +352,8 @@
   }
 
   function flagChips(flags) {
-    return (flags || []).filter(function (f) { return FLAG_LABELS[f]; }).map(function (f) {
-      return el('span', { class: 'flag' + (HOT_FLAGS.indexOf(f) !== -1 ? ' hot' : ''), text: FLAG_LABELS[f] });
+    return (flags || []).filter(function (f) { return FLAG_LABELS[f] && f !== 'unassigned'; /* the row already says ยังไม่มีเจ้าของ */ }).map(function (f) {
+      return el('span', { class: 'flag' + (HOT_FLAGS.indexOf(f) !== -1 ? ' hot' : ''), text: (HOT_FLAGS.indexOf(f) !== -1 ? '⚠ ' : '') + FLAG_LABELS[f] });
     });
   }
 
