@@ -384,6 +384,28 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('rows show Due in Thai plus when the task was created; the task view shows สร้างเมื่อ', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'มีกำหนด', ownerId: IDS.coo, nextAction: 'x', dueDate: '2026-12-05' });
+    coo('createTask', { subject: 'ไม่มีกำหนด', ownerId: IDS.coo, nextAction: 'x' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    const rows = await page.$$eval('.task', els => els.map(e => ({ due: e.querySelector('.due').textContent, made: (e.querySelector('.made') || {}).textContent || '' })));
+    const withDue = rows.find(r => /Due/.test(r.due));
+    assert.strictEqual(withDue.due, 'Due 5 ธ.ค. 2569');
+    assert.ok(rows.some(r => r.due === 'ไม่มี Due'));
+    rows.forEach(r => assert.match(r.made, /^สร้าง/));
+    const heights = await page.$$eval('.task', els => els.map(e => Math.round(e.getBoundingClientRect().height)));
+    assert.ok(Math.max(...heights) <= 72, 'rows stay compact: ' + heights);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-created.png') });
+    await page.click('.task');
+    await page.waitForSelector('.drawer-body h2');
+    assert.match(await page.locator('.kv').textContent(), /สร้างเมื่อ\d+ [ก-๙.]+ 25\d\d \d\d:\d\d/);
+    await ctx.close();
+  });
+
   console.log('E2E — mobile');
   await test('#32 mobile (iPhone) layout: capture + drawer usable, no horizontal scroll', async () => {
     const env = setup();

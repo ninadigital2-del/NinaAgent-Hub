@@ -259,3 +259,11 @@ tr.busy .load i { background: var(--red); }
 /* ภาพรวมทีม: a management view, set apart at the right end of the tab row. */
 .tab-insights { margin-left: auto; color: var(--primary); font-weight: 500; }
 @media (max-width: 640px) { .tab-insights { margin-left: 0; } }
+
+/* Row dates: Due on top, created date + age below in quiet grey. */
+.task .right { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; grid-column: 2; grid-row: 1 / span 2; }
+.task .meta { grid-column: 1; }   /* dates sit beside both lines, so rows stay the same height */
+.task .right .due { color: var(--text-2); font-weight: 500; }
+.task .right .due.none { color: var(--muted); font-weight: 400; }
+.task .right .made { color: var(--muted); font-size: 11px; }
+@media (max-width: 640px) { .task .meta { grid-column: 1; } .task .right { grid-column: 1; grid-row: auto; justify-content: flex-start; flex-direction: row; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; } }
