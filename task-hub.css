@@ -69,10 +69,24 @@ h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
 .task .right { text-align: right; font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .task-id { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--text-2); }
 .status { font-size: 12px; border-radius: 6px; padding: 1px 6px; background: var(--blue-bg); color: var(--primary); }
-.status.Done { background: var(--green-bg); color: var(--green); } .status.Cancelled { background: #f1f5f9; color: var(--text-2); }
-.status.Waiting { background: var(--amber-bg); color: var(--amber); } .status.Inbox { background: #f1f5f9; color: var(--text-2); }
-.flag { font-size: 11px; border-radius: 6px; padding: 1px 6px; background: var(--amber-bg); color: var(--amber); }
-.flag.hot { background: var(--red-bg); color: var(--red); }
+/* Each status its own colour: Inbox sky · Open indigo · In Progress blue · Waiting amber · Done green · Cancelled grey struck. */
+.status { font-weight: 500; border: 1px solid transparent; }
+.status.Inbox { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
+.status.Open { background: var(--blue-bg); color: var(--primary); border-color: #c7d2fe; }
+.status.InProgress { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+.status.Waiting { background: var(--amber-bg); color: var(--amber); border-color: #fde68a; }
+.status.Done { background: var(--green-bg); color: var(--green); border-color: #a7f3d0; }
+.status.Cancelled { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; text-decoration: line-through; }
+.flag { font-size: 11px; border-radius: 6px; padding: 1px 6px; background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; font-weight: 500; }
+.flag.hot { background: var(--red-bg); color: var(--red); border-color: #fecaca; }
+
+.summary-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 8px; color: var(--text-2); font-size: 13px; }
+.sum-item { font: inherit; background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; cursor: pointer; color: inherit; transition: transform .08s ease, border-color .15s ease; }
+.sum-item:hover { border-color: var(--line); background: var(--card); }
+.sum-item:active { transform: scale(.97); }
+.sum-item.active { border-color: var(--primary); color: var(--primary); }
+.sum-item b { color: var(--text); font-weight: 600; }
+.sum-sep { color: var(--muted); }
 
 .shade { position: fixed; inset: 0; background: rgba(15, 23, 42, .25); z-index: 20; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--card); z-index: 30; box-shadow: -8px 0 24px rgba(15, 23, 42, .1); display: flex; flex-direction: column; }
@@ -143,3 +157,7 @@ select {
   .spinner, .btn.is-busy::before, .netbar::after { animation-duration: 2s; }
   .btn:active:not(:disabled), .card:active, .task:active, .tab:active { transform: none; }
 }
+
+/* Notification badge: red square-ish pill, white bold number. */
+.badge { display: inline-block; min-width: 20px; padding: 1px 6px; margin-left: 6px; border-radius: 6px; background: var(--red); color: #fff;
+  font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; vertical-align: 1px; }

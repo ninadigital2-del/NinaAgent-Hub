@@ -253,21 +253,40 @@
       $('boardTime').textContent = 'อัปเดต ' + fmtDate(r.data.generatedAt);
       renderBanners(r.data.banners || []);
       renderCards();
+      renderTabs();
+      loadMyNewCount();
       renderTeam(r.data.team || []);
     });
   }
 
+  // Big cards = things to act on this morning. Context counts (open / waiting /
+  // inbox) sit on one small summary line above them.
+  var ACTION_CARDS = ['overdue', 'dueToday', 'followUpDue', 'stale'];
+  var TRIAGE_CARDS = ['staleInbox'];
+  var SUMMARY = [['open', 'เปิดอยู่'], ['waiting', 'รออยู่'], ['inbox', 'Inbox']];
+  function pickCard(key) { state.card = key; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
+
   function renderCards() {
     var cards = clear($('cards'));
+    var sum = clear($('summaryLine'));
     var data = state.board;
     if (!data) return;
+    SUMMARY.forEach(function (x, i) {
+      if (x[0] === 'inbox' && !data.canTriage) return;
+      if (i) sum.appendChild(el('span', { class: 'sum-sep', text: '·' }));
+      sum.appendChild(el('button', { class: 'sum-item' + (state.card === x[0] ? ' active' : ''), type: 'button', onclick: function () { pickCard(x[0]); } },
+        [el('span', { text: x[1] + ' ' }), x[0] === 'inbox' && data.cards.inbox ? el('span', { class: 'badge', text: String(data.cards.inbox) }) : el('b', { text: String(data.cards[x[0]] || 0) })]));
+    });
+    // "No owner" outside Inbox only happens when an owner was removed in Notion: show it then.
+    var strayUnassigned = (data.cards.unassigned || 0) - (data.cards.inbox || 0);
     CARDS.forEach(function (c) {
       var key = c[0], n = data.cards[key] || 0;
-      var alwaysShow = ['open', 'overdue', 'dueToday', 'waiting', 'followUpDue', 'stale'].indexOf(key) !== -1 ||
-        (data.canTriage && ['inbox', 'staleInbox', 'unassigned'].indexOf(key) !== -1);
+      if (key === 'open' || key === 'waiting' || key === 'inbox') return;
+      if (key === 'unassigned') n = Math.max(0, strayUnassigned);
+      var alwaysShow = ACTION_CARDS.indexOf(key) !== -1 || (data.canTriage && TRIAGE_CARDS.indexOf(key) !== -1);
       if (!n && !alwaysShow) return;
       cards.appendChild(el('button', { class: 'card ' + (n ? c[2] : 'zero') + (state.card === key ? ' active' : ''), type: 'button',
-        onclick: function () { state.card = key; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); } },
+        onclick: function () { pickCard(key); } },
         [el('span', { class: 'n', text: String(n) }), el('span', { class: 'l', text: c[1] })]));
     });
   }
@@ -302,11 +321,23 @@
   }
 
   // ---------- list ----------
+  // Tasks someone handed to me that I have not acknowledged yet → red badge on "งานของฉัน".
+  function loadMyNewCount() {
+    api('listTasks', { view: 'my', card: 'acknowledgementPending', pageSize: 1 }).then(function (r) {
+      if (!r.ok) return;
+      state.myNew = r.data.total || 0;
+      renderTabs();
+    });
+  }
+
   function renderTabs() {
     var tabs = clear($('tabs'));
     TABS.forEach(function (t) {
-      tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button', text: t[1],
-        onclick: function () { state.view = t[0]; state.card = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } }));
+      // Inbox and งานของฉัน carry a red notification badge with the count of tasks waiting to be assigned.
+      var n = t[0] === 'inbox' && state.board ? (state.board.cards.inbox || 0) : t[0] === 'my' ? (state.myNew || 0) : 0;
+      tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
+        onclick: function () { state.view = t[0]; state.card = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } },
+        [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
     });
   }
 
@@ -335,8 +366,8 @@
   }
 
   function flagChips(flags) {
-    return (flags || []).filter(function (f) { return FLAG_LABELS[f]; }).map(function (f) {
-      return el('span', { class: 'flag' + (HOT_FLAGS.indexOf(f) !== -1 ? ' hot' : ''), text: FLAG_LABELS[f] });
+    return (flags || []).filter(function (f) { return FLAG_LABELS[f] && f !== 'unassigned'; /* the row already says ยังไม่มีเจ้าของ */ }).map(function (f) {
+      return el('span', { class: 'flag' + (HOT_FLAGS.indexOf(f) !== -1 ? ' hot' : ''), text: (HOT_FLAGS.indexOf(f) !== -1 ? '⚠ ' : '') + FLAG_LABELS[f] });
     });
   }
 
