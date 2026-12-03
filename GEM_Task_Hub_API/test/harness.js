@@ -204,7 +204,7 @@ function makeFakeNotion(clock) {
     if (filter.email) return (p.email || '').toLowerCase() === String(filter.email.equals).toLowerCase();
     if (filter.unique_id) return p.unique_id && p.unique_id.number === filter.unique_id.equals;
     if (filter.checkbox) return p.checkbox === filter.checkbox.equals;
-    if (filter.relation) return (p.relation || []).some(r => r.id === filter.relation.contains);
+    if (filter.relation) { const has = (p.relation || []).some(r => r.id === (filter.relation.contains || filter.relation.does_not_contain)); return 'does_not_contain' in filter.relation ? !has : has; }
     return false;
   }
 

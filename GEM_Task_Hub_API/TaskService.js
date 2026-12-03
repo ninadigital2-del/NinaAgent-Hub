@@ -12,10 +12,18 @@ var ATTENTION_FLAGS = ['overdue', 'followUpDue', 'stale', 'unassigned', 'staleIn
 // Fields safe to copy into the Activity log (no free text).
 var SAFE_LOG_FIELDS = ['status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType',
   'brandId', 'companyId', 'projectId', 'acknowledgedAt'];
+// Same lists and filters as the Capacity Board create-task form.
+var SERVICE_TYPE_BRAND_MANAGEMENT_ID = '2f09dccd-181d-8059-b2a6-cfa7b4a18b1e';
 var LOOKUP_DBS = {
-  brands: { prop: 'BRANDS_DB_ID', fallback: '2eb9dccd181d808fb888cdf883503df6', title: 'Name' },
-  companies: { prop: 'COMPANIES_DB_ID', fallback: '2e69dccd181d813d9513f95aefbe5e04', title: 'Name' },
-  projects: { prop: 'PROJECTS_DB_ID', fallback: '2e69dccd181d81fabee1e65a00e86e72', title: 'Project Name' }
+  brands: { prop: 'BRANDS_DB_ID', fallback: '2eb9dccd181d808fb888cdf883503df6', title: 'Name',
+    filter: { property: 'Active = Yes', checkbox: { equals: true } } },
+  companies: { prop: 'COMPANIES_DB_ID', fallback: '2e69dccd181d813d9513f95aefbe5e04', title: 'Name', filter: null },
+  projects: { prop: 'PROJECTS_DB_ID', fallback: '2e69dccd181d81fabee1e65a00e86e72', title: 'Project Name',
+    filter: { and: [
+      { property: 'Status', status: { does_not_equal: 'Done' } },
+      { property: 'Status', status: { does_not_equal: 'Archived' } },
+      { property: 'Service Type', relation: { does_not_contain: SERVICE_TYPE_BRAND_MANAGEMENT_ID } }
+    ] } }
 };
 
 var TaskService = (function () {
@@ -202,21 +210,31 @@ var TaskService = (function () {
     return { task: v };
   }
 
+  // Full lists (cached 10 min) so the UI can show ready-to-pick dropdowns
+  // like the Capacity Board; optional q narrows by title.
   function lookup(p, d) {
     var type = d.type;
     var q = String(d.q || '').trim().slice(0, 50);
     if (type === 'members') return { items: Principal.listActiveMembers().map(function (m) { return { id: m.id, name: m.nickname, roles: m.roles }; }) };
     var spec = LOOKUP_DBS[type];
     if (!spec) throw apiError('VALIDATION', 'unknown lookup type');
-    var filter = q ? { property: spec.title, title: { contains: q } } : undefined;
-    var res = NotionRepo.read('databases/' + (Config.prop(spec.prop) || spec.fallback) + '/query', 'post', filter ? { filter: filter, page_size: 20 } : { page_size: 20 });
-    if (!res.ok) throw apiError('UPSTREAM', 'โหลดรายการไม่สำเร็จ', true);
-    return { items: (res.json.results || []).map(function (pg) {
+    var cache = CacheService.getScriptCache();
+    var key = 'lookup:' + type;
+    if (!q) { var hit = cache.get(key); if (hit) return { items: JSON.parse(hit) }; }
+    var filters = [];
+    if (spec.filter) filters.push(spec.filter);
+    if (q) filters.push({ property: spec.title, title: { contains: q } });
+    var query = filters.length ? { filter: filters.length === 1 ? filters[0] : { and: filters } } : {};
+    var items = NotionRepo.queryAll(Config.prop(spec.prop) || spec.fallback, query).map(function (pg) {
       var pr = pg.properties || {};
-      var item = { id: pg.id, name: ((pr[spec.title] && pr[spec.title].title) || []).map(function (x) { return x.plain_text; }).join('') };
+      var item = { id: pg.id, name: ((pr[spec.title] && pr[spec.title].title) || []).map(function (x) { return x.plain_text; }).join('').trim() };
       if (type === 'brands') item.companyIds = ((pr['Companies'] && pr['Companies'].relation) || []).map(function (r) { return r.id; });
+      if (type === 'projects') item.brandIds = ((pr['Brand'] && pr['Brand'].relation) || []).map(function (r) { return r.id; });
       return item;
-    }) };
+    }).filter(function (i) { return i.name; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'th'); });
+    if (!q) { var str = JSON.stringify(items); if (str.length < 95000) cache.put(key, str, 600); }
+    return { items: items };
   }
 
   function getRequestStatus(p, d) {

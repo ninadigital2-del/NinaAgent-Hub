@@ -103,6 +103,23 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(coo('getRequestStatus', { requestId: 'shared-request-1', action: 'createTask' }).data.state, 'SUCCEEDED');
     assert.strictEqual(pm('getRequestStatus', { requestId: 'shared-request-1', action: 'createTask' }).data.state, 'UNKNOWN');
   });
+  await test('lookups return full filtered lists like Capacity Board (brands Active, projects open, no Brand Management)', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const add = (db, id, title, props) => { env.notion.pages[id] = { id, parent: { database_id: db }, properties: Object.assign({ [title]: { type: 'title', title: [{ plain_text: id }] } }, props || {}), children: [] }; };
+    const B = '2eb9dccd181d808fb888cdf883503df6', P = '2e69dccd181d81fabee1e65a00e86e72';
+    add(B, 'Zeta', 'Name', { 'Active = Yes': { checkbox: true }, Companies: { relation: [{ id: 'c1' }] } });
+    add(B, 'Alpha', 'Name', { 'Active = Yes': { checkbox: true } });
+    add(B, 'Old', 'Name', { 'Active = Yes': { checkbox: false } });
+    add(P, 'Proj-open', 'Project Name', { Status: { status: { name: 'In Progress' } }, 'Service Type': { relation: [] }, Brand: { relation: [{ id: 'Zeta' }] } });
+    add(P, 'Proj-done', 'Project Name', { Status: { status: { name: 'Done' } }, 'Service Type': { relation: [] } });
+    add(P, 'Proj-bm', 'Project Name', { Status: { status: { name: 'In Progress' } }, 'Service Type': { relation: [{ id: '2f09dccd-181d-8059-b2a6-cfa7b4a18b1e' }] } });
+    const b = coo('lookup', { type: 'brands' }).data.items;
+    assert.deepStrictEqual(b.map(x => x.name), ['Alpha', 'Zeta']);
+    assert.deepStrictEqual(b[1].companyIds, ['c1']);
+    const pr = coo('lookup', { type: 'projects' }).data.items;
+    assert.deepStrictEqual(pr.map(x => x.name), ['Proj-open']);
+    assert.deepStrictEqual(pr[0].brandIds, ['Zeta']);
+  });
   await test('member lookup never returns emails', () => {
     const env = setup(); const coo = env.as(IDS.coo);
     const r = coo('lookup', { type: 'members' });

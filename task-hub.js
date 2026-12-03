@@ -450,6 +450,7 @@
     f.priority.value = 'Normal'; // reset() would fall back to the first option (Low)
     $('captureMsg').textContent = '';
     $('captureModal').hidden = false;
+    ensureLookups();
     f.subject.focus();
   }
   function closeCapture() { $('captureModal').hidden = true; }
@@ -473,16 +474,35 @@
     });
   }
 
-  function lookupInto(type, btn) {
-    var done = busy(btn, 'กำลังค้นหา...');
-    var f = $('captureForm');
-    var q = { brands: f.brandQ, companies: f.companyQ, projects: f.projectQ }[type].value.trim();
-    var sel = { brands: f.brandId, companies: f.companyId, projects: f.projectId }[type];
-    api('lookup', { type: type, q: q }).then(function (r) {
-      done();
-      clear(sel).appendChild(opt('', r.ok ? (r.data.items.length ? '— เลือก (' + r.data.items.length + ') —' : 'ไม่พบ') : r.error.message));
-      if (r.ok) r.data.items.forEach(function (i) { sel.appendChild(opt(i.id, i.name)); });
+  // Brand / Company / Project: ready-to-pick dropdowns with the full list,
+  // loaded once per page (same as the Capacity Board create-task form).
+  var LOOKUP_FIELDS = { brands: 'brandId', companies: 'companyId', projects: 'projectId' };
+  function fillLookup(type, items) {
+    var sel = $('captureForm')[LOOKUP_FIELDS[type]];
+    var keep = sel.value;
+    clear(sel).appendChild(opt('', '— ไม่ระบุ —'));
+    items.forEach(function (i) { sel.appendChild(opt(i.id, i.name)); });
+    sel.disabled = false;
+    if (keep) sel.value = keep;
+  }
+  function ensureLookups() {
+    state.lookups = state.lookups || {};
+    Object.keys(LOOKUP_FIELDS).forEach(function (type) {
+      if (state.lookups[type]) { fillLookup(type, state.lookups[type]); return; }
+      var sel = $('captureForm')[LOOKUP_FIELDS[type]];
+      clear(sel).appendChild(opt('', 'กำลังโหลด...'));
+      sel.disabled = true;
+      api('lookup', { type: type }).then(function (r) {
+        if (r.ok) { state.lookups[type] = r.data.items; fillLookup(type, r.data.items); }
+        else { clear(sel).appendChild(opt('', 'โหลดรายการไม่สำเร็จ — เปิดฟอร์มใหม่เพื่อลองอีกครั้ง')); sel.disabled = false; }
+      });
     });
+  }
+  // Picking a brand that belongs to exactly one company fills Company.
+  function onBrandPicked() {
+    var f = $('captureForm');
+    var b = (state.lookups && state.lookups.brands || []).filter(function (x) { return x.id === f.brandId.value; })[0];
+    if (b && b.companyIds && b.companyIds.length === 1 && !f.companyId.value) f.companyId.value = b.companyIds[0];
   }
 
   // ---------- boot ----------
@@ -525,7 +545,7 @@
     $('newTaskBtn').addEventListener('click', openCapture);
     $('captureCancel').addEventListener('click', closeCapture);
     $('captureForm').addEventListener('submit', submitCapture);
-    Array.prototype.forEach.call(document.querySelectorAll('[data-lookup]'), function (b) { b.addEventListener('click', function () { lookupInto(b.getAttribute('data-lookup'), b); }); });
+    $('captureForm').brandId.addEventListener('change', onBrandPicked);
     $('drawerClose').addEventListener('click', closeDrawer);
     $('drawerShade').addEventListener('click', closeDrawer);
     $('refreshBtn').addEventListener('click', function () {
