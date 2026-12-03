@@ -662,10 +662,39 @@
     });
   }
 
+  // ---------- Thai dates (Asia/Bangkok) ----------
+  var TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  function bkkDay(v) {            // 'YYYY-MM-DD' of a date or datetime, Bangkok calendar
+    if (!v) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    var ms = Date.parse(v);
+    return isNaN(ms) ? '' : new Date(ms + 7 * 3600000).toISOString().slice(0, 10);
+  }
+  function bkkTime(v) { var ms = Date.parse(v); return isNaN(ms) ? '' : new Date(ms + 7 * 3600000).toISOString().slice(11, 16); }
+  function thaiDate(day, withYear) {
+    if (!day) return '';
+    var y = Number(day.slice(0, 4)), m = Number(day.slice(5, 7)), d = Number(day.slice(8, 10));
+    return d + ' ' + TH_MONTHS[m - 1] + (withYear ? ' ' + (y + 543) : '');
+  }
+  function daysBetween(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+
+  // Right side of a row: Due (main) + when it was created and how long ago (quiet).
+  function rowDates(t) {
+    var due = bkkDay(t.dueDate);
+    var made = bkkDay(t.createdAt), today = bkkDay(new Date().toISOString());
+    var closed = t.status === 'Done' || t.status === 'Cancelled';
+    var age = made ? daysBetween(made, today) : null;
+    var madeText = !made ? '' : age === 0 ? 'สร้างวันนี้ ' + bkkTime(t.createdAt)
+      : 'สร้าง ' + thaiDate(made, made.slice(0, 4) !== today.slice(0, 4)) + (closed ? '' : ' · ' + age + ' วัน');
+    return el('span', { class: 'right' }, [
+      el('span', { class: 'due' + (due ? '' : ' none'), text: due ? 'Due ' + thaiDate(due, true) : 'ไม่มี Due' }),
+      madeText ? el('span', { class: 'made', title: t.createdAt ? 'สร้างเมื่อ ' + thaiDate(made, true) + ' ' + bkkTime(t.createdAt) : '', text: madeText }) : null]);
+  }
+
   function taskRow(t) {
     return el('button', { class: 'task', type: 'button', onclick: function () { openTask(t.taskId); } }, [
       el('span', { class: 'subj', text: t.subject }),
-      el('span', { class: 'right', text: t.dueDate ? 'Due ' + fmtDate(t.dueDate) : '' }),
+      rowDates(t),
       el('span', { class: 'meta' }, [el('span', { class: 'task-id', text: t.taskId }), el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
         el('span', { text: t.ownerName ? '👤 ' + t.ownerName : 'ยังไม่มีเจ้าของ' })].concat(flagChips(t.flags)))
     ]);
@@ -696,6 +725,7 @@
     if (t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(el('div', { class: 'banner', text: 'งานนี้ถูกแก้ใน Notion โดย ' + (t.editedBy || 'ไม่ทราบ') + ' — ตรวจแล้วกด "ยืนยันการตรวจ" ด้านล่าง' }));
     var kv = el('dl', { class: 'kv' });
     [['ผู้รับผิดชอบ', t.ownerName || '—'], ['มอบหมายโดย', t.assignedByName || '—'], ['สร้างโดย', t.createdByName || '—'],
+      ['สร้างเมื่อ', t.createdAt ? thaiDate(bkkDay(t.createdAt), true) + ' ' + bkkTime(t.createdAt) : '—'],
       ['Next Action', t.nextAction || '—'], ['Due Date', fmtDate(t.dueDate)], ['Follow-up', fmtDate(t.followUpDate)],
       ['รออะไร', t.waitingFor || '—'], ['Priority', t.priority], ['Task Type', t.taskType || '—'], ['รายละเอียด', t.context || '—'],
       ['รับทราบเมื่อ', fmtDate(t.acknowledgedAt)], ['ความคืบหน้าล่าสุด', fmtDate(t.lastProgressAt)], ['ผลลัพธ์ / เหตุผล', t.completionNote || '—']
