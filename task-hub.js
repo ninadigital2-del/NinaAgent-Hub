@@ -254,6 +254,7 @@
       renderBanners(r.data.banners || []);
       renderCards();
       renderTabs();
+      loadMyNewCount();
       renderTeam(r.data.team || []);
     });
   }
@@ -320,11 +321,20 @@
   }
 
   // ---------- list ----------
+  // Tasks someone handed to me that I have not acknowledged yet → red badge on "งานของฉัน".
+  function loadMyNewCount() {
+    api('listTasks', { view: 'my', card: 'acknowledgementPending', pageSize: 1 }).then(function (r) {
+      if (!r.ok) return;
+      state.myNew = r.data.total || 0;
+      renderTabs();
+    });
+  }
+
   function renderTabs() {
     var tabs = clear($('tabs'));
     TABS.forEach(function (t) {
-      // Inbox tab carries a red notification badge with the count of tasks waiting to be assigned.
-      var n = t[0] === 'inbox' && state.board ? (state.board.cards.inbox || 0) : 0;
+      // Inbox and งานของฉัน carry a red notification badge with the count of tasks waiting to be assigned.
+      var n = t[0] === 'inbox' && state.board ? (state.board.cards.inbox || 0) : t[0] === 'my' ? (state.myNew || 0) : 0;
       tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
         onclick: function () { state.view = t[0]; state.card = null; $('searchInput').value = ''; renderTabs(); loadBoardHighlight(); loadList(); } },
         [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
