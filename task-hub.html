@@ -8,9 +8,9 @@
   <meta name="referrer" content="no-referrer">
   <title>GEM Task Hub</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=7">
+  <link rel="stylesheet" href="task-hub.css?v=8">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=8" defer></script>
+  <script src="task-hub.js?v=9" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
@@ -35,24 +35,29 @@
     </section>
 
     <main id="mainView" hidden>
-      <section class="board">
+      <section class="board" id="boardSection">
         <div class="section-head">
           <h2>Morning Board</h2>
-          <button id="refreshBtn" class="btn btn-ghost">รีเฟรช</button>
-          <span id="boardTime" class="muted"></span>
+          <button id="refreshBtn" class="btn btn-refresh" type="button"><span class="ico" aria-hidden="true">⟳</span> รีเฟรช</button>
+          <span id="boardTime" class="board-time"></span>
         </div>
         <div id="summaryLine" class="summary-line"></div>
         <div id="cards" class="cards"></div>
         <div id="boardError" class="error-box" hidden></div>
-        <div id="teamWrap" hidden>
-          <h3>Team Accountability</h3>
-          <div class="table-scroll"><table id="teamTable" class="table"></table></div>
+        <div id="upcomingWrap" class="upcoming" hidden>
+          <div class="up-head">
+            <h3>7 วันข้างหน้า</h3>
+            <div id="upToggle" class="seg" role="group" aria-label="มุมมอง" hidden></div>
+            <span class="muted up-hint">สีส้ม = วันที่งานกระจุก (≥ 3 งานต่อคน) · กดวันเพื่อดูรายการ</span>
+          </div>
+          <div id="upStrip" class="up-strip"></div>
         </div>
       </section>
 
       <section class="tasks">
         <div class="tabs" id="tabs"></div>
-        <div class="filters">
+        <div id="insightsView" class="insights" hidden></div>
+        <div class="filters" id="filtersBar">
           <input id="searchInput" type="search" placeholder="ค้นหา Task ID หรือคำในหัวข้อ" maxlength="100">
           <select id="fStatus"><option value="">ทุกสถานะ</option></select>
           <select id="fPriority"><option value="">ทุก Priority</option></select>

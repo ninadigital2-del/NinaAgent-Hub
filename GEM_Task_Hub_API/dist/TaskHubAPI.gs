@@ -28,6 +28,10 @@ var CONFIG_DEFAULTS = {
   REQUEST_RETENTION_DAYS: 30,
   LOG_RETENTION_DAYS: 180,
   ARCHIVE_DELETE_MONTHS: 24,
+  BUSY_DAY_THRESHOLD: 3,           // tasks on one day for one person = busy (orange)
+  STALE_BRAND_DAYS: 14,            // brand at medium risk when a task is open longer
+  OVERDUE_ATTENTION_BD: 2,         // overdue + no progress this long = no attention
+  INSIGHTS_CACHE_SEC: 120,
   PERMISSIONS: {
     'task.read.all': ['CEO', 'COO'],
     'inbox.triage': ['COO'],
@@ -321,6 +325,231 @@ var Rules = (function () {
     validateClosure: validateClosure,
     validDate: validDate
   };
+})();
+
+
+// ===== Insights.js =====
+// ============================================================
+// Insights — PURE functions for the Morning Board "7 days ahead" strip
+// and the CEO/COO "ภาพรวมทีม" tab. No GAS services, no I/O.
+// Spec: docs/superpowers/specs/2026-12-03-task-hub-board-insights-design.md
+// All dates are Bangkok calendar dates 'YYYY-MM-DD'; weeks start Monday.
+// ============================================================
+
+var Insights = (function () {
+  var HOUR_MS = 3600000;
+
+  // Calendar day a Notion date value falls on (date-only kept as is).
+  function dayOf(v, cfg) {
+    if (!v) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    return Rules.localDate(v, cfg);
+  }
+
+  function weekStart(dateStr) {
+    var dow = new Date(dateStr + 'T00:00:00Z').getUTCDay(); // 0 Sun .. 6 Sat
+    return Rules.addDays(dateStr, -((dow + 6) % 7));
+  }
+
+  // When a closed task was closed: Closed At, else best available guess.
+  function closedAt(t) { return t.closedAt || t.lastHubWrite || t.lastEditedTime || null; }
+
+  function pct(n, d) { return d ? Math.round((n / d) * 100) : null; }
+
+  function openTasks(tasks) { return tasks.filter(function (t) { return !Rules.isClosed(t); }); }
+
+  // ---------- 7 days ahead ----------
+
+  // Per day: due / followUp counts and total distinct tasks. Overdue and
+  // past follow-ups are left to the cards.
+  function dayBuckets(tasks, days, cfg) {
+    var idx = {};
+    days.forEach(function (d, i) { idx[d] = i; });
+    var out = days.map(function (d) { return { date: d, due: 0, followUp: 0, total: 0 }; });
+    tasks.forEach(function (t) {
+      var dd = dayOf(t.dueDate, cfg), fd = dayOf(t.followUpDate, cfg);
+      var hit = {};
+      if (dd in idx) { out[idx[dd]].due++; hit[dd] = 1; }
+      if (fd in idx) { out[idx[fd]].followUp++; hit[fd] = 1; }
+      Object.keys(hit).forEach(function (d) { out[idx[d]].total++; });
+    });
+    return out;
+  }
+
+  function nextDays(now, cfg) {
+    var today = Rules.localDate(now, cfg);
+    var days = [];
+    for (var i = 0; i < 7; i++) days.push(Rules.addDays(today, i));
+    return days;
+  }
+
+  // tasks: already filtered to what the caller may see.
+  // Returns { days:[{date, mine, team}], threshold }; team is null unless
+  // includeTeam. team.busiest = the owner with the most tasks that day.
+  function upcoming(tasks, now, cfg, meId, includeTeam, names) {
+    var days = nextDays(now, cfg);
+    var open = openTasks(tasks);
+    var mine = dayBuckets(open.filter(function (t) { return t.ownerId === meId; }), days, cfg);
+    var team = null, perOwner = {};
+    if (includeTeam) {
+      team = dayBuckets(open, days, cfg);
+      var owners = {};
+      open.forEach(function (t) { if (t.ownerId) (owners[t.ownerId] = owners[t.ownerId] || []).push(t); });
+      Object.keys(owners).forEach(function (id) { perOwner[id] = dayBuckets(owners[id], days, cfg); });
+    }
+    return {
+      threshold: cfg.BUSY_DAY_THRESHOLD,
+      days: days.map(function (d, i) {
+        var row = { date: d, mine: strip(mine[i]), team: null };
+        if (team) {
+          var best = null;
+          Object.keys(perOwner).forEach(function (id) {
+            var n = perOwner[id][i].total;
+            if (n && (!best || n > best.total)) best = { memberId: id, name: (names && names[id]) || '', total: n };
+          });
+          row.team = strip(team[i]);
+          row.team.busiest = best;
+        }
+        return row;
+      })
+    };
+  }
+
+  function strip(b) { return { due: b.due, followUp: b.followUp, total: b.total }; }
+
+  // Max tasks on any single day of the next 7, for one owner.
+  function busiestDay(ownerTasks, now, cfg) {
+    return dayBuckets(ownerTasks, nextDays(now, cfg), cfg).reduce(function (m, b) { return Math.max(m, b.total); }, 0);
+  }
+
+  // ---------- scorecard ----------
+
+  function weeks(now, cfg) {
+    var w0 = weekStart(Rules.localDate(now, cfg));
+    return [Rules.addDays(w0, -21), Rules.addDays(w0, -14), Rules.addDays(w0, -7), w0];
+  }
+
+  function inWeek(day, start) { return !!day && day >= start && day < Rules.addDays(start, 7); }
+
+  // Done tasks with a due date, closed in the week, closed on/before due.
+  function onTime(tasks, start, end, cfg) {
+    var n = 0, total = 0;
+    tasks.forEach(function (t) {
+      if (t.status !== STATUS.DONE || !t.dueDate) return;
+      var cd = dayOf(closedAt(t), cfg);
+      if (!cd || cd < start || cd >= end) return;
+      total++;
+      if (cd <= dayOf(t.dueDate, cfg)) n++;
+    });
+    return { pct: pct(n, total), onTime: n, total: total };
+  }
+
+  function ackHours(tasks, start, cfg) {
+    var sum = 0, n = 0;
+    tasks.forEach(function (t) {
+      if (!t.acknowledgedAt || !t.assignedAt || !t.ownerId || t.ownerId === t.assignedById) return;
+      if (!inWeek(dayOf(t.acknowledgedAt, cfg), start)) return;
+      var h = (Rules.ms(t.acknowledgedAt) - Rules.ms(t.assignedAt)) / HOUR_MS;
+      if (h >= 0) { sum += h; n++; }
+    });
+    return { hours: n ? Math.round((sum / n) * 10) / 10 : null, n: n };
+  }
+
+  function hygiene(tasks, now, cfg) {
+    var active = tasks.filter(Rules.isActive);
+    var waiting = active.filter(function (t) { return t.status === STATUS.WAITING; });
+    var from = Rules.addDays(Rules.localDate(now, cfg), -27);
+    var closed = tasks.filter(function (t) { return Rules.isClosed(t) && dayOf(closedAt(t), cfg) >= from; });
+    function has(list, f) { return pct(list.filter(f).length, list.length); }
+    var parts = {
+      owner: has(active, function (t) { return !!t.ownerId; }),
+      nextAction: has(active, function (t) { return !!String(t.nextAction || '').trim(); }),
+      followUp: has(waiting, function (t) { return !!t.followUpDate; }),
+      outcome: has(closed, function (t) { return !!String(t.completionNote || '').trim(); })
+    };
+    var vals = Object.keys(parts).map(function (k) { return parts[k]; }).filter(function (v) { return v !== null; });
+    parts.overall = vals.length ? Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length) : null;
+    return parts;
+  }
+
+  function overdueNoAttention(tasks, now, cfg) {
+    return openTasks(tasks).filter(function (t) {
+      return Rules.isOverdue(t.dueDate, now, cfg) &&
+        Rules.windowExpired(t.lastProgressAt || t.assignedAt || t.createdAt, cfg.OVERDUE_ATTENTION_BD, now, cfg);
+    }).length;
+  }
+
+  // ---------- people & brands ----------
+
+  function people(tasks, now, cfg, members) {
+    var today = Rules.localDate(now, cfg), in7 = Rules.addDays(today, 7);
+    var from = Rules.addDays(weekStart(today), -21);
+    return members.map(function (m) {
+      var mine = tasks.filter(function (t) { return t.ownerId === m.id; });
+      var open = openTasks(mine);
+      var row = { memberId: m.id, name: m.name, open: 0, dueIn7: 0, overdue: 0, ackPending: 0, stale: 0 };
+      open.forEach(function (t) {
+        var f = Rules.computeFlags(t, now, cfg);
+        if (Rules.isActive(t)) row.open++;
+        var dd = dayOf(t.dueDate, cfg);
+        if (dd && dd >= today && dd < in7) row.dueIn7++;
+        if (f.indexOf('overdue') !== -1) row.overdue++;
+        if (f.indexOf('acknowledgementPending') !== -1) row.ackPending++;
+        if (f.indexOf('stale') !== -1) row.stale++;
+      });
+      row.onTime4w = onTime(mine, from, Rules.addDays(today, 1), cfg).pct;
+      row.busiestDay = busiestDay(open, now, cfg);
+      row.busy = row.busiestDay >= cfg.BUSY_DAY_THRESHOLD;
+      return row;
+    });
+  }
+
+  function brands(tasks, now, cfg, brandNames) {
+    var today = Rules.localDate(now, cfg), in7 = Rules.addDays(today, 7);
+    var by = {};
+    openTasks(tasks).forEach(function (t) {
+      if (!t.brandId) return;
+      var b = by[t.brandId] = by[t.brandId] || { brandId: t.brandId, name: (brandNames && brandNames[t.brandId]) || '', open: 0, overdue: 0,
+        followUpDue: 0, followUpPast: 0, dueIn7: 0, oldestDays: 0 };
+      b.open++;
+      if (Rules.isOverdue(t.dueDate, now, cfg)) b.overdue++;
+      var fd = dayOf(t.followUpDate, cfg);
+      if (fd && fd <= today) b.followUpDue++;
+      if (fd && fd < today) b.followUpPast++;
+      var dd = dayOf(t.dueDate, cfg);
+      if (dd && dd >= today && dd < in7) b.dueIn7++;
+      var age = t.createdAt ? Math.floor((Date.parse(today + 'T00:00:00Z') - Date.parse(dayOf(t.createdAt, cfg) + 'T00:00:00Z')) / 86400000) : 0;
+      b.oldestDays = Math.max(b.oldestDays, age);
+    });
+    return Object.keys(by).map(function (k) {
+      var b = by[k];
+      b.risk = (b.overdue || b.followUpPast) ? 'high'
+        : (b.oldestDays > cfg.STALE_BRAND_DAYS || b.dueIn7 >= cfg.BUSY_DAY_THRESHOLD) ? 'medium' : null;
+      delete b.followUpPast;
+      return b;
+    }).filter(function (b) { return b.risk; }).sort(function (a, b) {
+      return (a.risk === b.risk ? 0 : a.risk === 'high' ? -1 : 1) || (b.overdue - a.overdue) || (b.oldestDays - a.oldestDays);
+    }).slice(0, 15);
+  }
+
+  // tasks: working set + tasks closed in the last ~4 weeks (deduped).
+  function overview(tasks, now, cfg, members, brandNames) {
+    var ws = weeks(now, cfg);
+    return {
+      weeks: ws,
+      scorecard: {
+        onTime: ws.map(function (w) { return onTime(tasks, w, Rules.addDays(w, 7), cfg); }),
+        ackHours: ws.map(function (w) { return ackHours(tasks, w, cfg); }),
+        hygiene: hygiene(tasks, now, cfg),
+        overdueNoAttention: overdueNoAttention(tasks, now, cfg)
+      },
+      people: people(tasks, now, cfg, members),
+      brands: brands(tasks, now, cfg, brandNames)
+    };
+  }
+
+  return { upcoming: upcoming, overview: overview, weekStart: weekStart, dayOf: dayOf, closedAt: closedAt,
+    onTime: onTime, ackHours: ackHours, hygiene: hygiene, people: people, brands: brands, overdueNoAttention: overdueNoAttention };
 })();
 
 
@@ -1110,7 +1339,7 @@ var P = {
   FOLLOW_UP: 'Follow-up Date', WAITING_FOR: 'Waiting For', SOURCE: 'Source', SOURCE_REF: 'Source Ref',
   ASSIGNED_AT: 'Assigned At', ACK_AT: 'Acknowledged At', LAST_PROGRESS: 'Last Progress Update',
   PROJECT: 'Related Project', TASKS: 'Related Tasks', COMPLETION: 'Completion Note',
-  REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write'
+  REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write', CLOSED_AT: 'Closed At'
 };
 
 var NotionRepo = (function () {
@@ -1207,6 +1436,7 @@ var NotionRepo = (function () {
       completionNote: plain(pr[P.COMPLETION] && pr[P.COMPLETION].rich_text),
       requestId: plain(pr[P.REQUEST_ID] && pr[P.REQUEST_ID].rich_text),
       lastHubWrite: dateStart(pr[P.LAST_HUB_WRITE]),
+      closedAt: dateStart(pr[P.CLOSED_AT]),
       lastEditedTime: page.last_edited_time || null,
       lastEditedByBot: !!(page.last_edited_by && (page.last_edited_by.id === botId)),
       lastEditedById: (page.last_edited_by && page.last_edited_by.id) || '',
@@ -1265,6 +1495,16 @@ var NotionRepo = (function () {
     ] } }).map(toTask);
   }
 
+  // Done/Cancelled tasks closed on/after sinceDate ('YYYY-MM-DD'); tasks
+  // closed before Closed At existed are caught by last_edited_time.
+  function queryClosedSince(sinceDate, editedSinceIso) {
+    return queryAll(dbId(), { filter: { and: [
+      { or: [{ property: P.STATUS, status: { equals: STATUS.DONE } }, { property: P.STATUS, status: { equals: STATUS.CANCELLED } }] },
+      { or: [{ property: P.CLOSED_AT, date: { on_or_after: sinceDate } },
+        { timestamp: 'last_edited_time', last_edited_time: { on_or_after: editedSinceIso } }] }
+    ] } }).map(toTask);
+  }
+
   function searchBySubject(q) {
     return queryAll(dbId(), { filter: { property: P.SUBJECT, title: { contains: String(q).slice(0, 100) } } }).map(toTask);
   }
@@ -1293,7 +1533,7 @@ var NotionRepo = (function () {
 
   return { request: request, read: read, queryAll: queryAll, toTask: toTask, W: W,
     getTask: getTask, getTaskByPageId: getTaskByPageId, findByRequestId: findByRequestId,
-    queryWorkingSet: queryWorkingSet, searchBySubject: searchBySubject,
+    queryWorkingSet: queryWorkingSet, queryClosedSince: queryClosedSince, searchBySubject: searchBySubject,
     createTask: createTask, updateTask: updateTask, appendProgress: appendProgress, getPageRaw: getPageRaw };
 })();
 
@@ -1400,8 +1640,66 @@ var TaskService = (function () {
       if (Permissions.has(p, 'summary.team') || ownerId === p.memberId) team.push({ ownerId: ownerId, ownerName: names[ownerId] || '', counts: sum.byOwner[ownerId] });
     });
     team.sort(function (a, b) { return (b.counts.overdue - a.counts.overdue) || (b.counts.open - a.counts.open); });
+    var canTeam = Permissions.has(p, 'task.read.all');
     return { cards: sum.cards, team: team, generatedAt: new Date(now).toISOString(),
-      canTriage: Permissions.has(p, 'inbox.triage'), banners: p.isAdmin ? Jobs.healthBanners() : [] };
+      canTriage: Permissions.has(p, 'inbox.triage'), canInsights: Permissions.has(p, 'summary.team'),
+      inboxNew: Permissions.has(p, 'inbox.triage') ? inboxNew(tasks, p) : 0, version: rowsVersion(),
+      upcoming: Insights.upcoming(tasks, now, cfg(), p.memberId, canTeam, names),
+      banners: p.isAdmin ? Jobs.healthBanners() : [] };
+  }
+
+  // ---------- Inbox "unread" badge + change check ----------
+  // The badge counts Inbox tasks this person has not seen yet: opening the
+  // Inbox tab stores the Inbox task ids it showed (per person, on the server,
+  // so phone and computer agree). Never set = every Inbox task is new.
+  function seenKey(p) { return 'INBOX_SEEN:' + p.memberId; }
+  function seenIds(p) {
+    try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(seenKey(p)) || 'null'); } catch (e) { return null; }
+  }
+  function inboxTasks(p) {
+    return workingSet().filter(function (t) { return t.status === STATUS.INBOX && Permissions.canSeeTask(p, t); });
+  }
+  function inboxNew(tasks, p) {
+    var seen = seenIds(p) || [];
+    return tasks.filter(function (t) { return t.status === STATUS.INBOX && seen.indexOf(t.pageId) === -1; }).length;
+  }
+  function markInboxSeen(p) {
+    if (!Permissions.has(p, 'inbox.triage')) throw apiError('FORBIDDEN', 'not allowed');
+    var ids = inboxTasks(p).map(function (t) { return t.pageId; }).slice(0, 200); // property value limit
+    PropertiesService.getScriptProperties().setProperty(seenKey(p), JSON.stringify(ids));
+    return { seen: ids.length };
+  }
+  // Cheap poll for the page: one cache read, no Notion call. Changes whenever
+  // the Hub (web, Hermes, Shortcuts) writes a task.
+  function getVersion() { return { version: rowsVersion() }; }
+
+  // CEO/COO "ภาพรวมทีม": working set + tasks closed in the last 4 weeks.
+  function getInsights(p, d) {
+    if (!Permissions.has(p, 'summary.team')) throw apiError('FORBIDDEN', 'ไม่มีสิทธิ์ดูภาพรวมทีม');
+    var c = CacheService.getScriptCache();
+    var key = 'insights:' + rowsVersion() + ':' + p.memberId;
+    if (d.fresh) {
+      var throttle = 'insights:fresh:' + p.memberId;
+      if (!c.get(throttle)) { c.remove(key); c.put(throttle, '1', 30); }
+    }
+    var hit = c.get(key);
+    if (hit) return JSON.parse(hit);
+    var now = Date.now();
+    var since = Rules.addDays(Insights.weekStart(Rules.localDate(now, cfg())), -21);
+    var byId = {};
+    markDuplicates(workingSet()).forEach(function (t) { byId[t.pageId] = t; });
+    NotionRepo.queryClosedSince(since, new Date(now - 35 * 86400000).toISOString()).forEach(function (t) { byId[t.pageId] = t; });
+    var tasks = Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (t) { return Permissions.canSeeTask(p, t); });
+    var pilot = Config.list('PILOT_MEMBER_IDS');
+    var members = Principal.listActiveMembers().filter(function (m) { return !pilot.length || pilot.indexOf(m.id) !== -1; })
+      .map(function (m) { return { id: m.id, name: m.nickname }; });
+    var brandNames = {};
+    try { lookup(p, { type: 'brands' }).items.forEach(function (b) { brandNames[b.id] = b.name; }); } catch (e) { /* names optional */ }
+    var out = Insights.overview(tasks, now, cfg(), members, brandNames);
+    out.generatedAt = new Date(now).toISOString();
+    var s = JSON.stringify(out);
+    if (s.length < 95000) c.put(key, s, cfg().INSIGHTS_CACHE_SEC);
+    return out;
   }
 
   function inView(t, v, p, flags) {
@@ -1436,6 +1734,12 @@ var TaskService = (function () {
     if (f.priority && t.priority !== f.priority) return false;
     if (f.taskType && t.taskType !== f.taskType) return false;
     if (f.dueBefore && (!t.dueDate || t.dueDate.slice(0, 10) > f.dueBefore)) return false;
+    if (f.dueFrom && (!t.dueDate || t.dueDate.slice(0, 10) < f.dueFrom)) return false;
+    if (f.onDate) {
+      if (Rules.isClosed(t)) return false;
+      var c = cfg();
+      if (Insights.dayOf(t.dueDate, c) !== f.onDate && Insights.dayOf(t.followUpDate, c) !== f.onDate) return false;
+    }
     return true;
   }
 
@@ -1919,6 +2223,7 @@ var TaskService = (function () {
       var props = {}, intended = { status: target, completionNote: String(note).trim() };
       props[P.STATUS] = W.status(target);
       props[P.COMPLETION] = W.text(String(note).trim());
+      props[P.CLOSED_AT] = W.date(nowIso());
       return { task: applyPatch(t, props, intended), before: t };
     });
   }
@@ -1933,6 +2238,7 @@ var TaskService = (function () {
     var props = {}, intended = { status: status };
     props[P.STATUS] = W.status(status);
     props[P.LAST_PROGRESS] = W.date(nowIso());
+    props[P.CLOSED_AT] = W.date(null);
     return { task: applyPatch(t, props, intended), before: t };
   });
 
@@ -1952,6 +2258,9 @@ var TaskService = (function () {
 
   var READS = {
     getBoard: function (p) { return getBoard(p); },
+    getInsights: getInsights,
+    getVersion: function () { return getVersion(); },
+    markInboxSeen: function (p) { return markInboxSeen(p); },
     listTasks: listTasks,
     searchTasks: searchTasks,
     getTask: getTask,
@@ -2087,10 +2396,19 @@ var Jobs = (function () {
     var out = [];
     Object.keys(JOB_SPECS).forEach(function (name) {
       var last = props().getProperty('HB_' + name + '_success');
-      var gapH = last ? (Date.now() - Date.parse(last)) / 3600000 : Infinity;
+      // A job that never ran is only late once its first window has passed
+      // since the triggers were installed (retention runs monthly).
+      var since = last || installedAt();
+      var gapH = (Date.now() - Date.parse(since)) / 3600000;
       if (gapH > JOB_SPECS[name].maxGapHours) out.push({ job: name, lastSuccess: last || null });
     });
     return out;
+  }
+
+  function installedAt() {
+    var v = props().getProperty('TRIGGERS_INSTALLED_AT');
+    if (!v) { v = new Date().toISOString(); props().setProperty('TRIGGERS_INSTALLED_AT', v); }
+    return v;
   }
 
   function missingTriggers() {
@@ -2266,6 +2584,7 @@ var Jobs = (function () {
     ScriptApp.newTrigger('job_repairLogs').timeBased().everyHours(1).create();
     ScriptApp.newTrigger('job_watchdog').timeBased().everyHours(1).create();
     ScriptApp.newTrigger('job_retention').timeBased().onMonthDay(1).atHour(2).inTimezone('Asia/Bangkok').create();
+    props().setProperty('TRIGGERS_INSTALLED_AT', new Date().toISOString());
     return missingTriggers();
   }
 

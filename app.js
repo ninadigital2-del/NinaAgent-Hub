@@ -81,6 +81,7 @@ function showDashboard(element, skipHash = false) {
     if (element) element.classList.add('active');
 
     // Show dashboard, hide iframe
+    showToolBar(null);
     const iframeViewEl = document.getElementById('iframe-view');
     document.getElementById('dashboard-view').style.display = 'block';
     iframeViewEl.style.display = 'none';
@@ -112,6 +113,58 @@ function showDashboard(element, skipHash = false) {
 // open as a real new tab on phones (matching how Dashboard/native pages
 // already scroll perfectly) while staying embedded in-frame on desktop,
 // where it feels like part of the same page as every other tool.
+// ---------- Tool bar: refresh only the open tool ----------
+// Tools with their own refresh button (and auto-update) don't get a second one.
+const TOOLS_WITH_OWN_REFRESH = ['GEM Task Hub'];
+let currentToolUrl = '';
+
+function showToolBar(toolName, url) {
+    const bar = document.getElementById('tool-bar');
+    if (!bar) return;
+    currentToolUrl = url || '';
+    bar.style.display = toolName ? 'flex' : 'none';
+    document.getElementById('tool-bar-name').textContent = toolName || '';
+    document.getElementById('toolRefreshBtn').style.display = toolName && TOOLS_WITH_OWN_REFRESH.indexOf(toolName) === -1 ? '' : 'none';
+    setToolRefreshBusy(false);
+}
+
+function setToolRefreshBusy(on) {
+    const btn = document.getElementById('toolRefreshBtn');
+    if (!btn) return;
+    btn.disabled = on;
+    btn.classList.toggle('is-busy', on);
+    btn.querySelector('i').className = on ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-rotate-right';
+    btn.querySelector('span').textContent = on ? 'กำลังโหลด...' : 'รีเฟรช';
+}
+
+function refreshCurrentTool() {
+    const frame = document.getElementById('tool-frame');
+    if (!frame || !currentToolUrl) return;
+    setToolRefreshBusy(true);
+    document.getElementById('iframe-loader').style.display = 'flex';
+    const token = (refreshCurrentTool.token = (refreshCurrentTool.token || 0) + 1);
+    const done = () => {
+        if (token !== refreshCurrentTool.token) return;   // a newer refresh owns the button
+        refreshCurrentTool.token++;
+        setToolRefreshBusy(false); document.getElementById('iframe-loader').style.display = 'none';
+    };
+    setTimeout(done, 30000); // never leave the button stuck
+    let sameOrigin = false;
+    try { sameOrigin = !!frame.contentWindow.location.href; } catch (e) { sameOrigin = false; }
+    if (sameOrigin) {
+        frame.addEventListener('load', done, { once: true });
+        frame.contentWindow.location.reload();          // keeps the tool's own URL state
+    } else {
+        frame.addEventListener('load', done, { once: true });
+        frame.src = currentToolUrl;                      // cross-origin (Apps Script): setting src always reloads
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('toolRefreshBtn');
+    if (btn) btn.addEventListener('click', refreshCurrentTool);
+});
+
 function openToolAdaptive(element, toolName, url) {
     if (window.innerWidth <= 768) {
         window.open(url, '_blank', 'noopener');
@@ -166,6 +219,7 @@ function loadToolInFrame(element, toolName, url, skipHash = false) {
 
     // Show iframe, hide dashboard
     document.getElementById('dashboard-view').style.display = 'none';
+    showToolBar(toolName, url);
     const iframeView = document.getElementById('iframe-view');
     iframeView.style.display = 'block';
 
@@ -275,7 +329,9 @@ function handleRouting() {
         const link = links[i];
         const onclickAttr = link.getAttribute('onclick');
         if (onclickAttr) {
-            const match = onclickAttr.match(/loadToolInFrame\(this,\s*'([^']+)',\s*'([^']+)'\)/);
+            // Both menu styles: loadToolInFrame(...) and openToolAdaptive(...) — a browser
+            // refresh must come back to the tool, not fall through to the Dashboard.
+            const match = onclickAttr.match(/(?:loadToolInFrame|openToolAdaptive)\(this,\s*'([^']+)',\s*'([^']+)'\)/);
             if (match) {
                 const toolName = match[1];
                 const url = match[2];

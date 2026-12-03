@@ -33,11 +33,12 @@ function serve() {
 async function newPage(browser, env, memberId, opts) {
   opts = opts || {};
   const ctx = await browser.newContext(opts.device ? devices[opts.device] : { viewport: { width: 1280, height: 900 } });
-  const state = { apiDown: false, dropNextCreateResponse: false };
+  const state = { apiDown: false, dropNextCreateResponse: false, delayMs: 0 };
   await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   await ctx.route('**/fake-api', async route => {
     if (state.apiDown) return route.abort('failed');
+    if (state.delayMs) await new Promise(r => setTimeout(r, state.delayMs));
     const body = JSON.parse(route.request().postData());
     const out = env.call(body.action, body.data, { session: body.session, requestId: body.requestId });
     if (state.dropNextCreateResponse && body.action === 'createTask') { state.dropNextCreateResponse = false; return route.abort('failed'); }
@@ -167,6 +168,116 @@ async function newPage(browser, env, memberId, opts) {
     const frame = page.frameLocator('#f');
     await frame.locator('.card').first().waitFor();
     assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  console.log('E2E — Morning Board v2 & ภาพรวมทีม');
+  await test('7-day strip: clicking a day filters the list to that day; clear restores', async () => {
+    const env = setup();
+    const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'ส่งใบเสนอราคา', ownerId: IDS.coo, dueDate: '2026-12-04' });
+    coo('createTask', { subject: 'งานวันอื่น', ownerId: IDS.coo, dueDate: '2026-12-06' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('#upStrip .day');
+    assert.strictEqual(await page.locator('#upStrip .day').count(), 7);
+    assert.ok(await page.locator('#upToggle .seg-btn').count() === 2, 'COO gets the ของฉัน/ทั้งทีม toggle');
+    await page.locator('#upStrip .day').nth(2).click();
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 1);
+    assert.match(await page.locator('.task').textContent(), /ส่งใบเสนอราคา/);
+    assert.match(await page.locator('#clearCard').textContent(), /ล้างตัวกรอง/);
+    await page.click('#clearCard');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('refresh shows a spinner and cannot be pressed twice while loading', async () => {
+    const env = setup();
+    const { page, ctx, state } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    assert.match(await page.locator('#boardTime').textContent(), /อัปเดต \d\d:\d\d \(/);
+    state.delayMs = 3000;
+    await page.click('#refreshBtn');
+    await page.waitForSelector('#refreshBtn.is-busy:disabled');
+    assert.match(await page.locator('#refreshBtn').textContent(), /กำลังโหลด/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'refresh-busy.png') });
+    await page.waitForSelector('#refreshBtn:not(.is-busy):not(:disabled)', { timeout: 10000 });
+    await ctx.close();
+  });
+
+  await test('PM has no ภาพรวมทีม tab and no team toggle', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.pm);
+    await page.goto(url);
+    await page.waitForSelector('#upStrip .day');
+    assert.strictEqual(await page.locator('.tab:has-text("ภาพรวมทีม")').count(), 0);
+    assert.ok(await page.locator('#upToggle').isHidden());
+    await ctx.close();
+  });
+
+  await test('COO opens ภาพรวมทีม: board and list hidden; a number jumps to the filtered list', async () => {
+    const env = setup();
+    const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'งานของยู้', ownerId: IDS.pm, dueDate: '2026-12-04' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.click('.tab:has-text("ภาพรวมทีม")');
+    await page.waitForSelector('.tile');
+    assert.strictEqual(await page.locator('.tile').count(), 4);
+    assert.ok(await page.locator('#boardSection').isHidden());
+    assert.ok(await page.locator('#taskList').isHidden());
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'insights.png'), fullPage: true });
+    const row = page.locator('.ins-table tr', { hasText: 'ยู้' }).first();
+    await row.locator('.num').first().click();
+    await page.waitForSelector('#boardSection:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 1);
+    assert.match(await page.locator('.task').textContent(), /งานของยู้/);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('Inbox badge clears when opened (stays cleared after reload) and comes back for a new task', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เข้า Inbox 1' }); coo('createTask', { subject: 'เข้า Inbox 2' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.clock.install();
+    await page.goto(url);
+    const badge = page.locator('.tab:has-text("Inbox") .badge');
+    await badge.waitFor();
+    assert.strictEqual(await badge.textContent(), '2');
+    await page.click('.tab:has-text("Inbox")');
+    await badge.waitFor({ state: 'detached' });
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.reload();
+    await page.waitForSelector('.card');
+    await page.waitForTimeout(300);
+    assert.strictEqual(await badge.count(), 0, 'seen on the server, not just in this browser');
+    // Someone else adds a task; within a minute the page updates by itself.
+    env.as(IDS.ceo)('createTask', { subject: 'งานใหม่จาก CEO' });
+    await page.clock.fastForward(61000);
+    await badge.waitFor({ timeout: 5000 });
+    assert.strictEqual(await badge.textContent(), '1');
+    await page.waitForFunction(() => /มีงานใหม่เข้า Inbox 1 งาน/.test(document.getElementById('toast').textContent));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('auto update waits while a task is open, then refreshes when it closes', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'งานเดิม', ownerId: IDS.coo });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.clock.install();
+    await page.goto(url);
+    await page.click('.task');
+    await page.waitForSelector('.drawer-body h2');
+    coo('createTask', { subject: 'งานเพิ่ม', ownerId: IDS.coo });
+    await page.clock.fastForward(61000);
+    await page.waitForTimeout(500);
+    assert.strictEqual(await page.locator('.task').count(), 1, 'no refresh under an open task');
+    await page.click('#drawerClose');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2, null, { timeout: 5000 });
     await ctx.close();
   });
 

@@ -729,3 +729,15 @@ body.sidebar-collapsed .sidebar-footer {
         box-shadow: none !important;
     }
 }
+
+/* ---------- Tool bar above an open tool: name + refresh just the tool ---------- */
+.tool-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 8px; }
+.tool-bar-name { font-weight: 600; color: var(--text-primary); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-refresh-btn { font: inherit; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border-radius: 10px;
+  border: 2px solid var(--primary); background: #fff; color: var(--primary); font-weight: 600; cursor: pointer; flex: 0 0 auto;
+  transition: transform .08s ease, background-color .15s ease; }
+.tool-refresh-btn:hover:not(:disabled) { background: #eef2ff; }
+.tool-refresh-btn:active:not(:disabled) { transform: scale(.97); }
+.tool-refresh-btn:disabled { cursor: progress; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .tool-refresh-btn:active:not(:disabled) { transform: none; } }
+@media (max-width: 768px) { .tool-bar { padding: 8px 12px; } }

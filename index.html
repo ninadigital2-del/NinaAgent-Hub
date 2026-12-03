@@ -10,7 +10,7 @@
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=12">
+    <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
     <!-- Background Animation Elements -->
@@ -350,6 +350,14 @@
                     </div>
                 </div>
 
+                <!-- Tool bar: name + refresh just this tool (menu stays put) -->
+                <div id="tool-bar" class="tool-bar" style="display: none;">
+                    <span id="tool-bar-name" class="tool-bar-name"></span>
+                    <button id="toolRefreshBtn" type="button" class="tool-refresh-btn" title="โหลดเครื่องมือนี้ใหม่ (เมนูไม่ต้องโหลดใหม่)">
+                        <i class="fa-solid fa-rotate-right"></i><span>รีเฟรช</span>
+                    </button>
+                </div>
+
                 <!-- Iframe View -->
                 <div id="iframe-view" style="display: none; height: calc(100vh - 6rem); width: 100%; position: relative; overflow: hidden;">
                     <div id="iframe-loader" class="loader" style="display: none;">
@@ -386,7 +394,7 @@
     </div>
 
     <!-- JS -->
-    <script src="app.js?v=12"></script>
+    <script src="app.js?v=13"></script>
     <script>
         // Trigger page load log
         fetch('https://script.google.com/macros/s/AKfycby01Vt8mWPbziblEgfQb0sexWqrkEm9cIiFR810UVxCJF26SPXJDOkx11aT0Ezo4u9h/exec', {
