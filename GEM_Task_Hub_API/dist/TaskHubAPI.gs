@@ -2738,6 +2738,18 @@ function registerAgentKeyHash(agentId, memberId, sha256Hex) {
   return 'registered ' + agentId;
 }
 
+// The Content Planner's key: it may only read tasks per brand (brandTasks).
+// memberId = the Notion page id of an Active pilot member (e.g. the COO).
+// The hash comes from the planner's setupTaskHubLink().
+function registerContentPlannerKeyHash(memberId, sha256Hex) {
+  if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
+  var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
+  Object.keys(map).forEach(function (h) { if (map[h].agentId === 'content-planner') delete map[h]; });
+  map[sha256Hex] = { agentId: 'content-planner', memberId: memberId, allowedActions: ['brandTasks'], enabled: true, createdAt: new Date().toISOString() };
+  PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
+  return 'registered content-planner';
+}
+
 function disableAgent(agentId) {
   var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
   Object.keys(map).forEach(function (h) { if (map[h].agentId === agentId) map[h].enabled = false; });

@@ -88,6 +88,12 @@ printf %s "$KEY" | shasum -a 256
 | `healthCheck()` | ตรวจสุขภาพระบบ |
 | `installTriggers()` | ถ้า watchdog แจ้งว่า trigger หาย (รันซ้ำได้ ไม่สร้างซ้ำ) |
 
+## เชื่อม Content Planner (แสดงงานตามแบรนด์)
+
+- ใน Notion GEM Task Hub DB ต้องมี property checkbox ชื่อ **Client Visible** (DB จริงเพิ่มแล้ว; ถ้ามี DB ทดสอบแยก ต้องเพิ่มเองด้วย)
+- Content Planner เรียก `brandTasks` ด้วย agent key ของตัวเอง ซึ่งใช้ได้แค่ action นี้ action เดียว และตรวจ login ของทีมผ่าน `whoami`
+- ตั้งค่า: ฝั่ง Planner รัน `setupTaskHubLink()` → คัด hash ที่ log ออกมา → ที่นี่รัน `registerContentPlannerKeyHash('<memberId>', '<hash>')` (ถ้ารันซ้ำ key เก่าจะถูกแทนที่). ขั้นตอนเต็มอยู่ใน `Content_Planner_GAS/SETUP.md` §11
+
 ## ทดสอบในเครื่อง (ไม่ต้อง deploy)
 ```bash
 GEM_Task_Hub_API/test/run-all.sh

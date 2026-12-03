@@ -360,7 +360,7 @@ body[data-client-theme] .day-num.today-badge {
       <div class="flex items-center gap-2 px-4 py-3 cursor-pointer lg:cursor-default" onclick="toggleFollowUpPanel()">
         <span class="font-semibold text-sm">📌 งานค้าง</span>
         <span id="fu-badge" class="text-xs bg-indigo-600 text-white rounded-full px-2 py-0.5">0</span>
-        <button id="fu-add-btn" onclick="event.stopPropagation();openCreateFollowUp()" class="ml-auto text-xs px-2.5 py-1 rounded-lg bg-indigo-600 text-white">+ เพิ่ม</button>
+        <button id="fu-add-btn" onclick="event.stopPropagation();openTaskHubNew()" class="ml-auto text-xs px-2.5 py-1 rounded-lg bg-indigo-600 text-white">+ เพิ่ม</button>
         <i id="fu-chevron" class="fa-solid fa-chevron-up text-slate-400 lg:hidden"></i>
       </div>
       <div id="fu-body" class="hidden lg:block lg:flex-1 lg:min-h-0 px-4 pb-4 max-h-[50vh] lg:max-h-none overflow-y-auto"></div>
@@ -514,32 +514,6 @@ body[data-client-theme] .day-num.today-badge {
     <div class="p-4 border-t border-slate-100 flex justify-end gap-2 sticky bottom-0 bg-white">
       <button onclick="closeForm()" class="px-4 py-2 rounded-lg border border-slate-200 text-sm">ยกเลิก</button>
       <button id="save-content-btn" onclick="saveContent()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium disabled:opacity-50">บันทึก</button>
-    </div>
-  </div>
-</div>
-
-<!-- ============ FOLLOW-UP CREATE MODAL ============ -->
-<div id="fu-modal" class="fixed inset-0 modal-mask hidden items-center justify-center z-50 p-4">
-  <div class="bg-white rounded-2xl w-full max-w-md p-5 relative">
-    <button onclick="closeCreateFollowUp()" class="absolute top-3 right-3 text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
-    <div class="font-semibold mb-3" id="fu-modal-title">📌 เพิ่มงานค้าง</div>
-    <label class="text-xs text-slate-500">รายละเอียด</label>
-    <textarea id="fu-text" rows="3" class="w-full border border-slate-200 rounded-lg p-2 text-sm mb-2"></textarea>
-    <div class="grid grid-cols-2 gap-2 mb-2">
-      <div><label class="text-xs text-slate-500">ฝั่งที่รับผิดชอบ</label>
-        <select id="fu-side" class="form-input"><option value="Us">GEM</option><option value="Client">ลูกค้า</option></select></div>
-      <div><label class="text-xs text-slate-500">วันครบกำหนด (ไม่บังคับ)</label>
-        <input id="fu-due" type="date" class="w-full border border-slate-200 rounded-lg p-2 text-sm"></div>
-    </div>
-    <div id="fu-brand-fields">
-      <label class="text-xs text-slate-500">แบรนด์</label>
-      <select id="fu-brand" onchange="fillFollowUpContentOptions()" class="form-input mb-2"></select>
-      <label class="text-xs text-slate-500">ผูกกับคอนเทนต์ (ไม่บังคับ)</label>
-      <select id="fu-content" class="form-input mb-4"></select>
-    </div>
-    <div class="flex justify-end gap-2">
-      <button onclick="closeCreateFollowUp()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-sm">ยกเลิก</button>
-      <button onclick="submitCreateFollowUp()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-sm" id="fu-submit-btn">บันทึก</button>
     </div>
   </div>
 </div>
@@ -766,9 +740,18 @@ function clientPatchToApi(patch){
 function isRealClientLink(){
   return clientModeLocked && sharedBrandLocked && !!clientSig;
 }
+// ---------- Team login = GEM Task Hub login ----------
+// The team side of this page uses the same login as GEM Task Hub (same site,
+// shared through localStorage). The backend checks it with Task Hub on every
+// request; client share links don't need it.
+let teamAuthError = '';
+function teamSession(){
+  try { return JSON.parse(localStorage.getItem('th_session') || 'null'); } catch (e) { return null; }
+}
 async function apiCall(action, data){
   const payload = Object.assign({ action }, data);
   if (isRealClientLink()) { payload.brand = sharedBrand; payload.t = clientSig; }
+  else payload.session = teamSession() || undefined;
   const res = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids a CORS preflight against Apps Script
@@ -777,6 +760,16 @@ async function apiCall(action, data){
   const json = await res.json();
   if (!json.success) { const err = new Error(json.error || 'API error'); err.reason = json.reason; throw err; }
   return json;
+}
+// Team reads go by POST so the login never sits in a URL. An older backend
+// that doesn't know these POST reads yet answers "Unknown action" -- then
+// fall back to its old GET (only during the switch-over).
+async function apiRead(action, data){
+  try { return await apiCall(action, data || {}); }
+  catch (err) {
+    if (/^Unknown action/.test(err.message) && action !== 'tasks') return apiGet(action);
+    throw err;
+  }
 }
 async function apiGet(action){
   const extra = isRealClientLink() ? `&brand=${encodeURIComponent(sharedBrand)}&t=${encodeURIComponent(clientSig)}` : '';
@@ -817,7 +810,9 @@ async function loadFromApi(){
         } catch (e) { clientTheme = null; }
         return true;
       }
-      const [listResp, ownersResp, brandsResp] = await Promise.all([apiGet('list'), apiGet('owners'), apiGet('brands')]);
+      teamAuthError = '';
+      if (!teamSession()) { teamAuthError = 'AUTH_REQUIRED'; return false; }
+      const [listResp, ownersResp, brandsResp] = await Promise.all([apiRead('list'), apiRead('owners'), apiRead('brands')]);
       items = listResp.items.map(apiItemToClient);
       notionOwners = ownersResp.owners;
       notionBrands = brandsResp.brands;
@@ -831,6 +826,8 @@ async function loadFromApi(){
         clientLinkReason = err.reason || 'invalid';
         return false;
       }
+      // Not logged in / login expired / not set up: retrying won't help.
+      if (/^AUTH_(REQUIRED|INVALID|NOT_CONFIGURED)$/.test(err.message)) { teamAuthError = err.message; return false; }
       console.error(`Failed to load from API (attempt ${attempt}/${attempts}):`, err);
       if (attempt < attempts) await sleep(1500 * attempt);
     }
@@ -2139,197 +2136,159 @@ async function confirmImport(){
   }
 }
 
-// ---------- Follow-ups (งานค้าง) ----------
-let followUps = [
-  { ID:'fu-mock-1', Brand:'Nina Cosmetics', ContentId:'mock-1', Text:'ส่งรูปสินค้าเพิ่ม 3 รูป', ResponsibleSide:'Us', DueDate:'', DoneAt:'', Done:false },
-  { ID:'fu-mock-2', Brand:'GreenLeaf Cafe', ContentId:'', Text:'รอลูกค้า confirm ยอดขายเดือนนี้', ResponsibleSide:'Client', DueDate:'2026-12-01', DoneAt:'', Done:false },
-  { ID:'fu-mock-3', Brand:'Urban Fit Studio', ContentId:'', Text:'ส่งสรุปรายงานประจำเดือน', ResponsibleSide:'Us', DueDate:'', DoneAt:'2026-11-10T00:00:00Z', Done:true },
+// ---------- งานค้าง: tasks from GEM Task Hub ----------
+// Task Hub is the one place work is kept. This panel only shows a brand's
+// tasks (all brands for the team when no brand is picked). A client link sees
+// only tasks marked "ให้ลูกค้าเห็น", without internal details. "+ เพิ่ม"
+// opens Task Hub's new-task form with the brand already picked.
+let hubTasks = [
+  { taskId:'MOCK-1', subject:'ส่งรูปสินค้าเพิ่ม 3 รูป', status:'In Progress', brand:'Nina Cosmetics', dueDate:'', ownerName:'ยู้', clientVisible:true },
+  { taskId:'MOCK-2', subject:'รอลูกค้า confirm ยอดขายเดือนนี้', status:'Waiting', brand:'GreenLeaf Cafe', dueDate:'2026-12-01', ownerName:'ชัย', clientVisible:false },
 ];
+let legacyFollowUps = []; // open items from the old panel (team only), to move over
 let fuPanelOpen = false;
 let fuDoneOpen = false;
 let fuLoadError = '';
-let fuEditingId = null;
+let fuLoadedAt = 0;
+const TASK_STATUS_TEAM = { Inbox:'รอจัดคน', Open:'ยังไม่เริ่ม', 'In Progress':'กำลังทำ', Waiting:'รอข้อมูล', Done:'เสร็จแล้ว', Cancelled:'ยกเลิก' };
+const TASK_STATUS_CLIENT = { Inbox:'กำลังดำเนินการ', Open:'กำลังดำเนินการ', 'In Progress':'กำลังดำเนินการ', Waiting:'รอข้อมูล', Done:'เสร็จแล้ว' };
+const TASK_STATUS_PILL = { Inbox:'bg-slate-100 text-slate-600', Open:'bg-sky-50 text-sky-700', 'In Progress':'bg-amber-50 text-amber-700',
+  Waiting:'bg-orange-50 text-orange-700', Done:'bg-emerald-50 text-emerald-700', Cancelled:'bg-slate-100 text-slate-500' };
 function fuEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isClosedTask(t){ return t.status === 'Done' || t.status === 'Cancelled'; }
+function tasksErrorText(msg){
+  if (/TASKS_NOT_CONFIGURED/.test(msg)) return 'ยังไม่ได้เชื่อม Task Hub (ผู้ดูแลต้องรัน setupTaskHubLink)';
+  if (/TASKS_UNAVAILABLE/.test(msg)) return 'ติดต่อ Task Hub ไม่ได้ชั่วคราว ลองใหม่อีกครั้ง';
+  if (/Unknown action|Action not allowed/.test(msg)) return 'Backend ยังเป็นเวอร์ชันเก่า (ต้องวางโค้ด Apps Script ใหม่)';
+  return msg;
+}
 async function loadFollowUps(){
   if (!API_URL) return;
   fuLoadError = '';
-  try { followUps = (await apiGet('followups')).followUps; }
-  catch (err) { console.error('Failed to load follow-ups:', err); followUps = []; fuLoadError = err.message || 'load failed'; }
+  try {
+    if (isRealClientLink()) {
+      hubTasks = (await apiGet('tasks')).tasks || [];
+      legacyFollowUps = [];
+    } else {
+      const [t, f] = await Promise.all([apiRead('tasks', { brand: '' }), apiRead('followups').catch(() => ({ followUps: [] }))]);
+      hubTasks = t.tasks || [];
+      legacyFollowUps = (f.followUps || []).filter(x => !x.Done);
+    }
+    fuLoadedAt = Date.now();
+  } catch (err) {
+    console.error('Failed to load tasks:', err);
+    hubTasks = []; fuLoadError = tasksErrorText(err.message || 'load failed');
+  }
 }
-function visibleFollowUps(){
-  return followUps.filter(f => !sharedBrand || f.Brand === sharedBrand);
+function visibleTasks(){
+  let list = hubTasks;
+  if (!isRealClientLink() && sharedBrand) list = list.filter(t => t.brand === sharedBrand);
+  // A team member previewing the client view sees exactly what the client would.
+  if (clientMode && !isRealClientLink()) list = list.filter(t => t.clientVisible && t.status !== 'Cancelled');
+  return list;
 }
-function followUpBadgeCount(){ return visibleFollowUps().filter(f => !f.Done).length; }
-function fuSort(a, b){
-  if (!a.DueDate && !b.DueDate) return 0;
-  if (!a.DueDate) return 1;
-  if (!b.DueDate) return -1;
-  return String(a.DueDate).localeCompare(String(b.DueDate));
+function visibleLegacy(){
+  if (clientMode) return [];
+  return legacyFollowUps.filter(f => !sharedBrand || f.Brand === sharedBrand);
 }
-function fuRowHtml(f){
-  const linked = f.ContentId ? items.find(i => i.id === f.ContentId) : null;
-  const side = f.ResponsibleSide === 'Client' ? [f.Brand || 'ลูกค้า','fu-pill-client'] : ['GEM','fu-pill-us'];
-  const due = f.DueDate ? new Date(f.DueDate).toLocaleDateString('th-TH', { day:'numeric', month:'short' }) : '';
-  return `<div class="flex gap-2 py-2 border-b border-slate-100 text-sm ${f.Done?'opacity-60':''}">
-    <input type="checkbox" class="mt-1" ${f.Done?'checked':''} onchange="toggleFollowUpDone('${fuEsc(f.ID)}', this.checked)">
+function followUpBadgeCount(){ return visibleTasks().filter(t => !isClosedTask(t)).length; }
+function taskSort(a, b){
+  if (!a.dueDate && !b.dueDate) return 0;
+  if (!a.dueDate) return 1;
+  if (!b.dueDate) return -1;
+  return String(a.dueDate).localeCompare(String(b.dueDate));
+}
+function taskRowHtml(t){
+  const team = !clientMode;
+  const label = (team ? TASK_STATUS_TEAM : TASK_STATUS_CLIENT)[t.status] || t.status;
+  const due = t.dueDate ? new Date(String(t.dueDate).slice(0, 10) + 'T00:00:00').toLocaleDateString('th-TH', { day:'numeric', month:'short' }) : '';
+  const overdue = t.dueDate && !isClosedTask(t) && String(t.dueDate).slice(0, 10) < new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  const meta = [
+    `<span class="px-2 py-0.5 rounded-full ${TASK_STATUS_PILL[t.status] || 'bg-slate-100 text-slate-600'}">${fuEsc(label)}</span>`,
+    due ? `<span class="${overdue ? 'text-red-600 font-medium' : 'text-slate-500'}"><i class="fa-regular fa-clock"></i> ${due}</span>` : '',
+    team && !sharedBrand && t.brand ? `<span class="text-slate-500">${fuEsc(t.brand)}</span>` : '',
+    team && t.ownerName ? `<span class="text-slate-500"><i class="fa-regular fa-user"></i> ${fuEsc(t.ownerName)}</span>` : '',
+    team && t.clientVisible ? `<span class="font-semibold text-slate-900"><i class="fa-regular fa-eye"></i> ลูกค้าเห็น</span>` : '',
+  ].filter(Boolean).join('');
+  const title = team
+    ? `<a href="#" class="text-slate-900 hover:text-indigo-700 hover:underline" onclick="event.preventDefault();openTaskHub('task=' + encodeURIComponent('${fuEsc(t.taskId)}'))">${fuEsc(t.subject)}</a>`
+    : `<span class="text-slate-900">${fuEsc(t.subject)}</span>`;
+  return `<div class="py-2 border-b border-slate-100 text-sm ${isClosedTask(t) ? 'opacity-60' : ''}">
+    <div class="${isClosedTask(t) ? 'line-through' : ''}">${title}</div>
+    <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs">${meta}</div>
+  </div>`;
+}
+function legacyRowHtml(f){
+  return `<div class="flex gap-2 py-2 border-b border-slate-100 text-sm">
+    <input type="checkbox" class="mt-1" title="ย้ายแล้ว / เสร็จแล้ว" onchange="toggleLegacyDone('${fuEsc(f.ID)}', this)">
     <div class="flex-1 min-w-0">
-      <div class="cursor-pointer hover:underline ${f.Done?'line-through':''}" onclick="viewFollowUp('${fuEsc(f.ID)}')">${fuEsc(f.Text)}</div>
-      <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs">
-        <span class="px-2 py-0.5 rounded-full ${side[1]}">${fuEsc(side[0])}</span>
-        ${due ? `<span class="text-slate-500"><i class="fa-regular fa-clock"></i> ${due}</span>` : ''}
-        ${linked ? `<a href="#" class="text-indigo-600" onclick="event.preventDefault();viewDetail('${fuEsc(linked.id)}')">🔗 ${fuEsc(linked.title)}</a>` : ''}
-      </div>
+      <div>${fuEsc(f.Text)}</div>
+      <div class="text-xs text-slate-500 mt-0.5">${fuEsc(f.Brand)}${f.DueDate ? ' · ' + fuEsc(String(f.DueDate).slice(0, 10)) : ''}</div>
     </div>
-    ${clientMode ? '' : `<button onclick="openEditFollowUp('${fuEsc(f.ID)}')" class="text-slate-400 hover:text-indigo-600 text-xs self-start" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
-    <button onclick="deleteFollowUpItem('${fuEsc(f.ID)}')" class="text-slate-400 hover:text-red-600 text-xs self-start" title="ลบ"><i class="fa-solid fa-trash"></i></button>`}
+    <button onclick="moveLegacyToTaskHub('${fuEsc(f.ID)}')" class="text-xs text-indigo-600 hover:underline self-start whitespace-nowrap">ย้ายไป Task Hub →</button>
   </div>`;
 }
 function renderFollowUpPanel(){
-  const list = visibleFollowUps();
-  const open = list.filter(f => !f.Done).sort(fuSort);
-  const done = list.filter(f => f.Done);
+  const list = visibleTasks();
+  const open = list.filter(t => !isClosedTask(t)).sort(taskSort);
+  const done = list.filter(isClosedTask);
+  const legacy = visibleLegacy();
   document.getElementById('fu-badge').textContent = followUpBadgeCount();
   document.getElementById('fu-body').classList.toggle('hidden', !fuPanelOpen);
   document.getElementById('fu-chevron').className = 'fa-solid text-slate-400 lg:hidden ' + (fuPanelOpen ? 'fa-chevron-down' : 'fa-chevron-up');
-  document.getElementById('fu-add-btn').classList.toggle('hidden', clientMode);
-  document.getElementById('fu-add-btn').disabled = !!fuLoadError;
-  document.getElementById('fu-body').innerHTML = fuLoadError
-    ? `<div class="text-xs text-red-600 py-3">โหลดงานค้างไม่สำเร็จ: ${fuEsc(fuLoadError)}<br>(Backend อาจยังไม่ได้ deploy เวอร์ชันใหม่)</div>`
-    : (open.length ? open.map(fuRowHtml).join('') : '<div class="text-xs text-slate-400 py-3">ไม่มีงานค้าง 🎉</div>') +
-    (done.length ? `<div class="mt-3 text-xs text-slate-500 cursor-pointer" onclick="fuDoneOpen=!fuDoneOpen;renderFollowUpPanel()">${fuDoneOpen?'▾':'▸'} เสร็จแล้ว (${done.length})</div>${fuDoneOpen ? done.map(fuRowHtml).join('') : ''}` : '');
+  const add = document.getElementById('fu-add-btn');
+  add.classList.toggle('hidden', clientMode);
+  add.title = sharedBrand ? 'สร้างงานใน Task Hub ให้แบรนด์ ' + sharedBrand : 'สร้างงานใน Task Hub';
+  let html;
+  if (fuLoadError) {
+    html = `<div class="text-xs text-red-600 py-3">โหลดงานค้างไม่สำเร็จ: ${fuEsc(fuLoadError)}</div>`;
+  } else {
+    html = (open.length ? open.map(taskRowHtml).join('') : `<div class="text-xs text-slate-400 py-3">ไม่มีงานค้าง${sharedBrand ? 'ของ ' + fuEsc(sharedBrand) : ''} 🎉</div>`) +
+      (done.length ? `<div class="mt-3 text-xs text-slate-500 cursor-pointer" onclick="fuDoneOpen=!fuDoneOpen;renderFollowUpPanel()">${fuDoneOpen?'▾':'▸'} เสร็จแล้ว 14 วันล่าสุด (${done.length})</div>${fuDoneOpen ? done.map(taskRowHtml).join('') : ''}` : '');
+    if (!clientMode) html += `<div class="mt-3 text-[11px] text-slate-400">งานทั้งหมดอยู่ใน GEM Task Hub · กดชื่องานเพื่อเปิด</div>`;
+  }
+  if (legacy.length) {
+    html += `<div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-2">
+      <div class="text-xs font-semibold text-amber-800">รายการเดิมจากแผงงานค้าง (${legacy.length})</div>
+      <div class="text-[11px] text-amber-700 mb-1">กด "ย้ายไป Task Hub" แล้วติ๊กช่องหน้ารายการเมื่อย้ายเสร็จ</div>
+      ${legacy.map(legacyRowHtml).join('')}
+    </div>`;
+  }
+  document.getElementById('fu-body').innerHTML = html;
 }
 function toggleFollowUpPanel(){ fuPanelOpen = !fuPanelOpen; renderFollowUpPanel(); }
-async function toggleFollowUpDone(id, checked){
-  const f = followUps.find(x => x.ID === id);
-  if (!f) return;
-  if (API_URL) {
-    try { Object.assign(f, (await apiCall('toggleFollowUp', { id, done: checked })).followUp); }
-    catch (err) { alert('บันทึกไม่สำเร็จ: ' + err.message); renderFollowUpPanel(); return; }
-  } else {
-    f.Done = checked; f.DoneAt = checked ? new Date().toISOString() : '';
-  }
-  renderFollowUpPanel();
-}
-async function deleteFollowUpItem(id){
-  if (clientMode || !confirm('ลบงานค้างนี้ถาวร?')) return;
-  if (API_URL) {
-    try { await apiCall('deleteFollowUp', { id }); }
-    catch (err) { alert('ลบไม่สำเร็จ: ' + err.message); return; }
-  }
-  followUps = followUps.filter(x => x.ID !== id);
-  renderFollowUpPanel();
-}
-function openCreateFollowUp(){
-  if (clientMode) return;
-  fuEditingId = null;
-  document.getElementById('fu-modal-title').textContent = '📌 เพิ่มงานค้าง';
-  document.getElementById('fu-submit-btn').textContent = 'บันทึก';
-  document.getElementById('fu-brand-fields').classList.remove('hidden');
-  const brands = [...new Set([...(notionBrands || []), ...items.map(i => i.brand)])].filter(Boolean);
-  document.getElementById('fu-brand').innerHTML = brands.map(b => `<option ${b===sharedBrand?'selected':''}>${fuEsc(b)}</option>`).join('');
-  document.getElementById('fu-text').value = '';
-  document.getElementById('fu-due').value = '';
-  document.getElementById('fu-side').value = 'Us';
-  fillFollowUpContentOptions();
-  const m = document.getElementById('fu-modal'); m.classList.remove('hidden'); m.classList.add('flex');
-}
-function openEditFollowUp(id){
-  if (clientMode) return;
-  const f = followUps.find(x => x.ID === id);
-  if (!f) return;
-  fuEditingId = id;
-  document.getElementById('fu-modal-title').textContent = '📌 แก้ไขงานค้าง';
-  document.getElementById('fu-submit-btn').textContent = 'บันทึกการแก้ไข';
-  // Brand/linked content are set at creation and can't be changed afterward
-  // (updateFollowUp only accepts Text/ResponsibleSide/DueDate) -- hide
-  // those fields rather than show something editing can't actually change.
-  document.getElementById('fu-brand-fields').classList.add('hidden');
-  document.getElementById('fu-text').value = f.Text;
-  document.getElementById('fu-due').value = f.DueDate || '';
-  document.getElementById('fu-side').value = f.ResponsibleSide === 'Client' ? 'Client' : 'Us';
-  const m = document.getElementById('fu-modal'); m.classList.remove('hidden'); m.classList.add('flex');
-}
-function fillFollowUpContentOptions(){
-  const brand = document.getElementById('fu-brand').value;
-  document.getElementById('fu-content').innerHTML = '<option value="">— ไม่ผูก —</option>' +
-    items.filter(i => i.brand === brand).map(i => `<option value="${fuEsc(i.id)}">${fuEsc(i.title)}</option>`).join('');
-}
-function viewFollowUp(id){
-  const f = followUps.find(x => x.ID === id);
-  if (!f) return;
-  const linked = f.ContentId ? items.find(i => i.id === f.ContentId) : null;
-  const fmt = v => v ? new Date(v).toLocaleString('th-TH', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
-  const who = v => v === 'Client' ? 'ลูกค้า' : 'ทีม';
-  document.getElementById('detail-body').innerHTML = `
-    <div class="font-semibold mb-2">📌 งานค้าง</div>
-    <div class="text-sm whitespace-pre-wrap mb-3">${fuEsc(f.Text)}</div>
-    <div class="text-xs text-slate-600 space-y-1">
-      <div>แบรนด์: ${fuEsc(f.Brand)}</div>
-      <div>ฝั่งที่รับผิดชอบ: ${fuEsc(f.ResponsibleSide === 'Client' ? (f.Brand || 'ลูกค้า') : 'GEM')}</div>
-      ${f.DueDate ? `<div>ครบกำหนด: ${new Date(f.DueDate).toLocaleDateString('th-TH', { day:'numeric', month:'short', year:'numeric' })}</div>` : ''}
-      <div>สร้างโดย: ${who(f.CreatedBy)}${f.CreatedAt ? ' · ' + fmt(f.CreatedAt) : ''}</div>
-      <div>สถานะ: ${f.Done ? `เสร็จแล้วโดย${who(f.DoneBy)}${f.DoneAt ? ' · ' + fmt(f.DoneAt) : ''}` : 'ยังไม่เสร็จ'}</div>
-      ${linked ? `<div>🔗 <a href="#" class="text-indigo-600" onclick="event.preventDefault();viewDetail('${fuEsc(linked.id)}')">${fuEsc(linked.title)}</a></div>` : ''}
-    </div>`;
-  const m = document.getElementById('detail-modal'); m.classList.remove('hidden'); m.classList.add('flex');
-}
-function closeCreateFollowUp(){
-  fuEditingId = null;
-  const m = document.getElementById('fu-modal'); m.classList.add('hidden'); m.classList.remove('flex');
-}
-let fuSubmitting = false;
-async function submitCreateFollowUp(){
-  if (fuSubmitting) return; // the disabled button should already block this, but a click that lands before the DOM update is still possible
-  const text = document.getElementById('fu-text').value.trim();
-  if (!text) { alert('กรอกรายละเอียดก่อน'); return; }
 
-  const btn = document.getElementById('fu-submit-btn');
-  const originalBtnHtml = btn.innerHTML;
-  fuSubmitting = true;
-  btn.disabled = true;
-  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
-
+// Opens GEM Task Hub in a new tab (the login is shared, so no second login).
+// This page refreshes its tasks when you come back to it.
+function openTaskHub(query){
+  window.open('task-hub.html' + (query ? '?' + query : ''), '_blank', 'noopener');
+}
+function openTaskHubNew(){
+  if (clientMode) return;
+  openTaskHub('new=1' + (sharedBrand ? '&brand=' + encodeURIComponent(sharedBrand) : ''));
+}
+function moveLegacyToTaskHub(id){
+  const f = legacyFollowUps.find(x => x.ID === id);
+  if (!f) return;
+  openTaskHub('new=1&brand=' + encodeURIComponent(f.Brand || '') + '&subject=' + encodeURIComponent(String(f.Text || '').slice(0, 300)));
+}
+async function toggleLegacyDone(id, box){
+  box.disabled = true;
   try {
-    if (fuEditingId) {
-      const data = {
-        Text: text,
-        ResponsibleSide: document.getElementById('fu-side').value,
-        DueDate: document.getElementById('fu-due').value,
-      };
-      const f = followUps.find(x => x.ID === fuEditingId);
-      if (API_URL) {
-        try { Object.assign(f, (await apiCall('updateFollowUp', { id: fuEditingId, data })).followUp); }
-        catch (err) { alert('บันทึกไม่สำเร็จ: ' + err.message); return; }
-      } else {
-        Object.assign(f, data);
-      }
-      closeCreateFollowUp();
-      renderFollowUpPanel();
-      return;
-    }
-
-    const data = {
-      Brand: document.getElementById('fu-brand').value,
-      ContentId: document.getElementById('fu-content').value,
-      Text: text,
-      ResponsibleSide: document.getElementById('fu-side').value,
-      DueDate: document.getElementById('fu-due').value,
-    };
-    if (!data.Brand) { alert('เลือกแบรนด์ก่อน'); return; }
-    if (API_URL) {
-      try { followUps.push((await apiCall('createFollowUp', { data })).followUp); }
-      catch (err) { alert('สร้างไม่สำเร็จ: ' + err.message); return; }
-    } else {
-      followUps.push(Object.assign({ ID:'fu-' + Date.now(), CreatedBy:'Team', DoneAt:'', Done:false }, data));
-    }
-  } finally {
-    fuSubmitting = false;
-    btn.disabled = false;
-    btn.innerHTML = originalBtnHtml;
+    await apiCall('toggleFollowUp', { id, done: true });
+    legacyFollowUps = legacyFollowUps.filter(x => x.ID !== id);
+    renderFollowUpPanel();
+  } catch (err) {
+    box.checked = false; box.disabled = false;
+    alert('บันทึกไม่สำเร็จ: ' + err.message);
   }
-  closeCreateFollowUp();
-  renderFollowUpPanel();
 }
+// Coming back from the Task Hub tab: pick up what changed there.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !API_URL || teamAuthError || Date.now() - fuLoadedAt < 20000) return;
+  await loadFollowUps();
+  renderFollowUpPanel();
+});
 
 function refreshAll(){
   renderFollowUpPanel();
@@ -2379,6 +2338,14 @@ async function initApp(){
 function applyApiLoadResult(ok){
   const badge = document.getElementById('data-mode-badge');
   const reloadBtn = document.getElementById('data-reload-btn');
+  showTeamLoginGate(ok ? '' : teamAuthError);
+  if (!ok && teamAuthError) {
+    items = [];
+    badge.className = 'text-xs px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+    badge.innerHTML = '<i class="fa-solid fa-lock"></i> ต้องเข้าสู่ระบบ';
+    reloadBtn.classList.add('hidden');
+    return;
+  }
   if (ok) {
     badge.className = 'text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
     badge.innerHTML = '<i class="fa-solid fa-database"></i> เชื่อมต่อฐานข้อมูลจริงแล้ว';
@@ -2391,6 +2358,48 @@ function applyApiLoadResult(ok){
     reloadBtn.classList.remove('hidden');
   }
 }
+
+// Full-page notice when the team side needs a login. Logging in happens in
+// GEM Task Hub (new tab); this page reloads by itself once that's done.
+const TEAM_GATE_TEXT = {
+  AUTH_REQUIRED: ['เข้าสู่ระบบก่อนใช้งาน', 'Content Planner ใช้บัญชีเดียวกับ GEM Task Hub — เข้าสู่ระบบที่ Task Hub ครั้งเดียว แล้วหน้านี้จะโหลดเอง'],
+  AUTH_INVALID: ['การเข้าสู่ระบบหมดอายุ หรือบัญชีนี้ยังไม่มีสิทธิ์', 'เข้าสู่ระบบที่ GEM Task Hub ใหม่อีกครั้ง (ใช้ได้เฉพาะคนในรายชื่อผู้ทดลองใช้ Task Hub)'],
+  AUTH_NOT_CONFIGURED: ['ระบบยังตั้งค่าไม่ครบ', 'ผู้ดูแลต้องใส่ TASK_HUB_API_URL ใน Script Properties ของ Content Planner'],
+};
+function showTeamLoginGate(code){
+  let gate = document.getElementById('team-gate');
+  if (!code) { if (gate) gate.remove(); return; }
+  const t = TEAM_GATE_TEXT[code] || TEAM_GATE_TEXT.AUTH_REQUIRED;
+  if (!gate) {
+    gate = document.createElement('div');
+    gate.id = 'team-gate';
+    gate.className = 'fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-50/95';
+    document.body.appendChild(gate);
+  }
+  gate.innerHTML = `<div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 w-full max-w-sm text-center">
+      <div class="text-3xl mb-2">🔒</div>
+      <div class="font-semibold text-slate-900 mb-1">${fuEsc(t[0])}</div>
+      <div class="text-sm text-slate-600 mb-4">${fuEsc(t[1])}</div>
+      ${code === 'AUTH_NOT_CONFIGURED' ? '' : `<button id="team-gate-login" onclick="teamGateLogin(this)" class="w-full px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium active:scale-95 transition">เข้าสู่ระบบผ่าน GEM Task Hub</button>`}
+      <button onclick="teamGateRetry(this)" class="mt-2 w-full px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 active:scale-95 transition">เข้าสู่ระบบแล้ว — โหลดใหม่</button>
+    </div>`;
+}
+function teamGateLogin(btn){
+  openTaskHub('');
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> รอเข้าสู่ระบบในแท็บ Task Hub...';
+}
+async function teamGateRetry(btn){
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังโหลด...';
+  await retryLoadFromApi();
+  if (document.body.contains(btn)) { btn.disabled = false; btn.textContent = 'เข้าสู่ระบบแล้ว — โหลดใหม่'; }
+}
+// Logged in (or out) in the Task Hub tab: follow it here.
+window.addEventListener('storage', e => {
+  if (e.key !== 'th_session' || isRealClientLink() || !API_URL) return;
+  if (e.newValue && teamAuthError) retryLoadFromApi();
+  else if (!e.newValue) { teamAuthError = 'AUTH_REQUIRED'; applyApiLoadResult(false); refreshAll(); }
+});
 
 async function retryLoadFromApi(){
   const reloadBtn = document.getElementById('data-reload-btn');
