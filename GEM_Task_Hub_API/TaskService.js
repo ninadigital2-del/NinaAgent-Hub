@@ -29,6 +29,13 @@ var LOOKUP_DBS = {
 var TaskService = (function () {
   var W = NotionRepo.W;
 
+  // The brand's company when it belongs to exactly one, else null.
+  function companyOfBrand(brandId) {
+    var b = NotionRepo.getPageRaw(brandId);
+    var cos = b.ok ? ((b.json.properties && b.json.properties['Companies'] && b.json.properties['Companies'].relation) || []) : [];
+    return cos.length === 1 ? cos[0].id : null;
+  }
+
   function cfg() { return Config.load(); }
   function nowIso() { return new Date().toISOString(); }
   function blank(s) { return !s || !String(s).trim(); }
@@ -396,12 +403,7 @@ var TaskService = (function () {
     if (d.priority && PRIORITIES.indexOf(d.priority) === -1) throw apiError('VALIDATION', 'Priority ไม่ถูกต้อง');
     if (d.taskType && TASK_TYPES.indexOf(d.taskType) === -1) throw apiError('VALIDATION', 'Task Type ไม่ถูกต้อง');
     ['brandId', 'companyId', 'projectId'].forEach(function (k) { if (d[k] && !isId(d[k])) throw apiError('VALIDATION', k + ' ไม่ถูกต้อง'); });
-    var companyId = d.companyId || null;
-    if (d.brandId && !companyId) {
-      var b = NotionRepo.getPageRaw(d.brandId);
-      var cos = b.ok ? ((b.json.properties && b.json.properties['Companies'] && b.json.properties['Companies'].relation) || []) : [];
-      if (cos.length === 1) companyId = cos[0].id;
-    }
+    var companyId = d.companyId || (d.brandId ? companyOfBrand(d.brandId) : null);
     var now = nowIso();
     var status = Rules.initialStatus(d);
     var props = {};
@@ -488,6 +490,12 @@ var TaskService = (function () {
     if (d.taskType !== undefined) {
       if (d.taskType && TASK_TYPES.indexOf(d.taskType) === -1) throw apiError('VALIDATION', 'Task Type ไม่ถูกต้อง');
       props[P.TASK_TYPE] = W.select(d.taskType || null); intended.taskType = d.taskType || null;
+    }
+    // Changing the brand without naming a company re-derives Company from the
+    // new brand, so the two never disagree (cleared when it has 0 or 2+ companies).
+    if (d.brandId !== undefined && d.companyId === undefined) {
+      if (d.brandId && !isId(d.brandId)) throw apiError('VALIDATION', 'brandId ไม่ถูกต้อง');
+      d = Object.assign({}, d, { companyId: d.brandId ? companyOfBrand(d.brandId) : null });
     }
     [['brandId', P.BRAND], ['companyId', P.COMPANY], ['projectId', P.PROJECT]].forEach(function (x) {
       if (d[x[0]] !== undefined) {

@@ -34,6 +34,23 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     const t = coo('createTask', { subject: 'x', brandId: brand }).data.task;
     assert.strictEqual(t.companyId, company);
   });
+  await test('changing the brand later moves Company to the new brand\'s company', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const b1 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1', c1 = 'cccccccc-bbbb-cccc-dddd-eeeeeeeeeee1';
+    const b2 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee2', c2 = 'cccccccc-bbbb-cccc-dddd-eeeeeeeeeee2';
+    const b3 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee3';
+    env.notion.pages[b1] = { id: b1, parent: { database_id: 'db-brand' }, properties: { Companies: { relation: [{ id: c1 }] } }, children: [] };
+    env.notion.pages[b2] = { id: b2, parent: { database_id: 'db-brand' }, properties: { Companies: { relation: [{ id: c2 }] } }, children: [] };
+    env.notion.pages[b3] = { id: b3, parent: { database_id: 'db-brand' }, properties: { Companies: { relation: [] } }, children: [] };
+    let t = coo('createTask', { subject: 'x', brandId: b1 }).data.task;
+    assert.strictEqual(t.companyId, c1);
+    t = coo('updateTask', { taskId: t.taskId, brandId: b2, expectedVersion: t.version }).data.task;
+    assert.strictEqual(t.brandId, b2); assert.strictEqual(t.companyId, c2);
+    t = coo('updateTask', { taskId: t.taskId, brandId: b3, expectedVersion: t.version }).data.task;
+    assert.strictEqual(t.companyId, null, 'brand with no company clears the old one');
+    t = coo('updateTask', { taskId: t.taskId, brandId: '', expectedVersion: t.version }).data.task;
+    assert.strictEqual(t.brandId, null); assert.strictEqual(t.companyId, null);
+  });
 
   console.log('Assignment & acknowledgement');
   await test('#18 pending acknowledgement visible immediately to assigner and owner', () => {

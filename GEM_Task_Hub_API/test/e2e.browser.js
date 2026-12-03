@@ -67,6 +67,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.waitForSelector('.card');
     await page.click('#newTaskBtn');
     await page.fill('input[name=subject]', 'ส่งราคาโฆษณา Q1 ให้คุณเอ');
+    if (SHOTS) { await page.click('details summary'); await page.waitForTimeout(800); await page.screenshot({ path: path.join(SHOTS, 'capture-form.png') }); await page.click('details summary'); }
     await page.click('#captureSubmit');
     await page.waitForSelector('#toast:not([hidden])');
     assert.match(await page.textContent('#toast'), /บันทึกแล้ว HUBSTG-1/);
