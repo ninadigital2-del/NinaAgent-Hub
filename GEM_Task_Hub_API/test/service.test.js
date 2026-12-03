@@ -397,6 +397,55 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(env.call('getInsights', {}, { agentKey: KEY }).error.code, 'FORBIDDEN');
   });
 
+  console.log('Client Visible & Content Planner feed');
+  function brandEnv() {
+    const env = setup();
+    const B = '2eb9dccd181d808fb888cdf883503df6';
+    const AIS = 'aaaaaaaa-0000-0000-0000-000000000001', BK = 'aaaaaaaa-0000-0000-0000-000000000002';
+    [[AIS, 'AIS'], [BK, 'BURGER KING']].forEach(([id, name]) => { env.notion.pages[id] = { id, parent: { database_id: B },
+      properties: { Name: { type: 'title', title: [{ plain_text: name }] }, 'Active = Yes': { checkbox: true }, Companies: { relation: [] } }, children: [] }; });
+    const KEY = 'd'.repeat(64);
+    env.props.AGENT_KEYS = JSON.stringify({ [env.g('Auth').sha256Hex(KEY)]: { agentId: 'content-planner', memberId: IDS.coo,
+      allowedActions: ['brandTasks'], enabled: true } });
+    const planner = (data) => env.call('brandTasks', data, { agentKey: KEY });
+    return { env, AIS, BK, planner };
+  }
+  await test('Client Visible needs a brand, on create and on edit', () => {
+    const { env, AIS } = brandEnv(); const coo = env.as(IDS.coo);
+    assert.strictEqual(coo('createTask', { subject: 'x', clientVisible: true }).error.code, 'VALIDATION');
+    let t = coo('createTask', { subject: 'x', brandId: AIS, clientVisible: true }).data.task;
+    assert.strictEqual(t.clientVisible, true);
+    let u = coo('createTask', { subject: 'y' }).data.task;
+    assert.strictEqual(u.clientVisible, false);
+    assert.strictEqual(coo('updateTask', { taskId: u.taskId, clientVisible: true, expectedVersion: u.version }).error.code, 'VALIDATION');
+    t = coo('updateTask', { taskId: t.taskId, brandId: '', expectedVersion: t.version }).data.task;
+    assert.strictEqual(t.clientVisible, false, 'clearing the brand hides the task from the client');
+  });
+  await test('Content Planner feed: team sees every brand task, a client link only Client Visible ones, without internal fields', () => {
+    const { env, AIS, BK, planner } = brandEnv(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'ส่งแบนเนอร์', brandId: AIS, clientVisible: true, dueDate: '2026-12-05', context: 'ภายใน: ลูกค้าจ่ายช้า', ownerId: IDS.pm });
+    coo('createTask', { subject: 'ตามเงินลูกค้า', brandId: AIS, context: 'ภายใน' });
+    coo('createTask', { subject: 'งาน BK', brandId: BK, clientVisible: true });
+    const team = planner({ brand: 'ais' }).data;
+    assert.strictEqual(team.brandFound, true);
+    assert.deepStrictEqual(team.tasks.map(t => t.subject).sort(), ['ตามเงินลูกค้า', 'ส่งแบนเนอร์']);
+    assert.strictEqual(team.tasks.find(t => t.subject === 'ส่งแบนเนอร์').ownerName, 'ยู้');
+    const client = planner({ brand: 'AIS', clientOnly: true }).data.tasks;
+    assert.deepStrictEqual(client.map(t => t.subject), ['ส่งแบนเนอร์']);
+    assert.deepStrictEqual(Object.keys(client[0]).sort(), ['closedAt', 'dueDate', 'status', 'subject', 'taskId']);
+    assert.ok(!JSON.stringify(client).includes('ภายใน'));
+    assert.strictEqual(planner({ brand: 'Nope' }).data.brandFound, false);
+    const every = planner({ allBrands: true }).data.tasks;
+    assert.deepStrictEqual(every.map(t => t.brand).sort(), ['AIS', 'AIS', 'BURGER KING']);
+    assert.strictEqual(planner({ allBrands: true, clientOnly: true }).error.code, 'VALIDATION', 'a client link always names its brand');
+  });
+  await test('Content Planner feed is agent-only; whoami is session-only', () => {
+    const { env, planner } = brandEnv(); const coo = env.as(IDS.coo);
+    assert.strictEqual(coo('brandTasks', { brand: 'AIS' }).error.code, 'FORBIDDEN');
+    assert.strictEqual(coo('whoami', {}).data.me.nickname, 'COO');
+    assert.strictEqual(planner({ brand: '' }).error.code, 'VALIDATION');
+  });
+
   console.log('Inbox badge & change check');
   await test('Inbox badge counts unseen Inbox tasks; opening Inbox clears it; a new task brings it back', () => {
     const env = setup(); const coo = env.as(IDS.coo);
