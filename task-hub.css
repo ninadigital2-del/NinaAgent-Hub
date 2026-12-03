@@ -36,9 +36,23 @@ h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
 .error-box { background: var(--red-bg); border: 1px solid #fecaca; color: var(--red); border-radius: 8px; padding: 12px; margin-top: 8px; }
 
 .section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 1023px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 639px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Cards: ALWAYS one row. Desktop = equal widths across the row; tablet/phone =
+   the row scrolls sideways (cards with work come first on phones). */
+.cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.cards .card { min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; } /* numbers line up even when a label wraps */
+.cards .l { overflow-wrap: anywhere; }
+.cards.many .card { padding: 12px; }
+.cards.many .card .n { font-size: 28px; }
+.cards.many .card .l { font-size: 12px; }
+@media (max-width: 1023px) {
+  .cards { grid-auto-columns: minmax(128px, 1fr); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .cards .card { scroll-snap-align: start; }
+  .cards.fade-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+}
+@media (max-width: 639px) {
+  .cards { grid-auto-columns: 128px; }
+  .cards .card.zero { order: 1; }
+}
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 .card:hover { border-color: var(--primary); }
 .card .n { font-size: 36px; font-weight: 600; display: block; line-height: 1.15; }
@@ -241,3 +255,7 @@ tr.busy .load i { background: var(--red); }
 .ok-line { color: var(--green); }
 .num:active, .hy-row:active, .tile-big:active, .seg-btn:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .day:active, .num:active, .hy-row:active, .tile-big:active, .seg-btn:active { transform: none; } }
+
+/* ภาพรวมทีม: a management view, set apart at the right end of the tab row. */
+.tab-insights { margin-left: auto; color: var(--primary); font-weight: 500; }
+@media (max-width: 640px) { .tab-insights { margin-left: 0; } }

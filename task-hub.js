@@ -32,8 +32,9 @@
     ['missingNextAction', 'ไม่มี Next Action', 'warn'], ['missingFollowUp', 'Waiting ไม่ครบ', 'alert'],
     ['invalidClosure', 'ปิดไม่มีผลลัพธ์', 'alert'], ['editedOutsideHub', 'แก้ใน Notion', 'warn']
   ];
-  var TABS = [['my', 'งานของฉัน'], ['delegated', 'ที่ฉันมอบหมาย'], ['attention', 'ต้องดูแล'], ['inbox', 'Inbox'],
-    ['waiting', 'Waiting & Follow-up'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
+  // Attention → Responsibility → Delegation → Organization → History. Filters per view unchanged.
+  var TABS = [['attention', 'ต้องจัดการ'], ['my', 'งานของฉัน'], ['delegated', 'ที่ฉันมอบหมาย'], ['inbox', 'Inbox'],
+    ['waiting', 'รอติดตาม'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
   var STATUSES = ['Inbox', 'Open', 'In Progress', 'Waiting', 'Done', 'Cancelled'];
   var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
   var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
@@ -226,7 +227,7 @@
 
   function signedOut(msg) {
     $('logoutBtn').disabled = false; $('logoutBtn').classList.remove('is-busy'); $('logoutBtn').textContent = 'ออกจากระบบ';
-    store.del('session'); store.del('me'); state.me = null;
+    store.del('session'); store.del('me'); store.del('view'); state.me = null;
     showLogin(msg);
   }
 
@@ -295,6 +296,16 @@
         onclick: function () { pickCard(key); } },
         [el('span', { class: 'n', text: String(n) }), el('span', { class: 'l', text: c[1] })]));
     });
+    // Always one row, however many cards show; more than 8 → compact type.
+    cards.classList.toggle('many', cards.children.length > 8);
+    cardFade();
+  }
+
+  // Phone/tablet: the row scrolls sideways; a soft fade on the right says "more →".
+  function cardFade() {
+    var c = $('cards');
+    var more = c.scrollWidth - c.clientWidth - c.scrollLeft > 4;
+    c.classList.toggle('fade-right', more);
   }
 
   function loadBoardHighlight() {
@@ -560,25 +571,59 @@
   function afterFormClosed() { if (state.stale) autoRefresh(); }
 
   // ---------- list ----------
-  // Tasks someone handed to me that I have not acknowledged yet → red badge on "งานของฉัน".
+  // Tab badges (counts are tasks, never flags; the server applies who may see what):
+  //  ต้องจัดการ = tasks in that tab · งานของฉัน = handed to me, not acknowledged yet.
   function loadMyNewCount() {
-    api('listTasks', { view: 'my', card: 'acknowledgementPending', pageSize: 1 }).then(function (r) {
+    api('listTasks', { view: 'my', card: 'acknowledgementPending', pageSize: 1 }, null, { quiet: true }).then(function (r) {
       if (!r.ok) return;
       state.myNew = r.data.total || 0;
       renderTabs();
     });
+    api('listTasks', { view: 'attention', pageSize: 1 }, null, { quiet: true }).then(function (r) {
+      if (!r.ok) return;
+      state.attentionCount = r.data.total || 0;
+      renderTabs();
+    });
+  }
+
+  // ---------- which tab opens ----------
+  // CEO/COO start on ต้องจัดการ, everyone else on งานของฉัน. A tab the person
+  // picks is remembered for this browser tab, so a refresh keeps it.
+  function defaultView() {
+    var roles = (state.me && state.me.roles) || [];
+    return roles.indexOf('CEO') !== -1 || roles.indexOf('COO') !== -1 ? 'attention' : 'my';
+  }
+  function canInsights() {
+    if (state.board) return !!state.board.canInsights;
+    return ((state.me && state.me.permissions) || []).indexOf('summary.team') !== -1;
+  }
+  function initialView() {
+    var v = store.get('view');
+    if (v === INSIGHTS_TAB[0] && canInsights()) return v;
+    return TABS.some(function (t) { return t[0] === v; }) ? v : defaultView();
+  }
+  function chooseView(v) {
+    state.view = v; state.card = null; state.xf = null; $('searchInput').value = '';
+    store.set('view', v);
+    if (v === 'inbox') markInboxSeen();
+    renderTabs(); loadBoardHighlight(); loadList();
   }
 
   function renderTabs() {
     var tabs = clear($('tabs'));
-    var tabList = TABS.concat(state.board && state.board.canInsights ? [INSIGHTS_TAB] : []);
-    tabList.forEach(function (t) {
-      // Red badges: Inbox = new tasks not seen yet (clears on open); งานของฉัน = handed to me, not acknowledged yet.
-      var n = t[0] === 'inbox' ? inboxBadge() : t[0] === 'my' ? (state.myNew || 0) : 0;
+    TABS.forEach(function (t) {
+      // Red badges: ต้องจัดการ = tasks needing action · Inbox = new tasks not seen yet (clears on open)
+      // · งานของฉัน = handed to me, not acknowledged yet.
+      var n = t[0] === 'attention' ? (state.attentionCount || 0) : t[0] === 'inbox' ? inboxBadge() : t[0] === 'my' ? (state.myNew || 0) : 0;
       tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
-        onclick: function () { state.view = t[0]; state.card = null; state.xf = null; $('searchInput').value = ''; if (t[0] === 'inbox') markInboxSeen(); renderTabs(); loadBoardHighlight(); loadList(); } },
+        onclick: function () { chooseView(t[0]); } },
         [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
     });
+    // ภาพรวมทีม is a management view, not a list filter: its own button on the right.
+    if (canInsights()) {
+      tabs.appendChild(el('button', { class: 'tab tab-insights' + (state.view === INSIGHTS_TAB[0] ? ' active' : ''), type: 'button',
+        onclick: function () { chooseView(INSIGHTS_TAB[0]); } }, [el('span', { text: INSIGHTS_TAB[1] })]));
+    }
   }
 
   function filters() {
@@ -797,6 +842,7 @@
     state.me = store.get('me');
     $('loginView').hidden = true; $('mainView').hidden = false; $('userArea').hidden = false;
     $('meName').textContent = state.me ? state.me.nickname : '';
+    state.view = initialView();
     renderTabs();
     loadMembers();
     reconcilePending().then(function () { loadBoard(); loadList(); });
@@ -822,9 +868,11 @@
       var done = busy($('refreshBtn'), 'กำลังโหลด...');
       Promise.all([loadBoard(), loadList()]).then(done, done);
     });
-    $('clearCard').addEventListener('click', function () { state.card = null; state.xf = null; state.view = 'my'; $('fOwner').value = ''; renderTabs(); loadBoardHighlight(); loadList(); });
+    $('clearCard').addEventListener('click', function () { state.card = null; state.xf = null; state.view = store.get('view') || defaultView(); $('fOwner').value = ''; renderTabs(); loadBoardHighlight(); loadList(); });
     setInterval(renderBoardTime, 60000);
     setInterval(checkForChanges, POLL_MS);
+    $('cards').addEventListener('scroll', cardFade, { passive: true });
+    window.addEventListener('resize', cardFade);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
     ['fStatus', 'fPriority', 'fOwner'].forEach(function (id) { $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
