@@ -466,6 +466,37 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('drawer: clicking outside never closes it; ✕/Esc asks first only when there are unsaved edits', async () => {
+    const env = setup(); addBrands(env);
+    const t = env.as(IDS.coo)('createTask', { subject: 'ห้ามหาย', brandId: BK, ownerId: IDS.coo, nextAction: 'โทร' }).data.task;
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.drawer-body h2');
+    await page.mouse.click(10, 300);                      // the dark area outside the drawer
+    assert.ok(await page.isVisible('#drawer'), 'outside click keeps the drawer open');
+    const field = page.locator('.drawer-body textarea, .drawer-body input[type=text]').first();
+    await field.fill('พิมพ์ค้างไว้');
+    let asked = 0;
+    page.once('dialog', d => { asked++; d.dismiss(); });
+    await page.click('#drawerClose');
+    assert.strictEqual(asked, 1, 'asks before discarding edits');
+    assert.ok(await page.isVisible('#drawer'), 'cancel keeps the drawer and the text');
+    assert.strictEqual(await field.inputValue(), 'พิมพ์ค้างไว้');
+    page.once('dialog', d => { asked++; d.accept(); });
+    await page.keyboard.press('Escape');
+    assert.strictEqual(asked, 2);
+    assert.ok(!(await page.isVisible('#drawer')), 'confirmed → closed');
+    // No edits → closes at once, no question.
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.drawer-body h2');
+    await page.locator('.drawer-body textarea, .drawer-body input[type=text]').first().click();
+    await page.click('#drawerClose');
+    assert.strictEqual(asked, 2, 'no question without edits');
+    assert.ok(!(await page.isVisible('#drawer')));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
   await test('?new=1&brand=AIS (from the Content Planner) opens the new-task form with AIS picked', async () => {
     const env = setup(); addBrands(env);
     const { page, ctx } = await newPage(browser, env, IDS.coo);

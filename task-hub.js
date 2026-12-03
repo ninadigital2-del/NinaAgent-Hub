@@ -722,11 +722,27 @@
     });
   }
 
-  function closeDrawer() { var was = !$('drawer').hidden; $('drawer').hidden = true; $('drawerShade').hidden = true; state.current = null; if (was) afterFormClosed(); }
+  // Unsaved edits in the drawer: the drawer's fields are snapshotted the
+  // first time the person focuses one (after any async filling is done), and
+  // compared again on close. A save re-renders the drawer, which clears it.
+  function drawerFields() {
+    return Array.prototype.map.call($('drawerBody').querySelectorAll('input, select, textarea'), function (f) {
+      return f.type === 'checkbox' || f.type === 'radio' ? String(f.checked) : f.value;
+    }).join('\u0001');
+  }
+  function drawerDirty() { return state.drawerSnap != null && drawerFields() !== state.drawerSnap; }
+  // ✕ / Esc: ask before throwing away edits. Clicking outside never closes.
+  function requestCloseDrawer() {
+    if ($('drawer').hidden) return;
+    if (drawerDirty() && !confirm('มีการแก้ไขที่ยังไม่ได้บันทึก — ปิดและทิ้งการแก้ไขไหม?')) return;
+    closeDrawer();
+  }
+  function closeDrawer() { state.drawerSnap = null; var was = !$('drawer').hidden; $('drawer').hidden = true; $('drawerShade').hidden = true; state.current = null; if (was) afterFormClosed(); }
 
   function memberName(id) { var m = state.members.filter(function (x) { return x.id === id; })[0]; return m ? m.name : '—'; }
 
   function renderDrawer(t) {
+    state.drawerSnap = null;
     var body = clear($('drawerBody'));
     body.appendChild(el('h2', { text: t.subject }));
     body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status })].concat(flagChips(t.flags))));
@@ -980,8 +996,11 @@
     $('newTaskBtn').addEventListener('click', openCapture);
     $('captureCancel').addEventListener('click', closeCapture);
     $('captureForm').addEventListener('submit', submitCapture);
-    $('drawerClose').addEventListener('click', closeDrawer);
-    $('drawerShade').addEventListener('click', closeDrawer);
+    $('drawerClose').addEventListener('click', requestCloseDrawer);
+    // pointerdown too: Safari doesn't focus a checkbox/select when it's clicked.
+    ['focusin', 'pointerdown'].forEach(function (ev) {
+      $('drawerBody').addEventListener(ev, function () { if (state.drawerSnap == null && state.current) state.drawerSnap = drawerFields(); }, true);
+    });
     $('refreshBtn').addEventListener('click', function () {
       var done = busy($('refreshBtn'), 'กำลังโหลด...');
       Promise.all([loadBoard(), loadList()]).then(done, done);
@@ -994,7 +1013,7 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
     ['fStatus', 'fPriority', 'fOwner'].forEach(function (id) { $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeCapture(); closeDrawer(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeCapture(); requestCloseDrawer(); } });
     if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.body);
     $('captureForm').brandId.addEventListener('change', syncClientVisible);
     // Another tab signed in or out: follow it.
