@@ -2,7 +2,7 @@
 
 > North Star: **Zero Invisible Work** · One Notification Engine. Multiple Systems. · One Infrastructure. Multiple Delivery Channels.
 
-**สถานะ:** Architecture Proposal (Phase 0) — **รออนุมัติ** · ยังไม่แก้ Production Code / ไม่ deploy / ไม่เปลี่ยน architecture เดิม
+**สถานะ:** COO อนุมัติ Technology Direction แบบ Lean MVP (2026-12-04) → ขอบเขต release แรกอยู่ที่ **[07_LEAN_MVP.md](07_LEAN_MVP.md)** · เอกสาร 01–06 เป็นทิศทางระยะยาว
 เอกสารเกี่ยวข้อง: [GEM Task Hub](../gem-task-hub/README.md) · Master Design Brief "Zero Invisible Work" v0.1 (ยังไม่อยู่ใน repo) · ข้อเสนอ Multimodal Intake & LINE (Claude Doc — D-011…D-016)
 
 ## Deliverables (ตาม brief §16)

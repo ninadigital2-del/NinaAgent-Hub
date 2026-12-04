@@ -1,7 +1,9 @@
 # 05 — Architecture Decision Records (GEM OS Edge & Notification)
 
 ต่อจาก Decision Log ใน Master Brief (D-001 – D-010) และข้อเสนอ Multimodal Intake (D-011 – D-016)
-**ทุก ADR ในไฟล์นี้มีสถานะ Proposed** จนกว่า CEO/COO จะอนุมัติ
+**อัปเดต 2026-12-04 (COO):** อนุมัติ direction — ADR-OS-001, 002, 003 (Web Push/VAPID), 005, 008, 009, 011 = **Accepted**
+ADR-OS-004 (3 Workers) และ ADR-OS-006 (Outbox) = **Superseded** โดย C-1/C-2 ใน [07_LEAN_MVP.md](07_LEAN_MVP.md) · ADR-OS-010 = **Superseded** โดย priority ของ COO (LINE ก่อน web capture)
+FCM fallback และ Delivery-channel abstraction เต็มรูปแบบ = Deferred
 
 | ADR | Decision Log | เรื่อง |
 |---|---|---|
