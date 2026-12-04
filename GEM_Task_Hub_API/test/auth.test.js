@@ -185,5 +185,58 @@ function loginWith(env, over, opts) {
     assert.strictEqual(env.call('listTasks', {}, { agentKey: KEY }).error.code, 'UNAUTHENTICATED');
     assert.strictEqual(env.call('listTasks', {}, { agentKey: 'b'.repeat(64) }).error.code, 'UNAUTHENTICATED');
   });
+  await test('ordinary agent may not use actAs', () => {
+    const env = agentEnv();
+    assert.strictEqual(env.call('listTasks', {}, { agentKey: KEY, actAs: IDS.pm }).error.code, 'FORBIDDEN');
+  });
+
+  console.log('Auth — delegate agent (gem-edge LINE gateway)');
+  const DKEY = 'd'.repeat(64);
+  function delegateEnv(extra) {
+    const env = setup(extra);
+    const hash = env.g('Auth').sha256Hex(DKEY);
+    env.props.AGENT_KEYS = JSON.stringify({ [hash]: { agentId: 'edge-line', delegate: true, source: 'LINE', allowedActions: ['createTask', 'lookup', 'getRequestStatus'] } });
+    return env;
+  }
+  await test('delegate creates as the actAs member; Source = LINE', () => {
+    const env = delegateEnv();
+    const r = env.call('createTask', { subject: 'ส่งใบเสนอราคาให้ลูกค้า' }, { agentKey: DKEY, actAs: IDS.pm, requestId: 'line-job0001-0' });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    const page = Object.values(env.notion.pages).find(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(page.properties['Created By'].relation[0].id, IDS.pm);
+    assert.strictEqual(page.properties['Source'].select.name, 'LINE');
+  });
+  await test('delegate: same requestId twice -> one task', () => {
+    const env = delegateEnv();
+    const a = env.call('createTask', { subject: 'โทรยืนยันนัด' }, { agentKey: DKEY, actAs: IDS.pm, requestId: 'line-job0002-0' });
+    const b = env.call('createTask', { subject: 'โทรยืนยันนัด' }, { agentKey: DKEY, actAs: IDS.pm, requestId: 'line-job0002-0' });
+    assert.strictEqual(a.data.task.taskId, b.data.task.taskId);
+    assert.strictEqual(Object.values(env.notion.pages).filter(p => p.parent.database_id === 'db-hub').length, 1);
+  });
+  await test('delegate without actAs / malformed actAs -> VALIDATION', () => {
+    const env = delegateEnv();
+    assert.strictEqual(env.call('lookup', { type: 'members' }, { agentKey: DKEY }).error.code, 'VALIDATION');
+    assert.strictEqual(env.call('lookup', { type: 'members' }, { agentKey: DKEY, actAs: 'x' }).error.code, 'VALIDATION');
+  });
+  await test('delegate acting as an inactive member -> UNAUTHENTICATED', () => {
+    const env = delegateEnv();
+    assert.strictEqual(env.call('lookup', { type: 'members' }, { agentKey: DKEY, actAs: IDS.gone }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('delegate acting as a member outside the pilot -> UNAUTHENTICATED', () => {
+    const env = delegateEnv({ props: { PILOT_MEMBER_IDS: JSON.stringify([IDS.coo]) } });
+    assert.strictEqual(env.call('lookup', { type: 'members' }, { agentKey: DKEY, actAs: IDS.pm }).error.code, 'UNAUTHENTICATED');
+  });
+  await test('delegate gets the actAs member\'s permissions, not more', () => {
+    const env = delegateEnv();
+    const own = env.as(IDS.coo)('createTask', { subject: 'งานของ COO', ownerId: IDS.coo });
+    assert.strictEqual(own.ok, true, JSON.stringify(own));
+    const hash = env.g('Auth').sha256Hex(DKEY);
+    env.props.AGENT_KEYS = JSON.stringify({ [hash]: { agentId: 'edge-line', delegate: true, source: 'LINE', allowedActions: ['getTask'] } });
+    assert.strictEqual(env.call('getTask', { taskId: own.data.task.taskId }, { agentKey: DKEY, actAs: IDS.pm2 }).error.code, 'NOT_FOUND');
+  });
+  await test('delegate action outside its allowlist -> FORBIDDEN', () => {
+    const env = delegateEnv();
+    assert.strictEqual(env.call('listTasks', {}, { agentKey: DKEY, actAs: IDS.pm }).error.code, 'FORBIDDEN');
+  });
   done();
 })();

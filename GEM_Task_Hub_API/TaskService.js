@@ -469,7 +469,7 @@ var TaskService = (function () {
     var logged = Logs.activity(task.taskId, task.pageId, p.memberId + (p.via === 'agent' ? ' (agent ' + p.agentId + ')' : ''), req.action,
       diffFields(before, task), safe(before), safe(task));
     if (req.action === 'createTask') {
-      logged = Logs.intake({ source: p.via === 'agent' ? 'Hermes' : 'Hub', requestKey: rec.key.slice(0, 12), actorId: p.memberId,
+      logged = Logs.intake({ source: p.via === 'agent' ? (p.source || 'Hermes') : 'Hub', requestKey: rec.key.slice(0, 12), actorId: p.memberId,
         payloadHash: rec.payloadHash.slice(0, 12), payloadBytes: req.rawBytes || 0, fieldCount: Object.keys(req.data).length,
         status: 'created', taskId: task.taskId, errorCode: '' }) && logged;
     }
@@ -508,7 +508,7 @@ var TaskService = (function () {
     props[P.STATUS] = W.status(status);
     props[P.CREATED_BY] = W.rel(p.memberId);
     props[P.PRIORITY] = W.select(d.priority || 'Normal');
-    props[P.SOURCE] = W.select(p.via === 'agent' ? 'Hermes' : 'Hub');
+    props[P.SOURCE] = W.select(p.via === 'agent' ? (p.source || 'Hermes') : 'Hub');
     props[P.REQUEST_ID] = W.text(rec.key);
     props[P.LAST_HUB_WRITE] = W.date(now);
     if (d.ownerId) {

@@ -40,7 +40,7 @@ sequenceDiagram
   W->>W: validate + ลบไฟล์ที่ Gemini + เก็บผลร่าง (TTL 72 ชม.)
   W-->>PM: Hub: หน้าตรวจรายการ · LINE: สรุปจำนวน + ปุ่ม "ตรวจและยืนยันใน Hub"
   PM->>PM: เลือก/แก้/ดูหน้าอ้างอิง
-  PM->>G: createTask ต่อรายการ (requestId = intake:<jobId>:<i>)
+  PM->>G: createTask ต่อรายการ (requestId = line-<jobId>-<i>)
   G-->>PM: ผลรายรายการ (สร้างแล้ว HUB-x / ล้มเหลว + เหตุผล)
   PM->>G: (ถ้ามีงานผลิต) สร้าง 1 งานติดตาม "นำงานผลิต N รายการเข้า Production Tasks"
 ```
@@ -74,7 +74,7 @@ Server validation: ตัด field ที่ไม่รู้จัก, `pages`
 
 ## 6. Duplicate Prevention (3 ชั้น)
 1. **เอกสารซ้ำ:** SHA-256 ของไฟล์ต่อ member เก็บ 30 วัน (hash เท่านั้น) → "เอกสารนี้นำเข้าแล้วเมื่อ … สร้าง HUB-12, HUB-13" + ปุ่มเปิดผลเดิม/ประมวลผลใหม่
-2. **กดยืนยันซ้ำ / retry:** `requestId = intake:<jobId>:<i>` → ledger ของ Task Hub คืนผลเดิม ไม่สร้างซ้ำ
+2. **กดยืนยันซ้ำ / retry:** `requestId = line-<jobId>-<i>` → ledger ของ Task Hub คืนผลเดิม ไม่สร้างซ้ำ
 3. **งานที่อาจซ้ำกับงานที่มีอยู่:** หน้าตรวจเทียบ subject กับงานเปิดอยู่ที่ผู้ใช้มีสิทธิ์เห็น (โหลดจาก board) → ป้าย "อาจซ้ำกับ HUB-12" และ **ไม่ติ๊กให้อัตโนมัติ** — คนตัดสิน
 
 ## 7. Security, Privacy & Cost Control

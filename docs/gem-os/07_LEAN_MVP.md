@@ -62,7 +62,7 @@ Events ใน MVP: `task.assigned` (owner ใหม่ ≠ ผู้กระท
 ### Release 1A — LINE Quick Capture
 | # | งาน | ที่ | ขนาด (วันพัฒนา) |
 |---|---|---|---|
-| A-1 | Delegate agent key (`actAs`), source `LINE`, scoped allowedActions + tests | GAS | 1 |
+| A-1 | ✅ Delegate agent key (`actAs`), source `LINE`, scoped allowedActions + tests (requestId ใช้รูปแบบ `line-<jobId>-<i>` ตาม regex เดิม) | GAS | 1 |
 | A-2 | `gem-edge` skeleton: routing, auth per route, D1 migrations, staging/prod config, `whoami` client + cache | Worker | 1.5 |
 | A-3 | LINE: signature, dedupe `webhookEventId`, link code + binding + unlink, loading animation, reply/push | Worker | 2 |
 | A-4 | Intake: text / voice / audio / image / PDF → Gemini schema (kind/pages/quote) + validation + quota + job queue | Worker | 3 |
