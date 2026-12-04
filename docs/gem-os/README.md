@@ -25,6 +25,9 @@
 | 15 | Required Setup by COO | [04 §5](04_PLAN.md) |
 | 16 | ADR | [05_DECISIONS.md](05_DECISIONS.md) |
 | + | ชีทงานกราฟิก: สิ่งที่พบ + ข้อเสนอออกแบบใหม่ | [06_GRAPHIC_PRODUCTION_REDESIGN.md](06_GRAPHIC_PRODUCTION_REDESIGN.md) |
+| ★ | **Lean MVP — Implementation Plan (Approved)** | [07_LEAN_MVP.md](07_LEAN_MVP.md) |
+| ★ | Central User & Access Management (Permission Matrix รออนุมัติ) | [08_ACCESS_MANAGEMENT.md](08_ACCESS_MANAGEMENT.md) |
+| ★ | Phase 1 PDF Capture Addendum | [09_PDF_CAPTURE.md](09_PDF_CAPTURE.md) |
 
 ## Handoff (รูปแบบ 9 ส่วนตาม Master Brief)
 1. **Objective** — Web Push กลางสำหรับ GEM OS + ระบบบันทึกงานหลาย input ที่ใช้ได้เร็วที่สุด + ตรวจโครง GEM ว่าอะไรใช้ต่อได้ (รวมชีทงานกราฟิก)

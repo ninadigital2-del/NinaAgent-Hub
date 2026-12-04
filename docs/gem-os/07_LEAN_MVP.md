@@ -1,43 +1,109 @@
-# 07 — Lean Production-Ready MVP (COO Direction, 2026-12-04)
+# 07 — Lean Production-Ready MVP (Implementation Plan)
 
-> ไฟล์นี้ **แทนที่** ลำดับ Phase และขอบเขตใน 02/04 สำหรับ release แรก — เอกสาร 01–06 เก็บไว้เป็นทิศทางระยะยาว
-> Priority (COO): 1 Task Hub pilot → 2 LINE Quick Capture → 3 Web Push MVP → 4 Production Hub → 5 Unified Visibility → 6 Traffic
+> **Approved** (COO, 2026-12-04): Lean MVP + Architecture Refinement Decisions 1–4 · ไฟล์นี้เป็นแผนที่ใช้ทำงานจริง — 01–06 เป็นทิศทางระยะยาว
+> Priority: 1 Task Hub pilot → 2 LINE Quick Capture (**Release 1A**) → Hub Quick Capture (**Release 1B**, ไม่ block 1A) → 3 Web Push MVP → 4 Production Hub → 5 Unified Visibility → 6 Traffic
+> เอกสารที่เกี่ยวข้อง: [08 Access Management](08_ACCESS_MANAGEMENT.md) · [09 PDF Capture](09_PDF_CAPTURE.md)
 
-## 1. การเปลี่ยนจาก architecture ที่เสนอเดิม (เหตุผล · ประโยชน์ · trade-off · ผลต่อการย้าย)
+## 1. COO Decisions (2026-12-04)
 
-| # | เดิม | MVP | เหตุผล / ประโยชน์ | Trade-off | Migration impact |
-|---|---|---|---|---|---|
-| C-1 | 3 Workers (`gem-notify`, `gem-intake`, `gem-line`) | **1 Worker `gem-edge`** + 1 D1, แยก module ในโค้ด (`line/`, `push/`, `ai/`, `taskhub/`) | ทีม 14 คน — deploy/secret/monitor ชุดเดียว, ลดงานดูแล | secret ทั้งหมดอยู่ใน Worker เดียว (blast radius ใหญ่ขึ้น) → ชดเชยด้วย 2FA + scope ของ agent key | แยก Worker ภายหลังได้โดยย้าย module, ไม่กระทบ D1 schema |
-| C-2 | GAS เขียน Outbox ทุกครั้งที่ write + job ส่งออก | **Worker ดึง (pull)** event จาก Activity log ที่มีอยู่แล้ว ผ่าน action อ่านใหม่ `notifyFeed` ทุก 2 นาที | ไม่แตะ write path ของ Task Hub เลย → การแจ้งเตือนล้ม **ไม่มีทางทำให้สร้างงานล้ม**; Activity log เขียนหลังบันทึกสำเร็จ + `repairLogs` ซ่อมอยู่แล้ว | ดีเลย์ ≤ ~2–3 นาที; ถ้า Activity log พลาด แจ้งช้าจนกว่า repair รอบถัดไป (≤1 ชม.) | ถ้าต้องการ real-time ภายหลังค่อยเพิ่ม Outbox (interface ของ Worker เดิม) |
-| C-3 | Web capture บน Hub ก่อน | **LINE ก่อน** (ตาม priority) | ตรงกับพฤติกรรมทีม | ไม่มี capture บนเว็บใน release แรก | ใช้ module `ai/` เดิมเมื่อเปิดบนเว็บ |
-| C-4 | LINE identity ใน Notion (LINE Identities) | **D1 `line_links`** (infrastructure data) | ไม่แตะ DB ที่ Make ใช้อยู่, ไม่ต้องแก้ GAS เพื่อผูกบัญชี | mapping ไม่อยู่ใน Notion | export ไป Notion ได้ถ้าต้องการภายหลัง |
+| # | Decision | เงื่อนไขที่ต้องรักษา → การออกแบบ |
+|---|---|---|
+| D1 | **Worker เดียว `gem-edge`** | module แยก (`line/`, `push/`, `intake/`, `taskhub/`, `auth/`) · auth แยกตาม route (§2) · **scoped key ต่อหน้าที่** (§3) · secrets staging/production แยก (Worker 2 environment: `gem-edge-staging`, `gem-edge`) · 2FA ไม่ถือเป็น runtime security · แยก Worker ได้ภายหลังโดยย้าย module + key ของมัน |
+| D2 | **Notification polling ทุก 2 นาที** จาก Activity Log | §4 — cursor, dedupe, retry, recovery, lock, failure log, read-only, completeness, permission re-check, usage monitor · **ไม่รับประกันเวลา** ส่ง |
+| D3 | **LINE-first** | 1A = LINE text / voice / audio / image / PDF + หลายรายการ + review + Task Hub · 1B = Hub Quick Capture ใช้ intake เดียวกัน |
+| D4 | **D1 LINE identity binding** | Notion = master directory + ผู้ตัดสิน Active/สิทธิ์ · D1 เก็บแค่ binding ที่อ้าง memberId ที่ verified · ไม่แตะ LINE Identities/Make (รายละเอียด 08 §6) |
 
-## 2. ขอบเขตขั้นต่ำ
+## 2. Route → Authentication → Authorization (`gem-edge`)
 
-### LINE Quick Capture
-1. Hub (ล็อกอินแล้ว) กด "ผูก LINE" → Worker เรียก `whoami` → ออกรหัส 6 หลัก (เก็บ hash, 10 นาที, ใช้ครั้งเดียว, ผิด 5 ครั้ง/ชม. ล็อก 1 ชม.)
-2. ส่งรหัสใน LINE OA ใหม่ (1:1 เท่านั้น) → `line_links(line_user_id → member_id)`
-3. ทุก webhook: ตรวจ `X-Line-Signature` จาก raw body ก่อน parse → dedupe `webhookEventId` → ผู้ส่งต้องผูกแล้ว
-4. ข้อความ / เสียง (≤3 นาที) / รูป (≤3) → Gemini → การ์ดร่าง (Flex) + ปุ่ม ยืนยัน / แก้ / ยกเลิก; owner/due ไม่ชัด = ว่าง; `production` = สร้างไม่ได้
-5. ยืนยัน → `createTask` ผ่าน agent key แบบ delegate (`actAs` = member ที่ผูก) + `requestId = line:<draftId>:<i>`
-6. ตอบ "สร้างแล้ว HUB-xx" **เฉพาะเมื่อ API ตอบ ok**; timeout → `getRequestStatus` แล้วตอบผลจริง; ล้ม → แจ้งเหตุผล
-7. ร่างเก็บใน D1 ไม่เกิน 24 ชม. แล้วลบ; ไม่เก็บเสียง/รูป
+| Route | ใครเรียก | Authentication | Authorization |
+|---|---|---|---|
+| `POST /line/webhook` | LINE Platform | `X-Line-Signature` (HMAC raw body, channel secret) ก่อน parse | ผู้ส่งต้องมี binding ที่ไม่ถูก revoke → GAS ตรวจ Active/Module/Access ทุกคำสั่ง |
+| `POST /line/link/start`, `DELETE /line/link` | Hub (browser) | Task Hub session → `whoami` | ผูก/ยกเลิกได้เฉพาะของตัวเอง; ถอนของคนอื่น = Executive/System Admin |
+| `GET/POST /intake/jobs/:id` (หน้า review) | Hub | session → `whoami` | เจ้าของ job เท่านั้น |
+| `POST /push/devices`, `DELETE /push/devices/:id`, `POST /push/test` | Hub | session → `whoami` | อุปกรณ์ของตัวเองเท่านั้น |
+| `scheduled` (cron) | Cloudflare | — (ภายใน) | ใช้ scoped key ของงานนั้นเท่านั้น |
+| `GET /health` | ทุกคน | — | ตอบแค่ ok/version ไม่มีข้อมูล |
 
-### Web Push
-`sw.js` + manifest + icons · ปุ่มเปิดการแจ้งเตือน + ทดสอบ (หน้า Task Hub) · ลงทะเบียน device ด้วย session (`whoami`) · **งานใหม่ถึงคุณ** (`notifyFeed`) · **สรุปงานครบกำหนดวันนี้** 08:30 (`dueDigest`) · deep link `task-hub.html#task=` · revoke (logout / ปุ่ม / 404-410) · ตาราง `push_deliveries` + retry 3 ครั้ง
+CORS: เฉพาะ origin ของ Hub · ทุก route มี rate limit ต่อ member/IP · ไม่มี route ที่ส่ง notification ไปหาคนอื่นจาก browser
 
-### GAS (re-paste 1 ครั้ง ใช้ร่วมกันทั้ง LINE และ Push)
-- agent key รองรับ `delegate: true` + `actAs` (ตรวจ Active + pilot ตามปกติ; log ว่าผ่าน agent ไหน)
-- read actions: `notifyFeed(cursor)`, `dueDigest(date)` — agent เท่านั้น
-- `source = 'LINE'` สำหรับงานจาก LINE
+## 3. Scoped Keys & Secrets
 
-## 3. Deferred
-Notification preferences / quiet hours / categories · reassigned, completed, overdue, ack events · members sync · Outbox · FCM fallback · R2 · Queues · displayed beacon · web capture · Production Hub redesign (ลำดับ 4) · custom domain (ปิด Q-N1: ใช้ github.io)
+| Secret (Cloudflare, แยก staging/production) | ใช้ใน module | ขอบเขต |
+|---|---|---|
+| `LINE_CHANNEL_SECRET`, `LINE_ACCESS_TOKEN` | `line/` | OA ใหม่เท่านั้น |
+| `TASKHUB_KEY_LINE` (agent key `edge-line`, **delegate**) | `line/`, `intake/` | `allowedActions`: `createTask`, `lookup`, `getRequestStatus` · ต้องส่ง `actAs` = memberId จาก binding · ไม่มีสิทธิ์อ่านงานทั้งหมด/แก้/ลบ |
+| `TASKHUB_KEY_NOTIFY` (agent key `edge-notify`, **read-only**) | `push/` | `allowedActions`: `notifyFeed`, `dueDigest`, `lookup` — ไม่มี write ใด ๆ |
+| `GEMINI_API_KEY` (paid tier) | `intake/` | โปรเจกต์ Google Cloud ที่มี budget alert |
+| `VAPID_PRIVATE_KEY` | `push/` | — |
+| `SESSION_CACHE_PEPPER` | `auth/` | hash session ก่อน cache |
 
-## 4. Rollback
+ฝั่ง GAS เก็บเฉพาะ **hash** ของ agent key (เหมือน Hermes) · เปลี่ยน key ได้โดยไม่กระทบอีกตัว
+
+## 4. Notification Polling Design (Decision 2)
+
+| Requirement | การออกแบบ |
+|---|---|
+| Read-only | key `edge-notify` อ่านได้อย่างเดียว; `notifyFeed` อ่าน Ops tab `Activity` ไม่เขียนอะไรนอกจาก heartbeat |
+| Persistent cursor | D1 `feed_state(name PK, cursor_row, cursor_ts, updated_at)` · `notifyFeed({afterRow, limit:200})` คืน events + `nextRow` · cursor ขยับ**หลัง**บันทึก deliveries สำเร็จเท่านั้น |
+| Dedupe | `event_key = activity:<row>:<taskId>:<action>` เป็น UNIQUE ใน D1 `events`; delivery UNIQUE (event_key, device_id) |
+| Safe retry | push ล้มเหลว (429/5xx/network) → retry 1, 5, 30 นาที (สูงสุด 3) · 404/410 → ถอน device · cursor ไม่ถอยหลัง |
+| Missed event recovery | Activity rows ที่ `repairLogs` เติมภายหลังถูก append ต่อท้าย (row ใหม่) → cursor แบบ row number เก็บได้เอง · ทุกวัน 1 ครั้ง scan ย้อน 24 ชม. แบบ dedupe (กันกรณีแถวถูกแทรก) · ถ้า Worker หยุดนาน: เมื่อกลับมาอ่านต่อจาก cursor; event เก่ากว่า 24 ชม. → **ไม่ส่ง push** แต่ log เป็น `expired` (ไม่เด้งเตือนเรื่องเก่า) |
+| Concurrent protection | lease ใน D1: `UPDATE feed_state SET lease_until=now+90s WHERE name='taskhub' AND (lease_until IS NULL OR lease_until<now)` → ทำงานเฉพาะเมื่อได้ lease (cron ซ้อนกันไม่ส่งซ้ำ) |
+| Failure logging | D1 `job_runs(id, job, started_at, finished_at, status, events, sent, failed, error)` เก็บ 30 วัน |
+| Completeness ทุกช่องทาง | Hub, Hermes, LINE และ API อื่นสร้าง/มอบหมายผ่าน `TaskService` → เขียน Activity ทุกครั้ง [Confirmed] · acceptance test สร้างงานจากทุกช่องทางแล้วตรวจว่ามี event |
+| Permission re-check | `notifyFeed` คืนผู้รับที่ผ่าน `Principal.resolve` ณ ตอนอ่าน (Active + Module Access) · Worker ไม่ส่งถ้า device ถูก revoke · payload privacy-safe (Task ID เท่านั้น) · เปิด deep link → Task Hub ตรวจสิทธิ์อีกครั้ง |
+| Usage monitoring | GAS บันทึก `lastFeedPollAt` ทุกครั้งที่ถูกเรียก → **watchdog เดิม** แจ้งอีเมล admin ถ้าไม่ถูก poll > 15 นาที · GAS: ~720 calls/วัน (ตรวจ quota ใน POC) · Cloudflare: dashboard usage + Worker ตั้ง `job_runs` alert |
+| Delay | ขึ้นกับรอบ polling + ความเร็ว GAS — **ไม่ใช่ guaranteed delivery time** |
+
+Events ใน MVP: `task.assigned` (owner ใหม่ ≠ ผู้กระทำ) จาก Activity `createTask`/`assignTask` · `due digest` 08:30 จาก `dueDigest(date)` (1 ข้อความ/คน, dedupe ด้วย `digest:<member>:<date>`)
+
+## 5. Scope ต่อ Release
+
+### Release 1A — LINE Quick Capture
+| # | งาน | ที่ | ขนาด (วันพัฒนา) |
+|---|---|---|---|
+| A-1 | Delegate agent key (`actAs`), source `LINE`, scoped allowedActions + tests | GAS | 1 |
+| A-2 | `gem-edge` skeleton: routing, auth per route, D1 migrations, staging/prod config, `whoami` client + cache | Worker | 1.5 |
+| A-3 | LINE: signature, dedupe `webhookEventId`, link code + binding + unlink, loading animation, reply/push | Worker | 2 |
+| A-4 | Intake: text / voice / audio / image / PDF → Gemini schema (kind/pages/quote) + validation + quota + job queue | Worker | 3 |
+| A-5 | Review: ≤5 รายการใน LINE (Flex); มากกว่านั้น/PDF → หน้า review เล็กใน Hub; สร้างต่อรายการ + ผลจริง + งานติดตามงานผลิต | Worker + Hub page | 2.5 |
+| A-6 | Hub: ปุ่ม "ผูก LINE / ยกเลิกการผูก" | Hub | 0.5 |
+| A-7 | Tests (unit + mock LINE/Gemini/Task Hub) + staging run กับเอกสารจริง | — | 2 |
+| | **รวม** | | **≈ 12.5 วัน (~3 สัปดาห์ รวมทดสอบกับผู้ใช้)** |
+
+### Release 1B — Hub Quick Capture (หลัง/คู่ขนาน 1A)
+UI capture บน Task Hub (พิมพ์, อัดเสียง, ไฟล์, วางรูป, PDF) ใช้ `intake/` + หน้า review เดียวกับ 1A → ≈ 3 วัน
+
+### Phase 3 — Web Push MVP
+sw.js + manifest + icons · enable/test · devices · `notifyFeed`/`dueDigest` (GAS read-only) · polling §4 · deep link · revoke · logs/retry → ≈ 7 วัน
+
+### Access Management (ทำร่วมกับ 1A หลัง COO อนุมัติ Permission Matrix ใน 08)
+U-2 Principal ตาม Access Level/Module Access, U-3 suspendMember, U-5 flag owner inactive → ≈ 2 วัน
+
+## 6. Deferred
+Notification preferences/quiet hours/categories · events อื่นนอกจาก assigned + due digest · Outbox / real-time push · FCM fallback · R2 · custom domain · Admin panel / role builder · Production Hub redesign (ลำดับ 4) · Word/Excel · ไฟล์เสียงยาว (ประชุมเต็ม — ใช้ Meeting Agent เดิม)
+
+## 7. Infrastructure ที่เพิ่ม (มีเหตุผลรองรับ)
+| ของ | เหตุผล (demonstrated need) |
+|---|---|
+| Cloudflare Workers **Paid ($5) + Queues** | งาน PDF/เสียงใช้ 20–60 วินาที เกินเวลาที่ Worker ทำงานต่อได้หลังตอบ LINE webhook (ต้องยืนยันใน POC; ถ้า Free ทำได้จะไม่อัปเกรด) |
+| D1 | bindings, devices, jobs, feed cursor, logs (ข้อมูลเทคนิคเท่านั้น) |
+
+## 8. Rollback
 | ส่วน | วิธี |
 |---|---|
-| Worker | Cloudflare deployments → rollback version ก่อนหน้า (วินาที) |
-| LINE | ปิด webhook ใน LINE console → บอทเงียบ ไม่กระทบ Task Hub |
-| Push | Worker หยุด cron; ฉุกเฉิน: `sw.js` เวอร์ชัน kill-switch (unregister ตัวเอง) |
-| GAS | Manage deployments → เลือก version ก่อนหน้า; action ใหม่เป็นแบบเพิ่ม (additive) ไม่เปลี่ยนของเดิม |
+| Worker | rollback version ใน Cloudflare (วินาที); staging ทดสอบก่อนทุกครั้ง |
+| LINE | ปิด webhook ใน LINE console → บอทเงียบ, Task Hub ไม่กระทบ |
+| Push | หยุด cron; ฉุกเฉิน `sw.js` kill-switch |
+| GAS | เลือก deployment version ก่อนหน้า; action ใหม่เป็นแบบเพิ่ม (additive) · ปิด key `edge-line`/`edge-notify` ได้ทันทีโดยลบ hash ใน `AGENT_KEYS` |
+
+## 9. Blockers ปัจจุบัน
+| # | Blocker | ใคร | กระทบ |
+|---|---|---|---|
+| B-1 | Task Hub acceptance บนระบบจริงที่ค้าง 6 ข้อ (#2, #3, #15, #21, #32, #34) | COO | Priority 1 / pilot |
+| B-2 | 🔴 Capacity Board ไม่มี authentication (`ANYONE_ANONYMOUS`, `doPost` แก้/ลบ Notion ได้) | อนุมัติให้แก้ | ต้องปิดก่อนประกาศ production ของ GEM OS |
+| B-3 | Cloudflare account (อีเมลกลาง + 2FA) | COO | deploy staging ของ 1A |
+| B-4 | LINE OA ใหม่ + Messaging API channel (staging และ production แยก) | COO | ทดสอบ 1A |
+| B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing (paid tier) | COO | ห้ามใช้ข้อมูลลูกค้ากับ free tier |
+| B-6 | Permission Matrix (08 §3) | COO อนุมัติ | Access Management |
+| B-7 | PDF ตัวอย่างจริง 10 ไฟล์จาก PM (text-based + สแกน) | PM | ทดสอบความแม่นยำ |

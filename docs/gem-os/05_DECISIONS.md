@@ -66,3 +66,18 @@ FCM fallback และ Delivery-channel abstraction เต็มรูปแบ�
 ### ADR-OS-011 — Minimal dependencies
 - **Decision:** ไม่ใช้ Queues, Durable Objects, Agents SDK, framework; ใช้ D1 table เป็น durable queue + Cron
 - **Revisit when:** push > 50,000/วัน หรือ retry ใน cron ไม่ทัน
+
+---
+
+## COO Architecture Refinement — 2026-12-04 (Approved)
+
+| ADR | Decision Log | เรื่อง | สถานะ |
+|---|---|---|---|
+| ADR-OS-012 | D-028 | Worker เดียว `gem-edge` — module แยก, auth ตาม route, scoped keys, secrets staging/prod แยก, แยก Worker ได้ภายหลัง (แทน ADR-OS-004) | **Accepted** |
+| ADR-OS-013 | D-029 | Notification polling Activity Log ทุก 2 นาที ด้วย cursor/lease/dedupe ใน D1; ไม่รับประกันเวลา (แทน ADR-OS-006) | **Accepted** |
+| ADR-OS-014 | D-030 | LINE-first: Release 1A LINE (รวม PDF), 1B Hub Quick Capture (แทน ADR-OS-010) | **Accepted** |
+| ADR-OS-015 | D-031 | LINE identity binding ใน D1; Notion GEM Team Member เป็น master + ผู้ตัดสิน Active/สิทธิ์; ไม่แตะ LINE Identities/Make | **Accepted** |
+| ADR-OS-016 | D-032 | แยก Job Role (`Role`) กับ System Access (`Access Level`, `Module Access`) ใน GEM Team Member; System Admin อยู่ใน Script Properties | Proposed — รออนุมัติ Permission Matrix |
+| ADR-OS-017 | D-033 | PDF Capture อยู่ใน Phase 1 (Release 1A ผ่าน LINE); ไม่มี service แยก; ไม่เก็บ PDF ดิบ | **Accepted** (ตาม Addendum) — limit รอ POC |
+| ADR-OS-018 | D-034 | รายการผลิตจาก capture → สร้าง "งานติดตาม" 1 งานใน Task Hub ให้ PM แทนการทิ้งหรือสร้างผิดที่ | Proposed |
+| ADR-OS-019 | D-035 | Workers Paid + Queues เมื่อ POC ยืนยันว่างาน PDF/เสียงเกินเวลาของ Free plan | Proposed (conditional) |
