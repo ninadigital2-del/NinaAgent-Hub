@@ -2,7 +2,7 @@
 
 > North Star: **Zero Invisible Work** · One Notification Engine. Multiple Systems. · One Infrastructure. Multiple Delivery Channels.
 
-**สถานะ (2026-12-06):** Phase 1 — Capture · COO อนุมัติ Lean MVP + Decisions 1–4 (2026-12-04) · Release 1A (LINE) 1/7 งาน · รายละเอียด → [Project Status](GEM_OS_PROJECT_STATUS.md)
+**สถานะ (2026-12-06):** Phase 1 — Capture · COO อนุมัติ Web-first Capture + Web Push คู่ขนาน (D-039–D-042) · กำลังทำ Capacity Board auth → `gem-edge` · รายละเอียด → [Project Status](GEM_OS_PROJECT_STATUS.md)
 
 ## Master Plan — Single Source of Truth (อ่าน 5 ไฟล์นี้ก่อน)
 | ไฟล์ | ตอบคำถาม |

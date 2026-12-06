@@ -9,11 +9,9 @@
 | ID | Feature | Phase | Decision | ทำไม/เงื่อนไข | ขนาด |
 |---|---|---|---|---|---|
 | P-01 | Access Level + Module Access + Permission Matrix (U-1…U-5) | 1 | D-032 | ต้องมีก่อนเปิดโมดูลใหม่ให้หลายบทบาท | ≈ 2 วัน |
-| P-02 | "งานติดตาม" ให้ PM เมื่อ capture เจอรายการผลิต | 1 | D-034 | ไม่ให้งานผลิตหายระหว่างที่ Production Hub ยังไม่พร้อม | รวมใน A-5 |
 | P-03 | Cloudflare Queues สำหรับงาน PDF/เสียงยาว; Workers Paid เฉพาะเมื่อ CPU เกิน | 1 | D-035 | Queues ฟรีแล้ว; Paid ขึ้นกับผล POC P-2 | 0.5 วัน |
-| P-04 | ปิดช่องโหว่ Capacity Board (`ANYONE_ANONYMOUS` + `doPost` แก้/ลบ Notion ไม่มี auth) | 1 | — (security fix, ต้องการอนุญาตแก้) | **ต้องปิดก่อนประกาศ production ของ GEM OS** (B-2) | ≈ 1 วัน |
 | P-05 | Manager triage Inbox (ปัจจุบัน COO คนเดียว) | 1 | ไปกับ D-032 / Q-U4 | ลดคอขวดที่ COO | ≈ 0.5 วัน |
-| P-06 | Production Allocation DB (Task × Designer × Date, Planned/Actual Hr) + Production Board แทนชีทส่วนตัว 7 ไฟล์ | 2 | D-008 (รอ Q-A1) | ข้อมูลเดียว, capacity เป็นชั่วโมงไม่ใช่จำนวนแถว ([06](06_GRAPHIC_PRODUCTION_REDESIGN.md)) | ออกแบบหลัง Q-A1 |
+| P-06 | **Production Hub** = Production Allocation DB (Task × Designer × Date, Planned/Actual Hr) + หน้าใหม่แทนชีทกราฟิกส่วนตัว 7 ไฟล์ เชื่อม Capacity Board ผ่าน Notion | 2 | D-008, D-042 (รอ Q-A1) | ข้อมูลเดียว, capacity เป็นชั่วโมงไม่ใช่จำนวนแถว ([06](06_GRAPHIC_PRODUCTION_REDESIGN.md)) | ออกแบบหลัง Q-A1 |
 | P-07 | Content Performance: เปลี่ยน static Web Approval Code เป็น Task Hub session | 1 | — | ความเสี่ยงระดับกลาง (เหมือนที่ทำกับ Content Planner ใน PR #95) | ≈ 0.5 วัน |
 | P-08 | ยืนยัน D-023 (rules ที่ต้นทาง, delivery ที่ engine) เป็นหลักของ notification | 1 | D-023 | ใช้เป็นกติกาเมื่อโมดูลอื่นเพิ่ม notification | — |
 
@@ -22,11 +20,11 @@
 ### Capture / Intake (ขยาย Intelligent Work Capture — ไม่ใช่ระบบใหม่, D-036)
 | ID | Feature | Phase | หมายเหตุ |
 |---|---|---|---|
-| F-01 | **Routing หลาย database** จาก Intake Service เดิม (Production, Content ฯลฯ) | 2–3 | D-038 · เพิ่มทีละปลายทางหลังโมดูลนั้นผ่าน Data gate |
+| F-01 | **Routing หลาย database** จาก Intake Service เดิม (Content, Production Hub โดยตรง, GEM Brain/Personal Brain สำหรับความรู้ ไม่ใช่สถานะงาน) | 2–3 | D-038 · ปลายทาง Production Tasks DB เข้า MVP แล้ว (D-040) · Brain รอนิยาม Personal Brain + ที่เก็บ |
 | F-02 | **Data Dictionary + Routing Rules** กลาง ใช้ร่วม Company AI + Personal AI | 1–3 | D-037 · เริ่มจากนิยาม field ของ Task Hub ที่มีอยู่ แล้วขยายตามโมดูล |
 | F-03 | Word/Excel input | 2 | หลัง PDF เสถียร |
 | F-04 | ไฟล์เสียงยาว/ประชุมเต็ม ผ่าน intake | 2 | ปัจจุบันใช้ Meeting Agent เดิม |
-| F-05 | หน้า review บนเว็บแบบเต็ม (แก้หลายรายการพร้อมกัน, ประวัติ job) | 1–2 | MVP มีหน้า review เล็ก |
+| F-05 | ประวัติ capture job ย้อนหลัง / แก้ซ้ำหลังยืนยัน | 1–2 | MVP มีหน้า review บนเว็บแล้ว (D-039) |
 | F-06 | R2 เก็บ media ชั่วคราว (≤ 24 ชม.) | — | เฉพาะเมื่อ stream ตรงไม่พอ |
 
 ### Notification

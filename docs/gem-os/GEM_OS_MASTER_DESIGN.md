@@ -1,6 +1,6 @@
 # GEM OS — Master Design (Single Source of Truth: Architecture)
 
-> **สถานะ:** Baseline ฉบับรวม · อัปเดต 2026-12-06 · ตรงกับ COO Decisions 2026-12-04 (D-028–D-031) และ Master Design Brief "Zero Invisible Work" v0.1
+> **สถานะ:** Baseline ฉบับรวม · อัปเดต 2026-12-06 · ตรงกับ COO Decisions 2026-12-04 (D-028–D-031), Change Requests 2026-12-06 (D-039–D-042) และ Master Design Brief "Zero Invisible Work" v0.1
 > **กติกา:** เอกสารนี้ชนะเอกสารอื่นเมื่อขัดกัน · การเปลี่ยน Approved decision ต้องผ่าน change control (Brief §13.4) และบันทึกใน [Decision Log](GEM_OS_DECISION_LOG.md)
 > ป้าย: **[Confirmed]** เห็นในโค้ด/ข้อมูล/เอกสารผู้ให้บริการ · **[Approved]** COO อนุมัติ · **[Proposed]** รออนุมัติ · **[Assumption]** ยังไม่ยืนยัน · **[Open]** รอเจ้าของตอบ
 > ชุดเอกสารหลัก: **Master Design** (ไฟล์นี้) · [Roadmap](GEM_OS_ROADMAP.md) · [Decision Log](GEM_OS_DECISION_LOG.md) · [Feature Backlog](GEM_OS_FEATURE_BACKLOG.md) · [Project Status](GEM_OS_PROJECT_STATUS.md)
@@ -14,12 +14,14 @@
 | Visibility before optimization | ทำ Capture + Visibility ก่อน Traffic/AI allocation (D-009, D-010) |
 | One record, multiple views | Notion เป็น SoT; D1 เก็บเฉพาะข้อมูลเทคนิค ไม่มี task DB ซ้ำ (D-018) |
 | No double entry | งานเดียวไม่ถูกบันทึกสองที่; record ที่เกี่ยวข้อง link กันได้ (D-004) |
-| Capture must be easy | LINE-first + Hub Quick Capture ใช้ intake เดียวกัน (D-030) |
+| Capture must be easy | Web Capture ก่อน แล้วตามด้วย LINE — ใช้ intake เดียวกัน (D-039) |
 | Human decision, system-supported | AI ทำ "ร่าง" เท่านั้น คนยืนยันก่อนสร้าง (D-015) |
 | Individual capacity | capacity คิดต่อคน รวมทุกบทบาท (D-007) |
 | Management by exception | แจ้งเฉพาะเรื่องที่ต้องทำ (assigned, due digest) ไม่เด้งทุกการเปลี่ยนแปลง |
 
-**Routing rule [Approved, D-002/D-003]:** งานติดตาม/ความรับผิดชอบที่ไม่ใช่ชิ้นงานส่งมอบ → **Task Hub** · ชิ้นงานส่งมอบ (deliverable) → **Production** (ไม่สร้างใน Task Hub)
+**Routing rule [Approved, D-002/D-003/D-040]:** งานติดตาม/ความรับผิดชอบที่ไม่ใช่ชิ้นงานส่งมอบ → **Task Hub** · ชิ้นงานส่งมอบ (deliverable) → **Production Tasks DB** (จัดการใน Capacity Board, รอ PM assign) — ไม่สร้างใน Task Hub
+
+**นิยาม [D-042]:** งานผลิต = งานใน Capacity Board / Production Tasks DB · Production Hub = หน้าใหม่ในอนาคตที่แทนชีทงานกราฟิกส่วนตัว และเชื่อมกับ Capacity Board ผ่าน Notion
 
 ## 2. System Context
 
@@ -93,7 +95,8 @@ CORS เฉพาะ origin ของ Hub · rate limit ต่อ member/IP · *
 | Key | ชนิด | `allowedActions` | ข้อจำกัด |
 |---|---|---|---|
 | `edge-line` | **delegate** — ต้องส่ง `actAs` = memberId จาก binding | `createTask`, `lookup`, `getRequestStatus` | `actAs` ถูกตรวจแบบ session user (Active, pilot, Role) · source = `LINE` · [Confirmed — โค้ด A-1 เสร็จ] |
-| `edge-notify` | read-only | `notifyFeed`, `dueDigest`, `lookup` | ไม่มี write · [Proposed — action ยังไม่สร้าง] |
+| `edge-notify` | read-only | `notifyFeed`, `dueDigest`, `lookup` | ไม่มี write · [Approved — action ยังไม่สร้าง] |
+| `edge-production` (Capacity Board) | สร้างงานรอ assign เท่านั้น | `createTask` (ห้าม assignee) | ห้าม assign/edit/delete · ต้องมี auth ของ Capacity Board ก่อน [Approved, D-040] |
 
 ปิด key ใดก็ได้ทันทีโดยลบ hash ออกจาก `AGENT_KEYS` โดยไม่กระทบอีกตัว
 
@@ -104,23 +107,24 @@ CORS เฉพาะ origin ของ Hub · rate limit ต่อ member/IP · *
 - **LINE identity:** D1 `line_bindings(line_user_id PK, member_id, channel, verified_at, revoked_at, revoked_by)` ผูกด้วย one-time code จาก Hub (login แล้ว; hash, 10 นาที, ใช้ครั้งเดียว, ผิด 5 ครั้ง/ชม. ล็อก) · ไม่ใช้ display name · **ไม่แตะ LINE Identities DB และ Make flows เดิม** [Approved, D-031]
 - **Access Level / Module Access:** [Proposed, D-032] — รอ COO อนุมัติ Permission Matrix (08 §3)
 
-## 5. Intelligent Work Capture / Multimodal Intake [Approved, D-011/D-030/D-033]
+## 5. Intelligent Work Capture / Multimodal Intake [Approved, D-011/D-033/D-039/D-040]
 
 **ความหมายของ "Universal Capture" [D-036]:** ไม่ใช่ระบบใหม่ — คือชื่อเรียกการขยาย Intelligent Work Capture / Multimodal Intake ตัวเดียวกันนี้ (`intake/`)
 
-### 5.1 Inputs (Release 1A ผ่าน LINE; 1B ผ่าน Hub ด้วย intake เดียวกัน)
+### 5.1 Inputs (Release 1 = เว็บ Hub; LINE ตามมาด้วย intake เดียวกัน — D-039)
 | Input | ขอบเขต |
 |---|---|
 | ข้อความ | ≤ 8,000 ตัวอักษร |
 | เสียง/voice | ≤ 3 นาที / 10 MB (M4A, AAC, MP3, WAV, OGG, WebM) — ประชุมเต็มใช้ Meeting Agent เดิม |
 | รูป/screenshot | ≤ 3 ใบ / 4 MB |
+| ลายมือ (Goodnotes export เป็นรูป/PDF) | ช่องทางเดียวกับรูป/PDF · ความแม่นยำลายมือไทยต้องผ่าน POC |
 | PDF | ≤ 20 หน้า / 15 MB, ตรวจ magic bytes (รายละเอียด [09](09_PDF_CAPTURE.md)) |
 | หลายรายการในชิ้นเดียว | แยกเป็นหลายร่าง |
 
 ### 5.2 Flow
 ```mermaid
 sequenceDiagram
-  participant U as ผู้ใช้ (LINE / Hub)
+  participant U as ผู้ใช้ (Hub เว็บ / LINE)
   participant E as gem-edge
   participant AI as Gemini
   participant G as Task Hub API
@@ -130,27 +134,29 @@ sequenceDiagram
   E->>AI: ไฟล์ + instruction (เนื้อหาผู้ใช้ = untrusted data)
   AI-->>E: JSON ตาม schema
   E->>E: validate, จับคู่ owner/brand แบบตรงตัวเท่านั้น (ไม่เดา)
-  E-->>U: ร่าง ≤5 รายการ = Flex ใน LINE · มากกว่า/PDF = หน้า review ใน Hub
+  E-->>U: ร่างทั้งหมดในหน้า review บนเว็บ (LINE: ≤5 รายการเป็น Flex, มากกว่านั้นเปิดหน้าเว็บ)
   U->>E: ยืนยัน/แก้ทีละรายการ
-  E->>G: createTask (edge-line + actAs, requestId = line-<jobId>-<i>)
-  G-->>E: HUB-xx จริง → แจ้งผลตามที่ server ยืนยัน
+  E->>G: งานติดตาม → Task Hub createTask (เว็บ: session ผู้ใช้ · LINE: edge-line + actAs)
+  E->>G: งานผลิต → Capacity Board createTask แบบรอ assign (scoped key)
+  G-->>E: HUB-xx / Production Task จริง → แจ้งผลตามที่ server ยืนยัน
 ```
 
 ### 5.3 Classification & Routing (ปัจจุบัน)
 | Class | การจัดการ |
 |---|---|
 | `task` | สร้างใน Task Hub หลังยืนยัน |
-| `production` | **ไม่สร้างใน Task Hub** (D-016) · ข้อเสนอ: สร้าง "งานติดตาม" 1 งานให้ PM [Proposed, D-034] |
+| `production` | **ไม่สร้างใน Task Hub** (D-016) → สร้าง Production Task ใน Project ที่ตรงตัว หรือ Bot Inbox ของ PM, Status `Not started`, ไม่มี Assignee → คิว "งานรอ assign" ของ Capacity Board [Approved, D-040] |
 | `info` | แสดงเป็นข้อมูล ไม่สร้างอะไร |
 | `unclear` | ขอให้ผู้ใช้ระบุ |
 
-- Idempotency: requestId `line-<jobId>-<i>` (ผ่าน regex เดิม `^[A-Za-z0-9-]{8,64}$`) + duplicate check 3 ชั้น (09 §6)
+- จับ Brand / Project / Owner / Deadline / Follow-up แบบตรงตัวเท่านั้น ไม่ชัด = ว่าง (Project ไม่ชัด → Bot Inbox ของ PM)
+- Idempotency: requestId `web-<jobId>-<i>` / `line-<jobId>-<i>` (ผ่าน regex เดิม `^[A-Za-z0-9-]{8,64}$`) + duplicate check 3 ชั้น (09 §6)
 - ไม่เก็บไฟล์ดิบ · ร่างอยู่ใน D1 ≤ 72 ชม. · quota ต่อคน/วัน + hard stop งบ AI (AI-Enhanced, Not AI-Dependent)
 - **ไม่แจ้งสำเร็จก่อน server ยืนยัน** — ทุกรายการแสดงผลจริง (HUB-xx หรือ error)
 
 ### 5.4 Shared standards & การขยาย [D-037, D-038]
 - **Data Dictionary + Routing Rules** เป็นมาตรฐานกลางที่ใช้ร่วมกันทั้ง **Company AI** และ **Personal AI** — นิยาม field/ค่า/ปลายทาง ที่เดียว ไม่แยกตาม agent
-- **Routing ไปหลาย database** (เช่น Production, Content) เป็น **ความสามารถในอนาคตของ Intake Service เดิม** เพิ่มทีละปลายทางหลังผ่าน gate ของแต่ละโมดูล — MVP route ไป Task Hub อย่างเดียว ([Backlog](GEM_OS_FEATURE_BACKLOG.md) F-01/F-02)
+- **Routing ไปหลาย database** เป็น **ความสามารถของ Intake Service เดิม** เพิ่มทีละปลายทาง — MVP route ไป Task Hub + Production Tasks DB (D-040); ปลายทางอื่น (Content, Brain) อยู่ใน Backlog ([Backlog](GEM_OS_FEATURE_BACKLOG.md) F-01/F-02)
 
 ## 6. Notification [Approved, D-019/D-029]
 

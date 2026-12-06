@@ -1,6 +1,6 @@
 # GEM OS — Master Roadmap
 
-> **สถานะ:** Baseline ฉบับรวม · อัปเดต 2026-12-06 · ขอบเขตตาม COO Lean MVP + Decisions 1–4 (2026-12-04) · **ไม่มี phase ใหม่ ไม่ขยาย MVP**
+> **สถานะ:** Baseline ฉบับรวม · อัปเดต 2026-12-06 · ขอบเขตตาม COO Lean MVP + Decisions 1–4 (2026-12-04) + Change Requests D-039–D-042 (2026-12-06) · **ไม่มี phase ใหม่ ไม่ขยาย MVP**
 > สถาปัตยกรรม: [Master Design](GEM_OS_MASTER_DESIGN.md) · ความคืบหน้าจริง: [Project Status](GEM_OS_PROJECT_STATUS.md) · สิ่งที่ยังไม่อยู่ในแผน: [Feature Backlog](GEM_OS_FEATURE_BACKLOG.md)
 
 ## 1. Phases (Master Brief) × COO Priority
@@ -8,11 +8,10 @@
 | Brief Phase | COO Priority | สิ่งที่ส่งมอบ | Gate ก่อนเริ่ม/ปิด |
 |---|---|---|---|
 | **1 — Capture** | 1. Task Hub acceptance + pilot | Task Hub ใช้งานจริงกับทีม | Pilot gate |
-| | 2. LINE Quick Capture — **Release 1A** | LINE: text/voice/audio/image/PDF → ร่าง → ยืนยัน → Task Hub | Scope ✅ · Data · Workflow · Pilot |
-| | 2b. Hub Quick Capture — **Release 1B** (ไม่ block 1A) | capture บน Hub ด้วย intake เดียวกัน | Pilot |
-| | 3. Web Push MVP | assigned + due digest ผ่าน Web Push | Pilot |
+| | 2. Intelligent Work Capture — **Web ก่อน แล้ว LINE** (D-039) | text/voice/audio/image/PDF/ลายมือ → ร่าง → ยืนยัน → Task Hub หรือ งานผลิตรอ assign (D-040) | Scope ✅ · Data · Workflow · Pilot |
+| | 3. Web Push MVP — **คู่ขนานกับข้อ 2** (D-041) | assigned + due digest ผ่าน Web Push | Pilot |
 | | (ทำร่วม) Access Management MVP | Access Level/Module Access, suspend | อนุมัติ Permission Matrix |
-| **2 — Compliance** | 4. Production Hub Redesign | งานผลิตอยู่ในฐานข้อมูลกลาง + มุมมองส่วนตัว (D-008) | Discovery · Data (Q-A1) |
+| **2 — Compliance** | 4. Production Hub (หน้าใหม่แทนชีทกราฟิก — D-042) | งานผลิตอยู่ในฐานข้อมูลกลาง + มุมมองส่วนตัว เชื่อม Capacity Board (D-008) | Discovery · Data (Q-A1) |
 | **3 — Visibility** | 5. Unified Work Visibility | ภาพรวมงานทุกประเภทต่อคน/ทีม | Data · Workflow |
 | **4 — Control** | 6. Traffic | คิว/ลำดับงานผลิต (PM ตัดสิน — D-006) | Traffic gate |
 | **5 — Optimization** | — (deferred, D-010) | AI recommendation/allocation | Automation gate |
@@ -27,39 +26,57 @@ Review gates (Brief): Discovery → Scope → Data → Workflow → Pilot → Tr
 | Build + deploy production + pilot UI (PR #89–#96) | ✅ |
 | Acceptance บนระบบจริงที่ค้าง: #2, #3, #15, #21, #32, #34 (ดู [Implementation Plan](../gem-task-hub/GEM_TASK_HUB_IMPLEMENTATION_PLAN.md)) | ⏳ รอ COO (B-1) |
 
-### 2.2 Release 1A — LINE Quick Capture (≈ 12.5 วันพัฒนา, ~3 สัปดาห์รวมทดสอบผู้ใช้)
+### 2.2 ลำดับที่อนุมัติ (D-039, D-040, D-041 — 2026-12-06)
+```
+ขั้น 0  Capacity Board auth + scoped key งานรอ assign (1 วัน)
+ขั้น 1  โครง gem-edge + auth/ + D1 (1.5 วัน) — ใช้ร่วมทั้งสอง workstream
+          ├─ Workstream A — Capture (Priority สูงกว่าเมื่อแย่งทรัพยากร)
+          │    C-1 intake → C-2 หน้าเว็บ → C-3 routing → C-4 tests → 🎯 Web Capture ใช้งานจริง
+          │    แล้วต่อ L-1…L-3 (LINE)
+          └─ Workstream B — Web Push (session พัฒนาแยก, คู่ขนาน)
+               W-1…W-5 → 🎯 แจ้งเตือนใช้งานจริง
+```
+
+### 2.3 ขั้น 0–1 — ใช้ร่วม
 | # | งาน | ที่ | วัน | สถานะ |
 |---|---|---|---|---|
-| A-1 | Delegate agent key (`actAs`), source `LINE`, scoped `allowedActions` + tests | GAS | 1 | ✅ (code; ยังไม่ re-paste) |
-| A-2 | `gem-edge` skeleton: routing, auth ต่อ route, D1 migrations, staging/prod, `whoami` client + cache | Worker | 1.5 | ⬜ |
-| A-3 | LINE: signature, dedupe, link code + binding + unlink, loading, reply/push | Worker | 2 | ⬜ |
-| A-4 | Intake: text/voice/audio/image/PDF → Gemini schema + validation + quota + job queue | Worker | 3 | ⬜ |
-| A-5 | Review: ≤5 รายการใน LINE (Flex); มากกว่า/PDF → หน้า review ใน Hub; สร้างต่อรายการ + ผลจริง | Worker + Hub | 2.5 | ⬜ |
-| A-6 | Hub: ปุ่ม "ผูก LINE / ยกเลิกการผูก" | Hub | 0.5 | ⬜ |
-| A-7 | Tests (unit + mock LINE/Gemini/Task Hub) + staging run กับเอกสารจริง | — | 2 | ⬜ |
+| A-1 | Delegate agent key (`actAs`) + source `LINE` + tests (ใช้ตอนทำ LINE) | GAS | 1 | ✅ (code; ยังไม่ re-paste) |
+| S-0 | Capacity Board: ทุก action ต้องมี Task Hub session (Active) · ลบ/แก้ = PM/COO · scoped key `edge-production` สร้างได้เฉพาะงานรอ assign · ฟีเจอร์เดิมเหมือนเดิม | GAS (Capacity Board) | 1 | ⬜ |
+| S-1 | `gem-edge` skeleton: routing, `auth/` (`whoami` + cache), CORS, rate limit, D1 migrations, staging/prod config | Worker | 1.5 | ⬜ |
 
-### 2.3 Release 1B — Hub Quick Capture (≈ 3 วัน)
-UI capture ใน Task Hub (พิมพ์, อัดเสียง, ไฟล์, วางรูป, PDF) → `intake/` + หน้า review เดียวกับ 1A
+### 2.4 Workstream A — Intelligent Work Capture (Web-first) ≈ 10 วัน + LINE 3 วัน
+| # | งาน | ที่ | วัน |
+|---|---|---|---|
+| C-1 | Intake: text / voice / audio / image / screenshot / PDF / ลายมือ Goodnotes → Gemini schema (class, brand, project, owner, due, follow-up, pages/quote) + validation + quota + job (Queue สำหรับงานยาว — D-035) | Worker | 3.5 |
+| C-2 | หน้า "บันทึกงานด่วน" บน Hub (พิมพ์, อัดเสียง, แนบไฟล์, วางรูป) + หน้า Review/Edit/Confirm แยกส่วนงานติดตาม / งานผลิต / ข้อมูล | Hub | 3 |
+| C-3 | Routing: งานติดตาม → Task Hub `createTask` (session) · งานผลิต → Capacity Board งานรอ assign (Project ตรงตัว / Bot Inbox ของ PM) · duplicate detection 3 ชั้น · แสดงผลจริงต่อรายการ | Worker + Hub | 1.5 |
+| C-4 | Tests (unit + mock Gemini/Task Hub/Capacity Board) + staging กับเอกสารจริง | — | 2 |
+| L-1 | LINE: signature, dedupe, reply/push, loading | Worker | 1.5 |
+| L-2 | Link code + binding + unlink (D1) + ปุ่มผูก LINE บน Hub | Worker + Hub | 1 |
+| L-3 | Review ใน LINE (≤5 รายการ Flex; มากกว่านั้นเปิดหน้าเว็บเดิม) + tests | Worker | 0.5 |
 
-### 2.4 Priority 3 — Web Push MVP (≈ 7 วัน)
+ตัวเลือกส่งเร็ว: C-1/C-2 รอบแรกเฉพาะ text + image/screenshot (~1.5 สัปดาห์) แล้วตามด้วย voice/PDF
+
+### 2.5 Workstream B — Web Push MVP ≈ 7 วัน (คู่ขนาน — D-041)
 | # | งาน |
 |---|---|
-| W-1 | `sw.js` + manifest + icons (ไม่มี fetch handler) |
-| W-2 | หน้าเปิด/ทดสอบ/รายการอุปกรณ์/เพิกถอน + iOS guide (ตาม UI rules) |
-| W-3 | GAS read-only: `notifyFeed`, `dueDigest`, `lastFeedPollAt` + watchdog — **ต้อง re-paste** |
-| W-4 | `push/`: devices, VAPID send, polling cron + cursor/lease/dedupe/retry/expire |
-| W-5 | Deep link + permission re-check + logout/account switch cleanup |
+| W-1 | `sw.js` + manifest + icons (ไม่มี fetch handler) · PWA / iOS Home Screen guide |
+| W-2 | หน้าเปิด/ทดสอบ/รายการอุปกรณ์/เพิกถอน (ตาม UI rules) |
+| W-3 | GAS read-only: `notifyFeed`, `dueDigest`, `lastFeedPollAt` + watchdog — **ต้อง re-paste Task Hub** |
+| W-4 | `push/`: devices, VAPID send, polling 2 นาที + cursor/lease/dedupe/retry/expire |
+| W-5 | Deep link + permission re-check + logout/account switch/Inactive cleanup |
 
-### 2.5 Access Management MVP (≈ 2 วัน — หลัง COO อนุมัติ Permission Matrix)
-U-1 property ใน GEM Team Member (COO) · U-2 Principal ตาม Access Level/Module Access, deny-by-default · U-3 `suspendMember` · U-4 = A-1 ✅ · U-5 flag owner inactive
+### 2.6 Access Management MVP (≈ 2 วัน — หลัง COO อนุมัติ Permission Matrix)
+U-1 property ใน GEM Team Member (COO) · U-2 Principal ตาม Access Level/Module Access, deny-by-default · U-3 `suspendMember` (offboarding เต็มรูปแบบ) · U-4 = A-1 ✅ · U-5 flag owner inactive
+ระหว่างรอ: offboarding ใช้ Active = false ใน GEM Team Member → login, capture และ notification ถูกตัดอัตโนมัติ
 
-### 2.6 ลำดับและ dependency
+### 2.7 Dependency
 ```
-B-3,B-4,B-5 (setup COO) ─► A-2 ─► A-3 ─► A-4 ─► A-5 ─► A-7 ─► Pilot 1A
-                              └─► A-6            └─► 1B
-B-6 (Permission Matrix) ─► U-2,U-3,U-5   (ทำคู่กับ 1A)
-1A ใช้งานได้ ─► W-1…W-5 (Web Push)
-B-7 (PDF ตัวอย่าง) ─► PDF POC ─► A-4 ส่วน PDF
+Cloudflare account (B-3) ─► S-1 ─► C-1…C-4 / W-1…W-5
+Gemini key (B-5) ─► C-1          VAPID key ─► W-4
+S-0 ─► C-3 (งานผลิต)             LINE OA (B-4) ─► L-1…L-3
+PDF ตัวอย่าง + ลายมือ (B-7) ─► POC PDF/ลายมือ
+B-6 Permission Matrix ─► U-2, U-3, U-5
 ```
 
 ## 3. POC (ทำบน staging ก่อน implementation ส่วนที่เกี่ยวข้อง)
@@ -74,16 +91,20 @@ B-7 (PDF ตัวอย่าง) ─► PDF POC ─► A-4 ส่วน PDF
 | P-6 | Deep link | เปิดงานถูก; ไม่มีสิทธิ์ → ปฏิเสธ | ⬜ |
 | P-7 | Subscription หมดอายุ | 404/410 → device expired อัตโนมัติ | ⬜ |
 | PDF-1…5 | LINE file event, reply token, งานยาว, PDF สแกนไทย, เลขหน้า | ตาม [09 §8](09_PDF_CAPTURE.md) | ⬜ (รอ B-7) |
+| P-8 | ลายมือไทยจาก Goodnotes (export รูป/PDF) | ≥ 85% รายการถูกใน 5–10 หน้า; ไม่ชัด → ว่าง ไม่เดา | ⬜ (รอ B-7) |
 
 ## 4. Minimum Acceptance Tests
 
-### Release 1A / 1B — Capture
+### Capture (Web แล้ว LINE)
 - [ ] ข้อความ 2 action → 2 ร่าง; ข้อความทั่วไป → "ไม่พบงาน" ไม่สร้างอะไร
 - [ ] เสียง 30 วินาที (iPhone + Android) → ร่างภาษาไทยถูก
 - [ ] Screenshot แชท → ร่างพร้อม evidence
 - [ ] ไม่ระบุ owner/วันที่ → ว่าง (ไม่เดา); ชื่อตรงหลายคน → ว่าง
 - [ ] Prompt injection ในไฟล์ → ถูกถือเป็นข้อมูล
-- [ ] `production` → ไม่ถูกสร้างใน Task Hub
+- [ ] `production` → ไม่ถูกสร้างใน Task Hub แต่เป็น Production Task `Not started` ไม่มี Assignee ใน Project ที่ตรงตัว (หรือ Bot Inbox ของ PM) และขึ้นในคิว "งานรอ assign" ของ Capacity Board · ไม่ถูกเขียนลงชีทกราฟิก
+- [ ] ข้อความเดียวที่มีทั้งงานติดตามและงานผลิต → แสดงแยกกลุ่ม ยืนยันแยกรายการ ไม่มีรายการตกหล่น
+- [ ] ลายมือ Goodnotes → ได้รายการตามเกณฑ์ P-8
+- [ ] Capacity Board: ไม่มี session → ถูกปฏิเสธทุก action · ฟีเจอร์เดิม (สร้าง Project/Task, assign, ลงชีท) ทำงานเหมือนเดิม
 - [ ] ยืนยันซ้ำ/เน็ตหลุด/LINE ส่ง webhook ซ้ำ → ไม่มีงานซ้ำ
 - [ ] LINE ที่ไม่ผูก / ผูกแล้วถูก revoke / สมาชิก Inactive → ถูกปฏิเสธ
 - [ ] Signature ผิด → 401 ก่อน parse
@@ -92,7 +113,7 @@ B-7 (PDF ตัวอย่าง) ─► PDF POC ─► A-4 ส่วน PDF
 - [ ] ข้อความแจ้งผลตรงกับผลจริงของ server ทุกรายการ
 - [ ] งานจาก LINE มี Source = `LINE` และ Activity log
 - [ ] PDF: ตาม [09 §10](09_PDF_CAPTURE.md)
-- [ ] (1B) ปุ่มทุกปุ่มมี busy state + toast ตาม UI rules
+- [ ] ปุ่มทุกปุ่มมี busy state + toast ตาม UI rules
 
 ### Web Push MVP
 - [ ] Chrome desktop · Safari macOS · iPhone Home Screen · Android
@@ -108,10 +129,12 @@ B-7 (PDF ตัวอย่าง) ─► PDF POC ─► A-4 ส่วน PDF
 ## 5. Required Setup by COO
 | เมื่อ | งาน |
 |---|---|
-| ก่อน A-2 | Cloudflare account ของบริษัท (อีเมลกลาง + 2FA + admin สำรอง) · อนุญาตให้ session เข้า `api.cloudflare.com` หรือ COO deploy เองตามคู่มือ |
-| ก่อน A-3 | LINE OA ใหม่ + Messaging API channel แยก staging/production → secret/token ใส่ Cloudflare Secrets |
-| ก่อน A-4 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert 300 บาท |
-| ก่อน pilot 1A | Re-paste Task Hub API (มี A-1) + เพิ่ม hash ของ `edge-line` ใน `AGENT_KEYS` · เลือกผู้ทดสอบ 3–5 คน |
+| ก่อน S-1 | Cloudflare account ของบริษัท (อีเมลกลาง + 2FA + admin สำรอง) · อนุญาตให้ session เข้า `api.cloudflare.com` หรือ COO deploy เองตามคู่มือ |
+| ก่อน L-1 | LINE OA ใหม่ + Messaging API channel แยก staging/production → secret/token ใส่ Cloudflare Secrets |
+| ก่อน C-1 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert 300 บาท |
+| หลัง S-0 | Re-paste Apps Script ของ Capacity Board + ใส่ hash ของ `edge-production` |
+| ก่อน pilot | เลือกผู้ทดสอบ 3–5 คน (iPhone ≥ 2, Android ≥ 1) · ส่ง PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า |
+| ก่อน LINE | Re-paste Task Hub API (มี A-1) + เพิ่ม hash ของ `edge-line` ใน `AGENT_KEYS` |
 | ก่อน Web Push | VAPID key pair (private → Cloudflare Secrets) · Re-paste (W-3) · เพิ่ม hash ของ `edge-notify` |
 
 **ห้ามส่ง key/secret ในแชทหรือ repo** — ใส่ผ่าน dashboard หรือ `wrangler secret put` เท่านั้น

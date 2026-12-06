@@ -24,7 +24,7 @@
 | D-013 | Cloudflare เป็น gateway รับ LINE webhook/media | Multimodal Intake proposal → COO tech direction | Accepted (รวมเป็น D-017/D-028) |
 | D-014 | Gemini paid tier สำหรับข้อมูลลูกค้า | Multimodal Intake proposal → COO tech direction | Accepted ภายใต้ privacy + cost review |
 | D-015 | AI ทำร่าง คนยืนยันก่อนสร้างงาน | Multimodal Intake proposal + Brief principle | Accepted |
-| D-016 | ร่างที่เป็นงานผลิตไม่ถูกสร้างใน Task Hub | Multimodal Intake proposal (ตาม D-003) | Accepted · การสร้าง "งานติดตาม" แทน = D-034 (Proposed) |
+| D-016 | ร่างที่เป็นงานผลิตไม่ถูกสร้างใน Task Hub | Multimodal Intake proposal (ตาม D-003) | Accepted · ปลายทางของงานผลิต = Production Task รอ assign (D-040) |
 | D-017 | Cloudflare เป็น Edge layer ของ GEM OS (ADR-OS-001) | ADR-OS | Accepted 2026-12-04 |
 | D-018 | Notion/GAS เป็น business layer; D1 เก็บเฉพาะ infrastructure data (ADR-OS-002) | ADR-OS | Accepted 2026-12-04 |
 | D-019 | Web Push มาตรฐาน (VAPID) บน Workers (ADR-OS-003) — FCM fallback = Deferred | ADR-OS | Accepted 2026-12-04 |
@@ -34,12 +34,16 @@
 | D-027 | ไม่ใช้ Queues / Durable Objects / Agents SDK ในช่วงแรก (ADR-OS-011) | ADR-OS | Accepted 2026-12-04 · ส่วน Queues อาจถูกแก้โดย D-035 (Proposed) |
 | D-028 | **Worker เดียว `gem-edge`** — module แยก, auth ต่อ route, scoped keys, secrets staging/prod แยก, 2FA ไม่ใช่ runtime security, แยก Worker ได้ภายหลัง (ADR-OS-012 = COO Decision 1) | COO 2026-12-04 | Accepted |
 | D-029 | **Notification polling** Activity Log ทุก 2 นาที — cursor, dedupe, retry, recovery, lease, failure log, read-only, completeness, permission re-check, usage monitor; ไม่รับประกันเวลา (ADR-OS-013 = COO Decision 2) | COO 2026-12-04 | Accepted |
-| D-030 | **LINE-first** — Release 1A LINE text/voice/audio/image/PDF + หลายรายการ + review + Task Hub; 1B Hub Quick Capture ไม่ block 1A (ADR-OS-014 = COO Decision 3) | COO 2026-12-04 | Accepted |
+| D-030 | **LINE-first** — Release 1A LINE text/voice/audio/image/PDF + หลายรายการ + review + Task Hub; 1B Hub Quick Capture ไม่ block 1A (ADR-OS-014 = COO Decision 3) | COO 2026-12-04 | **Superseded โดย D-039** (ลำดับช่องทาง) — ขอบเขต input/review/Task Hub ยังใช้ |
 | D-031 | **LINE identity binding ใน D1** — Notion GEM Team Member เป็น master + ผู้ตัดสิน Active/สิทธิ์; D1 เก็บแค่ binding; ไม่แตะ LINE Identities/Make (ADR-OS-015 = COO Decision 4) | COO 2026-12-04 | Accepted |
 | D-033 | PDF Capture อยู่ใน Phase 1 (1A ผ่าน LINE); ไม่มี service แยก; ไม่เก็บ PDF ดิบ (ADR-OS-017) | COO PDF Addendum | Accepted — ค่า limit รอ POC |
 | D-036 | "Universal Capture" ไม่ใช่ระบบใหม่ — เป็นการขยาย Intelligent Work Capture / Multimodal Intake | COO Master Plan Consolidation | Confirmed clarification |
 | D-037 | Data Dictionary และ Routing Rules เป็นมาตรฐานกลางที่ใช้ร่วมกันทั้ง Company AI และ Personal AI | COO Master Plan Consolidation | Confirmed direction |
-| D-038 | Routing ไปหลาย database เป็นความสามารถในอนาคตของ Intake Service เดิม เพิ่มทีละขั้น — ไม่เพิ่ม phase, ไม่ขยาย MVP | COO Master Plan Consolidation | Confirmed direction |
+| D-038 | Routing ไปหลาย database เป็นความสามารถในอนาคตของ Intake Service เดิม เพิ่มทีละขั้น — ไม่เพิ่ม phase, ไม่ขยาย MVP | COO Master Plan Consolidation | Confirmed direction · ปลายทางแรก (Production Tasks) = D-040 |
+| D-039 | **Web-first Capture** — Release 1 = Web Capture บน Hub (text, voice, audio, image/screenshot, PDF, ลายมือ Goodnotes) ใช้ Task Hub login; LINE ตามมาโดยใช้ intake + หน้า review เดียวกัน (แทนลำดับใน D-030) | COO 2026-12-06 (Change Request) | Accepted |
+| D-040 | **งานผลิตจาก Capture → Production Task รอ assign** ใน Notion Production Tasks DB ภายใต้ Project ที่จับคู่ได้ตรงตัว หรือ Bot Inbox Project ของ PM · Status `Not started` · ไม่มี Graphic Assignee → เข้าคิว "งานรอ assign" ใน Capacity Board ให้ PM assign (D-005/D-006) · ไม่เขียนชีทกราฟิกจนกว่าจะ assign · ต้องเพิ่ม auth ให้ Capacity Board ก่อน + scoped key ที่สร้างได้เฉพาะงานรอ assign (แทน D-034) | COO 2026-12-06 (Change Request) | Accepted |
+| D-041 | **Web Push ทำคู่ขนานกับ Capture** หลังโครง `gem-edge` + `auth/` เสร็จ · แยก session พัฒนา (Capture / Web Push) ใน module ของตัวเอง · ถ้าแย่งทรัพยากร Capture มาก่อน | COO 2026-12-06 | Accepted |
+| D-042 | **นิยาม:** "งานผลิต" = ชิ้นงานส่งมอบที่จัดการใน Capacity Board / Production Tasks DB · "Production Hub" = หน้าใหม่ที่แทนชีทงานกราฟิกส่วนตัว เชื่อมกับ Capacity Board ผ่าน Notion (Priority 4, ไม่อยู่ใน MVP) | COO 2026-12-06 | Confirmed clarification |
 
 **Technology direction ที่อนุมัติ (COO 2026-12-04):** คง Hub บน GitHub Pages, GAS APIs, Notion เป็น SoT · Cloudflare Workers สำหรับ LINE gateway + Web Push · D1 สำหรับ infra data · Web Push/VAPID · Gemini (privacy + cost review) · Hermes เป็น optional · ยังไม่ใช้โดเมนบริษัท
 
@@ -49,7 +53,6 @@
 |---|---|---|---|
 | D-023 | Business rules อยู่ที่ระบบต้นทาง, engine ตัดสินเฉพาะ delivery (ADR-OS-007) | ยืนยัน — ไม่อยู่ในรายการที่อนุมัติ 2026-12-04 แต่สอดคล้องกับ polling design | Master Design §6 |
 | D-032 | แยก Job Role (`Role`) กับ System Access (`Access Level`, `Module Access`); System Admin อยู่ใน Script Properties (ADR-OS-016) | อนุมัติ Permission Matrix (B-6) | [08 §2–3](08_ACCESS_MANAGEMENT.md) |
-| D-034 | รายการผลิตจาก capture → สร้าง "งานติดตาม" 1 งานใน Task Hub ให้ PM แทนการทิ้ง (link ไปงานผลิต — สอดคล้อง D-004) (ADR-OS-018) | อนุมัติ / ไม่อนุมัติ | [09 §4](09_PDF_CAPTURE.md) |
 | D-035 | ใช้ **Cloudflare Queues** สำหรับงาน PDF/เสียงที่ยาวเกิน 30 วินาทีหลังตอบ webhook (แก้ส่วน Queues ของ D-027) · อัปเกรด **Workers Paid** เฉพาะเมื่อ POC P-2 วัดได้ว่า CPU > 10 ms (ADR-OS-019) | อนุมัติแบบมีเงื่อนไข | **อัปเดต 2026-12-06:** Queues มีใน Free plan แล้ว (10,000 ops/วัน) → ไม่ต้องจ่ายเพื่อใช้ Queues; Paid ขึ้นกับ CPU เท่านั้น |
 
 ## 3. Superseded
@@ -59,6 +62,8 @@
 | D-020 | แยก 3 Worker (`gem-notify`, `gem-intake`, `gem-line`) (ADR-OS-004) | D-028 | COO เลือก Worker เดียวที่แยก module + key |
 | D-022 | Outbox ใน Ops sheet + HMAC `/v1/events` (ADR-OS-006) | D-029 | Polling ไม่ต้องแก้ write path ของ GAS |
 | D-026 | Capture บนเว็บก่อน, ไม่แก้ GAS (ADR-OS-010) | D-030 | COO ให้ LINE มาก่อน |
+| D-030 (ลำดับช่องทาง) | LINE-first | D-039 | COO 2026-12-06: เว็บก่อนเพื่อใช้งานได้เร็ว ไม่ต้องรอ LINE OA |
+| D-034 | รายการผลิต → "งานติดตาม" ใน Task Hub (Proposed) | D-040 | สร้างเป็น Production Task รอ assign แทน — ไม่ลงผิดประเภท |
 | (ส่วนของ D-011…D-016) | intake actions ใน GAS, ร่างเก็บใน CacheService, LINE identity ใน Notion LINE Identities | D-028, D-031 | ย้ายไป `gem-edge` + D1 ตาม COO Decisions |
 
 ## 4. Open Questions Register

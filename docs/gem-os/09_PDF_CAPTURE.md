@@ -44,18 +44,18 @@ sequenceDiagram
   PM->>PM: เลือก/แก้/ดูหน้าอ้างอิง
   PM->>G: createTask ต่อรายการ (requestId = line-<jobId>-<i>)
   G-->>PM: ผลรายรายการ (สร้างแล้ว HUB-x / ล้มเหลว + เหตุผล)
-  PM->>G: (ถ้ามีงานผลิต) สร้าง 1 งานติดตาม "นำงานผลิต N รายการเข้า Production Tasks"
+  PM->>G: (ถ้ามีงานผลิต) สร้างเป็น Production Task รอ assign ใน Project / Bot Inbox ของ PM (D-040)
 ```
 
 ## 4. Classification & การจัดการ
 | kind | ความหมาย | การจัดการ |
 |---|---|---|
 | `task` | Non-deliverable task / commitment (ติดตาม ส่งข้อมูล นัดหมาย ขออนุมัติ) | เลือก → แก้ → ยืนยัน → **Task Hub** |
-| `production` | Production requirement / deliverable (อาร์ตเวิร์ก วิดีโอ คอนเทนต์) | แสดงแยกกลุ่ม **สร้างใน Task Hub ไม่ได้** · ปุ่มคัดลอกรายการ · ถ้ามี ≥1 รายการ ระบบเสนอสร้าง **งานติดตาม 1 งานใน Task Hub** ให้ PM: "นำงานผลิต 4 รายการจาก <ชื่อเอกสาร> เข้า Production Tasks" (รายการ + หน้าอ้างอิงอยู่ใน context) → ไม่มีรายการผลิตหลุดหายโดยไม่มีใครรับผิดชอบ และ CEO/COO เห็นใน Task Hub จนกว่า PM จะปิด |
+| `production` | Production requirement / deliverable (อาร์ตเวิร์ก วิดีโอ คอนเทนต์) | แสดงแยกกลุ่ม **สร้างใน Task Hub ไม่ได้** · หลังยืนยัน → **Production Task** `Not started` ไม่มี Assignee ใน Project ที่ตรงตัว หรือ Bot Inbox Project ของ PM (หน้าอ้างอิง/quote อยู่ในเนื้อหา task) → ขึ้นคิว "งานรอ assign" ใน Capacity Board ให้ PM assign [Approved, D-040] |
 | `info` | Information / knowledge | แสดงใน "สรุปข้อมูล" ไม่สร้าง task, ไม่ถูกเก็บถาวร |
 | `unclear` | ไม่ชัดว่าใคร/อะไร/เมื่อไร | แสดงกลุ่ม "ต้องสอบถาม" — แก้แล้วเปลี่ยนเป็น task ได้ หรือรวมเป็น 1 งานติดตาม "สอบถามลูกค้า N เรื่อง" |
 
-- งานติดตามงานผลิตเป็นงาน non-deliverable (ภาระการโอนงาน) จึงอยู่ใน Task Hub ได้ตาม Master Brief; **Phase ถัดไป [Open Q-PDF1]:** ปุ่มส่งงานผลิตเข้า Notion Tasks DB โดยตรงด้วยเส้นทางเดียวกับ Meeting Agent (ใช้ `WORK_TYPE_DEFAULTS_`)
+- ส่งผ่าน `createTask` ของ Capacity Board (ใช้ `applyWorkTypeDefaults_` เดิม) ด้วย scoped key ที่สร้างได้เฉพาะงานรอ assign · ไม่เขียนชีทกราฟิกจนกว่า PM assign (D-040)
 - ทุกการ์ดแสดง: หน้าอ้างอิง (เช่น "หน้า 3"), ข้อความต้นฉบับสั้น ≤ 200 ตัวอักษร, เหตุผลที่จัดกลุ่ม
 - ห้ามเดา Owner / Deadline / Commitment: ไม่มีในเอกสาร = ว่าง; deadline สัมพัทธ์ ("สัปดาห์หน้า") คำนวณจาก **วันที่ประชุมในเอกสาร** ถ้าไม่มีวันที่ประชุม = ว่าง + เตือน
 
@@ -114,7 +114,7 @@ Server validation: ตัด field ที่ไม่รู้จัก, `pages`
 - [ ] PDF สแกน (ภาษาไทยและอังกฤษ) → ทำงานได้
 - [ ] 1 เอกสาร → หลาย action items พร้อมเลขหน้าและ quote
 - [ ] ไม่มีชื่อคน/วันที่ในเอกสาร → owner/due ว่าง; "สัปดาห์หน้า" คำนวณจากวันที่ประชุม
-- [ ] รายการผลิต → แสดงแยก, สร้างใน Task Hub ไม่ได้, มีงานติดตามให้ PM 1 งาน
+- [ ] รายการผลิต → แสดงแยก, สร้างใน Task Hub ไม่ได้, เป็น Production Task รอ assign ในคิวของ Capacity Board
 - [ ] info → ไม่สร้างอะไร
 - [ ] เลือก/ไม่เลือกรายการ, แก้ไข, ยืนยัน → ผลรายรายการ (สำเร็จ HUB-x / ล้มเหลว + เหตุผล)
 - [ ] อัปโหลด PDF เดิมซ้ำ → แจ้งว่าเคยนำเข้า; กดยืนยันซ้ำ → ไม่มีงานซ้ำ
