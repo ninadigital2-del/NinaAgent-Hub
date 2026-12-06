@@ -5,6 +5,14 @@
 > ป้าย: **[Confirmed]** เห็นในโค้ด/ข้อมูล/เอกสารผู้ให้บริการ · **[Approved]** COO อนุมัติ · **[Proposed]** รออนุมัติ · **[Assumption]** ยังไม่ยืนยัน · **[Open]** รอเจ้าของตอบ
 > ชุดเอกสารหลัก: **Master Design** (ไฟล์นี้) · [Roadmap](GEM_OS_ROADMAP.md) · [Decision Log](GEM_OS_DECISION_LOG.md) · [Feature Backlog](GEM_OS_FEATURE_BACKLOG.md) · [Project Status](GEM_OS_PROJECT_STATUS.md)
 
+## 0. Development Rules — Existing System Awareness & Reuse [D-043]
+1. Discover before design · 2. Reuse before build · 3. Extend before replace · 4. Single Business Logic · 5. Single Source of Truth · 6. Avoid duplicate workflows · 7. Preserve backward compatibility
+
+- ก่อนเสนอ architecture/feature/implementation ใหม่ ต้องตรวจ source code + business logic ของ module ที่เกี่ยวข้อง และบันทึกใน [01 System Audit](01_SYSTEM_AUDIT.md) (ไม่สร้างเอกสารซ้ำ)
+- **AI Capture เป็น input channel ของระบบเดิม ไม่ใช่ระบบจัดการงานชุดใหม่**
+- เสนอ function/module ใหม่ได้เมื่ออธิบายได้ว่าของเดิมไม่พอเพราะอะไร และ reuse อะไรได้บ้าง
+- ใช้กับทุก module ของ GEM OS · เปลี่ยน Approved Decision ต้องผ่าน change control
+
 ## 1. North Star, Principles, Routing Rule
 
 **North Star:** Zero Invisible Work — งานทุกชิ้นถูกบันทึก มีเจ้าของ และมองเห็นได้ (D-001)
@@ -108,6 +116,8 @@ CORS เฉพาะ origin ของ Hub · rate limit ต่อ member/IP · *
 - **Access Level / Module Access:** [Proposed, D-032] — รอ COO อนุมัติ Permission Matrix (08 §3)
 
 ## 5. Intelligent Work Capture / Multimodal Intake [Approved, D-011/D-033/D-039/D-040]
+
+> ⚠️ **Change Request CR-1 (D-044, รออนุมัติ):** Deep audit พบว่า Meeting Agent มี web capture หลาย input → Review → Project/Production Task อยู่แล้ว ([01 §8.2](01_SYSTEM_AUDIT.md)) — เสนอให้ Web Capture ต่อยอด Meeting Agent แทนการสร้าง `intake/` ใหม่ใน `gem-edge` · ส่วนนี้จะถูกปรับเมื่อ COO อนุมัติ
 
 **ความหมายของ "Universal Capture" [D-036]:** ไม่ใช่ระบบใหม่ — คือชื่อเรียกการขยาย Intelligent Work Capture / Multimodal Intake ตัวเดียวกันนี้ (`intake/`)
 

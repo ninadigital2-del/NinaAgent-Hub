@@ -43,6 +43,7 @@
 | D-039 | **Web-first Capture** — Release 1 = Web Capture บน Hub (text, voice, audio, image/screenshot, PDF, ลายมือ Goodnotes) ใช้ Task Hub login; LINE ตามมาโดยใช้ intake + หน้า review เดียวกัน (แทนลำดับใน D-030) | COO 2026-12-06 (Change Request) | Accepted |
 | D-040 | **งานผลิตจาก Capture → Production Task รอ assign** ใน Notion Production Tasks DB ภายใต้ Project ที่จับคู่ได้ตรงตัว หรือ Bot Inbox Project ของ PM · Status `Not started` · ไม่มี Graphic Assignee → เข้าคิว "งานรอ assign" ใน Capacity Board ให้ PM assign (D-005/D-006) · ไม่เขียนชีทกราฟิกจนกว่าจะ assign · ต้องเพิ่ม auth ให้ Capacity Board ก่อน + scoped key ที่สร้างได้เฉพาะงานรอ assign (แทน D-034) | COO 2026-12-06 (Change Request) | Accepted |
 | D-041 | **Web Push ทำคู่ขนานกับ Capture** หลังโครง `gem-edge` + `auth/` เสร็จ · แยก session พัฒนา (Capture / Web Push) ใน module ของตัวเอง · ถ้าแย่งทรัพยากร Capture มาก่อน | COO 2026-12-06 | Accepted |
+| D-043 | **Existing System Awareness & Reuse Policy** — Discover before design, Reuse before build, Extend before replace, Single Business Logic, Single SoT, Avoid duplicate workflows, Preserve backward compatibility · AI Capture = input channel ของระบบเดิม · ใช้กับทุก module | COO 2026-12-06 | Confirmed direction |
 | D-042 | **นิยาม:** "งานผลิต" = ชิ้นงานส่งมอบที่จัดการใน Capacity Board / Production Tasks DB · "Production Hub" = หน้าใหม่ที่แทนชีทงานกราฟิกส่วนตัว เชื่อมกับ Capacity Board ผ่าน Notion (Priority 4, ไม่อยู่ใน MVP) | COO 2026-12-06 | Confirmed clarification |
 
 **Technology direction ที่อนุมัติ (COO 2026-12-04):** คง Hub บน GitHub Pages, GAS APIs, Notion เป็น SoT · Cloudflare Workers สำหรับ LINE gateway + Web Push · D1 สำหรับ infra data · Web Push/VAPID · Gemini (privacy + cost review) · Hermes เป็น optional · ยังไม่ใช้โดเมนบริษัท
@@ -53,6 +54,7 @@
 |---|---|---|---|
 | D-023 | Business rules อยู่ที่ระบบต้นทาง, engine ตัดสินเฉพาะ delivery (ADR-OS-007) | ยืนยัน — ไม่อยู่ในรายการที่อนุมัติ 2026-12-04 แต่สอดคล้องกับ polling design | Master Design §6 |
 | D-032 | แยก Job Role (`Role`) กับ System Access (`Access Level`, `Module Access`); System Admin อยู่ใน Script Properties (ADR-OS-016) | อนุมัติ Permission Matrix (B-6) | [08 §2–3](08_ACCESS_MANAGEMENT.md) |
+| D-044 (CR-1) | **Web Capture ต่อยอด Meeting Agent** (GAS เดิม) แทนการสร้าง `intake/` ใหม่ใน `gem-edge`: เพิ่ม (1) แยกงานติดตาม → Task Hub `createTask`, (2) Task Hub login, (3) ตรวจงานซ้ำกับงานที่เปิดอยู่, (4) โหมดบันทึกสั้น + อัดเสียงในเบราว์เซอร์ · งานผลิตใช้ `meetingCreate` เดิม (ไม่ assign — ตรงกับ D-040, ไม่ใช้ Bot Inbox) · `gem-edge` คงไว้สำหรับ Web Push และ LINE gateway · แก้ส่วน implementation ของ D-011/D-028 (intake module) ไม่แก้ D-039/D-040 | อนุมัติ / ไม่อนุมัติ | [01 §8.2](01_SYSTEM_AUDIT.md) · Status §6 |
 | D-035 | ใช้ **Cloudflare Queues** สำหรับงาน PDF/เสียงที่ยาวเกิน 30 วินาทีหลังตอบ webhook (แก้ส่วน Queues ของ D-027) · อัปเกรด **Workers Paid** เฉพาะเมื่อ POC P-2 วัดได้ว่า CPU > 10 ms (ADR-OS-019) | อนุมัติแบบมีเงื่อนไข | **อัปเดต 2026-12-06:** Queues มีใน Free plan แล้ว (10,000 ops/วัน) → ไม่ต้องจ่ายเพื่อใช้ Queues; Paid ขึ้นกับ CPU เท่านั้น |
 
 ## 3. Superseded

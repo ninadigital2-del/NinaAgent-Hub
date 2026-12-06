@@ -16,7 +16,7 @@
 | GEM Team Member | Notion `092e35e9…` | identity กลาง | Task Hub ตรวจ `Active` ทุก request (cache 5 นาที) [Confirmed `Principal.js:75`] |
 | GEM Capacity Board | `GEM_Capacity_Board/` | GAS web app: มอบงานกราฟิก, capacity, PM Status Board, **import ปฏิทินจากรูปด้วย Gemini** | เขียนทั้ง Notion Tasks **และ** ชีทส่วนตัวของดีไซเนอร์ [Confirmed `writeToPersonSheet`] |
 | GEM Review Queue | `NinaAgent_Hub/GEM_Review_Queue/` | GAS sync สถานะรีวิว Master Sheet ↔ ชีทส่วนตัว | hardcode รายชื่อ + Sheet ID ซ้ำกับ Capacity Board [Confirmed] |
-| Meeting → Notion Agent | `คู่มือการใช้งาน_Meeting_to_Notion_Agent_Pro/` | ถอดเสียง/รูป/PDF ด้วย Gemini 2.5 Flash → สรุปเข้า Notion | มี logic MIME, inline vs File API (>10 MB), retry [Confirmed] |
+| Meeting → Notion Agent | `คู่มือการใช้งาน_Meeting_to_Notion_Agent_Pro/` | **Web capture หลาย input ครบ flow อยู่แล้ว**: เสียง/รูป-ลายมือ/PDF/Word/GDoc/ข้อความ-แชท LINE → Gemini → จับคู่ Project (exact/uncertain/new) → Review/Edit → สร้าง Project + Production Task (ไม่ assign) — ดู §8.2 | ใช้กติกา Project/Task เดียวกับ Capacity Board (`CapacityStandards.js` mirror) [Confirmed] |
 | Content Planner / Social Media Assistant | `Content_Planner_GAS/`, `Social_Media_Assistant_GAS/` | GAS + Gemini (`callGeminiUniversal`) | — |
 | LINE (ปัจจุบัน) | Make blueprints ใน `Agent แจ้งเตือน/` | Make: Notion → Gemini → LINE | OA เดิมผูก Make; ยังไม่มี LINE identity ที่ verify แล้ว |
 | Hermes | `tools/hermes-taskhub/` | optional personal assistant ผ่าน agent key | ไม่ใช่ dependency |
@@ -47,7 +47,7 @@
 | สร้าง task + idempotency + permission | `createTask` ของ Task Hub (requestId, ledger, lock) | — | — |
 | ยืนยันตัวตนผู้ใช้ | session + `whoami` | — | Worker เรียก `whoami` |
 | ฟอร์มยืนยัน/แก้ร่าง | drawer/form ของ `task-hub.js` (owner/brand/due dropdown) | ทำเป็น "การ์ดร่าง" หลายใบ | UI capture (อัดเสียง, เลือกไฟล์, วาง screenshot) |
-| ถอดเสียงภาษาไทย | prompt + MIME rules ใน `MeetingInputs.js` | ย้ายไปอยู่ใน Worker (JS เหมือนกัน) | — |
+| ถอดเสียงภาษาไทย | prompt + MIME rules ใน `MeetingInputs.js` | ~~ย้ายไปอยู่ใน Worker~~ → **แก้ไข 2026-12-06: ทั้ง flow capture บนเว็บมีอยู่แล้วใน Meeting Agent — ดู §8.2 และ CR-1** | — |
 | รูป → รายการงาน (structured) | `analyzeCalendarImage` + `normalizeCalendarImport_` + retry/fallback model ใน Capacity Board | เปลี่ยน schema เป็น task draft + `workType` | — |
 | ย่อรูปฝั่ง browser | `prepareCalendarImage` (Capacity Board client) | copy มาใช้ | — |
 | Gemini API key | มีใช้อยู่แล้วใน GAS หลายตัว | ออก key ใหม่สำหรับ Worker (แยกสิทธิ์/แยกงบ) | — |
@@ -77,6 +77,91 @@
 ## 7. Security findings ที่เจอระหว่างตรวจ (นอก scope แต่ต้องรายงาน)
 | # | เรื่อง | ความรุนแรง | ข้อเสนอ |
 |---|---|---|---|
-| S-1 | Capacity Board `doPost` (assign, markDone, deletePermanent, createTask ฯลฯ) **ไม่มีการตรวจตัวตนในระดับ action** — ใครก็ตามที่มี URL และบัญชี Google ใดก็ได้ เรียกลบ/แก้งานได้ (deployment "Anyone with Google Account") [Confirmed จากโค้ด; การตั้งค่า deploy จริงเป็น Assumption] | สูง | ย้ายมาใช้ Task Hub session หรือจำกัด deploy เป็น domain; อยู่ใน backlog security เดิม (Task Hub Audit §7) |
+| S-1 | Capacity Board ไม่มีการตรวจตัวตนเลย: `appsscript.json` = `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] · ช่องทางเรียกมี 2 ทาง: `doPost` (10 action) **และ `google.script.run`** ที่หน้าเว็บใช้จริง (handleCreateTask, handleAssign, handleDeleteTaskPermanently, handleDeleteNotionTask, bulkUpdateStatus ฯลฯ — ทุก function ที่ไม่ลงท้าย `_` เรียกได้) · URL อยู่ใน `index.html` สาธารณะ | สูง | S-0: ต้องตรวจทั้งสองทาง ไม่ใช่แค่ `doPost` |
 | S-2 | GitHub Pages origin `ninadigital2-del.github.io` ใช้ร่วมกับ **ทุก repo** ของบัญชีนี้ → `localStorage.th_session` และ Service Worker ในอนาคตแชร์ origin กับ repo อื่น | กลาง | [Open Q-N1] พิจารณา custom domain ก่อน rollout Web Push |
 | S-3 | รายชื่อ/Sheet ID ดีไซเนอร์ hardcode ใน 2 โปรเจกต์ | ต่ำ (maintenance) | แก้ไปพร้อม redesign งานผลิต |
+| S-4 | Meeting Agent `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] → ใครมี URL เรียก `meetingCreate` (สร้าง Project/Task) และ `meetingUploadFile` (เขียน Drive) ได้ · URL อยู่ใน `index.html` | สูง | ใช้วิธีเดียวกับ S-0 (Task Hub session) |
+
+## 8. Deep Audit — Module ที่กำลังพัฒนา (2026-12-06, ตาม Existing System Awareness & Reuse Policy)
+
+ตรวจเชิงลึกเฉพาะ module ที่ Workstream Capture / Web Push จะต่อยอด — ไม่ทำ audit ใหม่ทั้งระบบ
+
+### 8.1 Coverage ของเอกสาร Audit เดิม
+| หัวข้อที่ต้องครอบคลุม | ก่อน (§1–7) | เพิ่มใน §8 |
+|---|---|---|
+| Existing Applications & Modules | ✅ §1 | แก้บทบาท Meeting Agent |
+| Functional Capabilities | ⚠️ บางส่วน — **พลาด capture flow ของ Meeting Agent และ Calendar Import ของ Capacity Board** | §8.2–8.3 |
+| Business Logic & Validation | ⚠️ Task Hub เท่านั้น | §8.2–8.3 |
+| Existing User Workflows | ❌ | §8.2–8.3 |
+| Database Schema & Relationships | ⚠️ Tasks DB บางส่วน | §8.4 |
+| APIs & Reusable Functions | ⚠️ | §8.5 |
+| Authentication & Permissions | ✅ Task Hub · ⚠️ GAS อื่น | §8.6 + S-1 (แก้), S-4 (ใหม่) |
+| Dependencies between Modules | ❌ | §8.7 |
+| Known Limitations | ⚠️ | §8.8 |
+
+### 8.2 Meeting → Notion Agent (GAS แยกโปรเจกต์ — เจ้าของกำหนด 2026-11-17 ว่าไม่รวมกับ Capacity Board)
+**Workflow ผู้ใช้ [Confirmed `Index.html`, `MeetingAnalyze.js`, `MeetingInputs.js`]**
+1. ใส่ข้อมูลหลายแหล่งพร้อมกัน: ลากไฟล์ (≤ 8 MB ผ่าน `google.script.run`) หรือวางลิงก์ Google Drive (≤ 48 MB) · ชนิด: เสียง (m4a/mp3/wav/aac/ogg/flac), **รูป / โน้ตลายมือ / screenshot**, PDF, Word, Google Doc, ข้อความ/แชท LINE
+2. Gemini 2.5 Flash ถอดเป็นข้อความ (inline ≤ 10 MB, ใหญ่กว่านั้นใช้ Files API แล้วลบไฟล์) — prompt ห้ามเดา ใส่ `[ฟังไม่ชัด]` / `[อ่านไม่ออก]`
+3. วิเคราะห์เป็น **Projects + Sub Tasks** โดยส่งรายชื่อ Project ที่เปิดอยู่, Brand, PM Owner, Work Type ให้ AI · คำบอกเวลาสัมพัทธ์นับจากวันที่ประชุม
+4. `meetingNormalize_` ตรวจซ้ำฝั่ง server: Project ต้องชื่อตรงเป๊ะจึงเป็น `exact` (ไม่งั้นลดเป็น `uncertain`), Brand/Owner ต้องอยู่ในรายการ, Work Type ไม่รู้จัก → `General`, วันที่ต้อง valid
+5. หน้า Review: แก้ทุกช่อง · `uncertain` ต้องเลือก Project หรือ "สร้างโปรเจกต์ใหม่" ก่อนส่ง · ฟอร์ม Project ใหม่ (Brand, PM Owner, Service Type, Contacts, Scope Items) เหมือน Capacity Board
+6. `meetingCreate`: สร้าง Project ด้วย `createNotionProject` (กติกาเดียวกับ Capacity Board) + Production Task ใน Tasks DB `2e69dccd…` พร้อม `applyWorkTypeDefaults_` · **ไม่ assign Graphic และไม่เขียนชีท โดยตั้งใจ — PM assign ที่ Capacity Board** · ส่งซ้ำไม่สร้างซ้ำ (`_syncId` / `notion_page_id` → PATCH)
+7. เก็บ transcript ใน Drive โฟลเดอร์ `Meeting Agent Uploads/<วันที่ ชื่อ>`
+
+**ข้อสรุปสำคัญ:** Web Capture หลาย input → งานผลิตรอ assign **มีอยู่แล้ว** · สิ่งที่ยังไม่มี: แยกงานติดตาม → Task Hub, ตรวจงานซ้ำกับงานที่เปิดอยู่, authentication, โหมดบันทึกสั้น (ไม่ใช่ประชุม), อัดเสียงในเบราว์เซอร์
+
+### 8.3 GEM Capacity Board
+| Workflow | การทำงานจริง [Confirmed `Code.js`] |
+|---|---|
+| Create Task | ชื่อ, Work Type, Due, Brief link (ต้อง http/https), **Project: เลือกเดิม / สร้างใหม่ / เว้นว่าง → Bot Inbox ของ PM ที่เลือก** · Graphic Assignee ไม่บังคับ (ว่าง = คิว "งานรอ assign") · Status `Not started` |
+| Select Existing Project | `getNotionProjects`: Projects DB ที่ไม่ Done/Archived และไม่ใช่ Service Type "Brand Management" |
+| Create New Project | `createNotionProject`: Brand → relation + Contacts (เลือกเอง) → Company rollup · Scope Items จาก Scope Baseline ของแบรนด์ · Service Type (default Content/Graphic) · Owner = `PM - <ชื่อเล่น>` จาก GEM Team Member (Role PM + Active) · ใช้ Notion template |
+| Assignment | `handleAssign`: ตั้ง `Graphic Assignee` ใน Notion + เขียนแถวในชีทส่วนตัว (`writeToPersonSheet`) · relocate/unassign/markDone/edit/delete ทำทั้งสองที่ |
+| Bot Inbox | Project ต่อ PM (relation `Bot Inbox Project` ใน GEM Team Member) สร้างอัตโนมัติครั้งแรก — ใช้เฉพาะเมื่อไม่เลือก Project |
+| Calendar Import (AI) | รูปปฏิทินคอนเทนต์ → Gemini (3.1 flash-lite, fallback 2.5) → แถวงาน → เลือก/สร้าง Project → สร้าง Task หลายรายการ (ไม่ assign) + ส่งโพสต์เข้า Content Planner (`bulkCreate` + service key) · กันซ้ำ: Project ชื่อตรงใช้ของเดิม, retry ไม่สร้าง Task ซ้ำ |
+| Defaults | `WORK_TYPE_DEFAULTS_`: Work Type → Work By / Task Type / Financial Risk (ไม่เดาถ้าไม่อยู่ในตาราง) |
+| Capacity | นับจำนวนแถวงานเปิด (>3 เหลือง, >8 แดง) |
+
+### 8.4 Schema & Relationships (ที่ Capture ใช้)
+| DB | ID | Relation สำคัญ |
+|---|---|---|
+| Production Tasks | `2e69dccd181d81df8919fbacf921c7d5` | Project → Projects · Owner / Brand Name = rollup จาก Project · Job Number = formula |
+| Projects | `2e69dccd181d81fabee1e65a00e86e72` (data source `2e69dccd-181d-81d0-83af-000b1fd9260b`) | Brand, Contacts, Scope Item, Service Type · Owner = multi-select `PM - <ชื่อเล่น>` |
+| GEM Team Member | `092e35e997424e4a9b20d7df03c31dc6` | Role, Active, ชื่อเล่น, Bot Inbox Project, LINE_Identities |
+| Scope Baseline | `0e9b74ddce4747078198a3a9d9228459` | ต่อ Brand |
+| GEM Task Hub | `TASK_HUB_DB_ID` (Script Property) | Owner/Brand/Activity ผ่าน Task Hub API เท่านั้น |
+
+### 8.5 Reusable Functions (ห้ามเขียนซ้ำ)
+| ความสามารถ | ใช้ของเดิม |
+|---|---|
+| ถอดเสียง/รูป/PDF/Word เป็นข้อความ | `meetingGeminiTranscribe_`, `meetingGeminiUpload_`, `meetingKindFromMime_` |
+| AI แยก Project/Task + normalize | `meetingBuildSystemPrompt_`, `meetingNormalize_` |
+| สร้าง Project / Task ตามกติกาบอร์ด | `createNotionProject`, `applyWorkTypeDefaults_`, `handleCreateTask`, `meetingCreate` |
+| รายการ Project/Brand/PM/Scope/Contacts | `getNotionProjects`, `getNotionBrands`, `getProjectOwnerOptions`, `getScopeItemsForBrand`, `getContactsForBrand` |
+| สร้างงานติดตาม | Task Hub `createTask` (session หรือ agent key; delegate `actAs` จาก A-1) |
+| ย่อรูปฝั่ง browser | `prepareCalendarImage` |
+| ส่งโพสต์เข้า Content Planner | `pushPostsToContentPlanner` |
+
+### 8.6 Authentication & Permissions
+| Module | ปัจจุบัน |
+|---|---|
+| Task Hub API | Google Sign-In → session (hash) · Principal ตรวจ Active/pilot/Role ทุก request · agent keys + delegate |
+| Content Planner | ทีมใช้ Task Hub session (PR #95) · ลูกค้าใช้ลิงก์ · import ใช้ service key |
+| Capacity Board | ไม่มี (S-1) |
+| Meeting Agent | ไม่มี (S-4) |
+| Content Performance | static Web Approval Code |
+
+### 8.7 Dependencies ระหว่าง Module
+- `CapacityStandards.js` (Meeting Agent) = **สำเนา** ของกติกา Capacity Board — แก้ที่หนึ่งต้องแก้อีกที่ (ความเสี่ยง Single Business Logic)
+- Capacity Board → Content Planner (`CONTENT_PLANNER_API_URL` + service key)
+- Capacity Board / Review Queue → ชีทส่วนตัว 7 ไฟล์ (Sheet ID hardcode ทั้งสองที่)
+- ทุกตัว → Notion โดยตรงด้วย `NOTION_API_KEY` ของตัวเอง · Task Hub → Notion ผ่าน `TaskService` เท่านั้น
+- Hub `index.html` → URL ของ GAS ทุกตัว
+
+### 8.8 Known Limitations
+- `google.script.run` ส่งไฟล์ใหญ่ไม่เสถียร (Meeting Agent จำกัด 8 MB, ใหญ่กว่านั้นใช้ Drive) · GAS ทำงานได้ ≤ 6 นาทีต่อครั้ง
+- Meeting Agent สร้างทุก sub task ลง Production Tasks DB รวมถึง Work Type `General` / `Operation` / `Project Management` ซึ่งอาจเป็นงานติดตาม (ขัด D-002/D-003 — ดู Status C-19)
+- ไม่มีการตรวจงานซ้ำกับงานที่เปิดอยู่แล้ว (กันซ้ำเฉพาะการกดส่งซ้ำในรอบเดียว)
+- Capacity คิดจากจำนวนแถว ไม่ใช่ชั่วโมง
+- Gemini key ของ GAS เดิมยังไม่ยืนยันว่าเป็น paid tier [Open — B-5]

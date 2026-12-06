@@ -7,7 +7,7 @@
 - **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
 - **กำลังทำ:** ขั้น 0 Capacity Board auth → ขั้น 1 โครง `gem-edge` → Workstream A (Capture เว็บ) + B (Web Push) คู่ขนาน
-- **ติดอะไร:** Cloudflare account + Gemini key (ใช้ตอน deploy staging — โค้ดเริ่มได้ก่อน)
+- **ติดอะไร:** **CR-1 (D-044)** — deep audit พบว่า Meeting Agent มี web capture อยู่แล้ว ต้องให้ COO ตัดสินก่อนเริ่ม Workstream A · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — หลัง S-0 เสร็จ · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
 ## 2. Done ✅
@@ -51,6 +51,7 @@
 | B-8 | VAPID key pair ใส่ Cloudflare Secrets (Claude ให้คำสั่ง) | COO | W-4 |
 
 ## 6. Decisions ที่ยังรอ COO
+0. **CR-1 (D-044)** — Web Capture ต่อยอด Meeting Agent แทนสร้าง intake ใหม่ → แนะนำ **อนุมัติ** (เร็วกว่า ~5 วัน, ไม่ต้องรอ Cloudflare, ไม่มี business logic ซ้ำ)
 1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ
 2. **D-032 + Permission Matrix (B-6)**
 3. **D-023** — ยืนยันหลัก "rules ที่ต้นทาง, delivery ที่ engine"
@@ -77,13 +78,17 @@
 | C-16 | "Production items มีการติดตามส่งต่อ" ตีความได้ 2 แบบ | Change Request → D-040 (Production Task รอ assign) |
 | C-17 | "แก้เฉพาะ Task Hub Core" แต่ D-040 ต้องพึ่ง Capacity Board | เพิ่ม S-0 เป็น dependency |
 | C-18 | คำว่า Production Hub ถูกใช้ 2 ความหมาย | นิยาม D-042 |
+| C-19 | Meeting Agent สร้างทุก sub task (รวม General / Operation / Project Management ที่อาจเป็นงานติดตาม) ลง Production Tasks DB — ขัด D-002/D-003 | แก้ใน CR-1: แยกงานติดตาม → Task Hub |
+| C-20 | Master Design §5 วาง intake ใหม่ใน `gem-edge` ซ้ำกับความสามารถของ Meeting Agent (ขัด D-043) | CR-1 |
+| C-21 | `CapacityStandards.js` เป็นสำเนากติกา Capacity Board (2 ที่) | คงไว้ (เจ้าของกำหนดให้แยกโปรเจกต์) · ระบุใน Audit §8.7 ว่าต้องแก้คู่กัน |
 
 ไม่พบ requirement ที่ขัดกับ Approved decision ของ COO หลังการรวม
 
 ## 8. Security items ที่ต้องปิดก่อนประกาศ production ของ GEM OS
 | รายการ | ระดับ | สถานะ |
 |---|---|---|
-| Capacity Board ไม่มี auth (B-2) | สูง | อนุมัติแล้ว — กำลังแก้ (S-0) |
+| Capacity Board ไม่มี auth (B-2) — รวม `google.script.run` ไม่ใช่แค่ `doPost` | สูง | อนุมัติแล้ว — กำลังแก้ (S-0) |
+| Meeting Agent ไม่มี auth (S-4, พบใหม่) | สูง | แก้ด้วยวิธีเดียวกับ S-0 (รวมใน CR-1) |
 | Content Performance ใช้ static Web Approval Code (P-07) | กลาง | Proposed |
 | GAS URL อยู่ใน `index.html` สาธารณะ (F-23) | ต่ำ–กลาง | Future |
 | Origin github.io แชร์กับ repo อื่น (R-6) | ยอมรับใน MVP | ไม่มีโดเมนบริษัท |
