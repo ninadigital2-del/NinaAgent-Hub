@@ -1,6 +1,8 @@
 # 03 — Technology Evaluation & Estimated Monthly Cost
 
-> ⚠️ **ตัวเลขราคา/limit ทั้งหมดในไฟล์นี้เป็น [Assumption]** — environment ที่ใช้ทำเอกสารนี้เข้า `developers.cloudflare.com` ไม่ได้ (network policy) จึงใช้ข้อมูลที่ทราบล่าสุด ต้องยืนยันกับหน้า pricing จริงใน POC (ขั้นตอน P-0 ใน [04_PLAN.md](04_PLAN.md)) ก่อนถือเป็น Final
+> **Supporting spec** — ใช้เป็นเหตุผลการเลือกเทคโนโลยี · ตัวเลข limit/ราคาที่ยืนยันแล้ว (2026-12-06) และค่าใช้จ่ายปัจจุบันอยู่ที่ [Master Design §9](GEM_OS_MASTER_DESIGN.md) · ตาราง §2–3 ด้านล่างเป็นฉบับก่อนยืนยัน (Queues มีใน Free plan แล้ว)
+
+> ⚠️ **ตัวเลขราคา/limit ทั้งหมดในไฟล์นี้เป็น [Assumption]** — environment ที่ใช้ทำเอกสารนี้เข้า `developers.cloudflare.com` ไม่ได้ (network policy) จึงใช้ข้อมูลที่ทราบล่าสุด ต้องยืนยันกับหน้า pricing จริงใน POC (ขั้นตอน P-0 ใน [GEM_OS_ROADMAP.md](GEM_OS_ROADMAP.md)) ก่อนถือเป็น Final
 > อัตราแลกเปลี่ยนที่ใช้: 1 USD ≈ 35 THB
 
 ## 1. Cloudflare Workers + Standard Web Push vs FCM vs OneSignal

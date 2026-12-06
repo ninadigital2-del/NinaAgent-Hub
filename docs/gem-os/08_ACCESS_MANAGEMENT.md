@@ -1,5 +1,7 @@
 # 08 — Central User & Access Management (Lean MVP)
 
+> **Supporting spec** — Master Design ชนะเมื่อขัดกัน · §2–3 = **Proposed** (D-032) · §6 LINE binding = **Accepted** (D-031) · สถานะงาน → [Project Status](GEM_OS_PROJECT_STATUS.md)
+
 > One Identity. Multiple Systems. Appropriate Access.
 > สถานะ: **Proposed — Permission Matrix รอ COO อนุมัติก่อน implementation**
 

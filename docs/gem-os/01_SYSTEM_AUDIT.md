@@ -1,5 +1,7 @@
 # 01 — Existing System Audit (Phase 0)
 
+> **Supporting spec** — หลักฐานจากการตรวจระบบ (2026-12-04) · การออกแบบปัจจุบันอยู่ที่ [Master Design](GEM_OS_MASTER_DESIGN.md) ซึ่งชนะเมื่อขัดกัน
+
 > สถานะ: **ร่างเพื่ออนุมัติ** · ตรวจจาก source code ใน repo + Notion schema + Google Sheets จริง (2026-12-04)
 > ป้าย: **[Confirmed]** = เห็นในโค้ด/ข้อมูลจริง · **[Assumption]** = ยังไม่ได้ยืนยัน · **[Open]** = รอเจ้าของตอบ
 

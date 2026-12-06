@@ -1,5 +1,7 @@
 # 09 — Phase 1 Addendum: PDF Capture (Meeting Summary → Actionable Work)
 
+> **Supporting spec** — Accepted (D-033) · Master Design ชนะเมื่อขัดกัน · ค่าใช้จ่าย §9: Workers Paid เป็นแบบมีเงื่อนไข (D-035) — ตัวเลขปัจจุบันดู [Master Design §9](GEM_OS_MASTER_DESIGN.md)
+
 > สถานะ: **Proposed** · PDF เป็น Core Requirement ของ Phase 1 · รวมเข้ากับ Quick Capture เดิม (module `ai/` ใน `gem-edge`) — ไม่มี service ใหม่
 > ป้ายตัวเลข/limit ของ LINE, Workers, Gemini = **[Assumption]** จนกว่าจะผ่าน POC (environment นี้เปิดเอกสาร Cloudflare ไม่ได้)
 

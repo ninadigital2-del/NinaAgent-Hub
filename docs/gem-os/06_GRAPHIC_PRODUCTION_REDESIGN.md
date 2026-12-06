@@ -1,5 +1,7 @@
 # 06 — ชีทงานกราฟิก: สิ่งที่พบ และข้อเสนอออกแบบใหม่ (Input สำหรับ Q-A1 / Production Hub)
 
+> **Supporting spec** — ข้อเสนอสำหรับ Priority 4 (Phase 2) · **Proposed** รอ Q-A1 / D-008 · ไม่อยู่ใน MVP — ดู [Feature Backlog P-06](GEM_OS_FEATURE_BACKLOG.md)
+
 > สถานะ: **Proposed** — ยังไม่แก้ชีทหรือระบบใด ๆ · COO ระบุว่า "ไม่ติดถ้าต้อง design ใหม่" (ชีทใช้มา 5–6 ปี)
 > ตาม Master Brief: Task Hub **ไม่ใช่** คิวงานผลิต → งานกราฟิกต้องมีระบบของตัวเอง (Production Hub) และห้ามบันทึกซ้ำ
 
