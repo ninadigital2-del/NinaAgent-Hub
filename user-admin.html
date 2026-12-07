@@ -10,8 +10,8 @@
   <title>จัดการผู้ใช้ — GEM</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
   <link rel="stylesheet" href="task-hub.css?v=11">
-  <link rel="stylesheet" href="user-admin.css?v=1">
-  <script src="user-admin.js?v=1" defer></script>
+  <link rel="stylesheet" href="user-admin.css?v=2">
+  <script src="user-admin.js?v=2" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
@@ -33,6 +33,13 @@
     <div id="loadingView" class="ua-loading"><span class="spinner"></span> กำลังโหลด...</div>
 
     <main id="mainView" hidden>
+      <nav class="tabs ua-tabs" role="tablist">
+        <button type="button" class="tab active" role="tab" data-tab="emails" aria-selected="true">อีเมล login</button>
+        <button type="button" class="tab" role="tab" data-tab="access" aria-selected="false">สิทธิ์เข้าหน้า</button>
+        <button type="button" class="tab" role="tab" data-tab="roles" aria-selected="false">ค่าเริ่มต้นตาม Role</button>
+      </nav>
+
+      <section id="tab-emails">
       <div id="modeBar" class="ua-mode"></div>
       <div id="counts" class="ua-counts"></div>
 
@@ -65,6 +72,19 @@
           <li>สิทธิ์แก้ไข (PM/COO/CEO) มาจากช่อง <em>Role</em> ใน Notion — กด <em>เปิดใน Notion</em> เพื่อแก้</li>
         </ol>
       </details>
+      </section>
+
+      <section id="tab-access" hidden>
+        <p class="ua-intro">ติ๊ก = เห็นและเข้าหน้านั้นได้ · <span class="ua-key dim">✓ จาง</span> ได้จาก Role · <span class="ua-key ov">● ส้ม</span> ตั้งเฉพาะคน (กด ↺ เพื่อกลับไปใช้ค่าตาม Role) · ผู้ดูแลระบบเห็นทุกหน้าเสมอ</p>
+        <p class="ua-intro muted">🔒 = ระบบตรวจสิทธิ์จริงที่ server · 👁 = ซ่อนเมนูอย่างเดียว · มีผลภายใน 5 นาที (ให้เขาเปิด Hub ใหม่)</p>
+        <div class="filters"><input id="accessQ" type="search" placeholder="ค้นหาชื่อหรือ Role" aria-label="ค้นหาชื่อหรือ Role"></div>
+        <div id="accessBox"></div>
+      </section>
+
+      <section id="tab-roles" hidden>
+        <p class="ua-intro">ค่าเริ่มต้นของแต่ละ Role (จากช่อง Role ใน Notion) — คนที่มีหลาย Role ได้สิทธิ์ถ้า Role ใด Role หนึ่งได้ · ถ้าตั้งเฉพาะคนไว้ ใช้ค่าเฉพาะคนก่อน</p>
+        <div id="rolesBox"></div>
+      </section>
     </main>
   </div>
   <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
