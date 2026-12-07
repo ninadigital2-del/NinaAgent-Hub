@@ -10,7 +10,7 @@ Nobody can read or change anything with the URL alone any more.
 | Anyone who can log in to Task Hub (Active + on the pilot list) | View, create tasks, assign, move, return to pool, mark done, import from calendar image |
 | Role **PM / COO / CEO** in GEM Team Member (or Task Hub system admin) | All of the above, plus edit, delete, bulk status change (PM Task Status Board), add brand/work type options |
 
-The page shows "เข้าสู่ระบบเป็น …" in the bottom-right corner. Turning someone off in Notion (`Active`) stops them within 5 minutes.
+The signed-in name shows in the Hub sidebar (bottom-left). Turning someone off in Notion (`Active`) stops them within 5 minutes.
 
 ## Activity log (who did what)
 

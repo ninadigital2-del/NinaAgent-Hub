@@ -23,7 +23,6 @@
 #ma-gate .ma-big{width:28px;height:28px;color:#4f46e5;border-width:3px}
 @keyframes maspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ma-spin{animation-duration:2s}#ma-gate button:active,#ma-gate a:active{transform:none}}
-#ma-me{position:fixed;left:10px;bottom:8px;z-index:9000;font:12px 'IBM Plex Sans Thai',system-ui,sans-serif;color:#64748b;background:rgba(255,255,255,.9);border:1px solid #e2e8f0;border-radius:999px;padding:3px 10px}
 </style>
 <div id="ma-gate" role="dialog" aria-live="polite">
   <div class="ma-card">
@@ -98,10 +97,8 @@ function maStart(onReady) {
     if (!session) return maShowGate('AUTH_REQUIRED');
     MA_SESSION = session;
     google.script.run
-      .withSuccessHandler(function (me) {
-        var tag = document.getElementById('ma-me');
-        if (!tag) { tag = document.createElement('div'); tag.id = 'ma-me'; document.body.appendChild(tag); }
-        tag.textContent = 'เข้าสู่ระบบเป็น ' + ((me && me.nickname) || '-');
+      .withSuccessHandler(function () {
+        // Who is signed in is shown in the Hub sidebar; nothing extra here.
         maHideGate();
         var r = MA_READY; MA_READY = null;
         if (r) r();
