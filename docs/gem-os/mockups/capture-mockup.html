@@ -85,6 +85,9 @@ body { padding-top: 40px; }
 .drive { font-size: 13px; }
 .drive-row { display: flex; gap: 8px; } .drive-row input { flex: 1; min-width: 0; }
 .noacc { font-size: 13px; background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; }
+.pill.oos, .match.oos { background: #fef2f2; color: var(--red); border-color: #fecaca; }
+.qtline { font-size: 12px; color: var(--text-2); padding: 8px 12px; border-bottom: 1px solid var(--line); background: #fcfcff; }
+.oosbox { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--red); }
 .okbig { font-size: 40px; color: var(--green); line-height: 1; }
 @media (max-width: 720px) {
   .item .f, .item .f.pd { grid-template-columns: 1fr 1fr; }
@@ -120,11 +123,6 @@ body { padding-top: 40px; }
           <label>ผู้รับผิดชอบเริ่มต้นของงานติดตาม<select><option>ฉันเอง (ชัย)</option></select></label>
           <label>📅 วันที่ประชุม<input type="date" value="2026-12-05"></label>
         </div>
-        <div class="qtbox">
-          <div class="qt-h"><b>📑 เริ่มจาก QT ในระบบ</b> <span class="hint">(ไม่บังคับ · อ่านจาก Scope Baseline · ไม่แก้ QT)</span></div>
-          <div class="row"><label>QT<select><option>QT2026120007 · Lumi Dec Campaign (4 บรรทัด)</option><option>— ไม่ใช้ QT —</option></select></label></div>
-          <div class="qt-lines"><label class="ql"><input type="checkbox" checked> L1 · Retainer Content 12 ชิ้น/เดือน · <span class="match ok">ธ.ค. เป้า 12 · วางแผนแล้ว 8 · เหลือ 4</span> <span class="hint">(ผูกอยู่: Lumi — Always-on)</span></label><label class="ql"><input type="checkbox"> L2 · Design Packaging ปีใหม่ · Deliverable · <span class="hint">ยังไม่มี Task</span></label></div><p class="hint">ได้ QT = สร้าง/เลือก Project + ผูก QT เท่านั้น · Task สร้างเมื่อรู้หัวข้อ แล้วนับเข้าโควตาเอง</p>
-        </div>
         <label>วางข้อความ / แชท LINE / โน้ตประชุม
           <textarea rows="5" placeholder="เช่น วางแชทลูกค้า หรือพิมพ์สั้น ๆ ว่า 'พรุ่งนี้โทรตาม PO แบรนด์ A, ทำโพสต์ปีใหม่ 3 ชิ้นส่ง 20 ธ.ค.'">คุณเมย์ (แบรนด์ Lumi) แจ้งในประชุม:
 - ขอโพสต์ปีใหม่ 3 ชิ้น + Story 2 ชิ้น ส่งภายใน 20 ธ.ค.
@@ -140,7 +138,7 @@ body { padding-top: 40px; }
 
         <p class="hint">AI นับ Due date จากวันที่ประชุม · ทำร่างให้ตรวจก่อนเสมอ — ยังไม่มีอะไรถูกสร้างจนกว่าคุณกด "ยืนยัน"</p>
       </div>
-      <div class="actions" style="margin-top:12px"><button class="btn btn-ghost">ยกเลิก</button><button class="btn btn-primary">✨ ให้ AI อ่าน</button></div>
+      <div class="actions" style="margin-top:12px;justify-content:space-between"><button class="linkbtn">📑 เพิ่งได้ QT? สร้าง Project จาก QT</button><span style="display:flex;gap:8px"><button class="btn btn-ghost">ยกเลิก</button><button class="btn btn-primary">✨ ให้ AI อ่าน</button></span></div>
     </section>
 
     <!-- 5 NO ACCESS VIEW (e.g. Graphic) -->
@@ -167,7 +165,7 @@ body { padding-top: 40px; }
 
     <!-- 3 REVIEW -->
     <section data-v="3" hidden style="display:flex;flex-direction:column;gap:12px">
-      <div class="sum">AI พบ <b style="color:var(--text)">7 รายการ</b> <span class="pill fu">งานติดตาม 4</span><span class="pill pd">งานผลิต 3</span><span class="pill sop">แนะนำตาม SOP 2</span><span class="pill dup">อาจซ้ำ 1</span><span class="hint">· แก้ได้ทุกช่อง · เอาเครื่องหมายถูกออกเพื่อไม่สร้าง</span></div>
+      <div class="sum">AI พบ <b style="color:var(--text)">7 รายการ</b> <span class="pill fu">งานติดตาม 4</span><span class="pill pd">งานผลิต 3</span><span class="pill sop">แนะนำตาม SOP 2</span><span class="pill dup">อาจซ้ำ 1</span><span class="pill oos">นอก Scope 1</span><span class="hint">· แก้ได้ทุกช่อง · เอาเครื่องหมายถูกออกเพื่อไม่สร้าง</span></div>
 
       <div class="grp">
         <div class="grp-h"><h3>งานติดตาม</h3><span class="dest">→ สร้างใน Task Hub · ประเภท General / Operation / Project Management มาที่นี่อัตโนมัติ</span></div>
@@ -209,12 +207,13 @@ body { padding-top: 40px; }
 
       <div class="grp">
         <div class="grp-h"><h3>งานผลิต</h3><span class="dest">→ Production Task ใน Project · รอ assign ใน Capacity Board</span></div>
+        <div class="qtline">📑 AI จับคู่กับ QT ที่ใช้อยู่ของ Lumi: <b>QT2026120007 · Lumi Dec Campaign</b> <button class="linkbtn">เปลี่ยน QT</button></div>
         <div class="colh pd"><span>ชิ้นงาน</span><span>Project</span><span>Work Type</span><span>Due Date</span></div>
         <div class="item">
           <input type="checkbox" checked>
           <div class="body">
             <div class="f pd"><input class="subj-in" value="โพสต์ปีใหม่ ชิ้นที่ 1–3 (Feed)"><select><option>Lumi — Dec Campaign</option></select><select><option>Single Post</option></select><input type="date" value="2026-12-20"></div>
-            <div class="foot"><span class="match ok">✓ Project ตรง</span><span class="match new">QT L1</span><button class="linkbtn">+ รายละเอียด</button><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
+            <div class="foot"><span class="match ok">✓ Project ตรง</span><span class="match new">QT L1 · ธ.ค. เหลือ 4 → 1 หลังสร้าง</span><button class="linkbtn">+ รายละเอียด</button><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
           </div>
         </div>
         <div class="item">
@@ -223,7 +222,8 @@ body { padding-top: 40px; }
             <div class="f pd"><input class="subj-in" value="Story ปีใหม่"><select><option>Lumi — Dec Campaign</option></select><select><option>Story</option></select><input type="date" value="2026-12-20"></div>
             <label>Brief link<input value="https://drive.google.com/…/brief-newyear"></label>
             <div class="auto">ตั้งให้อัตโนมัติตาม Work Type (กฎเดียวกับ Capacity Board): Work By · Task Type · Financial Risk · Status = Not started · <b>ไม่ assign กราฟิก</b> → ไปคิว "รอ assign"</div>
-            <div class="foot"><span class="match ok">✓ Project ตรง</span><button class="linkbtn">− ซ่อนรายละเอียด</button><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
+            <div class="oosbox">⚠ <b>นอก Scope</b> — QT L1 ธ.ค. จะเหลือ 1 แต่ Story มี 2 ชิ้น (เกิน 1) · สร้างได้ตามปกติ แต่ควรแจ้งลูกค้า / เสนอราคาเพิ่ม <button class="linkbtn">เปลี่ยนบรรทัด QT</button></div>
+            <div class="foot"><span class="match ok">✓ Project ตรง</span><span class="match oos">QT L1 · เกินโควตา 1</span><button class="linkbtn">− ซ่อนรายละเอียด</button><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
           </div>
         </div>
         <div class="item">
@@ -234,7 +234,7 @@ body { padding-top: 40px; }
             <div class="newproj">
               <h4>Project ใหม่ (ช่องเดียวกับ Capacity Board)</h4>
               <div class="row"><label><span>ชื่อ Project <span class="req">*</span></span><input value="Lumi — Product Launch"></label><label>Brand<select><option>Lumi</option></select></label><label><span>PM Owner <span class="req">*</span></span><select class="need"><option>— เลือก PM —</option></select></label></div>
-              <div class="row"><label>Service Type<select><option>—</option></select></label><label>Scope Items<select><option>เลือกได้หลายรายการ</option></select></label><label>Contact<select><option>คุณเมย์ (Lumi)</option></select></label></div>
+              <div class="row"><label>Service Type<select><option>—</option></select></label><label>Scope Items (บรรทัด QT)<select><option>L2 · Design Packaging ปีใหม่ — AI แนะนำ</option></select></label><label>Contact<select><option>คุณเมย์ (Lumi)</option></select></label></div>
             </div>
             <div class="foot"><span class="match new">+ Project ใหม่ — ต้องเลือก PM Owner</span><button class="linkbtn">+ รายละเอียด</button></div>
           </div>
