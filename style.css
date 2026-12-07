@@ -585,6 +585,7 @@ body.sidebar-collapsed .sidebar-footer {
 .mobile-only { display: none !important; }
 .desktop-only { display: flex !important; }
 .menu-hidden { display: none !important; }
+.access-hidden { display: none !important; }
 
 /* Responsive Design */
 @media (max-width: 1024px) {

@@ -10,7 +10,7 @@
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=14">
+    <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
     <!-- Background Animation Elements -->
@@ -73,31 +73,31 @@
                     <div class="nav-group">
                         <div class="nav-label">เครื่องมือ AI ของคุณ</div>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'GEM Task Hub', 'task-hub.html')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="taskhub" onclick="openToolAdaptive(this, 'GEM Task Hub', 'task-hub.html')">
                             <i class="fa-solid fa-bucket" style="color: #4f46e5;"></i> Task Hub
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="capacity" onclick="openToolAdaptive(this, 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec')">
                             <i class="fa-solid fa-users-rectangle" style="color: #6366f1;"></i> GEM Capacity Board
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'Content Planner', 'content-planner.html')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="planner" onclick="openToolAdaptive(this, 'Content Planner', 'content-planner.html')">
                             <i class="fa-solid fa-calendar-check" style="color: #16a34a;"></i> Content Planner
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="loadToolInFrame(this, 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="queue" onclick="loadToolInFrame(this, 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec')">
                             <i class="fa-solid fa-list-check" style="color: #3b82f6;"></i> GEM คิวงาน
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="loadToolInFrame(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="meeting" onclick="openToolAdaptive(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
                             <i class="fa-solid fa-briefcase" style="color: #3b82f6;"></i> Meeting Agent
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'Content Performance', 'content-performance.html')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="performance" onclick="openToolAdaptive(this, 'Content Performance', 'content-performance.html')">
                             <i class="fa-solid fa-chart-line" style="color: #4a3aa7;"></i> Content Performance
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="statusboard" onclick="openToolAdaptive(this, 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board')">
                             <i class="fa-solid fa-square-check" style="color: #0d9488;"></i> PM Task Status Board
                         </a>
 
@@ -148,8 +148,8 @@
                     </div>
                     
                     <div class="cards-container">
-                        <!-- Tool Card 10 -->
-                        <div class="glass-card tool-card">
+                        <!-- Tool Card 10: Task Hub -->
+                        <div class="glass-card tool-card" data-tool="taskhub">
                             <div class="card-top">
                                 <div class="card-icon" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
                                     <i class="fa-solid fa-bucket"></i>
@@ -168,7 +168,7 @@
                         </div>
 
                         <!-- Tool Card: GEM Graphic Capacity Board -->
-                        <div class="glass-card tool-card">
+                        <div class="glass-card tool-card" data-tool="capacity">
                             <div class="card-top">
                                 <div class="card-icon gradient-purple">
                                     <i class="fa-solid fa-users-rectangle"></i>
@@ -190,7 +190,7 @@
                         </div>
 
                         <!-- Tool Card: Content Planner -->
-                        <div class="glass-card tool-card">
+                        <div class="glass-card tool-card" data-tool="planner">
                             <div class="card-top">
                                 <div class="card-icon" style="background: linear-gradient(135deg, #22c55e 0%, #15803d 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
                                     <i class="fa-solid fa-calendar-check"></i>
@@ -212,7 +212,7 @@
                         </div>
 
                         <!-- Tool Card: GEM คิวงาน -->
-                        <div class="glass-card tool-card">
+                        <div class="glass-card tool-card" data-tool="queue">
                             <div class="card-top">
                                 <div class="card-icon gradient-blue">
                                     <i class="fa-solid fa-list-check"></i>
@@ -234,7 +234,7 @@
                         </div>
 
                         <!-- Tool Card: Meeting → Notion Agent Pro -->
-                        <div class="glass-card tool-card">
+                        <div class="glass-card tool-card" data-tool="meeting">
                             <div class="card-top">
                                 <div class="card-icon gradient-blue">
                                     <i class="fa-solid fa-briefcase"></i>
@@ -246,7 +246,7 @@
                                 </div>
                             </div>
                             <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[4], 'Meeting → Notion Agent Pro', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec');" class="btn-primary">
+                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[4], 'Meeting → Notion Agent Pro', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec');" class="btn-primary">
                                     <i class="fa-solid fa-rocket"></i> เครื่องมือ
                                 </a>
                                 <button onclick="openManual('1fqfTMs6xC_E-m8zcS3ZCMLOHfvmuWKr0', 'คู่มือ Meeting → Notion Agent Pro')" class="btn-secondary">
@@ -256,7 +256,7 @@
                         </div>
 
                         <!-- Tool Card: Content Performance -->
-                        <div class="glass-card tool-card">
+                        <div class="glass-card tool-card" data-tool="performance">
                             <div class="card-top">
                                 <div class="card-icon" style="background: linear-gradient(135deg, #6d5bd0 0%, #4a3aa7 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
                                     <i class="fa-solid fa-chart-line"></i>
@@ -275,7 +275,7 @@
                         </div>
 
                         <!-- Tool Card: PM Task Status Board -->
-                        <div class="glass-card tool-card">
+                        <div class="glass-card tool-card" data-tool="statusboard">
                             <div class="card-top">
                                 <div class="card-icon" style="background: linear-gradient(135deg, #10b981 0%, #0d9488 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
                                     <i class="fa-solid fa-square-check"></i>
@@ -404,7 +404,7 @@
     </div>
 
     <!-- JS -->
-    <script src="app.js?v=15"></script>
+    <script src="app.js?v=16"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="hub-auth.js?v=1"></script>
     <script>

@@ -16,6 +16,7 @@ function test(name, fn) {
 }
 
 const PM = 'p'.repeat(48), DESIGNER = 'd'.repeat(48), EDGE_KEY = 'e'.repeat(64);
+const BOARD_ONLY = 'b'.repeat(48), STATUS_ONLY = 's'.repeat(48), NO_TICK = 'n'.repeat(48);
 const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 function load(opts) {
@@ -36,6 +37,9 @@ function load(opts) {
       const body = JSON.parse(o.payload); calls.push(body);
       let out = { ok: false, error: { code: 'UNAUTHENTICATED' } };
       if (body.action === 'whoami' && body.session === PM) out = { ok: true, data: { me: { memberId: 'm1', nickname: 'ชัย', roles: ['PM'] } } };
+      if (body.action === 'whoami' && body.session === BOARD_ONLY) out = { ok: true, data: { me: { memberId: 'm3', nickname: 'บี', roles: ['PM'], tools: ['taskhub', 'capacity'] } } };
+      if (body.action === 'whoami' && body.session === STATUS_ONLY) out = { ok: true, data: { me: { memberId: 'm4', nickname: 'เอส', roles: ['PM'], tools: ['statusboard'] } } };
+      if (body.action === 'whoami' && body.session === NO_TICK) out = { ok: true, data: { me: { memberId: 'm5', nickname: 'เอ็น', roles: ['PM'], tools: ['taskhub'] } } };
       if (body.action === 'whoami' && body.session === DESIGNER) out = { ok: true, data: { me: { memberId: 'm2', nickname: 'อุ้ม', roles: ['Graphic Designer'] } } };
       return { getContentText: () => JSON.stringify(out) };
     } },
@@ -117,7 +121,7 @@ test('every public server function is doGet/doPost or a checked endpoint in Auth
   ENDPOINTS.forEach(n => {
     const body = authSrc.slice(authSrc.indexOf('function ' + n + '('));
     const first = body.slice(body.indexOf('{') + 1).trim();
-    assert.ok(/^(const p = )?(cbRequireEdit_\()?cbPrincipal_\(session\)/.test(first), n + ' must check the session first');
+    assert.ok(/^(const p = )?(cbRequireEdit_\(|cbRequireTool_\()?cbPrincipal_\(session\)/.test(first), n + ' must check the session first');
   });
 });
 
@@ -271,6 +275,23 @@ test('Notion task gets "Created By (Hub)"; if Notion refuses it, the task is sti
   assert.strictEqual(r.ok, true);
   assert.strictEqual(posts.length, 4, 'one retry');
   assert.strictEqual(posts[3].properties['Created By (Hub)'], undefined);
+});
+
+test('per-page ticks: board needs "capacity", status board needs "statusboard", look-ups need either', () => {
+  const code = fn => { try { fn(); return 'ok'; } catch (e) { return (String(e.message).match(/AUTH_[A-Z_]+/) || [e.message])[0]; } };
+  const { ctx, impl, post } = load();
+  assert.strictEqual(code(() => ctx.getAllData(BOARD_ONLY)), 'ok');
+  assert.strictEqual(code(() => ctx.getTasksForStatusBoard(BOARD_ONLY)), 'AUTH_NO_ACCESS');
+  assert.strictEqual(code(() => ctx.bulkUpdateStatus(BOARD_ONLY, ['x'], 'Done')), 'AUTH_NO_ACCESS');
+  assert.strictEqual(code(() => ctx.getTasksForStatusBoard(STATUS_ONLY)), 'ok');
+  assert.strictEqual(code(() => ctx.getAllData(STATUS_ONLY)), 'AUTH_NO_ACCESS');
+  assert.strictEqual(code(() => ctx.handleAssign(STATUS_ONLY, {})), 'AUTH_NO_ACCESS');
+  assert.strictEqual(code(() => ctx.getNotionBrands(STATUS_ONLY)), 'ok');
+  assert.strictEqual(code(() => ctx.cbWhoami(NO_TICK)), 'AUTH_NO_ACCESS');
+  assert.strictEqual(code(() => ctx.cbWhoami(NO_TICK)), 'AUTH_NO_ACCESS', 'cached no is still no');
+  assert.ok(/AUTH_NO_ACCESS/.test(post({ action: 'assign', session: STATUS_ONLY }).error));
+  assert.strictEqual(code(() => ctx.getAllData(PM)), 'ok', 'older Task Hub without tools: no limit');
+  assert.ok(!impl.includes('getTasksForStatusBoard_') || impl.filter(x => x === 'getTasksForStatusBoard_').length === 1);
 });
 
 if (failures) { console.log(failures + ' failing'); process.exit(1); }
