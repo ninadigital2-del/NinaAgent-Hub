@@ -73,7 +73,7 @@ flowchart LR
 3. Production Board (read + update status/Actual Hr) → pilot ดีไซเนอร์ 1–2 คน ใช้คู่ขนาน 2 สัปดาห์
 4. Capacity Board อ่านจาก Allocation แทนชีท; ปิด `writeToPersonSheet`
 5. ชีทส่วนตัวเป็น read-only/archive; Review Queue GAS ปิด; แจ้งเตือนรีวิวย้ายไป `gem-notify`
-6. แก้ S-1 (auth ของ Capacity Board) ไปพร้อมกัน
+6. ~~แก้ SEC-1 (auth ของ Capacity Board)~~ ✅ ปิดแล้วด้วย S-0 (2026-12-07)
 
 ### 2.4 Open questions เฉพาะงานผลิต
 | ID | คำถาม | เจ้าของ |

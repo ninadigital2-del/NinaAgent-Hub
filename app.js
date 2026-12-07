@@ -199,6 +199,23 @@ window.addEventListener('message', (e) => {
     e.source.postMessage({ cbSession: typeof session === 'string' ? session : '' }, e.origin);
 });
 
+// ---------- admin menu ----------
+// "จัดการผู้ใช้" appears only when the Task Hub login (same site, so we can
+// read it) is a system admin. This only hides the menu; the Task Hub API
+// refuses admin actions for everyone else.
+function syncAdminMenu() {
+    const group = document.getElementById('nav-admin-group');
+    if (!group) return;
+    let me = null;
+    try { me = JSON.parse(localStorage.getItem('th_me')); } catch (err) { me = null; }
+    let session = null;
+    try { session = localStorage.getItem('th_session'); } catch (err) { session = null; }
+    group.classList.toggle('menu-hidden', !(session && me && me.isAdmin === true));
+}
+syncAdminMenu();
+window.addEventListener('storage', (e) => { if (e.key === 'th_me' || e.key === 'th_session' || e.key === null) syncAdminMenu(); });
+window.addEventListener('focus', syncAdminMenu);
+
 function openToolAdaptive(element, toolName, url) {
     if (window.innerWidth <= 768) {
         if (isSessionTool(url)) {

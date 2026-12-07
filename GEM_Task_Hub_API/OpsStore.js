@@ -85,6 +85,10 @@ var OpsStore = (function () {
     return null;
   }
 
+  function removeRow(name, rowIndex) {
+    tab(name).deleteRows(rowIndex, 1);
+  }
+
   function update(name, rowIndex, obj) {
     tab(name).getRange(rowIndex, 1, 1, headers(name).length).setValues([toRow(name, obj)]);
   }
@@ -106,6 +110,6 @@ var OpsStore = (function () {
     return book().getId();
   }
 
-  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update,
+  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update, removeRow: removeRow,
     removeOlderThan: removeOlderThan, setup: setup, _reset: function () { ss = null; } };
 })();

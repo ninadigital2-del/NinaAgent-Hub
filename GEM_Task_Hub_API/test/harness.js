@@ -9,7 +9,7 @@ const crypto = require('crypto');
 
 const SRC_DIR = path.join(__dirname, '..');
 const FILES = ['Config.js', 'Rules.js', 'Insights.js', 'Logs.js', 'OpsStore.js', 'Jwt.js', 'Principal.js',
-  'Permissions.js', 'Auth.js', 'Idempotency.js', 'NotionRepo.js', 'TaskService.js',
+  'Permissions.js', 'Auth.js', 'Idempotency.js', 'NotionRepo.js', 'TaskService.js', 'Admin.js',
   'Guard.js', 'Jobs.js', 'Router.js'];
 
 let failures = 0;

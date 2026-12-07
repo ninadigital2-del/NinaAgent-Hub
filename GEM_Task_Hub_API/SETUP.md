@@ -34,8 +34,8 @@ clasp push
 | `TEAM_MEMBER_DB_ID` | `092e35e997424e4a9b20d7df03c31dc6` |
 | `GOOGLE_CLIENT_ID` | `….apps.googleusercontent.com` |
 | `ADMIN_ALERT_EMAIL` | อีเมลที่รับ alert ของระบบ |
-| `PILOT_MEMBER_IDS` | `["3669dccd-181d-8037-ab23-eb01c4e8a17f","3b59dccd-181d-80d4-970c-c335469c96b7","3b59dccd-181d-8179-865c-caa22a96e193"]` (ชัย, Ning, ยู้) |
-| `SYSTEM_ADMIN_MEMBER_IDS` | `["3669dccd-181d-8037-ab23-eb01c4e8a17f"]` |
+| `PILOT_MEMBER_IDS` | `["3669dccd-181d-8037-ab23-eb01c4e8a17f","3b59dccd-181d-80d4-970c-c335469c96b7","3b59dccd-181d-8179-865c-caa22a96e193"]` (ชัย, Ning, ยู้) — หรือ `ALL` = ทุกคนที่ Active ใน Notion และมีอีเมลในแท็บ Logins |
+| `SYSTEM_ADMIN_MEMBER_IDS` | `["3669dccd-181d-8037-ab23-eb01c4e8a17f"]` — คนที่เห็นเมนู **จัดการผู้ใช้** ใน Hub |
 | `TRIAGE_ALERT_EMAILS` | (ไม่บังคับ) อีเมลรับสรุปรายวัน คั่นด้วย comma — ว่าง = ใช้ `ADMIN_ALERT_EMAIL` |
 | `NOTION_BOT_ID` | ไม่ต้องใส่เอง — ขั้น 3 ตั้งให้ |
 | `OPS_SHEET_ID` | ไม่ต้องใส่เอง — ขั้น 3 สร้างให้ |
@@ -78,6 +78,13 @@ printf %s "$KEY" | shasum -a 256
 `registerAgentKeyHash('hermes-coo', '3669dccd-181d-8037-ab23-eb01c4e8a17f', '<hash>')`
 แล้ว `unset KEY` ในเทอร์มินัล · ตัว key จริงอยู่ใน Keychain เท่านั้น ไม่ผ่าน server, editor หรือ log
 วิธีเรียกใช้: `tools/hermes-taskhub/README.md`
+
+## จัดการผู้ใช้ (หน้า `user-admin.html`)
+เมนู **ผู้ดูแลระบบ → จัดการผู้ใช้** ใน Hub แสดงเฉพาะคนใน `SYSTEM_ADMIN_MEMBER_IDS` (API ปฏิเสธคนอื่นทุกคำสั่ง, agent key เรียกไม่ได้)
+- แสดงสมาชิกทุกคนจาก GEM Team Member + อีเมล login จากแท็บ **Logins** + สถานะ (ใช้งานได้ / ยังไม่มีอีเมล / ไม่อยู่ในรายชื่อทดลอง / ปิดใช้งาน)
+- **เพิ่มอีเมล:** 1 อีเมล = 1 คน · เก็บเป็นตัวพิมพ์เล็ก · log ใน Activity (`admin.loginAdd`, อีเมลถูก mask)
+- **ลบอีเมล:** ลบแถวใน Logins + ปลดการผูก Google (Identity) ของอีเมลนั้น · ถ้าคนนั้นไม่เหลืออีเมลเลย → ออกจากระบบทุกเครื่องทันที · ลบอีเมลสุดท้ายของตัวเองไม่ได้
+- **Active / Role** ยังแก้ที่ Notion เท่านั้น (หน้านี้มีลิงก์ไป)
 
 ## ฟังก์ชันผู้ดูแล
 | ฟังก์ชัน | ใช้เมื่อ |
