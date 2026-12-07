@@ -20,7 +20,8 @@ const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 function load(opts) {
   opts = opts || {};
-  const props = {}, cache = {}, calls = [], impl = [];
+  const props = {}, cache = {}, calls = [], impl = [], rows = [];
+  let created = 0;
   if (!opts.noHub) props.TASK_HUB_API_URL = 'https://hub.example/exec';
   if (opts.edge) props.EDGE_PRODUCTION_KEY_HASH = sha(EDGE_KEY);
   const ctx = {
@@ -38,6 +39,11 @@ function load(opts) {
       if (body.action === 'whoami' && body.session === DESIGNER) out = { ok: true, data: { me: { memberId: 'm2', nickname: 'อุ้ม', roles: ['Graphic Designer'] } } };
       return { getContentText: () => JSON.stringify(out) };
     } },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    SpreadsheetApp: {
+      create: () => { created++; return sheetBook('LOG1'); },
+      openById: id => sheetBook(id),
+    },
     ContentService: { createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }), MimeType: { JSON: 'JSON' } },
     HtmlService: {
       createHtmlOutputFromFile: f => ({ getContent: () => fs.readFileSync(path.join(DIR, f + '.html'), 'utf8') }),
@@ -45,13 +51,19 @@ function load(opts) {
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' },
     },
   };
+  function sheetBook(id) {
+    if (opts.logBroken) throw new Error('Sheets down');
+    let tab = null;
+    return { getId: () => id, getSheetByName: () => (rows.length ? tab = { appendRow: r => rows.push(JSON.parse(JSON.stringify(r))) } : null),
+      insertSheet: () => ({ appendRow: r => rows.push(JSON.parse(JSON.stringify(r))), setFrozenRows() {} }) };
+  }
   vm.createContext(ctx);
   SERVER_FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
   // Replace every private implementation the endpoints use with a spy.
   Object.keys(ctx).filter(k => /^(get|handle|analyze|push|bulk|add)[A-Za-z]*_$/.test(k) && typeof ctx[k] === 'function' && k !== 'getHtml_')
     .forEach(k => { ctx[k] = function () { impl.push(k); return { ok: true, fn: k }; }; });
   const post = b => ctx.doPost({ postData: { contents: JSON.stringify(b) } });
-  return { ctx, calls, impl, post };
+  return { ctx, calls, impl, post, rows, props, created: () => created };
 }
 
 function topLevelFunctions(src) {
@@ -188,6 +200,40 @@ test('the old open JSON reads are closed; the pages still load with the login sc
   assert.ok(board.indexOf('cbStart(init)') !== -1);
   const sb = ctx.doGet({ parameter: { action: 'status-board' } }).html;
   assert.ok(sb.indexOf('function cbRun()') !== -1 && sb.indexOf('cbStart(loadTasks)') !== -1);
+});
+
+test('every change is logged with who did it; reads are not; refused edits are logged', () => {
+  const { ctx, rows, props, created } = load();
+  ctx.getAllData(DESIGNER);
+  assert.strictEqual(rows.length, 0, 'reads are not logged');
+  ctx.handleAssign(DESIGNER, { taskName: 'โพสต์ ธ.ค.', jobNumber: 'J-12', assignee: 'อุ้ม', briefLink: 'https://secret.example' });
+  assert.deepStrictEqual(rows[0], ['time', 'memberId', 'ชื่อ', 'ทางเข้า', 'action', 'ผล', 'งาน', 'รายละเอียด']);
+  const r = rows[1];
+  assert.deepStrictEqual(r.slice(1, 7), ['m2', 'อุ้ม', 'session', 'assign', 'ok', 'โพสต์ ธ.ค. (J-12)']);
+  assert.ok(r[7].indexOf('secret.example') === -1, 'brief links are not logged');
+  assert.strictEqual(props.ACTIVITY_LOG_SHEET_ID, 'LOG1');
+  assert.throws(() => ctx.handleDeleteNotionTask(DESIGNER, { pageId: 'pg1' }), /FORBIDDEN/);
+  assert.deepStrictEqual(rows[2].slice(2, 6), ['อุ้ม', 'session', 'delete', 'denied: not PM/COO/CEO']);
+  ctx.bulkUpdateStatus(PM, ['a', 'b'], 'Done');
+  assert.deepStrictEqual(rows[3].slice(2, 7), ['ชัย', 'session', 'bulkStatus', 'ok', '2 งาน']);
+  assert.strictEqual(created(), 1, 'one log spreadsheet');
+});
+
+test('a failed action is logged as failed; doPost and the edge key are labelled', () => {
+  const env = load({ edge: true });
+  env.ctx.handleCreateTask_ = () => ({ ok: false, error: 'ไม่มีชื่อชิ้นงาน' });
+  env.ctx.handleCreateTask(PM, {});
+  assert.strictEqual(env.rows[1][5], 'failed: ไม่มีชื่อชิ้นงาน');
+  env.post({ action: 'createTask', agentKey: EDGE_KEY, taskName: 'จาก LINE' });
+  assert.deepStrictEqual(env.rows[2].slice(2, 7), ['edge-production', 'edge-production', 'create', 'failed: ไม่มีชื่อชิ้นงาน', 'จาก LINE']);
+  env.post({ action: 'markDone', session: DESIGNER, taskName: 'x' });
+  assert.deepStrictEqual(env.rows[3].slice(3, 6), ['api', 'markDone', 'ok']);
+});
+
+test('if the log sheet is broken, the action still works', () => {
+  const { ctx, impl } = load({ logBroken: true });
+  assert.strictEqual(ctx.handleAssign(PM, { taskName: 'x' }).fn, 'handleAssign_');
+  assert.deepStrictEqual(impl, ['handleAssign_']);
 });
 
 if (failures) { console.log(failures + ' failing'); process.exit(1); }

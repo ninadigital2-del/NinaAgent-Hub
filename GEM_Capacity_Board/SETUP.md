@@ -12,6 +12,24 @@ Nobody can read or change anything with the URL alone any more.
 
 The page shows "เข้าสู่ระบบเป็น …" in the bottom-right corner. Turning someone off in Notion (`Active`) stops them within 5 minutes.
 
+## Activity log (who did what)
+
+Every change is written as one row in the **Activity** tab of the spreadsheet **"GEM Capacity Board — Activity Log"**:
+create, assign, move, return to pool, mark done, edit, delete, bulk status, add option, calendar import, push to Content Planner.
+Refused edits (a non-PM trying to delete) are logged too. Opening or viewing the board is not.
+
+| Column | Example |
+|---|---|
+| time | 2026-12-08 10:15 |
+| memberId / ชื่อ | the GEM Team Member who did it |
+| ทางเข้า | `session` (the page) · `api` (doPost) · `edge-production` |
+| action | `assign`, `delete`, `bulkStatus`, … |
+| ผล | `ok` · `failed: …` · `denied: not PM/COO/CEO` |
+| งาน | task name (Job No.) |
+| รายละเอียด | assignee, due date, status, … (brief links are not logged) |
+
+The spreadsheet is created automatically by the first change after deploy (owner = the account that deployed the script). Its id is saved in Script Property `ACTIVITY_LOG_SHEET_ID`; to use a spreadsheet of your own, put its id there before deploying. If the log ever fails, the person's action still goes through.
+
 ## How the page gets the login
 
 The board runs on Google's domain, so it cannot read the Task Hub login saved on the Hub site. It asks NinaAgent Hub for it (postMessage). The Hub answers only frames it opened itself. In practice:
@@ -24,7 +42,7 @@ The board runs on Google's domain, so it cannot read the Task Hub login saved on
 1. **Before deploying**, make sure every Capacity Board user can log in to Task Hub: a row in the Ops sheet `Logins` tab and their member id in `PILOT_MEMBER_IDS`. Anyone missing will see "ต้องเข้าสู่ระบบใหม่".
 2. Merge the Hub change (`app.js`) so GitHub Pages serves it. It is harmless before step 3.
 3. In the Capacity Board Apps Script project:
-   - **Add** a script file `Auth` (paste `Auth.js`) and an HTML file `AuthClient` (paste `AuthClient.html`).
+   - **Add** script files `Auth` (paste `Auth.js`) and `ActivityLog` (paste `ActivityLog.js`), and an HTML file `AuthClient` (paste `AuthClient.html`).
    - **Replace** `Code`, `Router`, `getHeaders` and the HTML file `PMTaskStatusBoard` with the new versions.
    - Script Properties → add `TASK_HUB_API_URL` = the Task Hub API `/exec` URL (the same value the Content Planner uses).
    - Deploy → Manage deployments → edit the current deployment → Version: **New version** → Deploy. The URL stays the same.

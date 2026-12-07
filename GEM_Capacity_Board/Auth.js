@@ -20,6 +20,8 @@
 //   PM / COO / CEO (or Task Hub system admin) → also edit, delete,
 //                    change status in bulk (PM Task Status Board), add options
 //
+// Every change is written to the activity log (ActivityLog.js).
+//
 // Script Properties:
 //   TASK_HUB_API_URL          the Task Hub /exec URL (required)
 //   EDGE_PRODUCTION_KEY_HASH  SHA-256 (hex) of the `edge-production` key.
@@ -98,8 +100,12 @@ function cbPrincipal_(session) {
   throw cbAuthError_('AUTH_UNAVAILABLE', 'ตรวจสอบการเข้าสู่ระบบไม่ได้ชั่วคราว กรุณาลองใหม่');
 }
 
-function cbRequireEdit_(p) {
-  if (!p.canEdit) throw new Error('FORBIDDEN: เฉพาะ PM / COO / CEO เท่านั้นที่แก้ไขหรือลบงานได้');
+// A refused edit is logged too (who tried, what).
+function cbRequireEdit_(p, action, body) {
+  if (!p.canEdit) {
+    if (action) cbLog_(p, action, body, 'denied: not PM/COO/CEO');
+    throw new Error('FORBIDDEN: เฉพาะ PM / COO / CEO เท่านั้นที่แก้ไขหรือลบงานได้');
+  }
   return p;
 }
 
@@ -119,39 +125,44 @@ function getScopeItemsForBrand(session, brandId) { cbPrincipal_(session); return
 function getServiceTypeOptions(session) { cbPrincipal_(session); return getServiceTypeOptions_(); }
 function getTasksForStatusBoard(session) { cbPrincipal_(session); return getTasksForStatusBoard_(); }
 
-// Day-to-day work (any active Task Hub user)
-function handleCreateTask(session, body) { cbPrincipal_(session); return handleCreateTask_(body); }
-function handleAssign(session, body) { cbPrincipal_(session); return handleAssign_(body); }
-function handleRelocate(session, body) { cbPrincipal_(session); return handleRelocate_(body); }
-function handleUnassignTask(session, body) { cbPrincipal_(session); return handleUnassignTask_(body); }
-function handleMarkDone(session, body) { cbPrincipal_(session); return handleMarkDone_(body); }
+// Day-to-day work (any active Task Hub user). Changes are logged (ActivityLog.js).
+function handleCreateTask(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'create', body, () => handleCreateTask_(body)); }
+function handleAssign(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'assign', body, () => handleAssign_(body)); }
+function handleRelocate(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'move', body, () => handleRelocate_(body)); }
+function handleUnassignTask(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'returnToPool', body, () => handleUnassignTask_(body)); }
+function handleMarkDone(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'markDone', body, () => handleMarkDone_(body)); }
 function analyzeCalendarImage(session, input) { cbPrincipal_(session); return analyzeCalendarImage_(input); }
-function handleBulkCreateCalendarPlan(session, body) { cbPrincipal_(session); return handleBulkCreateCalendarPlan_(body); }
-function pushPostsToContentPlanner(session, body) { cbPrincipal_(session); return pushPostsToContentPlanner_(body); }
+function handleBulkCreateCalendarPlan(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'calendarImport', body, () => handleBulkCreateCalendarPlan_(body)); }
+function pushPostsToContentPlanner(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'pushToPlanner', body, () => pushPostsToContentPlanner_(body)); }
 
 // Edit / delete / settings (PM, COO, CEO)
-function handleEditTask(session, body) { cbRequireEdit_(cbPrincipal_(session)); return handleEditTask_(body); }
-function handleEditNotionTask(session, body) { cbRequireEdit_(cbPrincipal_(session)); return handleEditNotionTask_(body); }
-function handleDeleteTaskPermanently(session, body) { cbRequireEdit_(cbPrincipal_(session)); return handleDeleteTaskPermanently_(body); }
-function handleDeleteNotionTask(session, body) { cbRequireEdit_(cbPrincipal_(session)); return handleDeleteNotionTask_(body); }
-function bulkUpdateStatus(session, pageIds, newStatus) { cbRequireEdit_(cbPrincipal_(session)); return bulkUpdateStatus_(pageIds, newStatus); }
-function addSetting(session, body) { cbRequireEdit_(cbPrincipal_(session)); return addDropdownSetting_(body && body.type, body && body.newValue); }
+function handleEditTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditTask_(body)); }
+function handleEditNotionTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditNotionTask_(body)); }
+function handleDeleteTaskPermanently(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteTaskPermanently_(body)); }
+function handleDeleteNotionTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteNotionTask_(body)); }
+function bulkUpdateStatus(session, pageIds, newStatus) {
+  const p = cbPrincipal_(session);
+  const body = { pageIds: pageIds, newStatus: newStatus };
+  cbRequireEdit_(p, 'bulkStatus', body);
+  return cbDo_(p, 'bulkStatus', body, () => bulkUpdateStatus_(pageIds, newStatus));
+}
+function addSetting(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'addOption', body); return cbDo_(p, 'addOption', body, () => addDropdownSetting_(body && body.type, body && body.newValue)); }
 
 // ---------- doPost (JSON API) ----------
 // Same rules as the page. body.session = Task Hub session, or
 // body.agentKey = the edge-production key (createTask without assignee only).
 
 const CB_POST_ACTIONS = {
-  assign: { edit: false, run: b => handleAssign_(b) },
-  markDone: { edit: false, run: b => handleMarkDone_(b) },
-  relocate: { edit: false, run: b => handleRelocate_(b) },
-  unassign: { edit: false, run: b => handleUnassignTask_(b) },
-  createTask: { edit: false, run: b => handleCreateTask_(b) },
-  edit: { edit: true, run: b => handleEditTask_(b) },
-  editNotion: { edit: true, run: b => handleEditNotionTask_(b) },
-  deletePermanent: { edit: true, run: b => handleDeleteTaskPermanently_(b) },
-  deleteNotion: { edit: true, run: b => handleDeleteNotionTask_(b) },
-  addSetting: { edit: true, run: b => addDropdownSetting_(b.type, b.newValue) },
+  assign: { edit: false, log: 'assign', run: b => handleAssign_(b) },
+  markDone: { edit: false, log: 'markDone', run: b => handleMarkDone_(b) },
+  relocate: { edit: false, log: 'move', run: b => handleRelocate_(b) },
+  unassign: { edit: false, log: 'returnToPool', run: b => handleUnassignTask_(b) },
+  createTask: { edit: false, log: 'create', run: b => handleCreateTask_(b) },
+  edit: { edit: true, log: 'edit', run: b => handleEditTask_(b) },
+  editNotion: { edit: true, log: 'edit', run: b => handleEditNotionTask_(b) },
+  deletePermanent: { edit: true, log: 'delete', run: b => handleDeleteTaskPermanently_(b) },
+  deleteNotion: { edit: true, log: 'delete', run: b => handleDeleteNotionTask_(b) },
+  addSetting: { edit: true, log: 'addOption', run: b => addDropdownSetting_(b.type, b.newValue) },
 };
 
 function cbEdgeKeyOk_(agentKey) {
@@ -172,16 +183,19 @@ function cbHandlePost_(body) {
     if (body.assignee) return { ok: false, error: 'FORBIDDEN: edge-production may only create unassigned tasks' };
     const clean = Object.assign({}, body);
     delete clean.agentKey;
-    return route.run(clean);
+    const edge = { memberId: '', nickname: 'edge-production', via: 'edge-production' };
+    return cbDo_(edge, route.log, clean, () => route.run(clean));
   }
 
+  const clean = Object.assign({}, body);
+  delete clean.session;
+  let p;
   try {
-    const p = cbPrincipal_(body.session);
-    if (route.edit) cbRequireEdit_(p);
+    p = cbPrincipal_(body.session);
+    p = Object.assign({}, p, { via: 'api' });
+    if (route.edit) cbRequireEdit_(p, route.log, clean);
   } catch (e) {
     return { ok: false, error: e.message };
   }
-  const clean = Object.assign({}, body);
-  delete clean.session;
-  return route.run(clean);
+  return cbDo_(p, route.log, clean, () => route.run(clean));
 }
