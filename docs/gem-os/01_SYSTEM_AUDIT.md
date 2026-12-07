@@ -168,7 +168,7 @@
 | อ่าน QT ตามแบรนด์ | Capacity Board `getScopeItemsForBrand(brandId)` — กรอง Service/Ads, ปิดแล้ว, Retainer นอกช่วง; เรียง Retainer ก่อน → QT No. ใหม่→เก่า · Meeting Agent `meetingBrandOptions` ใช้แบบเดียวกัน | ✅ |
 | ผูก QT กับ Project | `createNotionProject(..., scopeItemIds, ...)` → Projects.`Scope Item` relation · UI เลือกได้หลายบรรทัด + "ไม่อยู่ในใบเสนอราคา / ยังไม่มี QT" · ถ้าไม่ผูก → confirm "งานจะไม่ถูกนับเข้าเป้าลูกค้า" | ✅ |
 | ติดตามเป้าเทียบส่งจริง | Scope Baseline views: Retainer Tracker, Scope Gap, งานนอก Scope, Ads Tracker | ✅ (ไม่แตะ) |
-| **ตัวนำ QT จาก FlowAccount เข้า Scope Baseline** | **ไม่พบในโค้ด repo นี้** (อาจเป็น Make scenario / agent ภายนอก) | ❓ ต้องให้ COO ระบุ (Q-QT1) |
+| **ตัวนำ QT จาก FlowAccount เข้า Scope Baseline** | **COO นำเข้าเองผ่าน Claude + FlowAccount connector** (ยืนยัน 2026-12-07) — ไม่มีระบบอัตโนมัติ · GAS เข้าถึง connector ไม่ได้ | ✅ Capture อ่านจาก Scope Baseline อย่างเดียว · QT ที่ยังไม่นำเข้า → แสดง "ยังไม่มี QT ในระบบ" ให้เลือก "ไม่มี QT" หรือแจ้ง COO นำเข้า |
 | อ่านไฟล์ QT (PDF) โดยตรง | ไม่พบ — แต่ Capture อ่าน PDF ได้อยู่แล้ว (Gemini) | ใช้เป็นบริบทเท่านั้น ห้ามเขียน Scope Baseline |
 
 **Workflow Templates / SOP — มีอยู่แล้ว [Confirmed]**
@@ -180,6 +180,19 @@
 | Project Management Master SOP | GEM SOP Library — Standard Workflow 10 ขั้นตอน "แตก Task ครบทุกขั้นตอน" | ✅ อ้างอิง |
 | Work Type defaults | `WORK_TYPE_DEFAULTS_` (Work By / Task Type / Financial Risk) | ✅ |
 | Task template / dependency engine | **ไม่มี** | — |
+
+**ตรวจคุณภาพ SOP ทั้ง 11 ตัว (2026-12-07) — ใช้ได้ทั้งหมด** (โครงเดียวกัน: Core Steps 5–7 ข้อ + Critical Points) ข้อสังเกต:
+| SOP | ข้อสังเกต | ผลต่อ AI |
+|---|---|---|
+| ทุกตัว | เป็นขั้นตอนระดับ Project ไม่ใช่ระดับชิ้นงาน — ถ้าใช้กับโพสต์ชิ้นเดียวจะได้ 6 Task (เกินจริง) | กฎ D-049 (1) |
+| Content Production (2.4), Brand Management (2.3), Campaign Execution (4.1–4.3) | มี meta-step "Assign งานให้ทีม Creative" / "เปิด Project ตาม Template" / "แตก Task" — ซ้ำกับสิ่งที่ Capture/Capacity Board ทำ และ Assign ต้องทำใน Capacity Board | ตัดออก D-049 (2) |
+| Brand Management (4), E-Commerce (4), Ads (5), Affiliate (3) | ขั้นตอนต่อเนื่อง (Monitoring / ตอบแชท / Optimize) ไม่ใช่งานครั้งเดียว | checklist D-049 (3) |
+| Media Support (2.4) | "Confirm และออกใบเสนอราคา" — ไม่ชัดว่าเป็น QT ลูกค้า (งานขาย/บัญชี ควรมีก่อนเปิด Project) หรือ QT จาก Media | ⚠️ ไม่เสนอเป็น Task จนกว่า COO แก้ถ้อยคำ |
+| Influencer & KOL (4 → 5) | "ส่งสินค้า" มาก่อน "แนบบรีฟ/สรรพคุณ" — ควรส่งบรีฟก่อนหรือพร้อมสินค้า | เสนอลำดับ 5 ก่อน 4 |
+| Ads & Performance | Owner = Ads Specialist แต่เนื้อหาบอกผู้รับผิดชอบ = PM | ไม่กระทบ (AI ไม่เดา Owner) |
+| Event & Roadshow | Criticality = Low ทั้งที่งาน Event เสี่ยงสูง (หน้างาน, supplier, งบ) | แนะนำ COO ปรับเป็น High |
+| E-Commerce Management | รวม Store Setup + Management ใน SOP เดียว | D-049 (4) — ไม่ต้องแยก SOP ตอนนี้ |
+| **ไม่มี SOP** | **Client Onboarding**, Monthly Reporting แยก (อยู่ในขั้นสุดท้ายของหลาย SOP), Video Production (อยู่ใน Content Production) | Client Onboarding = gap → AI ไม่เสนอ (Backlog F-42) |
 
 **ข้อสรุป:** ไม่ต้องสร้าง QT Reader, Template DB หรือ Workflow Engine ใหม่ — Capture อ่าน Scope Baseline + SOP Core Steps ของ Service Type ที่เลือก แล้วให้ AI เสนอ (ดู D-046/D-047 Proposed)
 

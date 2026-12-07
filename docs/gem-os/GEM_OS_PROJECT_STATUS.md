@@ -52,9 +52,7 @@
 
 ## 6. Decisions ที่ยังรอ COO
 0. ~~CR-1 (D-044)~~ — **อนุมัติแล้ว 2026-12-07** · ต่อไป: COO ดู mockup แท็บ "ให้ AI อ่าน" ([mockups/capture-mockup.html](mockups/capture-mockup.html))
-0a. **D-045** ตัด Bot Inbox ออกจาก Capture MVP (ร่างที่ไม่ครบเก็บเป็นร่าง) → แนะนำอนุมัติ
-0b. **D-046** QT → Project ใน Capture (+1.5–2 วัน) → แนะนำอนุมัติ **รวมใน Capture Release นี้** · ต้องตอบ Q-QT1: QT เข้า Scope Baseline ด้วยระบบไหน
-0c. **D-047** SOP → Task Suggestion (+1.5 วัน) → แนะนำอนุมัติ **รวมใน Release นี้** แบบ "แนะนำ ไม่ติ๊กให้" · ต้องยืนยันว่า SOP สถานะ Draft ใช้ได้
+0a. ~~D-045 / D-046 / D-047 / D-048 / D-049~~ — **อนุมัติแล้ว 2026-12-07** (QT + SOP อยู่ใน Capture Release, ~8–9 วัน) · COO แนะนำให้ปรับ SOP: Media Support 2.4, Event Criticality, เพิ่ม Client Onboarding SOP
 1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ
 2. **D-032 + Permission Matrix (B-6)**
 3. **D-023** — ยืนยันหลัก "rules ที่ต้นทาง, delivery ที่ engine"

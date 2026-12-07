@@ -7,6 +7,13 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
 <link rel="stylesheet" href="../../../task-hub.css">
 <style>
+.qtbox { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: #fcfcff; }
+.qt-lines { display: flex; flex-direction: column; gap: 4px; }
+.ql { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
+.ql input { width: 16px; height: 16px; min-height: 0; accent-color: var(--primary); }
+.pill.sop { background: #f0fdf4; color: var(--green); border-color: #bbf7d0; }
+.grp.sop .grp-h { background: #f0fdf4; }
+.colh.sop { grid-template-columns: 2fr 1.2fr 1fr; } .item .f.sop { grid-template-columns: 2fr 1.2fr 1fr; }
 /* Mockup-only switcher (not part of the design) */
 .mk-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: #0f172a; color: #fff; display: flex; gap: 6px; align-items: center; padding: 6px 12px; font-size: 13px; flex-wrap: wrap; }
 .mk-bar button { font: inherit; font-size: 12px; background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
@@ -105,6 +112,15 @@ body { padding-top: 40px; }
     <!-- 1 INPUT -->
     <section data-v="1">
       <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="row">
+          <label>แบรนด์ (ถ้ารู้ ช่วยให้ AI จับคู่ Project แม่นขึ้น)<select><option>Lumi</option></select></label>
+          <label>ผู้รับผิดชอบเริ่มต้นของงานติดตาม<select><option>ฉันเอง (ชัย)</option></select></label>
+        </div>
+        <div class="qtbox">
+          <div class="qt-h"><b>📑 เริ่มจาก QT ในระบบ</b> <span class="hint">(ไม่บังคับ · อ่านจาก Scope Baseline · ไม่แก้ QT)</span></div>
+          <div class="row"><label>QT<select><option>QT2026120007 · Lumi Dec Campaign (4 บรรทัด)</option><option>— ไม่ใช้ QT —</option></select></label></div>
+          <div class="qt-lines"><label class="ql"><input type="checkbox" checked> L1 · Single Post ปีใหม่ ×3 · Deliverable</label><label class="ql"><input type="checkbox" checked> L2 · Story ×2 · Deliverable</label><label class="ql"><input type="checkbox"> L3 · Retainer Content 12 ชิ้น/เดือน · <span class="match q">ผูก Project "Lumi — Always-on" อยู่แล้ว</span></label></div>
+        </div>
         <label>วางข้อความ / แชท LINE / โน้ตประชุม
           <textarea rows="5" placeholder="เช่น วางแชทลูกค้า หรือพิมพ์สั้น ๆ ว่า 'พรุ่งนี้โทรตาม PO แบรนด์ A, ทำโพสต์ปีใหม่ 3 ชิ้นส่ง 20 ธ.ค.'">คุณเมย์ (แบรนด์ Lumi) แจ้งในประชุม:
 - ขอโพสต์ปีใหม่ 3 ชิ้น + Story 2 ชิ้น ส่งภายใน 20 ธ.ค.
@@ -115,10 +131,7 @@ body { padding-top: 40px; }
           <div class="btns"><button class="btn">📎 เลือกไฟล์</button><button class="btn rec">🎙 อัดเสียง</button></div>
         </div>
         <div class="chips"><span class="chip">🖼 <b>brief-lumi.png</b> 1.2 MB <span class="x">✕</span></span><span class="chip">🎧 <b>ประชุม 5 ธ.ค..m4a</b> 6.8 MB <span class="x">✕</span></span><span class="chip">📄 <b>scope-Q1.pdf</b> 0.9 MB <span class="x">✕</span></span></div>
-        <div class="row">
-          <label>แบรนด์ (ถ้ารู้ ช่วยให้ AI จับคู่ Project แม่นขึ้น)<select><option>Lumi</option></select></label>
-          <label>ผู้รับผิดชอบเริ่มต้นของงานติดตาม<select><option>ฉันเอง (ชัย)</option></select></label>
-        </div>
+
         <p class="hint">AI จะทำร่างให้ตรวจก่อนเสมอ — ยังไม่มีอะไรถูกสร้างจนกว่าคุณกด "ยืนยัน"</p>
       </div>
       <div class="actions" style="margin-top:12px"><button class="btn btn-ghost">ยกเลิก</button><button class="btn btn-primary">✨ ให้ AI อ่าน</button></div>
@@ -140,7 +153,7 @@ body { padding-top: 40px; }
 
     <!-- 3 REVIEW -->
     <section data-v="3" hidden style="display:flex;flex-direction:column;gap:12px">
-      <div class="sum">AI พบ <b style="color:var(--text)">6 รายการ</b> <span class="pill fu">งานติดตาม 3</span><span class="pill pd">งานผลิต 3</span><span class="pill dup">อาจซ้ำ 1</span><span class="hint">· แก้ได้ทุกช่อง · เอาเครื่องหมายถูกออกเพื่อไม่สร้าง</span></div>
+      <div class="sum">AI พบ <b style="color:var(--text)">6 รายการ</b> <span class="pill fu">งานติดตาม 3</span><span class="pill pd">งานผลิต 3</span><span class="pill sop">แนะนำตาม SOP 2</span><span class="pill dup">อาจซ้ำ 1</span><span class="hint">· แก้ได้ทุกช่อง · เอาเครื่องหมายถูกออกเพื่อไม่สร้าง</span></div>
 
       <div class="grp">
         <div class="grp-h"><h3>งานติดตาม</h3><span class="dest">→ สร้างใน Task Hub</span></div>
@@ -179,7 +192,7 @@ body { padding-top: 40px; }
           <input type="checkbox" checked>
           <div class="body">
             <div class="f pd"><input class="subj-in" value="โพสต์ปีใหม่ ชิ้นที่ 1–3 (Feed)"><select><option>Lumi — Dec Campaign</option></select><select><option>Single Post</option></select><input type="date" value="2026-12-20"></div>
-            <div class="foot"><span class="match ok">✓ Project ตรง</span><button class="linkbtn">+ รายละเอียด</button><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
+            <div class="foot"><span class="match ok">✓ Project ตรง</span><span class="match new">QT L1</span><button class="linkbtn">+ รายละเอียด</button><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
           </div>
         </div>
         <div class="item">
@@ -204,6 +217,13 @@ body { padding-top: 40px; }
             <div class="foot"><span class="match new">+ Project ใหม่ — ต้องเลือก PM Owner</span><button class="linkbtn">+ รายละเอียด</button></div>
           </div>
         </div>
+      </div>
+
+      <div class="grp sop">
+        <div class="grp-h"><h3>AI แนะนำตาม SOP <span class="hint" style="font-weight:400">· Content / Graphic Design Production SOP (Project ใหม่ "Lumi — Product Launch")</span></h3><span class="dest">ไม่ใช่งานที่ลูกค้าสั่ง · ไม่ติ๊กให้ · เลือกเอง</span></div>
+        <div class="colh sop"><span>ขั้นตอน</span><span>ผู้รับผิดชอบ</span><span>Due</span></div>
+        <div class="item off"><input type="checkbox"><div class="body"><div class="f sop"><input class="subj-in" value="สรุป Brief รีทัชรูปสินค้า (Objective, Format, Deadline)"><select><option>— เลือก —</option></select><input type="date"></div><div class="src">SOP ข้อ 1 · checklist: Objective · Platform/Format · Key Message · Brand Asset</div></div></div>
+        <div class="item off"><input type="checkbox"><div class="body"><div class="f sop"><input class="subj-in" value="PM Review ก่อนส่งลูกค้า"><select><option>— เลือก —</option></select><input type="date"></div><div class="src">SOP ข้อ 4 · ข้าม "Assign งานให้ทีม Creative" (ทำใน Capacity Board)</div></div></div>
       </div>
 
       <div class="foot-bar">

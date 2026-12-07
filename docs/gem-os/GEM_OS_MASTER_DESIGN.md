@@ -171,7 +171,7 @@ sequenceDiagram
 ### 5.x Approved Business Requirements — QT & Workflow (COO Addendum 2026-12-07)
 **Business requirements (Approved):** ใช้ Project/QT/Permission/Validation เดียวกับ Capacity Board · AI เสนอ Project จากข้อมูลจริง · ตรวจซ้ำ Project/Task/QT · Production Task = Not started, ไม่มี Graphic Assignee, ไม่เขียนชีทจนกว่าจะ assign · แยกงานที่ลูกค้าสั่งจริงออกจากขั้นตอนที่ AI แนะนำ · แยก Contractual Scope จาก Internal Workflow · ไม่ขยาย Scope ลูกค้าเอง · ไม่แตก Task ทุก checklist · ไม่เดา Owner/Deadline/Project/QT · คนยืนยันก่อนสร้าง · ไม่แก้ QT ต้นฉบับ · AI ใช้สิทธิ์และ rules เดียวกับผู้ใช้
 
-**Proposed technical implementation (รออนุมัติ D-045/D-046/D-047):** ไม่มี Bot Inbox ใน Capture · เริ่มจาก QT ใน Scope Baseline (อ่านอย่างเดียว) · เสนอ Task จาก SOP Core Steps ของ Service Type · ดู [01 §8.9](01_SYSTEM_AUDIT.md)
+**Technical implementation (Accepted D-045–D-049, 2026-12-07):** ไม่มี Bot Inbox ใน Capture · เริ่มจาก QT ใน Scope Baseline (อ่านอย่างเดียว) · เสนอ Task จาก SOP Core Steps ของ Service Type · ดู [01 §8.9](01_SYSTEM_AUDIT.md)
 
 ## 6. Notification [Approved, D-019/D-029]
 
