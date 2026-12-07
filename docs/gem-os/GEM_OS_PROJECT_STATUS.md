@@ -8,7 +8,7 @@
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
 - **กำลังทำ:** ขั้น 0 Capacity Board auth → ขั้น 1 โครง `gem-edge` → Workstream A (Capture เว็บ) + B (Web Push) คู่ขนาน
 - **ติดอะไร:** CR-1 (D-044) **อนุมัติแล้ว 2026-12-07** (แท็บ "ให้ AI อ่าน" ใน Task Hub + หลังบ้าน Meeting Agent) — รอ COO เลือก mockup · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
-- **Apps Script re-paste:** Capacity Board — หลัง S-0 เสร็จ · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
+- **Apps Script re-paste:** Capacity Board — **พร้อมแล้ว (S-0 โค้ดเสร็จ 2026-12-07, ดู `GEM_Capacity_Board/SETUP.md`)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
 ## 2. Done ✅
 | รายการ | หลักฐาน |
@@ -24,7 +24,7 @@
 ## 3. In Progress ⏳
 | รายการ | สถานะ | ติดที่ |
 |---|---|---|
-| S-0 Capacity Board auth + scoped key งานรอ assign | เริ่มแล้ว | — |
+| S-0 Capacity Board auth + scoped key งานรอ assign | โค้ด + test เสร็จ — รอ COO merge + re-paste | — |
 | Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
 
 ## 4. Not Started ⬜
@@ -42,7 +42,7 @@
 | # | Blocker | เจ้าของ | Block อะไร |
 |---|---|---|---|
 | B-1 | Task Hub acceptance 6 ข้อบนระบบจริง | COO | ปิด Priority 1 / ขยาย pilot |
-| B-2 | 🔴 Capacity Board ไม่มี authentication | Claude (S-0, อนุมัติแล้ว) + COO re-paste | ประกาศ production ของ GEM OS, D-040 |
+| B-2 | 🔴 Capacity Board ไม่มี authentication | Claude (S-0 โค้ดเสร็จ) + **COO merge + re-paste** | ประกาศ production ของ GEM OS, D-040 |
 | B-3 | Cloudflare account บริษัท (อีเมลกลาง + 2FA + admin สำรอง) + สิทธิ์ deploy | COO | deploy staging ทั้งสอง workstream |
 | B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 (ไม่ block Web Capture แล้ว) |
 | B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert | COO | C-1 บน staging |
@@ -88,7 +88,7 @@
 ## 8. Security items ที่ต้องปิดก่อนประกาศ production ของ GEM OS
 | รายการ | ระดับ | สถานะ |
 |---|---|---|
-| Capacity Board ไม่มี auth (B-2) — รวม `google.script.run` ไม่ใช่แค่ `doPost` | สูง | อนุมัติแล้ว — กำลังแก้ (S-0) |
+| Capacity Board ไม่มี auth (B-2) — รวม `google.script.run` ไม่ใช่แค่ `doPost` | สูง | โค้ดเสร็จ (S-0) — ปิดได้เมื่อ re-paste |
 | Meeting Agent ไม่มี auth (S-4, พบใหม่) | สูง | แก้ด้วยวิธีเดียวกับ S-0 (รวมใน CR-1) |
 | Content Performance ใช้ static Web Approval Code (P-07) | กลาง | Proposed |
 | GAS URL อยู่ใน `index.html` สาธารณะ (F-23) | ต่ำ–กลาง | Future |

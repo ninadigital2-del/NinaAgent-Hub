@@ -77,7 +77,7 @@
 ## 7. Security findings ที่เจอระหว่างตรวจ (นอก scope แต่ต้องรายงาน)
 | # | เรื่อง | ความรุนแรง | ข้อเสนอ |
 |---|---|---|---|
-| S-1 | Capacity Board ไม่มีการตรวจตัวตนเลย: `appsscript.json` = `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] · ช่องทางเรียกมี 2 ทาง: `doPost` (10 action) **และ `google.script.run`** ที่หน้าเว็บใช้จริง (handleCreateTask, handleAssign, handleDeleteTaskPermanently, handleDeleteNotionTask, bulkUpdateStatus ฯลฯ — ทุก function ที่ไม่ลงท้าย `_` เรียกได้) · URL อยู่ใน `index.html` สาธารณะ | สูง | S-0: ต้องตรวจทั้งสองทาง ไม่ใช่แค่ `doPost` |
+| S-1 | Capacity Board ไม่มีการตรวจตัวตนเลย: `appsscript.json` = `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] · ช่องทางเรียกมี 2 ทาง: `doPost` (10 action) **และ `google.script.run`** ที่หน้าเว็บใช้จริง (handleCreateTask, handleAssign, handleDeleteTaskPermanently, handleDeleteNotionTask, bulkUpdateStatus ฯลฯ — ทุก function ที่ไม่ลงท้าย `_` เรียกได้) · URL อยู่ใน `index.html` สาธารณะ | สูง | S-0: ต้องตรวจทั้งสองทาง ไม่ใช่แค่ `doPost` → **แก้ในโค้ดแล้ว 2026-12-07** (ทุก endpoint ตรวจ session, function อื่นเป็น private `_`, GET JSON ปิด) — มีผลเมื่อ re-paste |
 | S-2 | GitHub Pages origin `ninadigital2-del.github.io` ใช้ร่วมกับ **ทุก repo** ของบัญชีนี้ → `localStorage.th_session` และ Service Worker ในอนาคตแชร์ origin กับ repo อื่น | กลาง | [Open Q-N1] พิจารณา custom domain ก่อน rollout Web Push |
 | S-3 | รายชื่อ/Sheet ID ดีไซเนอร์ hardcode ใน 2 โปรเจกต์ | ต่ำ (maintenance) | แก้ไปพร้อม redesign งานผลิต |
 | S-4 | Meeting Agent `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] → ใครมี URL เรียก `meetingCreate` (สร้าง Project/Task) และ `meetingUploadFile` (เขียน Drive) ได้ · URL อยู่ใน `index.html` | สูง | ใช้วิธีเดียวกับ S-0 (Task Hub session) |

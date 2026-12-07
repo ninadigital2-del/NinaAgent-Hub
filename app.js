@@ -165,8 +165,48 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btn) btn.addEventListener('click', refreshCurrentTool);
 });
 
+// ---------- Task Hub login for GAS tools (S-0) ----------
+// The Capacity Board / PM Task Status Board run on Google's domain and
+// cannot read the Task Hub login stored on this site. They ask this page
+// for it with postMessage; we answer only a frame that sits inside the
+// tool iframe we opened, or inside a tab we opened for it on mobile.
+const SESSION_TOOL_URLS = [
+    'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec'
+];
+const sessionToolTabs = [];
+function isSessionTool(url) {
+    return SESSION_TOOL_URLS.some(u => String(url || '') === u || String(url || '').indexOf(u + '?') === 0);
+}
+window.addEventListener('message', (e) => {
+    if (!e.data || e.data.cbSessionRequest !== true || !e.source) return;
+    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    const frame = document.getElementById('tool-frame');
+    let trusted = false;
+    try {
+        // Apps Script nests the tool 1-2 frames deep inside Google's page.
+        let w = e.source;
+        for (let i = 0; i < 4 && w && !trusted; i++) {
+            if (frame && w === frame.contentWindow && isSessionTool(frame.src)) trusted = true;
+            const up = w.parent;
+            if (up === w) break;
+            w = up;
+        }
+        if (sessionToolTabs.some(t => t && !t.closed && e.source.top === t)) trusted = true;
+    } catch (err) { trusted = false; }
+    if (!trusted) return;
+    let session = null;
+    try { session = JSON.parse(localStorage.getItem('th_session')); } catch (err) { session = null; }
+    e.source.postMessage({ cbSession: typeof session === 'string' ? session : '' }, e.origin);
+});
+
 function openToolAdaptive(element, toolName, url) {
     if (window.innerWidth <= 768) {
+        if (isSessionTool(url)) {
+            // Keep a handle (no 'noopener') so the tool can ask for the login.
+            const tab = window.open(url, '_blank');
+            if (tab) sessionToolTabs.push(tab);
+            return;
+        }
         window.open(url, '_blank', 'noopener');
         return;
     }

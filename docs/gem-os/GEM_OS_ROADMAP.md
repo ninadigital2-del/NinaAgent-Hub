@@ -41,7 +41,7 @@ Review gates (Brief): Discovery → Scope → Data → Workflow → Pilot → Tr
 | # | งาน | ที่ | วัน | สถานะ |
 |---|---|---|---|---|
 | A-1 | Delegate agent key (`actAs`) + source `LINE` + tests (ใช้ตอนทำ LINE) | GAS | 1 | ✅ (code; ยังไม่ re-paste) |
-| S-0 | Capacity Board: ทุก action ต้องมี Task Hub session (Active) · ลบ/แก้ = PM/COO · scoped key `edge-production` สร้างได้เฉพาะงานรอ assign · ฟีเจอร์เดิมเหมือนเดิม | GAS (Capacity Board) | 1 | ⬜ |
+| S-0 | Capacity Board: ทุก action ต้องมี Task Hub session (Active) · ลบ/แก้ = PM/COO · scoped key `edge-production` สร้างได้เฉพาะงานรอ assign · ฟีเจอร์เดิมเหมือนเดิม | GAS (Capacity Board) | 1 | 🟡 โค้ดเสร็จ รอ re-paste |
 | S-1 | `gem-edge` skeleton: routing, `auth/` (`whoami` + cache), CORS, rate limit, D1 migrations, staging/prod config | Worker | 1.5 | ⬜ |
 
 ### 2.4 Workstream A — Intelligent Work Capture (Web-first) ≈ 10 วัน + LINE 3 วัน
