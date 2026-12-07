@@ -25,7 +25,8 @@
 | รายการ | สถานะ | ติดที่ |
 |---|---|---|
 | S-0 Capacity Board auth + scoped key งานรอ assign | ✅ เสร็จ 2026-12-07 — merge (#97) + re-paste + ทดสอบจริงผ่าน (login badge, Created By (Hub) = ชัย บน Task 646, เปิดตรงไม่ผ่าน Hub ถูกบล็อก) | — |
-| หน้า "จัดการผู้ใช้" (`user-admin.html`, เฉพาะ System Admin) + `PILOT_MEMBER_IDS` = `ALL` | โค้ด + 11 tests + E2E เสร็จ 2026-12-07 — รอ merge + re-paste Task Hub API | COO |
+| หน้า "จัดการผู้ใช้" (`user-admin.html`, เฉพาะ System Admin) + `PILOT_MEMBER_IDS` = `ALL` | merge แล้ว (#98) — รอ re-paste Task Hub API | COO |
+| Login ที่ sidebar ของ Hub (`hub-auth.js`) — login ครั้งเดียวใช้ได้ทุกเครื่องมือ · ตรวจ login ซ้ำทุกครั้งที่เปิด Hub | โค้ด + E2E เสร็จ 2026-12-07 — ไม่ต้อง re-paste | — |
 | Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
 
 ## 4. Not Started ⬜

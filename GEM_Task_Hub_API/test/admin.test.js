@@ -111,12 +111,13 @@ const logins = env => env.tabs.Logins.slice(1).map(r => r[0] + '>' + r[1]);
     assert.strictEqual(by[IDS.pm].status, 'notPilot');
   });
 
-  await test('user-admin.js points at the same Task Hub API as task-hub.js', () => {
+  await test('user-admin.js and hub-auth.js point at the same Task Hub API as task-hub.js', () => {
     const fs = require('fs');
     const path = require('path');
     const urls = f => (fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8').match(/var API_URLS = \{[\s\S]*?\};/) || [''])[0];
     assert.ok(urls('task-hub.js').indexOf('production') !== -1);
     assert.strictEqual(urls('user-admin.js'), urls('task-hub.js'));
+    assert.strictEqual(urls('hub-auth.js'), urls('task-hub.js'));
   });
 
   done();
