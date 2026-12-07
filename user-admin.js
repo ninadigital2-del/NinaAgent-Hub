@@ -17,6 +17,26 @@
   }
 
   var STATUS_LABELS = { ok: 'ใช้งานได้', noEmail: 'ยังไม่มีอีเมล login', notPilot: 'ยังไม่อยู่ในรายชื่อทดลอง', inactive: 'ปิดใช้งานใน Notion' };
+  // Seniority order for every list on this page: CEO > COO > PM > other roles
+  // (A-Z) > no role. A person with several roles sorts by their highest.
+  var ROLE_RANK = ['CEO', 'COO', 'PM'];
+  var NO_ROLE_NAME = '(ไม่มี Role)';
+  function roleRank(r) {
+    var i = ROLE_RANK.indexOf(r);
+    if (i !== -1) return i;
+    return !r || r === NO_ROLE_NAME ? 9 : 5;
+  }
+  function byRole(a, b) {
+    var d = roleRank(a) - roleRank(b);
+    return d || String(a).localeCompare(String(b), 'th');
+  }
+  function topRole(roles) { return (roles && roles.length ? roles.slice().sort(byRole)[0] : ''); }
+  function bySeniority(a, b) {
+    var ra = topRole(a.roles), rb = topRole(b.roles);
+    return roleRank(ra) - roleRank(rb) || byRole(ra || NO_ROLE_NAME, rb || NO_ROLE_NAME) ||
+      String(a.nickname || '').localeCompare(String(b.nickname || ''), 'th');
+  }
+
   var state = { data: null, filter: 'active', q: '', tab: 'emails', access: null, accessQ: '' };
   var $ = function (id) { return document.getElementById(id); };
 
@@ -106,6 +126,7 @@
         return;
       }
       state.data = res.data;
+      if (state.data.users) state.data.users.sort(bySeniority);
       $('loadingView').hidden = true;
       $('gateView').hidden = true;
       $('mainView').hidden = false;
@@ -237,6 +258,8 @@
         return false;
       }
       state.access = res.data;
+      state.access.members.sort(bySeniority);
+      state.access.roles.sort(function (a, b) { return byRole(a.role, b.role); });
       renderAccess();
       if (btn) toast('โหลดสิทธิ์ล่าสุดแล้ว');
       return true;
