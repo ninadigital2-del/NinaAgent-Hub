@@ -8,7 +8,7 @@
 
 | ID | Feature | Phase | Decision | ทำไม/เงื่อนไข | ขนาด |
 |---|---|---|---|---|---|
-| P-09 | **QT → Project ใน Capture** (D-046 ✅ อนุมัติ — อยู่ใน Capture Release) | 1 | D-046 | reuse `getScopeItemsForBrand` + `createNotionProject` · ไม่สร้าง QT reader | +1.5–2 วัน |
+| P-09 | **QT → Project + โควตา ใน Capture** (D-046 แก้โดย D-050 ✅ — อยู่ใน Capture Release) | 1 | D-046 | reuse `getScopeItemsForBrand` + `createNotionProject` · ไม่สร้าง QT reader | +1.5–2 วัน |
 | P-10 | **SOP → Task Suggestion ใน Capture** (D-047/D-049 ✅ อนุมัติ — อยู่ใน Capture Release) | 1 | D-047 | reuse Service Type → SOPs · คุณภาพขึ้นกับ SOP (ส่วนใหญ่ Draft) | +1.5 วัน |
 | P-01 | Access Level + Module Access + Permission Matrix (U-1…U-5) | 1 | D-032 | ต้องมีก่อนเปิดโมดูลใหม่ให้หลายบทบาท | ≈ 2 วัน |
 | P-03 | Cloudflare Queues สำหรับงาน PDF/เสียงยาว; Workers Paid เฉพาะเมื่อ CPU เกิน | 1 | D-035 | Queues ฟรีแล้ว; Paid ขึ้นกับผล POC P-2 | 0.5 วัน |
@@ -57,3 +57,4 @@
 | F-40 | **Workflow Template เต็มรูป** — Task template ต่อ Service Type, ลำดับ/dependency, ตั้ง Due อัตโนมัติจาก Deadline, เรียนรู้จาก Project ที่ปิดแล้ว | 2 | หลัง D-047 ใช้จริง + SOP เป็น Active | ใหญ่ |
 | F-41 | นำ QT จาก FlowAccount เข้า Scope Baseline อัตโนมัติ (ปัจจุบัน COO ทำเองผ่าน Claude connector) — ต้องใช้ FlowAccount API key แยก · ระบบ **เสนอ** ให้คนยืนยัน ไม่เขียนเอง | 2 | ทำเมื่อปริมาณ QT ทำให้การนำเข้ามือเป็นคอขวด | กลาง |
 | F-42 | SOP ที่ยังไม่มี: **Client Onboarding** (+ แยก Marketplace Store Setup ถ้าใช้บ่อย) — COO/PM เขียนใน Service Type SOPs แล้ว AI ใช้ได้ทันทีไม่ต้องแก้โค้ด | — | COO | เล็ก (เนื้อหา) |
+| F-43 | Relation **Scope Item ใน Tasks DB** — ให้ Task นับเข้าบรรทัด QT ที่ถูกต้องเมื่อ Project ผูกหลายบรรทัด (ตอนนี้ 4/119 Project, Deliverable ทั้งหมด) · เปลี่ยน schema ต้อง COO อนุมัติ | 2 | ทำเมื่อมี Retainer ผูกหลายบรรทัด หรือ PM ต้องการ progress ต่อบรรทัด | เล็ก–กลาง |

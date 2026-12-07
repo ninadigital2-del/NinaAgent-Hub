@@ -181,6 +181,9 @@
 | Work Type defaults | `WORK_TYPE_DEFAULTS_` (Work By / Task Type / Financial Risk) | ✅ |
 | Task template / dependency engine | **ไม่มี** | — |
 
+**Project ที่ผูก QT หลายบรรทัด (ตรวจ 2026-12-07):** Projects ทั้งหมด 119 · ผูก QT 28 (เปิดอยู่ 16) · **ผูกหลายบรรทัด 4 (เปิดอยู่ 2: BI Stop Rabies 5 บรรทัด, SPM BeautyPro×VPN 2 บรรทัด)** — ทั้งหมดเป็น **Deliverable** ไม่มี Retainer → ตอนนี้ **โควตารายเดือนไม่นับซ้ำ** แต่ Task Count/Progress ของแต่ละบรรทัดนับ Task ทั้ง Project (ไม่แยกต่อบรรทัด) · ข้อสังเกต: ผูก QT แค่ 24% ของ Project
+→ ไม่แก้ schema ตอนนี้ · Capture เตือนเมื่อจะผูก **Retainer** กับ Project ที่ผูกบรรทัดอื่นอยู่แล้ว (กันปัญหานับซ้ำเกิดใหม่) · Backlog F-43
+
 **ตรวจคุณภาพ SOP ทั้ง 11 ตัว (2026-12-07) — ใช้ได้ทั้งหมด** (โครงเดียวกัน: Core Steps 5–7 ข้อ + Critical Points) ข้อสังเกต:
 | SOP | ข้อสังเกต | ผลต่อ AI |
 |---|---|---|
