@@ -8,6 +8,7 @@ const IDS = {
   pm2: '33333333-3333-3333-3333-333333333333',
   ceo: '44444444-4444-4444-4444-444444444444',
   gone: '55555555-5555-5555-5555-555555555555',
+  gfx: '66666666-6666-6666-6666-666666666666',
 };
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -27,7 +28,7 @@ function signJwt(payload, opts) {
 function setup(opts) {
   opts = opts || {};
   const props = Object.assign({
-    PILOT_MEMBER_IDS: JSON.stringify([IDS.coo, IDS.pm, IDS.pm2, IDS.ceo]),
+    PILOT_MEMBER_IDS: JSON.stringify([IDS.coo, IDS.pm, IDS.pm2, IDS.ceo, IDS.gfx]),
     SYSTEM_ADMIN_MEMBER_IDS: JSON.stringify([IDS.coo]),
   }, opts.props || {});
   const env = makeEnv(Object.assign({}, opts, { jwks: [jwk], props }));
@@ -35,6 +36,7 @@ function setup(opts) {
   env.notion.addMember({ id: IDS.pm, nickname: 'ยู้', email: 'yu@gmail.com', roles: ['PM'] });
   env.notion.addMember({ id: IDS.pm2, nickname: 'อ้อ', email: 'or@gmail.com', roles: ['PM'] });
   env.notion.addMember({ id: IDS.ceo, nickname: 'CEO', email: 'ceo@gmail.com', roles: ['CEO'] });
+  env.notion.addMember({ id: IDS.gfx, nickname: 'อุ้ม', email: 'um@gmail.com', roles: ['Graphic'] });
   env.notion.addMember({ id: IDS.gone, nickname: 'Gone', email: 'gone@gmail.com', roles: ['PM'], active: false });
   env.g('OpsStore').setup();
   // Login emails deliberately differ from Team Member.Email.

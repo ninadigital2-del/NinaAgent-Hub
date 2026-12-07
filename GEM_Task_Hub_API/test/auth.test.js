@@ -232,7 +232,7 @@ function loginWith(env, over, opts) {
     assert.strictEqual(own.ok, true, JSON.stringify(own));
     const hash = env.g('Auth').sha256Hex(DKEY);
     env.props.AGENT_KEYS = JSON.stringify({ [hash]: { agentId: 'edge-line', delegate: true, source: 'LINE', allowedActions: ['getTask'] } });
-    assert.strictEqual(env.call('getTask', { taskId: own.data.task.taskId }, { agentKey: DKEY, actAs: IDS.pm2 }).error.code, 'NOT_FOUND');
+    assert.strictEqual(env.call('getTask', { taskId: own.data.task.taskId }, { agentKey: DKEY, actAs: IDS.gfx }).error.code, 'NOT_FOUND');
   });
   await test('delegate action outside its allowlist -> FORBIDDEN', () => {
     const env = delegateEnv();

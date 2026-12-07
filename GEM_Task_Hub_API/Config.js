@@ -29,9 +29,9 @@ var CONFIG_DEFAULTS = {
   OVERDUE_ATTENTION_BD: 2,         // overdue + no progress this long = no attention
   INSIGHTS_CACHE_SEC: 120,
   PERMISSIONS: {
-    'task.read.all': ['CEO', 'COO'],
+    'task.read.all': ['CEO', 'COO', 'PM'],
     'inbox.triage': ['COO'],
-    'summary.team': ['CEO', 'COO'],
+    'summary.team': ['CEO', 'COO', 'PM'],
     'task.write.all': ['CEO', 'COO'],
     'task.assign.any': ['CEO', 'COO']
   }
