@@ -71,6 +71,19 @@
 .mx tr:hover td, .mx tr:hover td.mxwho { background: #f8fafc; }
 .mx tr:hover td.ov { background: #ffedd5; }
 .mx-src { display: block; font-size: 10.5px; color: var(--muted); }
+/* not saved yet */
+.mx td.c.pend { box-shadow: inset 0 0 0 2px #6366f1; background: var(--blue-bg); }
+.mx td.c.pend input { opacity: 1; }
+.mx tr:hover td.c.pend { background: #e0e7ff; }
+.mx .pend-note { color: var(--primary); font-weight: 500; }
+.ua-savebar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; width: min(720px, calc(100% - 24px)); background: #0f172a; color: #fff; border-radius: 14px; padding: 10px 12px 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; box-shadow: 0 10px 30px rgba(15, 23, 42, .25); }
+.ua-savebar-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+.ua-savebar-text span { font-size: 12px; color: #fbbf24; }
+.ua-savebar-text span:empty { display: none; }
+.ua-savebar-actions { display: flex; gap: 8px; }
+.ua-savebar .btn { min-height: 38px; }
+.ua-savebar #cancelBtn { background: transparent; color: #e2e8f0; border-color: #475569; }
+main#mainView { padding-bottom: 96px; }
 
 @media (max-width: 639px) {
   .ua-user { grid-template-columns: 1fr; }

@@ -10,8 +10,8 @@
   <title>จัดการผู้ใช้ — GEM</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
   <link rel="stylesheet" href="task-hub.css?v=11">
-  <link rel="stylesheet" href="user-admin.css?v=2">
-  <script src="user-admin.js?v=2" defer></script>
+  <link rel="stylesheet" href="user-admin.css?v=3">
+  <script src="user-admin.js?v=3" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
@@ -75,7 +75,7 @@
       </section>
 
       <section id="tab-access" hidden>
-        <p class="ua-intro">ติ๊ก = เห็นและเข้าหน้านั้นได้ · <span class="ua-key dim">✓ จาง</span> ได้จาก Role · <span class="ua-key ov">● ส้ม</span> ตั้งเฉพาะคน (กด ↺ เพื่อกลับไปใช้ค่าตาม Role) · ผู้ดูแลระบบเห็นทุกหน้าเสมอ</p>
+        <p class="ua-intro">ติ๊ก = เห็นและเข้าหน้านั้นได้ · ติ๊กได้หลายช่อง แล้วกด <strong>บันทึก</strong> ด้านล่างครั้งเดียว · <span class="ua-key dim">✓ จาง</span> ได้จาก Role · <span class="ua-key ov">● ส้ม</span> ตั้งเฉพาะคน (กด ↺ เพื่อกลับไปใช้ค่าตาม Role) · ผู้ดูแลระบบเห็นทุกหน้าเสมอ</p>
         <p class="ua-intro muted">🔒 = ระบบตรวจสิทธิ์จริงที่ server · 👁 = ซ่อนเมนูอย่างเดียว · มีผลภายใน 5 นาที (ให้เขาเปิด Hub ใหม่)</p>
         <div class="filters"><input id="accessQ" type="search" placeholder="ค้นหาชื่อหรือ Role" aria-label="ค้นหาชื่อหรือ Role"></div>
         <div id="accessBox"></div>
@@ -86,6 +86,13 @@
         <div id="rolesBox"></div>
       </section>
     </main>
+  </div>
+  <div id="saveBar" class="ua-savebar" hidden role="region" aria-label="บันทึกการเปลี่ยนแปลง">
+    <div class="ua-savebar-text"><strong id="saveCount"></strong><span id="saveNote"></span></div>
+    <div class="ua-savebar-actions">
+      <button id="cancelBtn" class="btn" type="button">ยกเลิก</button>
+      <button id="saveBtn" class="btn btn-primary" type="button">บันทึก</button>
+    </div>
   </div>
   <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 </body>
