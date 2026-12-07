@@ -388,7 +388,9 @@ let state = {
   workTypes: [],
   brandOptions: {},    // brandId -> {contacts, scopeItems}
   sources: [],         // files being converted to text
-  meetingDate: ''
+  meetingDate: '',
+  meetingTitle: '',
+  savedFolderUrl: ''   // Drive folder with the transcript (goes on Task Hub tasks as the source link)
 };
 
 let deleteConfig = { type: null, tIndex: null, sIndex: null };
@@ -603,6 +605,8 @@ async function showAnalyzing() {
 
     applyBootstrap(r.boot);
     state.meetingDate = r.meetingDate;
+    state.meetingTitle = document.getElementById('meetTitle').value;
+    state.savedFolderUrl = r.savedFolderUrl || '';
     state.stats = r.stats;
     state.tasks = r.projects.map(p => ({
       ...p,
@@ -908,6 +912,8 @@ async function executeSync() {
         notion_page_id: sub.notion_page_id || null,
         name: sub.name || 'Untitled Subtask',
         work_type: sub.work_type || 'General',
+        target: sub.target || '',
+        owner_hint: sub.owner_hint || '',
         due_date: sub.due_date || '',
         status: sub.status || 'Not started'
       });
@@ -941,7 +947,10 @@ async function executeSync() {
   if (backBtn) backBtn.style.display = 'none';
 
   try {
-    const result = await runGoogleScript('meetingCreate', payload);
+    const result = await runGoogleScript('meetingCreate', {
+      meeting: { title: state.meetingTitle || '', date: state.meetingDate || '', sourceRef: state.savedFolderUrl || '' },
+      projects: payload
+    });
 
     if (result.updatedProjects) {
       state.tasks.forEach(proj => {
@@ -968,8 +977,9 @@ async function executeSync() {
     document.getElementById('step2').className = 'step-pill done';
     document.getElementById('step3').className = 'step-pill active';
     if (syncBtn) { syncBtn.disabled = false; syncBtn.innerHTML = '✓ ส่งครบแล้ว'; syncBtn.style.background = 'var(--accent2)'; }
-    document.getElementById('confirmSummary').innerHTML = `<span style="color:var(--accent2); font-size:13px;">✅ สร้าง/อัปเดต ${result.count} Tasks เรียบร้อย!</span>`;
-    showToast(`สร้าง/อัปเดต Task เข้า Notion สำเร็จ ${result.count} รายการ`, 'success');
+    const split = result.followUpCount ? ` (งานผลิต ${result.productionCount || 0} · งานติดตามเข้า Task Hub ${result.followUpCount})` : '';
+    document.getElementById('confirmSummary').innerHTML = `<span style="color:var(--accent2); font-size:13px;">✅ สร้าง/อัปเดต ${result.count} Tasks เรียบร้อย!${split}</span>`;
+    showToast(`สร้าง/อัปเดตสำเร็จ ${result.count} รายการ${split}`, 'success');
   } catch (error) {
     console.error(error);
     showToast(`ระบบขัดข้อง: ${error.message}`, 'error');
@@ -1145,7 +1155,7 @@ function render() {
             <option value="Done" ${sub.status === 'Done' ? 'selected' : ''}>Done</option>
           </select>`;
       } else {
-        const syncedBadge = sub.synced ? `<span class="tag" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; margin-left:8px;">✅ ซิงค์แล้ว</span>` : '';
+        const syncedBadge = sub.synced ? `<span class="tag" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; margin-left:8px;">${String(sub.notion_page_id || '').indexOf('th:') === 0 ? '✅ เข้า Task Hub แล้ว' : '✅ ซิงค์แล้ว'}</span>` : '';
         const hint = sub.owner_hint ? `<span class="hint-tag" title="ข้อมูลจากที่ประชุม (ไม่ได้ส่งเข้า Notion)">💬 ${esc(sub.owner_hint)}</span>` : '';
         rowContent = `
           <div class="task-name">${esc(sub.name)} ${syncedBadge}${hint}</div>
@@ -1256,9 +1266,11 @@ function render() {
       contacts: [{ id: id + '-c1', name: 'คุณสมชาย ใจดี', email: 'somchai@example.com' }, { id: id + '-c2', name: 'คุณสมหญิง รักงาน', email: '' }],
       scopeItems: [{ id: id + '-s1', item: 'Retainer Content 12 เดือน', itemType: 'Retainer', qtNo: 'QT-2026-014' }, { id: id + '-s2', item: 'Website Redesign', itemType: 'Deliverable', qtNo: 'QT-2026-020' }]
     }, 500),
-    meetingCreate: payload => {
+    meetingCreate: body => {
       createCalls++;
-      const out = { success: true, count: 0, errors: [], warnings: [], successfulSyncIds: [], updatedProjects: {}, taskIds: {} };
+      const payload = Array.isArray(body) ? body : body.projects;
+      const FOLLOW = ['General', 'Operation', 'Project Management'];
+      const out = { success: true, count: 0, productionCount: 0, followUpCount: 0, errors: [], warnings: [], successfulSyncIds: [], updatedProjects: {}, taskIds: {} };
       payload.forEach(p => {
         let pid = p.project_id;
         if (!pid) {
@@ -1268,12 +1280,15 @@ function render() {
         }
         (p.sub_tasks || []).forEach((t, i) => {
           if (q.get('mockfail') === '1' && createCalls === 1 && out.count === 0 && i === 0 && out.errors.length === 0) { out.errors.push(t.name + ': (mock) Notion ปฏิเสธข้อมูล'); return; }
+          if (String(t.notion_page_id || '').indexOf('th:') === 0) { out.warnings.push('"' + t.name + '" อยู่ใน Task Hub แล้ว — แก้ไขต่อในหน้า Task Hub'); return; }
+          const follow = !t.notion_page_id && (t.target ? t.target === 'taskhub' : FOLLOW.indexOf(t.work_type) !== -1);
           out.count++;
-          if (t._syncId) { out.successfulSyncIds.push(t._syncId); out.taskIds[t._syncId] = 'mock-task-' + Math.random().toString(36).slice(2, 8); }
+          if (follow) out.followUpCount++; else out.productionCount++;
+          if (t._syncId) { out.successfulSyncIds.push(t._syncId); out.taskIds[t._syncId] = (follow ? 'th:' : '') + 'mock-task-' + Math.random().toString(36).slice(2, 8); }
         });
       });
       if (out.errors.length) out.success = true; // same as the real backend: partial results + errors list
-      window.__mockLastCreate = payload; // inspect in the console
+      window.__mockLastCreate = body; // inspect in the console
       return delay(out, 900);
     }
   };

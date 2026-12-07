@@ -130,7 +130,7 @@ function meetingAnalyze(session, input) {
 // Who created the tasks — always from the login, never from what the page sent.
 function meetingCreate(session, payload) {
   const p = maPrincipal_(session);
-  const res = meetingCreate_(payload, p.memberId);
-  maLog_(p, 'create', 'tasks: ' + ((res && res.count) || 0));
+  const res = meetingCreate_(payload, p.memberId, session);
+  maLog_(p, 'create', 'production: ' + ((res && res.productionCount) || 0) + ', follow-up: ' + ((res && res.followUpCount) || 0));
   return res;
 }

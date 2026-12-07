@@ -6,7 +6,7 @@
 ## 1. สรุปสำหรับผู้บริหาร
 - **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
-- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · ถัดไป: เฟส 1 แยกงานติดตาม → Task Hub (C-19 / D-051) · S-1 `gem-edge` รอ B-3
+- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) โค้ดเสร็จ รอ re-paste + ทดสอบจริง · ถัดไป: เฟส 2 ตรวจซ้ำ + QT/โควตา · S-1 `gem-edge` รอ B-3
 - **ติดอะไร:** COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4 อย่างเป็นทางการ) + เช็ก PM Task Status Board · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — **re-paste แล้ว 2026-12-07 (S-0 ✅ ทดสอบผ่าน)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
@@ -33,7 +33,7 @@
 | S-0 Capacity Board auth + scoped key งานรอ assign | ✅ เสร็จ 2026-12-07 — merge (#97) + re-paste + ทดสอบจริงผ่าน (login badge, Created By (Hub) = ชัย บน Task 646, เปิดตรงไม่ผ่าน Hub ถูกบล็อก) | — |
 | Login ที่ sidebar ของ Hub (`hub-auth.js`) — login ครั้งเดียวใช้ได้ทุกเครื่องมือ · ตรวจ login ซ้ำทุกครั้งที่เปิด Hub | โค้ด + E2E เสร็จ 2026-12-07 — ไม่ต้อง re-paste | — |
 | Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
-| CR-1 เฟส 1: แยกงานติดตาม → Task Hub ในหลังบ้าน Meeting Agent | พร้อมเริ่ม (COO อนุมัติ mockup) | — |
+| CR-1 เฟส 1: แยกงานติดตาม → Task Hub ในหลังบ้าน Meeting Agent (`MeetingFollowUp.js`) — General / Operation / Project Management สร้างใน Task Hub ด้วยบัญชีคนกด (Task Type = Follow-up, ผู้รับผิดชอบเริ่มต้น = คนกด, ผูก Project/Brand, ลิงก์โฟลเดอร์ transcript) · งานผลิตยังเข้า Production Tasks | โค้ด + test เสร็จ · รอ COO re-paste Meeting Agent + ทดสอบ 1 ประชุมจริง | — |
 | CR-1 เฟส 2–5: ตรวจซ้ำ + QT/โควตา · SOP · แท็บใน Task Hub + อัดเสียง · pilot 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent | ~6.5 วัน | เฟส 5 ต้องมี B-5 (Gemini key ผูกบิล) |
 
 ## 4. Not Started ⬜
@@ -89,7 +89,7 @@
 | C-16 | "Production items มีการติดตามส่งต่อ" ตีความได้ 2 แบบ | Change Request → D-040 (Production Task รอ assign) |
 | C-17 | "แก้เฉพาะ Task Hub Core" แต่ D-040 ต้องพึ่ง Capacity Board | เพิ่ม S-0 เป็น dependency |
 | C-18 | คำว่า Production Hub ถูกใช้ 2 ความหมาย | นิยาม D-042 |
-| C-19 | Meeting Agent สร้างทุก sub task (รวม General / Operation / Project Management ที่อาจเป็นงานติดตาม) ลง Production Tasks DB — ขัด D-002/D-003 | แก้ใน CR-1: แยกงานติดตาม → Task Hub |
+| C-19 | Meeting Agent สร้างทุก sub task (รวม General / Operation / Project Management ที่อาจเป็นงานติดตาม) ลง Production Tasks DB — ขัด D-002/D-003 | แก้แล้วในโค้ด CR-1 เฟส 1 (รอ re-paste) |
 | C-20 | Master Design §5 วาง intake ใหม่ใน `gem-edge` ซ้ำกับความสามารถของ Meeting Agent (ขัด D-043) | CR-1 |
 | C-21 | `CapacityStandards.js` เป็นสำเนากติกา Capacity Board (2 ที่) | คงไว้ (เจ้าของกำหนดให้แยกโปรเจกต์) · ระบุใน Audit §8.7 ว่าต้องแก้คู่กัน |
 

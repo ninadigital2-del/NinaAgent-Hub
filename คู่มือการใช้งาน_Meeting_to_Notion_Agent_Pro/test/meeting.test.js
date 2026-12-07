@@ -4,6 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('crypto');
 
 let failures = 0;
 function test(name, fn) {
@@ -13,7 +14,7 @@ function test(name, fn) {
 
 function load(handler) {
   const calls = [];
-  const props = { NOTION_API_KEY: 'nk', GEMINI_API_KEY: 'gk' };
+  const props = { NOTION_API_KEY: 'nk', GEMINI_API_KEY: 'gk', TASK_HUB_API_URL: 'https://hub.example/exec' };
   const ctx = {
     console, Logger: { log() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (props[k] !== undefined ? props[k] : null) }) },
@@ -22,6 +23,8 @@ function load(handler) {
       base64Decode: s => Array.from(Buffer.from(s, 'base64')),
       newBlob: (bytes, mime, name) => ({ bytes, mime, name }),
       formatDate: () => '2026-11-17',
+      DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (a, str) => Array.from(crypto.createHash('sha256').update(String(str), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)),
     },
     DriveApp: (() => {
       const mkFolder = name => {
@@ -46,7 +49,7 @@ function load(handler) {
     },
   };
   vm.createContext(ctx);
-  ['CapacityStandards.js', 'MeetingInputs.js', 'MeetingAnalyze.js', 'Code.js'].forEach(f => {
+  ['CapacityStandards.js', 'MeetingInputs.js', 'MeetingAnalyze.js', 'MeetingFollowUp.js', 'Code.js'].forEach(f => {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
   });
   return { ctx, calls };
@@ -154,12 +157,124 @@ test('meetingCreate: new project from template with brand/owner/service type; ta
 test('meetingCreate: existing project reused (no template create); new project without owner refused', () => {
   const { ctx, calls } = load(() => ({ object: 'page', id: 'x' }));
   const r = ctx.meetingCreate_([
-    { project_id: 'p-1', project_name: 'Old', sub_tasks: [{ name: 'T', work_type: 'General' }] },
-    { project_name: 'No owner', sub_tasks: [{ name: 'U', work_type: 'General' }] },
+    { project_id: 'p-1', project_name: 'Old', sub_tasks: [{ name: 'T', work_type: 'Content' }] },
+    { project_name: 'No owner', sub_tasks: [{ name: 'U', work_type: 'Content' }] },
   ]);
   assert.strictEqual(r.count, 1);
   assert.ok(!calls.some(c => c.body && c.body.template));
   assert.ok(r.errors.some(e => e.includes('PM Owner')));
+});
+
+// ---------- CR-1 phase 1: follow-up work -> Task Hub (D-051) ----------
+const ME = '11111111-1111-1111-1111-111111111111';
+const SESSION = 's'.repeat(48);
+function hubHandler(hubReply) {
+  return (url, opts, body) => {
+    if (url === 'https://hub.example/exec') return hubReply ? hubReply(body) : { ok: true, data: { task: { taskId: 'HUB-7', pageId: 'th-page-1' } }, warnings: [] };
+    if (url.includes('2eb9dccd')) return { results: [{ id: 'b-ais', properties: { Name: { title: [{ plain_text: 'AIS' }] } } }] };
+    return { object: 'page', id: 'prod-page' };
+  };
+}
+const hubCalls = calls => calls.filter(c => c.url === 'https://hub.example/exec');
+const prodCalls = calls => calls.filter(c => c.body && c.body.parent && c.body.parent.database_id === '2e69dccd181d81df8919fbacf921c7d5');
+
+test('follow-up work types go to Task Hub as the signed-in person; production stays in Production Tasks', () => {
+  const { ctx, calls } = load(hubHandler());
+  const r = ctx.meetingCreate_({
+    meeting: { title: 'Kickoff AIS', date: '2026-11-03', sourceRef: 'https://drive.google.com/drive/folders/abc' },
+    projects: [{ project_id: 'p-1', project_name: 'AIS - Q4', brand: 'AIS', sub_tasks: [
+      { name: 'ทำโพสต์ 3 ชิ้น', work_type: 'Content', _syncId: 't1' },
+      { name: 'ส่ง QT ให้ลูกค้า', work_type: 'Project Management', owner_hint: 'ยู้', due_date: '2026-11-07', _syncId: 't2' },
+      { name: 'นัดประชุมรอบหน้า', work_type: 'General', _syncId: 't3' },
+      { name: 'เช็กสต็อก', work_type: 'Operation', _syncId: 't4' },
+    ] }],
+  }, ME, SESSION);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r.errors)), []);
+  assert.strictEqual(r.count, 4);
+  assert.strictEqual(r.productionCount, 1);
+  assert.strictEqual(r.followUpCount, 3);
+  assert.strictEqual(prodCalls(calls).length, 1, 'only the Content task goes to Production Tasks');
+  const hub = hubCalls(calls);
+  assert.strictEqual(hub.length, 3);
+  const qt = hub.find(c => c.body.data.subject === 'ส่ง QT ให้ลูกค้า').body;
+  assert.strictEqual(qt.action, 'createTask');
+  assert.strictEqual(qt.session, SESSION);
+  assert.ok(/^ma-[0-9a-f]{40}$/.test(qt.requestId));
+  assert.strictEqual(qt.data.ownerId, ME);
+  assert.strictEqual(qt.data.taskType, 'Follow-up');
+  assert.strictEqual(qt.data.dueDate, '2026-11-07');
+  assert.strictEqual(qt.data.projectId, 'p-1');
+  assert.strictEqual(qt.data.brandId, 'b-ais');
+  assert.strictEqual(qt.data.sourceRef, 'https://drive.google.com/drive/folders/abc');
+  assert.ok(qt.data.context.includes('Kickoff AIS') && qt.data.context.includes('2026-11-03') && qt.data.context.includes('ยู้'));
+  assert.strictEqual(r.taskIds.t2, 'th:th-page-1');
+  assert.strictEqual(r.taskIds.t1, 'prod-page');
+});
+
+test('the page can switch a row: target overrides the work type both ways', () => {
+  const { ctx, calls } = load(hubHandler());
+  const r = ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [
+    { name: 'A', work_type: 'General', target: 'production', _syncId: 'a' },
+    { name: 'B', work_type: 'Content', target: 'taskhub', _syncId: 'b' },
+  ] }] }, ME, SESSION);
+  assert.strictEqual(r.productionCount, 1);
+  assert.strictEqual(r.followUpCount, 1);
+  assert.strictEqual(hubCalls(calls)[0].body.data.subject, 'B');
+  assert.strictEqual(prodCalls(calls)[0].body.properties.Name.title[0].text.content, 'A');
+});
+
+test('same row retried -> same Task Hub requestId (no second task); different rows -> different ids', () => {
+  const { ctx, calls } = load(hubHandler());
+  const one = { projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [{ name: 'A', work_type: 'General', _syncId: 'a' }, { name: 'B', work_type: 'General', _syncId: 'b' }] }] };
+  ctx.meetingCreate_(one, ME, SESSION);
+  ctx.meetingCreate_(one, ME, SESSION);
+  const ids = hubCalls(calls).map(c => c.body.requestId);
+  assert.strictEqual(ids[0], ids[2]);
+  assert.notStrictEqual(ids[0], ids[1]);
+});
+
+test('a row already in Task Hub is never PATCHed into Production Tasks', () => {
+  const { ctx, calls } = load(hubHandler());
+  const r = ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [
+    { name: 'A', work_type: 'Content', notion_page_id: 'th:th-page-1', _syncId: 'a' },
+  ] }] }, ME, SESSION);
+  assert.strictEqual(calls.filter(c => c.method === 'PATCH' || c.method === 'patch').length, 0);
+  assert.strictEqual(hubCalls(calls).length, 0);
+  assert.ok(r.warnings.some(w => w.includes('Task Hub')));
+});
+
+test('a production task already synced stays in Production Tasks even if its work type became General', () => {
+  const { ctx, calls } = load(hubHandler());
+  ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [
+    { name: 'A', work_type: 'General', notion_page_id: 'prod-page', _syncId: 'a' },
+  ] }] }, ME, SESSION);
+  assert.strictEqual(hubCalls(calls).length, 0);
+  assert.ok(calls.some(c => c.url.endsWith('pages/prod-page')));
+});
+
+test('Task Hub refusal or no login -> clear error for that row, the rest still goes through', () => {
+  const { ctx } = load(hubHandler(() => ({ ok: false, error: { code: 'FORBIDDEN', message: 'บัญชีนี้ไม่มีสิทธิ์ใช้ Task Hub' } })));
+  const r = ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [
+    { name: 'A', work_type: 'General', _syncId: 'a' }, { name: 'C', work_type: 'Content', _syncId: 'c' },
+  ] }] }, ME, SESSION);
+  assert.strictEqual(r.count, 1);
+  assert.ok(r.errors[0].includes('A (Task Hub)') && r.errors[0].includes('ไม่มีสิทธิ์'));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r.successfulSyncIds)), ['c']);
+  const noLogin = load(hubHandler()).ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [{ name: 'A', work_type: 'General' }] }] }, ME, '');
+  assert.ok(noLogin.errors[0].includes('เข้าสู่ระบบ'));
+});
+
+test('Task Hub duplicate warning is passed on; sourceRef only accepts Google Drive/Docs links', () => {
+  const { ctx, calls } = load(hubHandler(() => ({ ok: true, data: { task: { taskId: 'HUB-9', pageId: 'pg' } }, warnings: ['POSSIBLE_DUPLICATE:HUB-3'] })));
+  const r = ctx.meetingCreate_({ meeting: { sourceRef: 'https://evil.example/x' }, projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [{ name: 'A', work_type: 'General', _syncId: 'a' }] }] }, ME, SESSION);
+  assert.ok(r.warnings.some(w => w.includes('HUB-3')));
+  assert.ok(!('sourceRef' in hubCalls(calls)[0].body.data));
+});
+
+test('a new project is created first and its follow-ups link to it', () => {
+  const { ctx, calls } = load(hubHandler());
+  ctx.meetingCreate_({ projects: [{ project_name: 'AIS - New', brand: 'AIS', owner: 'PM - ยู้', _projSyncId: 'ps', sub_tasks: [{ name: 'A', work_type: 'General', _syncId: 'a' }] }] }, ME, SESSION);
+  assert.strictEqual(hubCalls(calls)[0].body.data.projectId, 'prod-page');
 });
 
 test('meetingGeminiGenerate_ refuses a truncated or blocked answer, returns a complete one', () => {
