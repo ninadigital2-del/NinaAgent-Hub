@@ -1,13 +1,13 @@
 # GEM OS — Project Status
 
-> **ณ วันที่:** 2026-12-06 · อัปเดตไฟล์นี้ทุกครั้งที่สถานะเปลี่ยน (ไม่สร้างรายงานสถานะไฟล์ใหม่)
+> **ณ วันที่:** 2026-12-07 · อัปเดตไฟล์นี้ทุกครั้งที่สถานะเปลี่ยน (ไม่สร้างรายงานสถานะไฟล์ใหม่)
 > แผน: [Roadmap](GEM_OS_ROADMAP.md) · สถาปัตยกรรม: [Master Design](GEM_OS_MASTER_DESIGN.md) · Decisions: [Decision Log](GEM_OS_DECISION_LOG.md)
 
 ## 1. สรุปสำหรับผู้บริหาร
 - **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
-- **กำลังทำ:** ขั้น 0 Capacity Board auth → ขั้น 1 โครง `gem-edge` → Workstream A (Capture เว็บ) + B (Web Push) คู่ขนาน
-- **ติดอะไร:** CR-1 (D-044) **อนุมัติแล้ว 2026-12-07** (แท็บ "ให้ AI อ่าน" ใน Task Hub + หลังบ้าน Meeting Agent) — รอ COO เลือก mockup · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
+- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · ถัดไป: เฟส 1 แยกงานติดตาม → Task Hub (C-19 / D-051) · S-1 `gem-edge` รอ B-3
+- **ติดอะไร:** COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4 อย่างเป็นทางการ) + เช็ก PM Task Status Board · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — **re-paste แล้ว 2026-12-07 (S-0 ✅ ทดสอบผ่าน)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
 ## 2. Done ✅
@@ -20,14 +20,21 @@
 | **A-1** Delegate agent key (`actAs`) + source `LINE` + 8 tests | commit 6b7a993 |
 | P-0 ยืนยันราคา/limit Cloudflare จากเอกสารทางการ | Master Design §9 |
 | Change Requests D-039–D-042 บันทึกแล้ว | Decision Log |
+| **SEC-4** Meeting Agent ต้อง login ผ่าน Hub (Task Hub session) | PR #99–#103 · COO แปลง PDF ได้จริงขณะ login |
+| **สิทธิ์รายหน้า** 7 เครื่องมือ (`Access.js`) + แท็บ "สิทธิ์เข้าหน้า" / "ค่าเริ่มต้นตาม Role" (ติ๊กหลายช่องแล้วบันทึกครั้งเดียว, ล้างค่าเฉพาะคนที่ตรง Role อัตโนมัติ) · เมนู Hub ซ่อนตามสิทธิ์ · บัญชีที่ sidebar ล่างซ้าย | PR #100–#102 · re-paste แล้ว |
+| ถอดป้าย "เข้าสู่ระบบเป็น…" (Meeting Agent, Capacity Board) | PR #103 |
+| **D-052** PM เห็นงานทั้งทีม + ภาพรวมทีมใน Task Hub (ดูอย่างเดียว) | PR #104 · re-paste แล้ว 2026-12-07 |
+| หน้าจัดการผู้ใช้เรียงตามตำแหน่ง (CEO → COO → PM → อื่น ๆ) | PR #107 |
+| **Mockup Capture แบบคลีน** (composer, QT ย้ายไปหน้าตรวจ — D-053) — COO อนุมัติ | PR #105–#106 · `docs/gem-os/mockups/capture-mockup.html` |
 
 ## 3. In Progress ⏳
 | รายการ | สถานะ | ติดที่ |
 |---|---|---|
 | S-0 Capacity Board auth + scoped key งานรอ assign | ✅ เสร็จ 2026-12-07 — merge (#97) + re-paste + ทดสอบจริงผ่าน (login badge, Created By (Hub) = ชัย บน Task 646, เปิดตรงไม่ผ่าน Hub ถูกบล็อก) | — |
-| หน้า "จัดการผู้ใช้" (`user-admin.html`, เฉพาะ System Admin) + `PILOT_MEMBER_IDS` = `ALL` | merge แล้ว (#98) — รอ re-paste Task Hub API | COO |
 | Login ที่ sidebar ของ Hub (`hub-auth.js`) — login ครั้งเดียวใช้ได้ทุกเครื่องมือ · ตรวจ login ซ้ำทุกครั้งที่เปิด Hub | โค้ด + E2E เสร็จ 2026-12-07 — ไม่ต้อง re-paste | — |
 | Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
+| CR-1 เฟส 1: แยกงานติดตาม → Task Hub ในหลังบ้าน Meeting Agent | พร้อมเริ่ม (COO อนุมัติ mockup) | — |
+| CR-1 เฟส 2–5: ตรวจซ้ำ + QT/โควตา · SOP · แท็บใน Task Hub + อัดเสียง · pilot 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent | ~6.5 วัน | เฟส 5 ต้องมี B-5 (Gemini key ผูกบิล) |
 
 ## 4. Not Started ⬜
 | รายการ | เริ่มได้เมื่อ |
@@ -53,7 +60,8 @@
 | B-8 | VAPID key pair ใส่ Cloudflare Secrets (Claude ให้คำสั่ง) | COO | W-4 |
 
 ## 6. Decisions ที่ยังรอ COO
-0. ~~CR-1 (D-044)~~ — **อนุมัติแล้ว 2026-12-07** · ต่อไป: COO ดู mockup แท็บ "ให้ AI อ่าน" ([mockups/capture-mockup.html](mockups/capture-mockup.html))
+0. ~~CR-1 (D-044)~~ — **อนุมัติแล้ว + mockup ผ่าน 2026-12-07** (D-051 แยกงาน/สิทธิ์ · D-052 PM เห็นทั้งทีม · D-053 QT ในหน้าตรวจ)
+0b. **Repo เป็น Public** — COO กำลังพิจารณาเปลี่ยนเป็น Private (หมายเหตุ: Pages site ยังเป็นสาธารณะแม้ repo private — ต้องตัด `docs/` ออกจากสิ่งที่ deploy ด้วย)
 0a. ~~D-045 / D-046 / D-047 / D-048 / D-049~~ — **อนุมัติแล้ว 2026-12-07** (QT + SOP อยู่ใน Capture Release, ~8–9 วัน) · COO แนะนำให้ปรับ SOP: Media Support 2.4, Event Criticality, เพิ่ม Client Onboarding SOP
 1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ
 2. **D-032 + Permission Matrix (B-6)**
@@ -91,7 +99,8 @@
 | รายการ | ระดับ | สถานะ |
 |---|---|---|
 | Capacity Board ไม่มี auth (B-2) — รวม `google.script.run` ไม่ใช่แค่ `doPost` | สูง | ✅ ปิดแล้ว (S-0 re-paste 2026-12-07) |
-| Meeting Agent ไม่มี auth (SEC-4) | สูง | ถัดไป — วิธีเดียวกับ S-0 (รวมใน CR-1) |
+| Meeting Agent ไม่มี auth (SEC-4) | สูง | ✅ โค้ดเสร็จ + re-paste แล้ว (PR #99–#103) — รอ COO เทส 6 ข้อเพื่อปิดทางการ |
+| Content Planner: ทุกคนที่มีติ๊กลบ content / จัดการลิงก์ลูกค้าได้ | กลาง | COO ปิดติ๊ก Planner ของ Graphic แล้ว 2026-12-07 (Production Hub จะแทน) |
 | Content Performance ใช้ static Web Approval Code (P-07) | กลาง | Proposed |
 | GAS URL อยู่ใน `index.html` สาธารณะ (F-23) | ต่ำ–กลาง | Future |
 | Origin github.io แชร์กับ repo อื่น (R-6) | ยอมรับใน MVP | ไม่มีโดเมนบริษัท |
