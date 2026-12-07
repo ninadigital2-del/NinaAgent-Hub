@@ -61,7 +61,7 @@
 
 ## 6. Decisions ที่ยังรอ COO
 0. ~~CR-1 (D-044)~~ — **อนุมัติแล้ว + mockup ผ่าน 2026-12-07** (D-051 แยกงาน/สิทธิ์ · D-052 PM เห็นทั้งทีม · D-053 QT ในหน้าตรวจ)
-0b. **Repo เป็น Public** — ชั้น 1 ทำแล้ว (เว็บเผยแพร่เฉพาะ `site-files.txt`) · ชั้น 2 = เปลี่ยน repo เป็น Private + GitHub Pro/Team — **COO กำลังพิจารณา**
+0b. **Repo เป็น Public** — ชั้น 1 merge แล้ว (#108) แต่**ยังไม่มีผล** จนกว่า COO จะตั้ง Settings → Pages → Source = **GitHub Actions** (ตอนนี้ยังเป็น Deploy from a branch จึงเผยแพร่ทั้ง repo) · ชั้น 2 = เปลี่ยน repo เป็น Private + GitHub Pro/Team — **COO กำลังพิจารณา**
 0a. ~~D-045 / D-046 / D-047 / D-048 / D-049~~ — **อนุมัติแล้ว 2026-12-07** (QT + SOP อยู่ใน Capture Release, ~8–9 วัน) · COO แนะนำให้ปรับ SOP: Media Support 2.4, Event Criticality, เพิ่ม Client Onboarding SOP
 1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ
 2. **D-032 + Permission Matrix (B-6)**
@@ -104,4 +104,4 @@
 | Content Performance ใช้ static Web Approval Code (P-07) | กลาง | Proposed |
 | GAS URL อยู่ใน `index.html` สาธารณะ (F-23) | ต่ำ–กลาง | Future |
 | Origin github.io แชร์กับ repo อื่น (R-6) | ยอมรับใน MVP | ไม่มีโดเมนบริษัท |
-| Repo Public: เว็บ Pages เคยเผยแพร่ทั้ง repo (เอกสาร, โค้ด GAS, ไฟล์ข้อมูล) | กลาง | ✅ ชั้น 1: deploy เฉพาะ `site-files.txt` + ลบไฟล์ข้อมูล/อีเมลออกจากไฟล์ปัจจุบัน · ⬜ ชั้น 2: repo Private (ปิดประวัติ commit ด้วย) |
+| Repo Public: เว็บ Pages เคยเผยแพร่ทั้ง repo (เอกสาร, โค้ด GAS, ไฟล์ข้อมูล) | กลาง | 🟡 ชั้น 1: โค้ด deploy เฉพาะ `site-files.txt` merge แล้ว — รอ COO เปลี่ยน Pages Source เป็น GitHub Actions + ลบไฟล์ข้อมูล/อีเมลออกจากไฟล์ปัจจุบัน · ⬜ ชั้น 2: repo Private (ปิดประวัติ commit ด้วย) |
