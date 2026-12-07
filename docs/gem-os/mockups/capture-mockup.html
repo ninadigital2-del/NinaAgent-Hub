@@ -82,6 +82,9 @@ body { padding-top: 40px; }
 .res { display: flex; flex-direction: column; gap: 6px; }
 .res a { color: var(--primary); text-decoration: none; }
 .res-row { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+.drive { font-size: 13px; }
+.drive-row { display: flex; gap: 8px; } .drive-row input { flex: 1; min-width: 0; }
+.noacc { font-size: 13px; background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; }
 .okbig { font-size: 40px; color: var(--green); line-height: 1; }
 @media (max-width: 720px) {
   .item .f, .item .f.pd { grid-template-columns: 1fr 1fr; }
@@ -91,7 +94,7 @@ body { padding-top: 40px; }
 </head>
 <body>
 <div class="mk-bar">MOCKUP — ไม่ใช่ของจริง ·
-  <button data-s="1" class="on">1 ใส่งาน</button><button data-s="2">2 AI กำลังอ่าน</button><button data-s="3">3 ตรวจ/แก้</button><button data-s="4">4 เสร็จ</button>
+  <button data-s="1" class="on">1 ใส่งาน</button><button data-s="2">2 AI กำลังอ่าน</button><button data-s="3">3 ตรวจ/แก้</button><button data-s="4">4 เสร็จ</button><button data-s="5">มุมมอง Graphic (ไม่มีสิทธิ์)</button>
 </div>
 
 <div class="app">
@@ -115,6 +118,7 @@ body { padding-top: 40px; }
         <div class="row">
           <label>แบรนด์ (ถ้ารู้ ช่วยให้ AI จับคู่ Project แม่นขึ้น)<select><option>Lumi</option></select></label>
           <label>ผู้รับผิดชอบเริ่มต้นของงานติดตาม<select><option>ฉันเอง (ชัย)</option></select></label>
+          <label>📅 วันที่ประชุม<input type="date" value="2026-12-05"></label>
         </div>
         <div class="qtbox">
           <div class="qt-h"><b>📑 เริ่มจาก QT ในระบบ</b> <span class="hint">(ไม่บังคับ · อ่านจาก Scope Baseline · ไม่แก้ QT)</span></div>
@@ -130,11 +134,21 @@ body { padding-top: 40px; }
           <div class="t"><b>ลากไฟล์มาวางตรงนี้ หรือกดเลือกไฟล์</b>รูป/สกรีนช็อต · ลายมือ Goodnotes · PDF · เสียง (ไม่เกิน 8 MB ต่อไฟล์)</div>
           <div class="btns"><button class="btn">📎 เลือกไฟล์</button><button class="btn rec">🎙 อัดเสียง</button></div>
         </div>
-        <div class="chips"><span class="chip">🖼 <b>brief-lumi.png</b> 1.2 MB <span class="x">✕</span></span><span class="chip">🎧 <b>ประชุม 5 ธ.ค..m4a</b> 6.8 MB <span class="x">✕</span></span><span class="chip">📄 <b>scope-Q1.pdf</b> 0.9 MB <span class="x">✕</span></span></div>
+        <label class="drive">🔗 หรือวางลิงก์ Google Drive <span class="hint">— ไฟล์ใหญ่ 8–48 MB เช่น เสียงประชุม 1 ชม. · บัญชีระบบต้องเปิดไฟล์ได้</span>
+          <div class="drive-row"><input placeholder="https://drive.google.com/file/d/…" value="https://drive.google.com/file/d/1AbC…/view"><button class="btn">+ เพิ่ม</button></div></label>
+        <div class="chips"><span class="chip">🖼 <b>brief-lumi.png</b> 1.2 MB <span class="x">✕</span></span><span class="chip">🎧 <b>ประชุม 5 ธ.ค..m4a</b> 6.8 MB <span class="x">✕</span></span><span class="chip">📄 <b>scope-Q1.pdf</b> 0.9 MB <span class="x">✕</span></span><span class="chip">☁️ <b>ประชุมเต็ม 5 ธ.ค..m4a</b> 41 MB · Drive <span class="x">✕</span></span></div>
 
-        <p class="hint">AI จะทำร่างให้ตรวจก่อนเสมอ — ยังไม่มีอะไรถูกสร้างจนกว่าคุณกด "ยืนยัน"</p>
+        <p class="hint">AI นับ Due date จากวันที่ประชุม · ทำร่างให้ตรวจก่อนเสมอ — ยังไม่มีอะไรถูกสร้างจนกว่าคุณกด "ยืนยัน"</p>
       </div>
       <div class="actions" style="margin-top:12px"><button class="btn btn-ghost">ยกเลิก</button><button class="btn btn-primary">✨ ให้ AI อ่าน</button></div>
+    </section>
+
+    <!-- 5 NO ACCESS VIEW (e.g. Graphic) -->
+    <section data-v="5" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div class="noacc">คนที่ไม่มีติ๊ก <b>Meeting Agent</b> ในหน้าจัดการสิทธิ์ (เช่น Graphic) จะไม่เห็นแท็บ "ให้ AI อ่าน" — ใช้ "พิมพ์เอง" ได้ตามปกติ · ค่าเริ่มต้นตาม Role: PM / COO / CEO</div>
+      <label>หัวข้องาน<input placeholder="เช่น ขอไฟล์โลโก้ใหม่จากลูกค้า"></label>
+      <div class="row"><label>ผู้รับผิดชอบ<select><option>ฉันเอง</option></select></label><label>Due<input type="date"></label><label>แบรนด์<select><option>—</option></select></label></div>
+      <div class="actions"><button class="btn btn-ghost">ยกเลิก</button><button class="btn btn-primary">บันทึก</button></div>
     </section>
 
     <!-- 2 PROCESSING -->
@@ -153,10 +167,10 @@ body { padding-top: 40px; }
 
     <!-- 3 REVIEW -->
     <section data-v="3" hidden style="display:flex;flex-direction:column;gap:12px">
-      <div class="sum">AI พบ <b style="color:var(--text)">6 รายการ</b> <span class="pill fu">งานติดตาม 3</span><span class="pill pd">งานผลิต 3</span><span class="pill sop">แนะนำตาม SOP 2</span><span class="pill dup">อาจซ้ำ 1</span><span class="hint">· แก้ได้ทุกช่อง · เอาเครื่องหมายถูกออกเพื่อไม่สร้าง</span></div>
+      <div class="sum">AI พบ <b style="color:var(--text)">7 รายการ</b> <span class="pill fu">งานติดตาม 4</span><span class="pill pd">งานผลิต 3</span><span class="pill sop">แนะนำตาม SOP 2</span><span class="pill dup">อาจซ้ำ 1</span><span class="hint">· แก้ได้ทุกช่อง · เอาเครื่องหมายถูกออกเพื่อไม่สร้าง</span></div>
 
       <div class="grp">
-        <div class="grp-h"><h3>งานติดตาม</h3><span class="dest">→ สร้างใน Task Hub</span></div>
+        <div class="grp-h"><h3>งานติดตาม</h3><span class="dest">→ สร้างใน Task Hub · ประเภท General / Operation / Project Management มาที่นี่อัตโนมัติ</span></div>
         <div class="colh fu"><span>หัวข้อ</span><span>ผู้รับผิดชอบ</span><span>Due</span><span>แบรนด์</span></div>
         <div class="item">
           <input type="checkbox" checked>
@@ -173,6 +187,14 @@ body { padding-top: 40px; }
             <div class="dupbox">⚠ คล้ายกับงานที่เปิดอยู่ <b>HUB-142 · "ขอรูปสินค้าใหม่ Lumi"</b> (In Progress · พี่นุ่น)
               <div class="seg"><button class="seg-btn on">เพิ่มเป็นโน้ตใน HUB-142</button><button class="seg-btn">สร้างใหม่</button><button class="seg-btn">ข้าม</button></div>
             </div>
+            <div class="foot"><button class="linkbtn">⇄ ย้ายไปงานผลิต</button></div>
+          </div>
+        </div>
+        <div class="item">
+          <input type="checkbox" checked>
+          <div class="body">
+            <div class="f"><input class="subj-in" value="ประสานลูกค้านัดถ่ายสินค้าใหม่"><select><option>ชัย</option></select><input type="date" value="2026-12-10"><select><option>Lumi</option></select></div>
+            <div class="src">จาก: ไฟล์เสียง 08:15 · <span class="match new">Project Management → งานติดตาม</span></div>
             <div class="foot"><button class="linkbtn">⇄ ย้ายไปงานผลิต</button></div>
           </div>
         </div>
@@ -228,15 +250,16 @@ body { padding-top: 40px; }
 
       <div class="foot-bar">
         <button class="btn btn-ghost">← กลับไปแก้ข้อมูลที่ใส่</button>
-        <div style="display:flex;gap:8px;align-items:center"><span class="hint">ต้องเลือก PM Owner อีก 1 รายการ</span><button class="btn btn-primary" disabled>ยืนยัน 5 รายการ</button></div>
+        <div style="display:flex;gap:8px;align-items:center"><span class="hint">ต้องเลือก PM Owner อีก 1 รายการ</span><button class="btn btn-primary" disabled>ยืนยัน 6 รายการ</button></div>
       </div>
     </section>
 
     <!-- 4 DONE -->
     <section data-v="4" hidden style="display:flex;flex-direction:column;gap:12px">
-      <div style="display:flex;gap:12px;align-items:center"><span class="okbig">✓</span><div><b style="font-size:16px">สร้างแล้ว 5 รายการ</b><div class="hint">บันทึกเสียงและไฟล์เก็บใน Drive แล้ว</div></div></div>
+      <div style="display:flex;gap:12px;align-items:center"><span class="okbig">✓</span><div><b style="font-size:16px">สร้างแล้ว 6 รายการ</b><div class="hint">บันทึกเสียงและไฟล์เก็บใน Drive แล้ว</div></div></div>
       <div class="res">
         <div class="res-row"><span class="pill fu">Task Hub</span><a href="#">HUB-151</a> ส่งใบเสนอราคา Q1 ให้ Lumi · ชัย · 11 ธ.ค.</div>
+        <div class="res-row"><span class="pill fu">Task Hub</span><a href="#">HUB-152</a> ประสานลูกค้านัดถ่ายสินค้าใหม่ · ชัย · 10 ธ.ค.</div>
         <div class="res-row"><span class="pill fu">Task Hub</span><a href="#">HUB-142</a> เพิ่มโน้ตแล้ว (ไม่สร้างงานซ้ำ)</div>
         <div class="res-row"><span class="pill pd">Production</span>โพสต์ปีใหม่ ×3 · Story ×2 → Lumi — Dec Campaign · <b>รอ assign</b></div>
         <div class="res-row"><span class="pill pd">Production</span>Photo Retouch ×8 → Lumi — Product Launch (Project ใหม่) · <b>รอ assign</b></div>
@@ -245,13 +268,15 @@ body { padding-top: 40px; }
     </section>
   </div>
 </div>
-<div id="toast" class="toast" data-v="4" hidden>บันทึกแล้ว 5 รายการ</div>
+<div id="toast" class="toast" data-v="4" hidden>บันทึกแล้ว 6 รายการ</div>
 
 <script>
 document.querySelectorAll('.mk-bar button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('.mk-bar button').forEach(function (x) { x.classList.toggle('on', x === b); });
     document.querySelectorAll('[data-v]').forEach(function (s) { s.hidden = s.getAttribute('data-v') !== b.dataset.s; });
+    var noAi = b.dataset.s === '5', tabs = document.querySelectorAll('.mode-tabs .tab');
+    tabs[0].classList.toggle('active', noAi); tabs[1].classList.toggle('active', !noAi); tabs[1].hidden = noAi;
   };
 });
 </script>

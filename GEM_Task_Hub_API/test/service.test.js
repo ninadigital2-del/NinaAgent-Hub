@@ -94,24 +94,34 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
   });
 
   console.log('Permissions & cache isolation');
-  await test('#14 PM cannot see or edit unrelated tasks; Inbox of others hidden', () => {
-    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+  await test('#14 non-manager cannot see or edit unrelated tasks; Inbox of others hidden', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const gfx = env.as(IDS.gfx);
     const t = coo('createTask', { subject: 'ลับ: งานของ CEO', ownerId: IDS.ceo }).data.task;
     coo('createTask', { subject: 'inbox ของ COO' });
-    assert.strictEqual(pm('getTask', { taskId: t.taskId }).error.code, 'NOT_FOUND');
-    assert.strictEqual(pm('updateProgress', { taskId: t.taskId, note: 'แอบแก้งาน' }).error.code, 'NOT_FOUND');
-    assert.strictEqual(pm('listTasks', { view: 'all' }).data.tasks.length, 0);
-    assert.strictEqual(pm('searchTasks', { q: 'ลับ' }).data.tasks.length, 0);
-    assert.strictEqual(pm('getBoard').data.cards.inbox, 0);
+    assert.strictEqual(gfx('getTask', { taskId: t.taskId }).error.code, 'NOT_FOUND');
+    assert.strictEqual(gfx('updateProgress', { taskId: t.taskId, note: 'แอบแก้งาน' }).error.code, 'NOT_FOUND');
+    assert.strictEqual(gfx('listTasks', { view: 'all' }).data.tasks.length, 0);
+    assert.strictEqual(gfx('searchTasks', { q: 'ลับ' }).data.tasks.length, 0);
+    assert.strictEqual(gfx('getBoard').data.cards.inbox, 0);
   });
-  await test('#23 cross-user cache isolation: COO loads board, PM right after sees only own', () => {
+  await test('PM sees the whole team\'s tasks but cannot edit, assign or triage them', () => {
     const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    const t = coo('createTask', { subject: 'งานของ CEO', ownerId: IDS.ceo }).data.task;
+    coo('createTask', { subject: 'inbox ของ COO' });
+    assert.strictEqual(pm('getTask', { taskId: t.taskId }).ok, true);
+    assert.strictEqual(pm('searchTasks', { q: 'งานของ CEO' }).data.tasks.length, 1);
+    assert.strictEqual(pm('updateProgress', { taskId: t.taskId, note: 'แอบแก้งาน' }).error.code, 'FORBIDDEN');
+    assert.strictEqual(pm('assignTask', { taskId: t.taskId, ownerId: IDS.pm, expectedVersion: t.version }).ok, false);
+    assert.strictEqual(pm('getBoard').data.canTriage, false);
+  });
+  await test('#23 cross-user cache isolation: COO loads board, Graphic right after sees only own', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const gfx = env.as(IDS.gfx);
     coo('createTask', { subject: 'a', ownerId: IDS.coo, nextAction: 'x' });
-    coo('createTask', { subject: 'b', ownerId: IDS.pm, nextAction: 'x' });
+    coo('createTask', { subject: 'b', ownerId: IDS.gfx, nextAction: 'x' });
     assert.strictEqual(coo('getBoard').data.cards.open, 2);
-    const pb = pm('getBoard').data;
-    assert.strictEqual(pb.cards.open, 1);
-    assert.ok(pb.team.every(r => r.ownerId === IDS.pm), 'PM must not see other owners in team summary');
+    const gb = gfx('getBoard').data;
+    assert.strictEqual(gb.cards.open, 1);
+    assert.ok(gb.team.every(r => r.ownerId === IDS.gfx), 'Graphic must not see other owners in team summary');
     assert.strictEqual(coo('getBoard').data.team.length, 2);
   });
   await test('getRequestStatus is scoped to the caller', () => {
@@ -349,18 +359,19 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.ok(!logs.includes('ข้อมูลลับ') && !logs.includes('ราคาพิเศษ') && !logs.includes('ราคาลับ'));
   });
   console.log('Morning Board v2 & ภาพรวมทีม');
-  await test('board carries 7-day strip: own view for PM, team view with busiest person for COO', () => {
-    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
-    coo('createTask', { subject: 'ส่งราคา', ownerId: IDS.pm, dueDate: '2026-12-04' });
-    const pb = pm('getBoard').data;
-    assert.strictEqual(pb.upcoming.days[0].date, '2026-12-02');
-    assert.strictEqual(pb.upcoming.days[2].mine.due, 1);
-    assert.strictEqual(pb.upcoming.days[2].team, null, 'PM gets no team view');
-    assert.strictEqual(pb.canInsights, false);
+  await test('board carries 7-day strip: own view for Graphic, team view with busiest person for COO/PM', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const gfx = env.as(IDS.gfx); const pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'ส่งราคา', ownerId: IDS.gfx, dueDate: '2026-12-04' });
+    const gb = gfx('getBoard').data;
+    assert.strictEqual(gb.upcoming.days[0].date, '2026-12-02');
+    assert.strictEqual(gb.upcoming.days[2].mine.due, 1);
+    assert.strictEqual(gb.upcoming.days[2].team, null, 'Graphic gets no team view');
+    assert.strictEqual(gb.canInsights, false);
+    assert.strictEqual(pm('getBoard').data.canInsights, true, 'PM gets the team view');
     const cb = coo('getBoard').data;
     assert.strictEqual(cb.upcoming.days[2].mine.total, 0);
     assert.strictEqual(cb.upcoming.days[2].team.due, 1);
-    assert.strictEqual(cb.upcoming.days[2].team.busiest.name, 'ยู้');
+    assert.strictEqual(cb.upcoming.days[2].team.busiest.name, 'อุ้ม');
     assert.strictEqual(cb.canInsights, true);
   });
   await test('onDate filter lists open tasks due or following up that day', () => {
@@ -378,16 +389,17 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     t = coo('reopenTask', { taskId: t.taskId, reason: 'ลูกค้าขอแก้', expectedVersion: t.version }).data.task;
     assert.strictEqual(env.notion.pages[t.pageId].properties['Closed At'].date, null);
   });
-  await test('ภาพรวมทีม: CEO/COO only; PM gets FORBIDDEN', () => {
+  await test('ภาพรวมทีม: CEO/COO/PM only; Graphic gets FORBIDDEN', () => {
     const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm); const ceo = env.as(IDS.ceo);
-    assert.strictEqual(pm('getInsights', {}).error.code, 'FORBIDDEN');
+    assert.strictEqual(env.as(IDS.gfx)('getInsights', {}).error.code, 'FORBIDDEN');
+    assert.strictEqual(pm('getInsights', {}).ok, true);
     assert.strictEqual(ceo('getInsights', {}).ok, true);
     const t = coo('createTask', { subject: 'x', ownerId: IDS.pm, dueDate: '2026-12-04' }).data.task;
     coo('completeTask', { taskId: t.taskId, completionNote: 'ส่งแล้ว' });
     const o = coo('getInsights', { fresh: true }).data;
     assert.strictEqual(o.weeks[3], '2026-11-30');
     assert.deepStrictEqual(JSON.parse(JSON.stringify(o.scorecard.onTime[3])), { pct: 100, onTime: 1, total: 1 });
-    assert.deepStrictEqual(o.people.map(r => r.name).sort(), ['CEO', 'COO', 'ยู้', 'อ้อ'].sort());
+    assert.deepStrictEqual(o.people.map(r => r.name).sort(), ['CEO', 'COO', 'ยู้', 'อ้อ', 'อุ้ม'].sort());
   });
   await test('agent keys cannot read ภาพรวมทีม', () => {
     const env = setup();
