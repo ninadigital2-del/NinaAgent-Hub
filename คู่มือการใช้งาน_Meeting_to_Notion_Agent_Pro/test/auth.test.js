@@ -147,6 +147,17 @@ test('AuthClient.html script has no "//" inside a string', () => {
   assert.deepStrictEqual(bad, []);
 });
 
+test('login script still goes in when Apps Script drops the MA_AUTH comment', () => {
+  const { ctx } = load();
+  const withMarker = ctx.maWithAuthClient_('<html><body class="x">\n<!--MA_AUTH-->\n<main></main></body></html>', '<script>var A="$&$1";</script>');
+  assert.ok(withMarker.includes('<script>var A="$&$1";</script>') && !withMarker.includes('MA_AUTH'));
+  const noMarker = ctx.maWithAuthClient_('<html><body class="x">\n<main></main></body></html>', '<div id="ma-gate"></div>');
+  assert.ok(noMarker.indexOf('<body class="x"><div id="ma-gate"></div>') !== -1);
+  const idx = fs.readFileSync(path.join(DIR, 'Index.html'), 'utf8').replace('<!--MA_AUTH-->', '');
+  assert.ok(ctx.maWithAuthClient_(idx, '<div id="ma-gate"></div>').includes('<div id="ma-gate"></div>'));
+  assert.throws(() => ctx.maWithAuthClient_('<p>no body</p>', 'x'));
+});
+
 console.log('');
 if (failures) { console.log(failures + ' test(s) failed.'); process.exit(1); }
 console.log('All tests passed.');

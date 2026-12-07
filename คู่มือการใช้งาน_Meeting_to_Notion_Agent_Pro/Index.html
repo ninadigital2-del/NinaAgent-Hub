@@ -1297,7 +1297,10 @@ function render() {
 
 initMeetingForm();
 // Real web app: check the Hub login first (AuthClient.html). Mock: no login.
-if (!window.__maMock && typeof maStart === 'function') maStart();
+if (!window.__maMock) {
+  if (typeof maStart === 'function') maStart();
+  else document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;inset:0;z-index:99999;background:#fff;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;font-family:sans-serif;color:#b91c1c">ระบบเข้าสู่ระบบ (AuthClient) ไม่ถูกโหลด — ผู้ดูแลต้อง re-paste Code.js และ AuthClient.html แล้ว Deploy เวอร์ชันใหม่</div>');
+}
 </script>
 
 </body>
