@@ -30,6 +30,14 @@ Refused edits (a non-PM trying to delete) are logged too. Opening or viewing the
 
 The spreadsheet is created automatically by the first change after deploy (owner = the account that deployed the script). Its id is saved in Script Property `ACTIVITY_LOG_SHEET_ID`; to use a spreadsheet of your own, put its id there before deploying. If the log ever fails, the person's action still goes through.
 
+## "Created By (Hub)" in Notion
+
+Notion's own `Created by` always shows the integration bot for tasks made by this board.
+So the Tasks database has a column **`Created By (Hub)`** (relation → GEM Team Member, added 2026-12-07).
+Every task created from the board (Create Task and calendar import) gets the person who pressed the button, taken from their login, never from the page.
+Tasks from the `edge-production` key, tasks made by hand in Notion, and older tasks leave it empty.
+If the column is renamed or deleted, tasks are still created, just without it. Don't rename it without changing `CREATED_BY_HUB_PROP` in `Code.js`.
+
 ## How the page gets the login
 
 The board runs on Google's domain, so it cannot read the Task Hub login saved on the Hub site. It asks NinaAgent Hub for it (postMessage). The Hub answers only frames it opened itself. In practice:

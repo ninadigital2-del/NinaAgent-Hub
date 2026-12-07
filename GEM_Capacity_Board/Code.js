@@ -37,6 +37,7 @@ const SHEET_COLUMNS = [
 ];
 
 const CAPACITY_THRESHOLD = { green: 3, amber: 8 }; // >8 = red
+const CREATED_BY_HUB_PROP = 'Created By (Hub)'; // Tasks DB: relation → GEM Team Member
 
 // ---------- ENTRY POINTS ----------
 
@@ -1277,11 +1278,24 @@ function handleCreateTask_(body) {
   if (body.dueDate) properties['Due Date'] = { date: { start: body.dueDate } };
   if (body.assignee) properties['Graphic Assignee'] = { select: { name: body.assignee } };
   if (workTypes.length) applyWorkTypeDefaults_(properties, workTypes[0], projectId, key);
+  // ใครกดสร้าง (GEM Team Member) — ช่อง Created by ของ Notion เป็น bot เสมอ
+  // createdById มาจาก login ฝั่ง server เท่านั้น (Auth.js) ไม่รับจากหน้าเว็บ
+  const createdById = /^[0-9a-f-]{32,36}$/i.test(String(body.createdById || '')) ? String(body.createdById) : '';
+  if (createdById) properties[CREATED_BY_HUB_PROP] = { relation: [{ id: createdById }] };
 
-  const res = notionFetch_('pages', 'POST', {
+  let res = notionFetch_('pages', 'POST', {
     parent: { database_id: '2e69dccd181d81df8919fbacf921c7d5' },
     properties: properties
   }, key);
+  // ถ้าช่อง "Created By (Hub)" ใช้ไม่ได้ (ถูกลบ/เปลี่ยนชื่อ/ไม่มีสิทธิ์) อย่าให้งานสร้างไม่ได้ — สร้างใหม่โดยไม่ใส่ช่องนี้
+  if (createdById && (!res || res.object === 'error')) {
+    console.error('Created By (Hub) not set: ' + ((res && res.message) || 'Notion API error'));
+    delete properties[CREATED_BY_HUB_PROP];
+    res = notionFetch_('pages', 'POST', {
+      parent: { database_id: '2e69dccd181d81df8919fbacf921c7d5' },
+      properties: properties
+    }, key);
+  }
 
   if (!res || res.object === 'error') {
     return { ok: false, error: (res && res.message) || 'Notion API error' };
@@ -1668,7 +1682,8 @@ function handleBulkCreateCalendarPlan_(body) {
         dueDate: task.dueDate,
         workType: task.workType,
         projectId: projectId,
-        assignee: ''
+        assignee: '',
+        createdById: body.createdById || ''
       });
       task.taskId = result.taskId || '';
       return {

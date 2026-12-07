@@ -101,6 +101,11 @@ function cbPrincipal_(session) {
 }
 
 // A refused edit is logged too (who tried, what).
+// Who created it — always from the login, never from what the page sent.
+function cbStampCreator_(body, p) {
+  return Object.assign({}, body || {}, { createdById: (p && p.memberId) || '' });
+}
+
 function cbRequireEdit_(p, action, body) {
   if (!p.canEdit) {
     if (action) cbLog_(p, action, body, 'denied: not PM/COO/CEO');
@@ -126,13 +131,13 @@ function getServiceTypeOptions(session) { cbPrincipal_(session); return getServi
 function getTasksForStatusBoard(session) { cbPrincipal_(session); return getTasksForStatusBoard_(); }
 
 // Day-to-day work (any active Task Hub user). Changes are logged (ActivityLog.js).
-function handleCreateTask(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'create', body, () => handleCreateTask_(body)); }
+function handleCreateTask(session, body) { const p = cbPrincipal_(session); const b = cbStampCreator_(body, p); return cbDo_(p, 'create', b, () => handleCreateTask_(b)); }
 function handleAssign(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'assign', body, () => handleAssign_(body)); }
 function handleRelocate(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'move', body, () => handleRelocate_(body)); }
 function handleUnassignTask(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'returnToPool', body, () => handleUnassignTask_(body)); }
 function handleMarkDone(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'markDone', body, () => handleMarkDone_(body)); }
 function analyzeCalendarImage(session, input) { cbPrincipal_(session); return analyzeCalendarImage_(input); }
-function handleBulkCreateCalendarPlan(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'calendarImport', body, () => handleBulkCreateCalendarPlan_(body)); }
+function handleBulkCreateCalendarPlan(session, body) { const p = cbPrincipal_(session); const b = cbStampCreator_(body, p); return cbDo_(p, 'calendarImport', b, () => handleBulkCreateCalendarPlan_(b)); }
 function pushPostsToContentPlanner(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'pushToPlanner', body, () => pushPostsToContentPlanner_(body)); }
 
 // Edit / delete / settings (PM, COO, CEO)
@@ -181,7 +186,7 @@ function cbHandlePost_(body) {
     if (!cbEdgeKeyOk_(body.agentKey)) return { ok: false, error: 'AUTH_INVALID' };
     if (body.action !== 'createTask') return { ok: false, error: 'FORBIDDEN: edge-production may only create tasks' };
     if (body.assignee) return { ok: false, error: 'FORBIDDEN: edge-production may only create unassigned tasks' };
-    const clean = Object.assign({}, body);
+    const clean = cbStampCreator_(body, null);
     delete clean.agentKey;
     const edge = { memberId: '', nickname: 'edge-production', via: 'edge-production' };
     return cbDo_(edge, route.log, clean, () => route.run(clean));
@@ -189,6 +194,7 @@ function cbHandlePost_(body) {
 
   const clean = Object.assign({}, body);
   delete clean.session;
+  delete clean.createdById;
   let p;
   try {
     p = cbPrincipal_(body.session);
@@ -197,5 +203,6 @@ function cbHandlePost_(body) {
   } catch (e) {
     return { ok: false, error: e.message };
   }
-  return cbDo_(p, route.log, clean, () => route.run(clean));
+  const stamped = cbStampCreator_(clean, p);
+  return cbDo_(p, route.log, stamped, () => route.run(stamped));
 }

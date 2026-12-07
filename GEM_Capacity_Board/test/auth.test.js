@@ -60,10 +60,11 @@ function load(opts) {
   vm.createContext(ctx);
   SERVER_FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
   // Replace every private implementation the endpoints use with a spy.
-  Object.keys(ctx).filter(k => /^(get|handle|analyze|push|bulk|add)[A-Za-z]*_$/.test(k) && typeof ctx[k] === 'function' && k !== 'getHtml_')
-    .forEach(k => { ctx[k] = function () { impl.push(k); return { ok: true, fn: k }; }; });
+  const seen = [];
+  Object.keys(ctx).filter(k => /^(get|handle|analyze|push|bulk|add)[A-Za-z]*_$/.test(k) && typeof ctx[k] === 'function' && k !== 'getHtml_' && (opts.keep || []).indexOf(k) === -1)
+    .forEach(k => { ctx[k] = function (b) { impl.push(k); seen.push(b); return { ok: true, fn: k }; }; });
   const post = b => ctx.doPost({ postData: { contents: JSON.stringify(b) } });
-  return { ctx, calls, impl, post, rows, props, created: () => created };
+  return { ctx, calls, impl, post, rows, props, seen, created: () => created };
 }
 
 function topLevelFunctions(src) {
@@ -234,6 +235,42 @@ test('if the log sheet is broken, the action still works', () => {
   const { ctx, impl } = load({ logBroken: true });
   assert.strictEqual(ctx.handleAssign(PM, { taskName: 'x' }).fn, 'handleAssign_');
   assert.deepStrictEqual(impl, ['handleAssign_']);
+});
+
+test('who created the task comes from the login, never from the page', () => {
+  const env = load({ edge: true });
+  env.ctx.handleCreateTask(PM, { taskName: 'x', createdById: 'fake-id-from-browser' });
+  assert.strictEqual(env.seen[0].createdById, 'm1');
+  env.ctx.handleBulkCreateCalendarPlan(DESIGNER, { items: [], createdById: 'fake' });
+  assert.strictEqual(env.seen[1].createdById, 'm2');
+  env.post({ action: 'createTask', session: DESIGNER, taskName: 'y', createdById: 'fake' });
+  assert.strictEqual(env.seen[2].createdById, 'm2');
+  env.post({ action: 'createTask', agentKey: EDGE_KEY, taskName: 'z', createdById: 'fake' });
+  assert.strictEqual(env.seen[3].createdById, '');
+});
+
+test('Notion task gets "Created By (Hub)"; if Notion refuses it, the task is still created without it', () => {
+  const MEMBER = '3b59dccd-181d-8170-830e-d1557bf1998f';
+  const env = load({ keep: ['handleCreateTask_'] });
+  const posts = [];
+  let refuse = false;
+  env.ctx.notionFetch_ = (ep, method, payload) => {
+    posts.push(JSON.parse(JSON.stringify(payload)));
+    if (refuse && payload.properties['Created By (Hub)']) return { object: 'error', message: 'Created By (Hub) is not a property' };
+    return { id: 'page-' + posts.length };
+  };
+  env.ctx.applyWorkTypeDefaults_ = () => {};
+  env.ctx.getOrCreateBotInboxProjectId_ = () => ({ ok: true, id: 'proj' });
+  let r = env.ctx.handleCreateTask_({ taskName: 'A', projectId: 'proj', createdById: MEMBER });
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(posts[0].properties['Created By (Hub)'], { relation: [{ id: MEMBER }] });
+  r = env.ctx.handleCreateTask_({ taskName: 'B', projectId: 'proj', createdById: 'not an id' });
+  assert.strictEqual(posts[1].properties['Created By (Hub)'], undefined);
+  refuse = true;
+  r = env.ctx.handleCreateTask_({ taskName: 'C', projectId: 'proj', createdById: MEMBER });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(posts.length, 4, 'one retry');
+  assert.strictEqual(posts[3].properties['Created By (Hub)'], undefined);
 });
 
 if (failures) { console.log(failures + ' failing'); process.exit(1); }
