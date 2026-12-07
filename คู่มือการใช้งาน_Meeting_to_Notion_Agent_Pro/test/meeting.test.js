@@ -113,7 +113,7 @@ test('getNotionProjects paginates and sends the Done/Archived filter', () => {
     const mk = i => ({ id: 'id' + i, properties: { 'Project Name': { title: [{ plain_text: 'P' + i }] } } });
     return page === 1 ? { results: [mk(1)], has_more: true, next_cursor: 'c2' } : { results: [mk(2)], has_more: false };
   });
-  const list = ctx.getNotionProjects();
+  const list = ctx.getNotionProjects_();
   assert.strictEqual(list.length, 2);
   assert.strictEqual(calls[1].body.start_cursor, 'c2');
   const f = JSON.stringify(calls[0].body.filter);
@@ -122,7 +122,7 @@ test('getNotionProjects paginates and sends the Done/Archived filter', () => {
 
 test('meetingBootstrap fails loudly when Notion returns no projects (no made-up fallback list)', () => {
   const { ctx } = load(() => ({ object: 'error', message: 'unauthorized' }));
-  const r = ctx.meetingBootstrap();
+  const r = ctx.meetingBootstrap_();
   assert.strictEqual(r.ok, false);
   assert.ok(/Project/.test(r.error));
 });
@@ -132,7 +132,7 @@ test('meetingCreate: new project from template with brand/owner/service type; ta
     if (url.includes('2eb9dccd')) return { results: [{ id: 'b-ais', properties: { Name: { title: [{ plain_text: 'AIS' }] } } }] };
     return { object: 'page', id: 'new-page' };
   });
-  const r = ctx.meetingCreate([{
+  const r = ctx.meetingCreate_([{
     project_name: 'AIS - New', brand: 'AIS', owner: 'PM - ยู้', serviceTypeId: 'st-1', contactIds: ['c-1'], scopeItemIds: ['s-1'],
     deadline: '2026-12-01', _projSyncId: 'ps1',
     sub_tasks: [{ name: 'T1', work_type: 'Content', due_date: '2026-11-20', status: 'Not started', _syncId: 't1', work_by: 'PM - ยู้' }],
@@ -153,7 +153,7 @@ test('meetingCreate: new project from template with brand/owner/service type; ta
 
 test('meetingCreate: existing project reused (no template create); new project without owner refused', () => {
   const { ctx, calls } = load(() => ({ object: 'page', id: 'x' }));
-  const r = ctx.meetingCreate([
+  const r = ctx.meetingCreate_([
     { project_id: 'p-1', project_name: 'Old', sub_tasks: [{ name: 'T', work_type: 'General' }] },
     { project_name: 'No owner', sub_tasks: [{ name: 'U', work_type: 'General' }] },
   ]);
@@ -172,25 +172,25 @@ test('meetingGeminiGenerate_ refuses a truncated or blocked answer, returns a co
 test('meetingUploadFile saves supported files under "Meeting Agent Uploads/_dropped files" and returns the Drive id', () => {
   const { ctx } = load(() => ({}));
   const b64 = Buffer.from('hello').toString('base64');
-  const r = ctx.meetingUploadFile('note.png', 'image/png', b64);
+  const r = ctx.meetingUploadFile_('note.png', 'image/png', b64);
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.id, 'file-note.png');
   const folder = ctx.DriveApp.roots['Meeting Agent Uploads'].kids['_dropped files'];
   assert.strictEqual(folder.files.length, 1);
   assert.strictEqual(folder.files[0].name, 'note.png');
-  assert.strictEqual(ctx.meetingUploadFile('rec.m4a', 'audio/x-m4a', b64).ok, true);
-  assert.strictEqual(ctx.meetingUploadFile('b.pdf', '', b64).ok, false, 'pdf with no mime is not guessed');
+  assert.strictEqual(ctx.meetingUploadFile_('rec.m4a', 'audio/x-m4a', b64).ok, true);
+  assert.strictEqual(ctx.meetingUploadFile_('b.pdf', '', b64).ok, false, 'pdf with no mime is not guessed');
 });
 
 test('meetingUploadFile refuses unsupported types, empty files, oversize files, and cleans the name', () => {
   const { ctx } = load(() => ({}));
   const b64 = Buffer.from('hello').toString('base64');
-  assert.ok(/ไม่รองรับ/.test(ctx.meetingUploadFile('x.exe', 'application/x-msdownload', b64).error));
-  assert.ok(/ไม่รองรับ/.test(ctx.meetingUploadFile('d', 'application/vnd.google-apps.document', b64).error));
-  assert.ok(/ว่างเปล่า/.test(ctx.meetingUploadFile('a.png', 'image/png', '').error));
+  assert.ok(/ไม่รองรับ/.test(ctx.meetingUploadFile_('x.exe', 'application/x-msdownload', b64).error));
+  assert.ok(/ไม่รองรับ/.test(ctx.meetingUploadFile_('d', 'application/vnd.google-apps.document', b64).error));
+  assert.ok(/ว่างเปล่า/.test(ctx.meetingUploadFile_('a.png', 'image/png', '').error));
   const big = Buffer.alloc(9 * 1024 * 1024).toString('base64');
-  assert.ok(/ใหญ่เกิน 8 MB/.test(ctx.meetingUploadFile('big.png', 'image/png', big).error));
-  const r = ctx.meetingUploadFile('../../a:b?.png', 'image/png', b64);
+  assert.ok(/ใหญ่เกิน 8 MB/.test(ctx.meetingUploadFile_('big.png', 'image/png', big).error));
+  const r = ctx.meetingUploadFile_('../../a:b?.png', 'image/png', b64);
   assert.strictEqual(r.name, '.._.._a_b_.png');
   assert.strictEqual(ctx.DriveApp.roots['Meeting Agent Uploads'].kids['_dropped files'].files.length, 1);
 });
