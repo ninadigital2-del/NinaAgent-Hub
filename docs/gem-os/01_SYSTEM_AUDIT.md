@@ -159,6 +159,30 @@
 - ทุกตัว → Notion โดยตรงด้วย `NOTION_API_KEY` ของตัวเอง · Task Hub → Notion ผ่าน `TaskService` เท่านั้น
 - Hub `index.html` → URL ของ GAS ทุกตัว
 
+### 8.9 QT Intelligence & Workflow Templates (ตรวจ 2026-12-07 ตาม Requirements Addendum)
+
+**QT (ใบเสนอราคา) — มีอยู่แล้ว [Confirmed]**
+| ส่วน | อยู่ที่ไหน | ใช้ซ้ำได้ |
+|---|---|---|
+| ข้อมูล QT แยกบรรทัด | Notion **Scope Baseline** (`0e9b74dd…`) — คำอธิบาย DB: "รายการงานที่สัญญากับลูกค้าตามใบเสนอราคา (FlowAccount)" · ฟิลด์: Item, Item Type (Deliverable/Retainer/Service/Ads), QT No., Line No., Quote Name, Quote Date, Client PO, Period, Target Month, Target / เดือน, Target รวม, Platform Target, งานเพิ่ม, Source (Quotation/Manual), Closed (Override), Status/Progress/Alert (formula) | ✅ อ่านอย่างเดียว |
+| อ่าน QT ตามแบรนด์ | Capacity Board `getScopeItemsForBrand(brandId)` — กรอง Service/Ads, ปิดแล้ว, Retainer นอกช่วง; เรียง Retainer ก่อน → QT No. ใหม่→เก่า · Meeting Agent `meetingBrandOptions` ใช้แบบเดียวกัน | ✅ |
+| ผูก QT กับ Project | `createNotionProject(..., scopeItemIds, ...)` → Projects.`Scope Item` relation · UI เลือกได้หลายบรรทัด + "ไม่อยู่ในใบเสนอราคา / ยังไม่มี QT" · ถ้าไม่ผูก → confirm "งานจะไม่ถูกนับเข้าเป้าลูกค้า" | ✅ |
+| ติดตามเป้าเทียบส่งจริง | Scope Baseline views: Retainer Tracker, Scope Gap, งานนอก Scope, Ads Tracker | ✅ (ไม่แตะ) |
+| **ตัวนำ QT จาก FlowAccount เข้า Scope Baseline** | **ไม่พบในโค้ด repo นี้** (อาจเป็น Make scenario / agent ภายนอก) | ❓ ต้องให้ COO ระบุ (Q-QT1) |
+| อ่านไฟล์ QT (PDF) โดยตรง | ไม่พบ — แต่ Capture อ่าน PDF ได้อยู่แล้ว (Gemini) | ใช้เป็นบริบทเท่านั้น ห้ามเขียน Scope Baseline |
+
+**Workflow Templates / SOP — มีอยู่แล้ว [Confirmed]**
+| ส่วน | อยู่ที่ไหน | สถานะ |
+|---|---|---|
+| Service Type DB (`2e89dccd…`) | 11 ประเภท (Campaign Execution, Influencer & KOL, Content / Graphic Design Production, Ads & Performance, Branding & Strategy Planning, Event & Roadshow, Website & Digital Asset, Brand Management, Media Support, E-Commerce Management, Affiliate) — relation `SOPs` | ✅ |
+| Service Type SOPs (`collection://2e69dccd-181d-811f-…`) | 1 SOP ต่อ Service Type · มีหัวข้อ "Core Steps" เป็นขั้นตอนเลขข้อ + "Critical Points" checklist | ⚠️ ส่วนใหญ่ **Draft** (Review 2: Influencer & KOL, Ads & Performance) |
+| Project template ใน Notion | Default "Brand - Project - Descriptor - (Year)" (Client Brief + Graphic Brief + checklist + Tasks view) · "(Clients) - Brand Management (yyyy)" · `createNotionProject` ใช้ `template: default` อยู่แล้ว | ✅ |
+| Project Management Master SOP | GEM SOP Library — Standard Workflow 10 ขั้นตอน "แตก Task ครบทุกขั้นตอน" | ✅ อ้างอิง |
+| Work Type defaults | `WORK_TYPE_DEFAULTS_` (Work By / Task Type / Financial Risk) | ✅ |
+| Task template / dependency engine | **ไม่มี** | — |
+
+**ข้อสรุป:** ไม่ต้องสร้าง QT Reader, Template DB หรือ Workflow Engine ใหม่ — Capture อ่าน Scope Baseline + SOP Core Steps ของ Service Type ที่เลือก แล้วให้ AI เสนอ (ดู D-046/D-047 Proposed)
+
 ### 8.8 Known Limitations
 - `google.script.run` ส่งไฟล์ใหญ่ไม่เสถียร (Meeting Agent จำกัด 8 MB, ใหญ่กว่านั้นใช้ Drive) · GAS ทำงานได้ ≤ 6 นาทีต่อครั้ง
 - Meeting Agent สร้างทุก sub task ลง Production Tasks DB รวมถึง Work Type `General` / `Operation` / `Project Management` ซึ่งอาจเป็นงานติดตาม (ขัด D-002/D-003 — ดู Status C-19)

@@ -8,6 +8,8 @@
 
 | ID | Feature | Phase | Decision | ทำไม/เงื่อนไข | ขนาด |
 |---|---|---|---|---|---|
+| P-09 | **QT → Project ใน Capture** (D-046) | 1 | D-046 | reuse `getScopeItemsForBrand` + `createNotionProject` · ไม่สร้าง QT reader | +1.5–2 วัน |
+| P-10 | **SOP → Task Suggestion ใน Capture** (D-047) | 1 | D-047 | reuse Service Type → SOPs · คุณภาพขึ้นกับ SOP (ส่วนใหญ่ Draft) | +1.5 วัน |
 | P-01 | Access Level + Module Access + Permission Matrix (U-1…U-5) | 1 | D-032 | ต้องมีก่อนเปิดโมดูลใหม่ให้หลายบทบาท | ≈ 2 วัน |
 | P-03 | Cloudflare Queues สำหรับงาน PDF/เสียงยาว; Workers Paid เฉพาะเมื่อ CPU เกิน | 1 | D-035 | Queues ฟรีแล้ว; Paid ขึ้นกับผล POC P-2 | 0.5 วัน |
 | P-05 | Manager triage Inbox (ปัจจุบัน COO คนเดียว) | 1 | ไปกับ D-032 / Q-U4 | ลดคอขวดที่ COO | ≈ 0.5 วัน |
@@ -52,3 +54,5 @@
 | F-31 | Traffic: คิวงานผลิต, urgent insertion (PM ตัดสิน — D-006) | 4 | COO Priority 6 · หลัง D-009 |
 | F-32 | Executive dashboard | 3 | ใช้ข้อมูลจาก F-30 |
 | F-33 | AI recommendation / auto-allocation | 5 | Deferred ตาม D-010 |
+| F-40 | **Workflow Template เต็มรูป** — Task template ต่อ Service Type, ลำดับ/dependency, ตั้ง Due อัตโนมัติจาก Deadline, เรียนรู้จาก Project ที่ปิดแล้ว | 2 | หลัง D-047 ใช้จริง + SOP เป็น Active | ใหญ่ |
+| F-41 | อ่าน QT PDF/FlowAccount ใหม่ → **เสนอ** บรรทัด Scope Baseline ให้คนยืนยัน (ไม่เขียนเอง) | 2 | หลังรู้ตัวนำ QT เดิม (Q-QT1) — ห้ามซ้ำ | กลาง |
