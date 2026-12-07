@@ -680,7 +680,11 @@ function teamAuth_(session, serviceKey, action) {
   if (hit) return JSON.parse(hit);
   const res = callTaskHub_('whoami', {}, { session: session });
   if (res && res.ok && res.data && res.data.me) {
-    const out = { ok: true, via: 'session', nickname: res.data.me.nickname || '' };
+    const me = res.data.me;
+    // Hub per-page access: needs the "planner" tick (admins always; an older
+    // Task Hub without a tools list = no limit).
+    const allowed = me.isAdmin === true || !Array.isArray(me.tools) || me.tools.indexOf('planner') !== -1;
+    const out = allowed ? { ok: true, via: 'session', nickname: me.nickname || '' } : { ok: false, error: 'AUTH_NO_ACCESS' };
     cache.put(key, JSON.stringify(out), TEAM_AUTH_CACHE_SEC);
     return out;
   }

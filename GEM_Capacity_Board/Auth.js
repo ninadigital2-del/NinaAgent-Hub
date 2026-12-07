@@ -79,7 +79,7 @@ function cbPrincipal_(session) {
   const cache = CacheService.getScriptCache();
   const key = 'cbauth:' + cbSha256Hex_(session);
   const hit = cache.get(key);
-  if (hit) return JSON.parse(hit);
+  if (hit) return cbRequireAnyTool_(JSON.parse(hit));
 
   const res = cbCallTaskHub_('whoami', { session: session });
   if (res && res.ok && res.data && res.data.me) {
@@ -89,8 +89,11 @@ function cbPrincipal_(session) {
       memberId: me.memberId || '',
       nickname: me.nickname || '',
       canEdit: me.isAdmin === true || roles.some(r => CB_EDIT_ROLES.indexOf(r) !== -1),
+      // Hub per-page access ticks; null = admin or an older Task Hub (no limit).
+      tools: me.isAdmin === true || !Array.isArray(me.tools) ? null : me.tools,
     };
     cache.put(key, JSON.stringify(p), CB_AUTH_CACHE_SEC);
+    cbRequireAnyTool_(p);
     return p;
   }
   const code = res && res.error && res.error.code;
@@ -98,6 +101,23 @@ function cbPrincipal_(session) {
     throw cbAuthError_('AUTH_INVALID', 'การเข้าสู่ระบบหมดอายุ หรือบัญชีนี้ยังไม่มีสิทธิ์ใช้งาน กรุณาเข้าสู่ระบบ Task Hub ใหม่');
   }
   throw cbAuthError_('AUTH_UNAVAILABLE', 'ตรวจสอบการเข้าสู่ระบบไม่ได้ชั่วคราว กรุณาลองใหม่');
+}
+
+// Per-page access (Hub → จัดการผู้ใช้ → สิทธิ์เข้าหน้า). This project serves
+// two Hub pages: "capacity" (the board) and "statusboard" (PM Task Status
+// Board). Shared look-ups (brands, projects...) need either tick.
+function cbHasTool_(p, toolId) { return !p.tools || p.tools.indexOf(toolId) !== -1; }
+
+function cbRequireAnyTool_(p) {
+  if (cbHasTool_(p, 'capacity') || cbHasTool_(p, 'statusboard')) return p;
+  throw cbAuthError_('AUTH_NO_ACCESS', 'บัญชีนี้ยังไม่มีสิทธิ์ใช้หน้านี้ — ติดต่อผู้ดูแลระบบ');
+}
+
+function cbRequireTool_(p, toolId) {
+  if (cbHasTool_(p, toolId)) return p;
+  throw cbAuthError_('AUTH_NO_ACCESS', toolId === 'statusboard'
+    ? 'บัญชีนี้ยังไม่มีสิทธิ์ใช้ PM Task Status Board — ติดต่อผู้ดูแลระบบ'
+    : 'บัญชีนี้ยังไม่มีสิทธิ์ใช้ Capacity Board — ติดต่อผู้ดูแลระบบ');
 }
 
 // A refused edit is logged too (who tried, what).
@@ -121,37 +141,37 @@ function cbRequireEdit_(p, action, body) {
 function cbWhoami(session) { const p = cbPrincipal_(session); return { nickname: p.nickname, canEdit: p.canEdit }; }
 
 // Reads (any active Task Hub user)
-function getAllData(session) { cbPrincipal_(session); return getAllData_(); }
+function getAllData(session) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return getAllData_(); }
 function getNotionBrands(session) { cbPrincipal_(session); return getNotionBrands_(); }
 function getNotionProjects(session) { cbPrincipal_(session); return getNotionProjects_(); }
 function getProjectOwnerOptions(session) { cbPrincipal_(session); return getProjectOwnerOptions_(); }
 function getContactsForBrand(session, brandId) { cbPrincipal_(session); return getContactsForBrand_(brandId); }
 function getScopeItemsForBrand(session, brandId) { cbPrincipal_(session); return getScopeItemsForBrand_(brandId); }
 function getServiceTypeOptions(session) { cbPrincipal_(session); return getServiceTypeOptions_(); }
-function getTasksForStatusBoard(session) { cbPrincipal_(session); return getTasksForStatusBoard_(); }
+function getTasksForStatusBoard(session) { cbRequireTool_(cbPrincipal_(session), 'statusboard'); return getTasksForStatusBoard_(); }
 
 // Day-to-day work (any active Task Hub user). Changes are logged (ActivityLog.js).
-function handleCreateTask(session, body) { const p = cbPrincipal_(session); const b = cbStampCreator_(body, p); return cbDo_(p, 'create', b, () => handleCreateTask_(b)); }
-function handleAssign(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'assign', body, () => handleAssign_(body)); }
-function handleRelocate(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'move', body, () => handleRelocate_(body)); }
-function handleUnassignTask(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'returnToPool', body, () => handleUnassignTask_(body)); }
-function handleMarkDone(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'markDone', body, () => handleMarkDone_(body)); }
-function analyzeCalendarImage(session, input) { cbPrincipal_(session); return analyzeCalendarImage_(input); }
-function handleBulkCreateCalendarPlan(session, body) { const p = cbPrincipal_(session); const b = cbStampCreator_(body, p); return cbDo_(p, 'calendarImport', b, () => handleBulkCreateCalendarPlan_(b)); }
-function pushPostsToContentPlanner(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'pushToPlanner', body, () => pushPostsToContentPlanner_(body)); }
+function handleCreateTask(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); const b = cbStampCreator_(body, p); return cbDo_(p, 'create', b, () => handleCreateTask_(b)); }
+function handleAssign(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbDo_(p, 'assign', body, () => handleAssign_(body)); }
+function handleRelocate(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbDo_(p, 'move', body, () => handleRelocate_(body)); }
+function handleUnassignTask(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbDo_(p, 'returnToPool', body, () => handleUnassignTask_(body)); }
+function handleMarkDone(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbDo_(p, 'markDone', body, () => handleMarkDone_(body)); }
+function analyzeCalendarImage(session, input) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return analyzeCalendarImage_(input); }
+function handleBulkCreateCalendarPlan(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); const b = cbStampCreator_(body, p); return cbDo_(p, 'calendarImport', b, () => handleBulkCreateCalendarPlan_(b)); }
+function pushPostsToContentPlanner(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbDo_(p, 'pushToPlanner', body, () => pushPostsToContentPlanner_(body)); }
 
 // Edit / delete / settings (PM, COO, CEO)
-function handleEditTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditTask_(body)); }
-function handleEditNotionTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditNotionTask_(body)); }
-function handleDeleteTaskPermanently(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteTaskPermanently_(body)); }
-function handleDeleteNotionTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteNotionTask_(body)); }
+function handleEditTask(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditTask_(body)); }
+function handleEditNotionTask(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditNotionTask_(body)); }
+function handleDeleteTaskPermanently(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteTaskPermanently_(body)); }
+function handleDeleteNotionTask(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteNotionTask_(body)); }
 function bulkUpdateStatus(session, pageIds, newStatus) {
-  const p = cbPrincipal_(session);
+  const p = cbRequireTool_(cbPrincipal_(session), 'statusboard');
   const body = { pageIds: pageIds, newStatus: newStatus };
   cbRequireEdit_(p, 'bulkStatus', body);
   return cbDo_(p, 'bulkStatus', body, () => bulkUpdateStatus_(pageIds, newStatus));
 }
-function addSetting(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'addOption', body); return cbDo_(p, 'addOption', body, () => addDropdownSetting_(body && body.type, body && body.newValue)); }
+function addSetting(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'addOption', body); return cbDo_(p, 'addOption', body, () => addDropdownSetting_(body && body.type, body && body.newValue)); }
 
 // ---------- doPost (JSON API) ----------
 // Same rules as the page. body.session = Task Hub session, or
@@ -197,7 +217,7 @@ function cbHandlePost_(body) {
   delete clean.createdById;
   let p;
   try {
-    p = cbPrincipal_(body.session);
+    p = cbRequireTool_(cbPrincipal_(body.session), 'capacity');
     p = Object.assign({}, p, { via: 'api' });
     if (route.edit) cbRequireEdit_(p, route.log, clean);
   } catch (e) {

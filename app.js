@@ -171,7 +171,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // for it with postMessage; we answer only a frame that sits inside the
 // tool iframe we opened, or inside a tab we opened for it on mobile.
 const SESSION_TOOL_URLS = [
-    'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec'
+    'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec', // Capacity Board
+    'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec' // Meeting Agent
 ];
 const sessionToolTabs = [];
 function isSessionTool(url) {
@@ -211,6 +212,13 @@ function syncAdminMenu() {
     let session = null;
     try { session = localStorage.getItem('th_session'); } catch (err) { session = null; }
     group.classList.toggle('menu-hidden', !(session && me && me.isAdmin === true));
+    // Per-page access (จัดการผู้ใช้ → สิทธิ์เข้าหน้า): hide tools this person
+    // has no tick for. Not signed in, admin, or an old login without a tools
+    // list = show everything (the tools themselves still check on the server).
+    const limit = !!(session && me && me.isAdmin !== true && Array.isArray(me.tools));
+    document.querySelectorAll('[data-tool]').forEach((node) => {
+        node.classList.toggle('access-hidden', limit && me.tools.indexOf(node.getAttribute('data-tool')) === -1);
+    });
 }
 syncAdminMenu();
 window.addEventListener('storage', (e) => { if (e.key === 'th_me' || e.key === 'th_session' || e.key === null) syncAdminMenu(); });

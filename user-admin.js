@@ -17,7 +17,7 @@
   }
 
   var STATUS_LABELS = { ok: 'ใช้งานได้', noEmail: 'ยังไม่มีอีเมล login', notPilot: 'ยังไม่อยู่ในรายชื่อทดลอง', inactive: 'ปิดใช้งานใน Notion' };
-  var state = { data: null, filter: 'active', q: '' };
+  var state = { data: null, filter: 'active', q: '', tab: 'emails', access: null, accessQ: '' };
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, attrs, kids) {
@@ -205,12 +205,150 @@
     });
   }
 
+  // ---------- tabs ----------
+  function showTab(name) {
+    state.tab = name;
+    document.querySelectorAll('.ua-tabs .tab').forEach(function (t) {
+      var on = t.getAttribute('data-tab') === name;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    ['emails', 'access', 'roles'].forEach(function (n) { $('tab-' + n).hidden = n !== name; });
+    if (name !== 'emails' && !state.access) loadAccess();
+    else if (name !== 'emails') renderAccess();
+  }
+
+  // ---------- per-page access ----------
+  function loadingBox(box) {
+    clear(box).appendChild(el('div', { class: 'ua-loading' }, [el('span', { class: 'spinner' }), ' กำลังโหลด...']));
+  }
+
+  function loadAccess(btn) {
+    var restore = busy(btn, 'กำลังโหลด...');
+    if (!state.access) { loadingBox($('accessBox')); loadingBox($('rolesBox')); }
+    return api('adminGetAccess').then(function (res) {
+      restore();
+      if (!res.ok) {
+        var msg = el('div', { class: 'ua-empty', text: res.error.message });
+        clear($('accessBox')).appendChild(msg);
+        clear($('rolesBox')).appendChild(msg.cloneNode(true));
+        toast(res.error.message, true);
+        return false;
+      }
+      state.access = res.data;
+      renderAccess();
+      if (btn) toast('โหลดสิทธิ์ล่าสุดแล้ว');
+      return true;
+    });
+  }
+
+  function toolHead(t) {
+    return el('th', { scope: 'col' }, [t.name, t.guard === 'server'
+      ? el('small', { class: 'lock', text: '🔒 ตรวจที่ server' })
+      : el('small', { class: 'eye', text: '👁 ซ่อนเมนู' })]);
+  }
+
+  function renderAccess() {
+    var a = state.access;
+    if (!a) return;
+    renderMembers(a);
+    renderRoles(a);
+  }
+
+  function renderMembers(a) {
+    var q = state.accessQ.trim().toLowerCase();
+    var head = el('tr', {}, [el('th', { class: 'mxwho', scope: 'col', text: 'สมาชิก' })].concat(a.tools.map(toolHead)));
+    var rows = a.members.filter(function (m) {
+      if (!q) return true;
+      return [m.nickname].concat(m.roles || []).some(function (x) { return String(x || '').toLowerCase().indexOf(q) !== -1; });
+    }).map(function (m) {
+      var who = el('td', { class: 'mxwho' }, [m.nickname || '(ไม่มีชื่อ)',
+        el('small', { text: m.isAdmin ? 'ผู้ดูแลระบบ' : ((m.roles || []).join(', ') || 'ยังไม่มี Role') })]);
+      if (m.isAdmin) return el('tr', {}, [who, el('td', { class: 'all', colspan: String(a.tools.length), text: '✓ ทุกหน้า (ผู้ดูแลระบบ)' })]);
+      return el('tr', {}, [who].concat(a.tools.map(function (t) { return memberCell(m, t); })));
+    });
+    var box = clear($('accessBox'));
+    if (!rows.length) { box.appendChild(el('div', { class: 'ua-empty', text: 'ไม่พบรายชื่อที่ตรงกับเงื่อนไข' })); return; }
+    box.appendChild(el('div', { class: 'mx-wrap' }, [el('table', { class: 'mx' }, [el('thead', {}, [head]), el('tbody', {}, rows)])]));
+  }
+
+  function memberCell(m, t) {
+    var c = m.cells[t.id] || { allowed: false, override: false };
+    var td = el('td', { class: 'c' + (c.override ? ' ov' : ' dim') });
+    var box = el('input', { type: 'checkbox', 'aria-label': (m.nickname || '') + ' — ' + t.name });
+    box.checked = !!c.allowed;
+    td.title = c.override ? 'ตั้งเฉพาะคน (ค่าตาม Role = ' + (c.byRole ? 'เห็น' : 'ไม่เห็น') + ')' : 'ได้จาก Role';
+    box.addEventListener('change', function () {
+      // Ticking it back to what the role gives = no special setting any more.
+      var want = box.checked;
+      var byRole = c.override ? !!c.byRole : !!c.allowed;
+      saveCell(td, 'adminSetMemberAccess', { memberId: m.id, toolId: t.id, allowed: want === byRole ? null : want },
+        (want ? 'ให้ ' : 'ปิด ') + t.name + (want ? ' กับ ' : ' ของ ') + m.nickname, function () { box.checked = !want; });
+    });
+    td.appendChild(el('label', {}, [box]));
+    if (c.override) {
+      var rs = el('button', { class: 'rs', type: 'button', title: 'กลับไปใช้ค่าตาม Role', 'aria-label': 'กลับไปใช้ค่าตาม Role — ' + m.nickname + ' ' + t.name, text: '↺' });
+      rs.addEventListener('click', function () {
+        saveCell(td, 'adminSetMemberAccess', { memberId: m.id, toolId: t.id, allowed: null }, m.nickname + ' · ' + t.name + ' กลับไปใช้ค่าตาม Role');
+      });
+      td.appendChild(rs);
+    }
+    return td;
+  }
+
+  function renderRoles(a) {
+    var head = el('tr', {}, [el('th', { class: 'mxwho', scope: 'col', text: 'Role' })].concat(a.tools.map(toolHead)));
+    var rows = a.roles.map(function (r) {
+      return el('tr', {}, [el('td', { class: 'mxwho' }, [r.role])].concat(a.tools.map(function (t) {
+        var c = r.cells[t.id] || { allowed: false, source: 'default' };
+        var td = el('td', { class: 'c' });
+        var box = el('input', { type: 'checkbox', 'aria-label': r.role + ' — ' + t.name });
+        box.checked = !!c.allowed;
+        box.addEventListener('change', function () {
+          var want = box.checked;
+          saveCell(td, 'adminSetRoleAccess', { role: r.role, toolId: t.id, allowed: want },
+            'Role ' + r.role + ': ' + (want ? 'เห็น ' : 'ไม่เห็น ') + t.name, function () { box.checked = !want; });
+        });
+        td.appendChild(el('label', {}, [box]));
+        if (c.source === 'default') td.appendChild(el('span', { class: 'mx-src', text: 'ค่าเริ่มต้น' }));
+        return td;
+      })));
+    });
+    clear($('rolesBox')).appendChild(el('div', { class: 'mx-wrap' }, [el('table', { class: 'mx' }, [el('thead', {}, [head]), el('tbody', {}, rows)])]));
+  }
+
+  // Save one tick: spinner in the cell, all ticks locked, toast, then reload
+  // the table (a Role change moves many people at once).
+  var saving = false;
+  function saveCell(td, action, data, label, undo) {
+    if (saving) { if (undo) undo(); toast('กำลังบันทึกรายการก่อนหน้า รอสักครู่', true); return; }
+    saving = true;
+    td.classList.add('is-busy');
+    td.appendChild(el('span', { class: 'spinner', 'aria-label': 'กำลังบันทึก...' }));
+    document.querySelectorAll('.mx input, .mx .rs').forEach(function (n) { n.disabled = true; });
+    api(action, data).then(function (res) {
+      if (!res.ok) {
+        saving = false;
+        if (undo) undo();
+        toast(res.error.message, true);
+        renderAccess();
+        return;
+      }
+      return loadAccess().then(function () {
+        saving = false;
+        toast('บันทึกแล้ว — ' + label);
+      });
+    });
+  }
+
   // ---------- start ----------
   document.addEventListener('DOMContentLoaded', function () {
     $('envBadge').hidden = ENV !== 'staging';
     var m = me();
     if (m && m.nickname) $('meName').textContent = m.nickname;
-    $('reloadBtn').addEventListener('click', function () { load($('reloadBtn')); });
+    $('reloadBtn').addEventListener('click', function () { if (state.tab === 'emails') load($('reloadBtn')); else loadAccess($('reloadBtn')); });
+    document.querySelectorAll('.ua-tabs .tab').forEach(function (t) { t.addEventListener('click', function () { showTab(t.getAttribute('data-tab')); }); });
+    $('accessQ').addEventListener('input', function () { state.accessQ = this.value; if (state.access) renderMembers(state.access); });
     $('q').addEventListener('input', function () { state.q = this.value; if (state.data) render(); });
     $('statusFilter').addEventListener('change', function () { state.filter = this.value; if (state.data) render(); });
     if (!session()) { gate('UNAUTHENTICATED'); return; }

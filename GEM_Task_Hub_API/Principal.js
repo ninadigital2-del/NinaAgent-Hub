@@ -91,7 +91,8 @@ var Principal = (function () {
     });
     var admin = isAdmin(memberId);
     if (admin) Object.keys(cfg.PERMISSIONS).forEach(function (p) { perms[p] = true; });
-    return { memberId: m.id, nickname: m.nickname, email: m.email, roles: m.roles, permissions: perms, isAdmin: admin };
+    return { memberId: m.id, nickname: m.nickname, email: m.email, roles: m.roles, permissions: perms, isAdmin: admin,
+      tools: Access.toolsFor(m, admin) };
   }
 
   return { resolve: resolve, getMember: getMember, invalidate: invalidate, findActiveByEmail: findActiveByEmail,

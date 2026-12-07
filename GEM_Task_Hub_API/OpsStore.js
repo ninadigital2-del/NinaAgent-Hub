@@ -16,7 +16,10 @@ var OPS_TABS = {
   Activity:  ['ts', 'taskId', 'pageId', 'actorId', 'action', 'changedFields', 'before', 'after'],
   Reminder:  ['ts', 'taskId', 'type', 'recipientId', 'channel', 'deliveryStatus'],
   Error:     ['ts', 'component', 'action', 'code', 'message', 'retryCount', 'resolution'],
-  Config:    ['key', 'value', 'note']
+  Config:    ['key', 'value', 'note'],
+  // Who may open which Hub tool (Access.js): per role, then per member.
+  AccessRoles:   ['role', 'toolId', 'allowed', 'updatedBy', 'updatedAt'],
+  AccessMembers: ['memberId', 'toolId', 'allowed', 'updatedBy', 'updatedAt']
 };
 
 var OpsStore = (function () {

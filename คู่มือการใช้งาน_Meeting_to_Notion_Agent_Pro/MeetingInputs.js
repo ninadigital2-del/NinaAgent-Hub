@@ -75,7 +75,7 @@ const MEETING_DROP_FOLDER = '_dropped files';
  * Only the input types this agent can read are accepted, and only up to MEETING_MAX_DROP_BYTES.
  * @return {{ok:boolean, id?:string, name?:string, error?:string}}
  */
-function meetingUploadFile(name, mime, base64) {
+function meetingUploadFile_(name, mime, base64) {
   try {
     name = String(name || '').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
     if (!name) return { ok: false, error: 'ไฟล์ไม่มีชื่อ' };
@@ -103,7 +103,7 @@ function meetingUploadFile(name, mime, base64) {
  * Server entry the page calls once per source file.
  * @return {{ok:boolean, name?:string, kind?:string, label?:string, text?:string, error?:string}}
  */
-function meetingConvertDriveFile(ref) {
+function meetingConvertDriveFile_(ref) {
   try {
     const id = meetingExtractDriveId_(ref);
     if (!id) return { ok: false, error: 'ลิงก์หรือ ID ไฟล์ Drive ไม่ถูกต้อง' };

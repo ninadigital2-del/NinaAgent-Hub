@@ -12,7 +12,7 @@ function test(name, fn) {
   catch (err) { failures++; console.log('  FAIL - ' + name); console.log('    ' + (err.stack || err.message)); }
 }
 
-const GOOD = 'g'.repeat(48);
+const GOOD = 'g'.repeat(48), NO_TICK = 'n'.repeat(48), TICKED = 't'.repeat(48);
 function env(opts) {
   opts = opts || {};
   const { context } = loadCodeGs([]);
@@ -26,7 +26,10 @@ function env(opts) {
   context.UrlFetchApp = { fetch(url, o) {
     const body = JSON.parse(o.payload); calls.push(body);
     let out;
-    if (body.action === 'whoami') out = body.session === GOOD ? { ok: true, data: { me: { nickname: 'ชัย' } } } : { ok: false, error: { code: 'UNAUTHENTICATED' } };
+    if (body.action === 'whoami') out = body.session === GOOD ? { ok: true, data: { me: { nickname: 'ชัย' } } }
+      : body.session === NO_TICK ? { ok: true, data: { me: { nickname: 'เอ็น', tools: ['taskhub'] } } }
+      : body.session === TICKED ? { ok: true, data: { me: { nickname: 'ที', tools: ['planner'] } } }
+      : { ok: false, error: { code: 'UNAUTHENTICATED' } };
     else if (body.action === 'brandTasks') out = { ok: true, data: { brandFound: true, tasks: [{ taskId: 'GEM-1', subject: body.data.clientOnly ? 'client' : 'team' }] } };
     return { getContentText: () => JSON.stringify(out) };
   } };
@@ -100,4 +103,12 @@ test('setupTaskHubLink keeps the key in Script Properties and returns only its h
 });
 
 console.log('');
+test('per-page tick: without "planner" the team side is refused; with it, it works', () => {
+  const { post, context } = env();
+  assert.strictEqual(post({ action: 'list', session: NO_TICK }).error, 'AUTH_NO_ACCESS');
+  assert.strictEqual(post({ action: 'create', session: NO_TICK, data: { Title: 'x' } }).error, 'AUTH_NO_ACCESS');
+  assert.strictEqual(context.getContentSheet().getLastRow(), 1);
+  assert.strictEqual(post({ action: 'list', session: TICKED }).success, true);
+});
+
 if (failures) { console.log(failures + ' test(s) failed.'); process.exit(1); } else console.log('All tests passed.');

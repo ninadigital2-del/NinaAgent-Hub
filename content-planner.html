@@ -827,7 +827,7 @@ async function loadFromApi(){
         return false;
       }
       // Not logged in / login expired / not set up: retrying won't help.
-      if (/^AUTH_(REQUIRED|INVALID|NOT_CONFIGURED)$/.test(err.message)) { teamAuthError = err.message; return false; }
+      if (/^AUTH_(REQUIRED|INVALID|NOT_CONFIGURED|NO_ACCESS)$/.test(err.message)) { teamAuthError = err.message; return false; }
       console.error(`Failed to load from API (attempt ${attempt}/${attempts}):`, err);
       if (attempt < attempts) await sleep(1500 * attempt);
     }
@@ -2364,6 +2364,7 @@ function applyApiLoadResult(ok){
 const TEAM_GATE_TEXT = {
   AUTH_REQUIRED: ['เข้าสู่ระบบก่อนใช้งาน', 'Content Planner ใช้บัญชีเดียวกับ GEM Task Hub — เข้าสู่ระบบที่ Task Hub ครั้งเดียว แล้วหน้านี้จะโหลดเอง'],
   AUTH_INVALID: ['การเข้าสู่ระบบหมดอายุ หรือบัญชีนี้ยังไม่มีสิทธิ์', 'เข้าสู่ระบบที่ GEM Task Hub ใหม่อีกครั้ง (ใช้ได้เฉพาะคนในรายชื่อผู้ทดลองใช้ Task Hub)'],
+  AUTH_NO_ACCESS: ['บัญชีนี้ยังไม่มีสิทธิ์ใช้ Content Planner', 'ให้ผู้ดูแลระบบติ๊กสิทธิ์ Content Planner ที่หน้า "จัดการผู้ใช้ → สิทธิ์เข้าหน้า" ใน NinaAgent Hub (มีผลภายใน 5 นาที)'],
   AUTH_NOT_CONFIGURED: ['ระบบยังตั้งค่าไม่ครบ', 'ผู้ดูแลต้องใส่ TASK_HUB_API_URL ใน Script Properties ของ Content Planner'],
 };
 function showTeamLoginGate(code){

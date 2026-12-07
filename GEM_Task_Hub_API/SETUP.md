@@ -108,3 +108,16 @@ GEM_Task_Hub_API/test/run-all.sh
 ```bash
 node GEM_Task_Hub_API/test/e2e.browser.js
 ```
+
+## สิทธิ์เข้าหน้า (per-page access)
+
+หน้า **จัดการผู้ใช้** มี 3 แท็บ: อีเมล login · สิทธิ์เข้าหน้า (รายคน) · ค่าเริ่มต้นตาม Role
+
+- ค่าเริ่มต้น: ทุกคนเห็นทุกหน้า ยกเว้น **Meeting Agent = PM / COO / CEO** · ผู้ดูแลระบบเห็นทุกหน้าเสมอ
+- เก็บใน Ops sheet แท็บ `AccessRoles` และ `AccessMembers` (ระบบสร้างให้เอง) — ห้ามแก้ในชีทตรงๆ ให้แก้ผ่านหน้าเว็บ
+- มีผลภายใน 5 นาที (แคช) · ทุกการเปลี่ยนเขียนลง activity log (`admin.accessRole`, `admin.accessMember`)
+- 🔒 ตรวจที่ server จริง: Task Hub, Capacity Board, PM Status Board, Meeting Agent, Content Planner
+- 👁 ซ่อนเมนูอย่างเดียว: GEM คิวงาน, Content Performance
+
+### Meeting Agent (SEC-4)
+Script Properties ของ Meeting Agent ต้องมี `TASK_HUB_API_URL` = URL /exec ของ Task Hub (ตัวเดียวกับที่ Capacity Board ใช้) แล้ว re-paste ไฟล์ `Auth.js`, `AuthClient.html`, `Code.js`, `Index.html`, `MeetingAnalyze.js`, `MeetingInputs.js`, `CapacityStandards.js` และ Deploy → Manage deployments → Edit → New version (URL เดิม)

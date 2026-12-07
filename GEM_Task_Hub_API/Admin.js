@@ -6,7 +6,7 @@
 // there. Session users only — agent keys can never call these actions.
 // ============================================================
 
-var ADMIN_ACTIONS = ['adminListUsers', 'adminAddLogin', 'adminRemoveLogin'];
+var ADMIN_ACTIONS = ['adminListUsers', 'adminAddLogin', 'adminRemoveLogin', 'adminGetAccess', 'adminSetRoleAccess', 'adminSetMemberAccess'];
 
 var Admin = (function () {
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -121,6 +121,9 @@ var Admin = (function () {
     if (req.action === 'adminListUsers') return listUsers();
     if (req.action === 'adminAddLogin') return addLogin(p, req.data);
     if (req.action === 'adminRemoveLogin') return removeLogin(p, req.data);
+    if (req.action === 'adminGetAccess') return Access.matrix(allMembers());
+    if (req.action === 'adminSetRoleAccess') return withLock(function () { return Access.setRole(p.memberId, req.data.role, req.data.toolId, req.data.allowed); });
+    if (req.action === 'adminSetMemberAccess') return withLock(function () { return Access.setMember(p.memberId, req.data.memberId, req.data.toolId, req.data.allowed === undefined ? null : req.data.allowed); });
     throw apiError('VALIDATION', 'unknown action');
   }
 

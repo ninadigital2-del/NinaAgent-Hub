@@ -958,8 +958,22 @@
     });
   }
 
+  // Logged in, but the admin has not ticked Task Hub for this person
+  // (me.tools comes from the central access list; old logins have none).
+  function noAccess(me) {
+    return !!me && !me.isAdmin && Array.isArray(me.tools) && me.tools.indexOf('taskhub') === -1;
+  }
+
+  function showNoAccess() {
+    $('mainView').hidden = true; $('userArea').hidden = false; $('loginView').hidden = false;
+    $('meName').textContent = state.me ? state.me.nickname : '';
+    clear($('gsiButton'));
+    $('loginMsg').textContent = 'บัญชีนี้ยังไม่มีสิทธิ์ใช้ Task Hub — ติดต่อผู้ดูแลระบบให้ติ๊กสิทธิ์ที่หน้า "จัดการผู้ใช้"';
+  }
+
   function start() {
     state.me = store.get('me');
+    if (noAccess(state.me)) { showNoAccess(); return; }
     $('loginView').hidden = true; $('mainView').hidden = false; $('userArea').hidden = false;
     $('meName').textContent = state.me ? state.me.nickname : '';
     state.view = initialView();
