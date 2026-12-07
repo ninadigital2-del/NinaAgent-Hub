@@ -32,6 +32,9 @@ function handleRequest_(e) {
     if (Admin.isKnown(req.action)) return ok(Admin.handle(Auth.authenticate(req), req));
     if (!TaskService.isKnown(req.action)) throw apiError('VALIDATION', 'unknown action');
     var p = Auth.authenticate(req);
+    // People need the Task Hub tick (Access.js); whoami stays open because
+    // the other tools use it to read a person's ticks.
+    if (p.via === 'session' && req.action !== 'whoami' && !Access.can(p, 'taskhub')) throw apiError('FORBIDDEN', 'บัญชีนี้ไม่มีสิทธิ์ใช้ Task Hub — ติดต่อผู้ดูแลระบบ');
     var out = TaskService.handle(p, req);
     var warnings = (out && out.warnings) || [];
     if (out && out.warnings) delete out.warnings;
