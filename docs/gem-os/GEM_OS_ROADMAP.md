@@ -41,7 +41,7 @@ Review gates (Brief): Discovery → Scope → Data → Workflow → Pilot → Tr
 | # | งาน | ที่ | วัน | สถานะ |
 |---|---|---|---|---|
 | A-1 | Delegate agent key (`actAs`) + source `LINE` + tests (ใช้ตอนทำ LINE) | GAS | 1 | ✅ (code; ยังไม่ re-paste) |
-| S-0 | Capacity Board: ทุก action ต้องมี Task Hub session (Active) · ลบ/แก้ = PM/COO · scoped key `edge-production` สร้างได้เฉพาะงานรอ assign · ฟีเจอร์เดิมเหมือนเดิม | GAS (Capacity Board) | 1 | 🟡 โค้ดเสร็จ รอ re-paste |
+| S-0 | Capacity Board: ทุก action ต้องมี Task Hub session (Active) · ลบ/แก้ = PM/COO · scoped key `edge-production` สร้างได้เฉพาะงานรอ assign · ฟีเจอร์เดิมเหมือนเดิม | GAS (Capacity Board) | 1 | ✅ เสร็จ 2026-12-07 |
 | S-1 | `gem-edge` skeleton: routing, `auth/` (`whoami` + cache), CORS, rate limit, D1 migrations, staging/prod config | Worker | 1.5 | ⬜ |
 
 ### 2.4 Workstream A — Intelligent Work Capture (Web-first) ≈ 10 วัน + LINE 3 วัน
@@ -135,7 +135,7 @@ B-6 Permission Matrix ─► U-2, U-3, U-5
 | ก่อน S-1 | Cloudflare account ของบริษัท (อีเมลกลาง + 2FA + admin สำรอง) · อนุญาตให้ session เข้า `api.cloudflare.com` หรือ COO deploy เองตามคู่มือ |
 | ก่อน L-1 | LINE OA ใหม่ + Messaging API channel แยก staging/production → secret/token ใส่ Cloudflare Secrets |
 | ก่อน C-1 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert 300 บาท |
-| หลัง S-0 | Re-paste Apps Script ของ Capacity Board + ใส่ hash ของ `edge-production` |
+| หลัง S-0 | ✅ Re-paste Capacity Board แล้ว · ใส่ hash ของ `edge-production` เมื่อเริ่มใช้ Edge |
 | ก่อน pilot | เลือกผู้ทดสอบ 3–5 คน (iPhone ≥ 2, Android ≥ 1) · ส่ง PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า |
 | ก่อน LINE | Re-paste Task Hub API (มี A-1) + เพิ่ม hash ของ `edge-line` ใน `AGENT_KEYS` |
 | ก่อน Web Push | VAPID key pair (private → Cloudflare Secrets) · Re-paste (W-3) · เพิ่ม hash ของ `edge-notify` |
