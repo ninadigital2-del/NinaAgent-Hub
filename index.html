@@ -10,7 +10,7 @@
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=15">
+    <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
     <!-- Background Animation Elements -->
@@ -60,8 +60,6 @@
             </div>
             
             <div class="sidebar-scroll">
-                <!-- Sign in / who is signed in (hub-auth.js). Same login as Task Hub. -->
-                <div id="hub-account" class="hub-account" aria-live="polite"></div>
                 <nav class="sidebar-nav">
                     <div class="nav-group">
                         <div class="nav-label">หน้าหลัก</div>
@@ -124,11 +122,10 @@
                 </nav>
             </div>
             
-            <div class="sidebar-footer">
-                <div class="time-widget" id="clock">
-                    --:--:--
-                </div>
-                <p>NinaAgent Hub © 2026</p>
+            <!-- Account, pinned at the bottom (does not scroll with the menu).
+                 Sign in / who is signed in (hub-auth.js). Same login as Task Hub. -->
+            <div class="sidebar-footer sidebar-account">
+                <div id="hub-account" class="hub-account" aria-live="polite"></div>
             </div>
         </aside>
 
@@ -406,7 +403,7 @@
     <!-- JS -->
     <script src="app.js?v=16"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script src="hub-auth.js?v=1"></script>
+    <script src="hub-auth.js?v=2"></script>
     <script>
         // Trigger page load log
         fetch('https://script.google.com/macros/s/AKfycby01Vt8mWPbziblEgfQb0sexWqrkEm9cIiFR810UVxCJF26SPXJDOkx11aT0Ezo4u9h/exec', {
