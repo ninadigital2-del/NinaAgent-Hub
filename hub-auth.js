@@ -59,21 +59,23 @@
     if (get('session') && me) {
       box.className = 'hub-account signed-in';
       var role = (me.roles || []).join(', ');
-      var out = el('button', { class: 'hub-account-btn', type: 'button', text: 'ออกจากระบบ', onclick: logout });
+      var name = me.nickname || 'ผู้ใช้';
+      var out = el('button', { class: 'hub-logout', type: 'button', title: 'ออกจากระบบ', 'aria-label': 'ออกจากระบบ', onclick: logout },
+        [el('i', { class: 'fa-solid fa-arrow-right-from-bracket', 'aria-hidden': 'true' })]);
       box.appendChild(el('div', { class: 'hub-account-row' }, [
-        el('i', { class: 'fa-solid fa-circle-user', 'aria-hidden': 'true' }),
+        el('div', { class: 'hub-avatar', 'aria-hidden': 'true', text: Array.from(name)[0] || '?' }),
         el('div', { class: 'hub-account-who' }, [
-          el('div', { class: 'hub-account-name', text: me.nickname || 'ผู้ใช้' }),
+          el('div', { class: 'hub-account-name', text: name }),
           el('div', { class: 'hub-account-role', text: (role || 'สมาชิก') + (me.isAdmin ? ' · ผู้ดูแลระบบ' : '') })
-        ])
+        ]),
+        out
       ]));
-      box.appendChild(out);
       return;
     }
     box.className = 'hub-account signed-out' + (nudge ? ' nudge' : '');
-    box.appendChild(el('div', { class: 'hub-account-title', text: 'เข้าสู่ระบบ GEM' }));
-    box.appendChild(el('div', { id: 'hub-gsi', class: 'hub-gsi' }, [el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }), ' กำลังโหลดปุ่มเข้าสู่ระบบ...']));
     box.appendChild(el('div', { class: 'hub-account-msg', role: 'status', 'aria-live': 'polite', text: msg }));
+    box.appendChild(el('div', { id: 'hub-gsi', class: 'hub-gsi' }, [el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }), ' กำลังโหลดปุ่มเข้าสู่ระบบ...']));
+    box.appendChild(el('div', { class: 'hub-account-hint', text: 'ใช้บัญชีเดียวกับ GEM Task Hub' }));
     showGoogleButton();
   }
 
@@ -98,7 +100,9 @@
       waitForGis(function () {
         google.accounts.id.initialize({ client_id: r.data.clientId, nonce: r.data.nonce, callback: onCredential,
           ux_mode: 'popup', auto_select: false, itp_support: true, use_fedcm_for_prompt: true });
-        google.accounts.id.renderButton(clear(slot), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'th', width: 220 });
+        // Fit the sidebar exactly (Google allows 200-400px), pill like AI apps.
+        var w = Math.max(200, Math.min(400, Math.floor(slot.getBoundingClientRect().width || box.getBoundingClientRect().width || 240)));
+        google.accounts.id.renderButton(clear(slot), { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'th', logo_alignment: 'left', width: w });
       });
     });
   }
@@ -122,7 +126,7 @@
   // ---------- sign out ----------
   function logout(ev) {
     var btn = ev && ev.currentTarget;
-    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); btn.textContent = 'กำลังออก...'; }
+    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); btn.title = 'กำลังออก...'; clear(btn).appendChild(el('span', { class: 'hub-spinner', 'aria-label': 'กำลังออก...' })); }
     api('logout').then(function () {
       if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
       del('session'); del('me');
