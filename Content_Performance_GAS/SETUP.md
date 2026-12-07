@@ -5,7 +5,7 @@ never writes to Notion, it just queries the two databases that
 `PILOT — STD — Fetch Meta v1` (Make.com) already keeps updated every
 Tuesday morning, and hands the rows to the dashboard as JSON.
 
-Do these steps from the `nina.digital2@gmail.com` account (the agreed owner
+Do these steps from the company owner account (the agreed owner
 account), same as the other GAS backends in this repo.
 
 ## 1. Create a Notion integration (if you don't have one already)

@@ -1,7 +1,7 @@
 # Content Planner — Backend Setup (Phase 2)
 
 Google Apps Script backend for the Content Planner. Do these steps from the
-`nina.digital2@gmail.com` account (the agreed owner account).
+company owner account (the agreed owner account; ask the COO which one).
 
 ## 1. Create the Apps Script project
 
@@ -101,7 +101,7 @@ already created before the Thai description text was added, run
 
 Each PM subscribes once (for anyone NOT in `OWNER_EMAIL_MAP` below — see
 guest-invite instead for the PMs who are):
-1. Ask the owner account (`nina.digital2@gmail.com`) to share the calendar:
+1. Ask the company owner account to share the calendar:
    Google Calendar → find "NinaAgent Hub - Content Planner" under "My
    calendars" → ⋮ → Settings and sharing → "Share with specific people" →
    add each PM's Google account (View permission is enough).
