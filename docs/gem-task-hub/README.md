@@ -2,7 +2,7 @@
 
 > Every commitment has an owner. Every open task has a next action. Nothing gets lost.
 
-**สถานะ:** Design Rev 2 **อนุมัติแล้ว** (2026-12-02) · **Staging build เสร็จ รอ deploy** · ยังไม่แตะ production
+**สถานะ:** Design Rev 2 **อนุมัติแล้ว** (2026-12-02) · **Production + pilot ใช้งานแล้ว** (PR #89–#96) · acceptance ค้าง 6 ข้อ · สถานะล่าสุด → [GEM OS Project Status](../gem-os/GEM_OS_PROJECT_STATUS.md)
 
 | ส่วน | ที่อยู่ |
 |---|---|

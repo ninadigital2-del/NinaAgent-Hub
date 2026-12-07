@@ -1232,10 +1232,23 @@ var Auth = (function () {
         throw apiError('UNAUTHENTICATED', 'agent credential invalid');
       }
       if ((agent.allowedActions || []).indexOf(req.action) === -1) throw apiError('FORBIDDEN', 'action not allowed for this agent');
+      // Delegate agents (the gem-edge LINE gateway) act for the member named in
+      // `actAs`; that member is re-checked here exactly like a session user
+      // (Active, pilot, role). Ordinary agents are bound to one member and may
+      // not use actAs.
+      var actAs = req.actAs;
+      if (agent.delegate === true) {
+        if (typeof actAs !== 'string' || !/^[0-9a-f-]{32,36}$/i.test(actAs)) throw apiError('VALIDATION', 'actAs required for this agent');
+      } else if (actAs !== undefined) {
+        throw apiError('FORBIDDEN', 'this agent may not act for others');
+      }
+      var memberId = agent.delegate === true ? actAs : agent.memberId;
       var pa;
-      try { pa = Principal.resolve(agent.memberId); } catch (e) { if (e.code === 'UNAUTHENTICATED') throw apiError('UNAUTHENTICATED', 'agent member not eligible'); throw e; }
+      try { pa = Principal.resolve(memberId); } catch (e) { if (e.code === 'UNAUTHENTICATED') throw apiError('UNAUTHENTICATED', 'agent member not eligible'); throw e; }
       pa.via = 'agent';
       pa.agentId = agent.agentId;
+      pa.delegate = agent.delegate === true;
+      pa.source = typeof agent.source === 'string' && agent.source ? agent.source : 'Hermes';
       return pa;
     }
     var s = validateSession(req.session);
@@ -2013,7 +2026,7 @@ var TaskService = (function () {
     var logged = Logs.activity(task.taskId, task.pageId, p.memberId + (p.via === 'agent' ? ' (agent ' + p.agentId + ')' : ''), req.action,
       diffFields(before, task), safe(before), safe(task));
     if (req.action === 'createTask') {
-      logged = Logs.intake({ source: p.via === 'agent' ? 'Hermes' : 'Hub', requestKey: rec.key.slice(0, 12), actorId: p.memberId,
+      logged = Logs.intake({ source: p.via === 'agent' ? (p.source || 'Hermes') : 'Hub', requestKey: rec.key.slice(0, 12), actorId: p.memberId,
         payloadHash: rec.payloadHash.slice(0, 12), payloadBytes: req.rawBytes || 0, fieldCount: Object.keys(req.data).length,
         status: 'created', taskId: task.taskId, errorCode: '' }) && logged;
     }
@@ -2052,7 +2065,7 @@ var TaskService = (function () {
     props[P.STATUS] = W.status(status);
     props[P.CREATED_BY] = W.rel(p.memberId);
     props[P.PRIORITY] = W.select(d.priority || 'Normal');
-    props[P.SOURCE] = W.select(p.via === 'agent' ? 'Hermes' : 'Hub');
+    props[P.SOURCE] = W.select(p.via === 'agent' ? (p.source || 'Hermes') : 'Hub');
     props[P.REQUEST_ID] = W.text(rec.key);
     props[P.LAST_HUB_WRITE] = W.date(now);
     if (d.ownerId) {

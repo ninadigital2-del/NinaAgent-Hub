@@ -1,0 +1,208 @@
+// ============================================================
+// Auth — who may use the Capacity Board (S-0, D-040).
+// ============================================================
+// The web app is deployed "Anyone" (anonymous), so EVERY function in this
+// project without a trailing underscore can be called by anyone who has the
+// URL, through google.script.run. Therefore:
+//
+//  * Every function the pages call lives in THIS file, takes the person's
+//    GEM Task Hub session as its first argument and checks it first.
+//  * Every other function in the project MUST end with "_" (private).
+//    test/auth.test.js fails the build if one does not.
+//
+// The session is the GEM Task Hub login. The page gets it from NinaAgent
+// Hub (postMessage, see AuthClient.html) and we ask Task Hub `whoami` who
+// it belongs to. A yes is cached for 5 minutes, so switching someone off in
+// Notion (Active) reaches the Capacity Board within 5 minutes.
+//
+// Roles (Notion GEM Team Member → Role):
+//   any active Task Hub user → view, create, assign, move, return, mark done
+//   PM / COO / CEO (or Task Hub system admin) → also edit, delete,
+//                    change status in bulk (PM Task Status Board), add options
+//
+// Every change is written to the activity log (ActivityLog.js).
+//
+// Script Properties:
+//   TASK_HUB_API_URL          the Task Hub /exec URL (required)
+//   EDGE_PRODUCTION_KEY_HASH  SHA-256 (hex) of the `edge-production` key.
+//                             That key may only create UNASSIGNED tasks via
+//                             doPost. Leave empty to switch it off.
+// ============================================================
+
+const CB_AUTH_CACHE_SEC = 300;
+const CB_EDIT_ROLES = ['PM', 'COO', 'CEO'];
+
+function cbSha256Hex_(s) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8);
+  return bytes.map(b => ('0' + (b & 0xFF).toString(16)).slice(-2)).join('');
+}
+
+function cbConstantTimeEquals_(a, b) {
+  a = String(a); b = String(b);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// Errors reach the page as err.message; the page looks for the AUTH_ prefix.
+function cbAuthError_(code, text) {
+  return new Error(code + ': ' + text);
+}
+
+function cbCallTaskHub_(action, cred) {
+  const url = PropertiesService.getScriptProperties().getProperty('TASK_HUB_API_URL');
+  if (!url) return { ok: false, error: { code: 'NOT_CONFIGURED' } };
+  try {
+    const res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify(Object.assign({ action: action, data: {} }, cred)),
+      muteHttpExceptions: true,
+      followRedirects: true,
+    });
+    return JSON.parse(res.getContentText());
+  } catch (e) {
+    console.error('Task Hub call failed: ' + e.message);
+    return { ok: false, error: { code: 'UNAVAILABLE' } };
+  }
+}
+
+// Returns { memberId, nickname, canEdit } or throws an AUTH_ error.
+function cbPrincipal_(session) {
+  if (typeof session !== 'string' || session.length < 32 || session.length > 200) {
+    throw cbAuthError_('AUTH_REQUIRED', 'กรุณาเข้าสู่ระบบ Task Hub ก่อน');
+  }
+  if (!PropertiesService.getScriptProperties().getProperty('TASK_HUB_API_URL')) {
+    throw cbAuthError_('AUTH_NOT_CONFIGURED', 'ระบบยังตั้งค่าไม่ครบ (TASK_HUB_API_URL)');
+  }
+  const cache = CacheService.getScriptCache();
+  const key = 'cbauth:' + cbSha256Hex_(session);
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+
+  const res = cbCallTaskHub_('whoami', { session: session });
+  if (res && res.ok && res.data && res.data.me) {
+    const me = res.data.me;
+    const roles = me.roles || [];
+    const p = {
+      memberId: me.memberId || '',
+      nickname: me.nickname || '',
+      canEdit: me.isAdmin === true || roles.some(r => CB_EDIT_ROLES.indexOf(r) !== -1),
+    };
+    cache.put(key, JSON.stringify(p), CB_AUTH_CACHE_SEC);
+    return p;
+  }
+  const code = res && res.error && res.error.code;
+  if (code === 'UNAUTHENTICATED' || code === 'FORBIDDEN') {
+    throw cbAuthError_('AUTH_INVALID', 'การเข้าสู่ระบบหมดอายุ หรือบัญชีนี้ยังไม่มีสิทธิ์ใช้งาน กรุณาเข้าสู่ระบบ Task Hub ใหม่');
+  }
+  throw cbAuthError_('AUTH_UNAVAILABLE', 'ตรวจสอบการเข้าสู่ระบบไม่ได้ชั่วคราว กรุณาลองใหม่');
+}
+
+// A refused edit is logged too (who tried, what).
+// Who created it — always from the login, never from what the page sent.
+function cbStampCreator_(body, p) {
+  return Object.assign({}, body || {}, { createdById: (p && p.memberId) || '' });
+}
+
+function cbRequireEdit_(p, action, body) {
+  if (!p.canEdit) {
+    if (action) cbLog_(p, action, body, 'denied: not PM/COO/CEO');
+    throw new Error('FORBIDDEN: เฉพาะ PM / COO / CEO เท่านั้นที่แก้ไขหรือลบงานได้');
+  }
+  return p;
+}
+
+// ---------- endpoints called by the pages (google.script.run) ----------
+// Each one: check the session first, then call the private implementation.
+
+// Who am I — the page uses it to show the name and hide PM-only buttons.
+function cbWhoami(session) { const p = cbPrincipal_(session); return { nickname: p.nickname, canEdit: p.canEdit }; }
+
+// Reads (any active Task Hub user)
+function getAllData(session) { cbPrincipal_(session); return getAllData_(); }
+function getNotionBrands(session) { cbPrincipal_(session); return getNotionBrands_(); }
+function getNotionProjects(session) { cbPrincipal_(session); return getNotionProjects_(); }
+function getProjectOwnerOptions(session) { cbPrincipal_(session); return getProjectOwnerOptions_(); }
+function getContactsForBrand(session, brandId) { cbPrincipal_(session); return getContactsForBrand_(brandId); }
+function getScopeItemsForBrand(session, brandId) { cbPrincipal_(session); return getScopeItemsForBrand_(brandId); }
+function getServiceTypeOptions(session) { cbPrincipal_(session); return getServiceTypeOptions_(); }
+function getTasksForStatusBoard(session) { cbPrincipal_(session); return getTasksForStatusBoard_(); }
+
+// Day-to-day work (any active Task Hub user). Changes are logged (ActivityLog.js).
+function handleCreateTask(session, body) { const p = cbPrincipal_(session); const b = cbStampCreator_(body, p); return cbDo_(p, 'create', b, () => handleCreateTask_(b)); }
+function handleAssign(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'assign', body, () => handleAssign_(body)); }
+function handleRelocate(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'move', body, () => handleRelocate_(body)); }
+function handleUnassignTask(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'returnToPool', body, () => handleUnassignTask_(body)); }
+function handleMarkDone(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'markDone', body, () => handleMarkDone_(body)); }
+function analyzeCalendarImage(session, input) { cbPrincipal_(session); return analyzeCalendarImage_(input); }
+function handleBulkCreateCalendarPlan(session, body) { const p = cbPrincipal_(session); const b = cbStampCreator_(body, p); return cbDo_(p, 'calendarImport', b, () => handleBulkCreateCalendarPlan_(b)); }
+function pushPostsToContentPlanner(session, body) { const p = cbPrincipal_(session); return cbDo_(p, 'pushToPlanner', body, () => pushPostsToContentPlanner_(body)); }
+
+// Edit / delete / settings (PM, COO, CEO)
+function handleEditTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditTask_(body)); }
+function handleEditNotionTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'edit', body); return cbDo_(p, 'edit', body, () => handleEditNotionTask_(body)); }
+function handleDeleteTaskPermanently(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteTaskPermanently_(body)); }
+function handleDeleteNotionTask(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'delete', body); return cbDo_(p, 'delete', body, () => handleDeleteNotionTask_(body)); }
+function bulkUpdateStatus(session, pageIds, newStatus) {
+  const p = cbPrincipal_(session);
+  const body = { pageIds: pageIds, newStatus: newStatus };
+  cbRequireEdit_(p, 'bulkStatus', body);
+  return cbDo_(p, 'bulkStatus', body, () => bulkUpdateStatus_(pageIds, newStatus));
+}
+function addSetting(session, body) { const p = cbPrincipal_(session); cbRequireEdit_(p, 'addOption', body); return cbDo_(p, 'addOption', body, () => addDropdownSetting_(body && body.type, body && body.newValue)); }
+
+// ---------- doPost (JSON API) ----------
+// Same rules as the page. body.session = Task Hub session, or
+// body.agentKey = the edge-production key (createTask without assignee only).
+
+const CB_POST_ACTIONS = {
+  assign: { edit: false, log: 'assign', run: b => handleAssign_(b) },
+  markDone: { edit: false, log: 'markDone', run: b => handleMarkDone_(b) },
+  relocate: { edit: false, log: 'move', run: b => handleRelocate_(b) },
+  unassign: { edit: false, log: 'returnToPool', run: b => handleUnassignTask_(b) },
+  createTask: { edit: false, log: 'create', run: b => handleCreateTask_(b) },
+  edit: { edit: true, log: 'edit', run: b => handleEditTask_(b) },
+  editNotion: { edit: true, log: 'edit', run: b => handleEditNotionTask_(b) },
+  deletePermanent: { edit: true, log: 'delete', run: b => handleDeleteTaskPermanently_(b) },
+  deleteNotion: { edit: true, log: 'delete', run: b => handleDeleteNotionTask_(b) },
+  addSetting: { edit: true, log: 'addOption', run: b => addDropdownSetting_(b.type, b.newValue) },
+};
+
+function cbEdgeKeyOk_(agentKey) {
+  const want = String(PropertiesService.getScriptProperties().getProperty('EDGE_PRODUCTION_KEY_HASH') || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(want)) return false;
+  if (typeof agentKey !== 'string' || agentKey.length < 32 || agentKey.length > 200) return false;
+  return cbConstantTimeEquals_(cbSha256Hex_(agentKey), want);
+}
+
+function cbHandlePost_(body) {
+  if (!body || typeof body !== 'object') return { ok: false, error: 'invalid request' };
+  const route = Object.prototype.hasOwnProperty.call(CB_POST_ACTIONS, body.action) ? CB_POST_ACTIONS[body.action] : null;
+  if (!route) return { ok: false, error: 'Unknown action' };
+
+  if (body.agentKey !== undefined) {
+    if (!cbEdgeKeyOk_(body.agentKey)) return { ok: false, error: 'AUTH_INVALID' };
+    if (body.action !== 'createTask') return { ok: false, error: 'FORBIDDEN: edge-production may only create tasks' };
+    if (body.assignee) return { ok: false, error: 'FORBIDDEN: edge-production may only create unassigned tasks' };
+    const clean = cbStampCreator_(body, null);
+    delete clean.agentKey;
+    const edge = { memberId: '', nickname: 'edge-production', via: 'edge-production' };
+    return cbDo_(edge, route.log, clean, () => route.run(clean));
+  }
+
+  const clean = Object.assign({}, body);
+  delete clean.session;
+  delete clean.createdById;
+  let p;
+  try {
+    p = cbPrincipal_(body.session);
+    p = Object.assign({}, p, { via: 'api' });
+    if (route.edit) cbRequireEdit_(p, route.log, clean);
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+  const stamped = cbStampCreator_(clean, p);
+  return cbDo_(p, route.log, stamped, () => route.run(stamped));
+}

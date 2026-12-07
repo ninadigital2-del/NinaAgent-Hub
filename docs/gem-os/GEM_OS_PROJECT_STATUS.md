@@ -1,0 +1,95 @@
+# GEM OS — Project Status
+
+> **ณ วันที่:** 2026-12-06 · อัปเดตไฟล์นี้ทุกครั้งที่สถานะเปลี่ยน (ไม่สร้างรายงานสถานะไฟล์ใหม่)
+> แผน: [Roadmap](GEM_OS_ROADMAP.md) · สถาปัตยกรรม: [Master Design](GEM_OS_MASTER_DESIGN.md) · Decisions: [Decision Log](GEM_OS_DECISION_LOG.md)
+
+## 1. สรุปสำหรับผู้บริหาร
+- **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
+- **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
+- **กำลังทำ:** ขั้น 0 Capacity Board auth → ขั้น 1 โครง `gem-edge` → Workstream A (Capture เว็บ) + B (Web Push) คู่ขนาน
+- **ติดอะไร:** CR-1 (D-044) **อนุมัติแล้ว 2026-12-07** (แท็บ "ให้ AI อ่าน" ใน Task Hub + หลังบ้าน Meeting Agent) — รอ COO เลือก mockup · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
+- **Apps Script re-paste:** Capacity Board — **พร้อมแล้ว (S-0 โค้ดเสร็จ 2026-12-07, ดู `GEM_Capacity_Board/SETUP.md`)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
+
+## 2. Done ✅
+| รายการ | หลักฐาน |
+|---|---|
+| Task Hub backend + frontend, deploy production, pilot UI | PR #89–#94 (merged) |
+| Content Planner ใช้ Task Hub login + แสดงงาน Task Hub | PR #95 (merged) |
+| Drawer ไม่ปิดเมื่อคลิกข้างนอก + เตือนก่อนทิ้งการแก้ | PR #96 (merged) |
+| ชุดเอกสาร GEM OS + รวมเป็น Master Plan 5 ไฟล์ | commits 24a4da0 … 3cd9519 |
+| **A-1** Delegate agent key (`actAs`) + source `LINE` + 8 tests | commit 6b7a993 |
+| P-0 ยืนยันราคา/limit Cloudflare จากเอกสารทางการ | Master Design §9 |
+| Change Requests D-039–D-042 บันทึกแล้ว | Decision Log |
+
+## 3. In Progress ⏳
+| รายการ | สถานะ | ติดที่ |
+|---|---|---|
+| S-0 Capacity Board auth + scoped key งานรอ assign | โค้ด + test เสร็จ — รอ COO merge + re-paste | — |
+| Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
+
+## 4. Not Started ⬜
+| รายการ | เริ่มได้เมื่อ |
+|---|---|
+| S-1 โครง `gem-edge` + `auth/` + D1 | เขียนโค้ดได้เลย · deploy ต้องมี B-3 |
+| Workstream A: C-1 intake · C-2 หน้าเว็บ · C-3 routing · C-4 tests | หลัง S-1 · C-1 จริงต้องมี B-5 · C-3 งานผลิตต้องมี S-0 |
+| Workstream A: L-1…L-3 LINE | หลัง Web Capture + B-4 |
+| Workstream B: W-1…W-5 Web Push | หลัง S-1 (session แยก) · VAPID key |
+| Access Management (U-1, U-2, U-3, U-5) | B-6 |
+| POC P-1…P-8, PDF-1…5 | staging พร้อม + B-7 |
+| Priority 4–6 (Production Hub, Visibility, Traffic) | ตาม gate — Q-A1 ก่อน |
+
+## 5. Blockers & Dependencies
+| # | Blocker | เจ้าของ | Block อะไร |
+|---|---|---|---|
+| B-1 | Task Hub acceptance 6 ข้อบนระบบจริง | COO | ปิด Priority 1 / ขยาย pilot |
+| B-2 | 🔴 Capacity Board ไม่มี authentication | Claude (S-0 โค้ดเสร็จ) + **COO merge + re-paste** | ประกาศ production ของ GEM OS, D-040 |
+| B-3 | Cloudflare account บริษัท (อีเมลกลาง + 2FA + admin สำรอง) + สิทธิ์ deploy | COO | deploy staging ทั้งสอง workstream |
+| B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 (ไม่ block Web Capture แล้ว) |
+| B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert | COO | C-1 บน staging |
+| B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management / offboarding เต็มรูปแบบ |
+| B-7 | PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า | PM / COO | POC PDF + ลายมือ |
+| B-8 | VAPID key pair ใส่ Cloudflare Secrets (Claude ให้คำสั่ง) | COO | W-4 |
+
+## 6. Decisions ที่ยังรอ COO
+0. ~~CR-1 (D-044)~~ — **อนุมัติแล้ว 2026-12-07** · ต่อไป: COO ดู mockup แท็บ "ให้ AI อ่าน" ([mockups/capture-mockup.html](mockups/capture-mockup.html))
+0a. ~~D-045 / D-046 / D-047 / D-048 / D-049~~ — **อนุมัติแล้ว 2026-12-07** (QT + SOP อยู่ใน Capture Release, ~8–9 วัน) · COO แนะนำให้ปรับ SOP: Media Support 2.4, Event Criticality, เพิ่ม Client Onboarding SOP
+1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ
+2. **D-032 + Permission Matrix (B-6)**
+3. **D-023** — ยืนยันหลัก "rules ที่ต้นทาง, delivery ที่ engine"
+4. Personal Brain คืออะไร + GEM Brain เก็บที่ไหน (สำหรับ Backlog F-01 — ไม่อยู่ใน MVP)
+
+## 7. Consolidation Check (2026-12-06) — ความซ้ำ/ขัดแย้งที่พบและการแก้
+| # | ประเด็น | การแก้ |
+|---|---|---|
+| C-1 | เลข Decision 3 ชุด (Brief D-001–010, Claude Doc D-011–016, ADR-OS→D-017–035) | รวมใน Decision Log เดียว |
+| C-2 | Claude Doc ข้อเสนอ Multimodal Intake: intake ใน GAS, ร่างใน CacheService, LINE identity ใน Notion | Superseded โดย D-028/D-031 · ให้ repo เป็น SoT |
+| C-3 | 02 Architecture (3 Workers, Outbox, 7 events) และ 04 Plan ขัดกับ 07 Lean MVP | รวมเป็น Master Design + Roadmap; ลบ 04 |
+| C-4 | D-027 (Accepted: ไม่ใช้ Queues) vs D-035 (Proposed: ใช้ Queues) | D-035 เป็นข้อเสนอแก้ D-027 รอ COO — ยังไม่ใช้ Queues จนกว่าอนุมัติ |
+| C-5 | เหตุผลเดิมของ D-035 "ต้อง Paid เพื่อใช้ Queues" ล้าสมัย (Queues มีใน Free ตั้งแต่ 2026-02-04) | แก้เหตุผล: Paid ขึ้นกับ CPU เท่านั้น |
+| C-6 | 09 §9 นับ Workers Paid เป็น "จำเป็น" แต่ Roadmap เป็นแบบมีเงื่อนไข | ใช้ตัวเลขใน Master Design §9 (Free ≈ 90–160 บาท; Paid ≈ 250–350 บาท) |
+| C-7 | D-023 (ADR-OS-007) ไม่อยู่ในรายการอนุมัติ 2026-12-04 แต่เอกสารเดิมใช้เหมือนอนุมัติแล้ว | ย้ายเป็น Proposed |
+| C-8 | Schema ร่างใน 02 (`followup/production/none`) vs 09 (`task/production/info/unclear`) | ใช้ของ 09 |
+| C-9 | requestId `intake:<id>:<i>` ใน 02 ไม่ผ่าน regex เดิม | ใช้ `line-<jobId>-<i>` |
+| C-10 | `inbox.triage` = COO คนเดียว (ปัจจุบัน) vs ข้อเสนอ Manager triage ใน 08 | พฤติกรรมเดิมคงอยู่; ข้อเสนอ = P-05 |
+| C-11 | "Universal Capture" อาจถูกเข้าใจเป็นระบบใหม่ | บันทึก D-036: เป็นการขยาย Intake เดิม |
+| C-12 | 03 ระบุ limit Cloudflare เป็น Assumption | ยืนยันแล้วใน Master Design §9 |
+| C-13 | สถานะใน `docs/gem-task-hub/README.md` ยังเขียน "Staging build รอ deploy" | แก้ให้ชี้มาไฟล์นี้ |
+| C-14 | D-008 (central DB) กับข้อเสนอ 06 ยังไม่ตัดสิน | ไม่ขัดกัน — รอ Q-A1 ก่อน Priority 4 |
+| C-15 | prompt Immediate Priority: "Web Capture ตามลำดับ Release เดิม" vs COO ต้องการเว็บก่อน | Change Request → D-039 |
+| C-16 | "Production items มีการติดตามส่งต่อ" ตีความได้ 2 แบบ | Change Request → D-040 (Production Task รอ assign) |
+| C-17 | "แก้เฉพาะ Task Hub Core" แต่ D-040 ต้องพึ่ง Capacity Board | เพิ่ม S-0 เป็น dependency |
+| C-18 | คำว่า Production Hub ถูกใช้ 2 ความหมาย | นิยาม D-042 |
+| C-19 | Meeting Agent สร้างทุก sub task (รวม General / Operation / Project Management ที่อาจเป็นงานติดตาม) ลง Production Tasks DB — ขัด D-002/D-003 | แก้ใน CR-1: แยกงานติดตาม → Task Hub |
+| C-20 | Master Design §5 วาง intake ใหม่ใน `gem-edge` ซ้ำกับความสามารถของ Meeting Agent (ขัด D-043) | CR-1 |
+| C-21 | `CapacityStandards.js` เป็นสำเนากติกา Capacity Board (2 ที่) | คงไว้ (เจ้าของกำหนดให้แยกโปรเจกต์) · ระบุใน Audit §8.7 ว่าต้องแก้คู่กัน |
+
+ไม่พบ requirement ที่ขัดกับ Approved decision ของ COO หลังการรวม
+
+## 8. Security items ที่ต้องปิดก่อนประกาศ production ของ GEM OS
+| รายการ | ระดับ | สถานะ |
+|---|---|---|
+| Capacity Board ไม่มี auth (B-2) — รวม `google.script.run` ไม่ใช่แค่ `doPost` | สูง | โค้ดเสร็จ (S-0) — ปิดได้เมื่อ re-paste |
+| Meeting Agent ไม่มี auth (S-4, พบใหม่) | สูง | แก้ด้วยวิธีเดียวกับ S-0 (รวมใน CR-1) |
+| Content Performance ใช้ static Web Approval Code (P-07) | กลาง | Proposed |
+| GAS URL อยู่ใน `index.html` สาธารณะ (F-23) | ต่ำ–กลาง | Future |
+| Origin github.io แชร์กับ repo อื่น (R-6) | ยอมรับใน MVP | ไม่มีโดเมนบริษัท |

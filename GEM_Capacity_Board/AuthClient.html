@@ -1,0 +1,157 @@
+<!-- ============================================================
+     AuthClient — shared by the Capacity Board and the PM Task Status
+     Board (Router.js inserts it at the CB_AUTH marker of each page).
+     Gets the GEM Task Hub login from NinaAgent Hub and sends it with
+     every server call. Use cbRun() instead of google.script.run.
+     ============================================================ -->
+<style>
+#cb-gate{position:fixed;inset:0;z-index:99999;background:rgba(248,250,252,.97);display:flex;align-items:center;justify-content:center;padding:16px;font-family:'IBM Plex Sans Thai',system-ui,sans-serif}
+#cb-gate[hidden]{display:none}
+#cb-gate .cb-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.08);max-width:420px;width:100%;padding:24px;text-align:center;color:#0f172a}
+#cb-gate h2{font-size:17px;font-weight:600;margin:10px 0 6px}
+#cb-gate p{font-size:14px;color:#475569;line-height:1.6;margin:0 0 16px}
+#cb-gate .cb-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#cb-gate button,#cb-gate a{font:inherit;font-size:14px;border-radius:8px;padding:9px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:transform .08s}
+#cb-gate button{background:#4f46e5;color:#fff;border:0}
+#cb-gate a{background:#fff;color:#4f46e5;border:1px solid #c7d2fe}
+#cb-gate button:active,#cb-gate a:active{transform:scale(.97)}
+#cb-gate button:disabled{opacity:.7;cursor:default}
+.cb-spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:cbspin .7s linear infinite;vertical-align:middle}
+#cb-gate .cb-big{width:28px;height:28px;color:#4f46e5;border-width:3px}
+@keyframes cbspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.cb-spin{animation-duration:2s}#cb-gate button:active,#cb-gate a:active{transform:none}}
+#cb-me{position:fixed;right:10px;bottom:8px;z-index:9000;font:12px 'IBM Plex Sans Thai',system-ui,sans-serif;color:#64748b;background:rgba(255,255,255,.9);border:1px solid #e2e8f0;border-radius:999px;padding:3px 10px}
+</style>
+<div id="cb-gate" role="dialog" aria-live="polite">
+  <div class="cb-card">
+    <div id="cb-gate-icon"><span class="cb-spin cb-big"></span></div>
+    <h2 id="cb-gate-title">กำลังตรวจสอบการเข้าสู่ระบบ...</h2>
+    <p id="cb-gate-text">กรุณารอสักครู่</p>
+    <div class="cb-actions" id="cb-gate-actions" hidden>
+      <button type="button" id="cb-gate-retry">ลองใหม่</button>
+      <a id="cb-gate-login" target="_blank" rel="noopener" href="https://ninadigital2-del.github.io/NinaAgent-Hub/task-hub.html">เข้าสู่ระบบ Task Hub</a>
+    </div>
+  </div>
+</div>
+<script>
+var CB_HUB_ORIGIN = 'https://ninadigital2-del.github.io';
+var CB_SESSION = null;
+var CB_ME = null;
+var CB_READY = null;
+// Server functions the pages may call (Auth.js). The login is added as the
+// first argument automatically.
+var CB_FNS = ['cbWhoami', 'getAllData', 'getNotionBrands', 'getNotionProjects', 'getProjectOwnerOptions',
+  'getContactsForBrand', 'getScopeItemsForBrand', 'getServiceTypeOptions', 'getTasksForStatusBoard',
+  'handleCreateTask', 'handleAssign', 'handleRelocate', 'handleUnassignTask', 'handleMarkDone',
+  'analyzeCalendarImage', 'handleBulkCreateCalendarPlan', 'pushPostsToContentPlanner',
+  'handleEditTask', 'handleEditNotionTask', 'handleDeleteTaskPermanently', 'handleDeleteNotionTask',
+  'bulkUpdateStatus', 'addSetting'];
+
+var CB_GATE_TEXT = {
+  AUTH_NO_HUB: ['กรุณาเปิดผ่าน NinaAgent Hub', 'หน้านี้ใช้การเข้าสู่ระบบของ GEM Task Hub — เปิดจากเมนูใน NinaAgent Hub หลังเข้าสู่ระบบ Task Hub แล้ว'],
+  AUTH_REQUIRED: ['กรุณาเข้าสู่ระบบ Task Hub ก่อน', 'เข้าสู่ระบบที่ GEM Task Hub แล้วกด "ลองใหม่"'],
+  AUTH_INVALID: ['ต้องเข้าสู่ระบบใหม่', 'การเข้าสู่ระบบหมดอายุ หรือบัญชีนี้ยังไม่มีสิทธิ์ใช้งาน — เข้าสู่ระบบ Task Hub ใหม่แล้วกด "ลองใหม่" (ถ้ายังไม่ได้ ติดต่อ COO)'],
+  AUTH_UNAVAILABLE: ['ตรวจสอบการเข้าสู่ระบบไม่ได้ชั่วคราว', 'กรุณากด "ลองใหม่" อีกครั้ง'],
+  AUTH_NOT_CONFIGURED: ['ระบบยังตั้งค่าไม่ครบ', 'ผู้ดูแลต้องใส่ TASK_HUB_API_URL ใน Script Properties ของ Capacity Board']
+};
+
+function cbAuthCode(err) {
+  var m = String((err && err.message) || err || '').match(/AUTH_[A-Z_]+/);
+  return m ? m[0] : '';
+}
+
+function cbShowGate(code) {
+  var t = CB_GATE_TEXT[code] || CB_GATE_TEXT.AUTH_UNAVAILABLE;
+  var gate = document.getElementById('cb-gate');
+  document.getElementById('cb-gate-icon').innerHTML = '<span style="font-size:28px">🔒</span>';
+  document.getElementById('cb-gate-title').textContent = t[0];
+  document.getElementById('cb-gate-text').textContent = t[1];
+  document.getElementById('cb-gate-actions').hidden = false;
+  var btn = document.getElementById('cb-gate-retry');
+  btn.disabled = false; btn.textContent = 'ลองใหม่';
+  gate.hidden = false;
+}
+
+function cbHideGate() { document.getElementById('cb-gate').hidden = true; }
+
+// Ask NinaAgent Hub for the Task Hub login: the Hub page around us
+// (iframe) or the Hub tab that opened us (mobile). Only the Hub's origin
+// can receive the request or answer it.
+function cbAskHub(done) {
+  var finished = false;
+  function finish(s) {
+    if (finished) return;
+    finished = true;
+    window.removeEventListener('message', onMsg);
+    done(s);
+  }
+  function onMsg(ev) {
+    if (ev.origin !== CB_HUB_ORIGIN || !ev.data || !('cbSession' in ev.data)) return;
+    finish(typeof ev.data.cbSession === 'string' ? ev.data.cbSession : '');
+  }
+  window.addEventListener('message', onMsg);
+  var targets = [];
+  try { if (window.top && window.top !== window) targets.push(window.top); } catch (e) {}
+  try { if (window.top && window.top.opener) targets.push(window.top.opener); } catch (e) {}
+  targets.forEach(function (w) { try { w.postMessage({ cbSessionRequest: true }, CB_HUB_ORIGIN); } catch (e) {} });
+  setTimeout(function () { finish(null); }, 4000);
+}
+
+// Start the page once someone is logged in. onReady = the page's own init().
+function cbStart(onReady) {
+  CB_READY = onReady;
+  cbAskHub(function (session) {
+    if (session === null) return cbShowGate('AUTH_NO_HUB');
+    if (!session) return cbShowGate('AUTH_REQUIRED');
+    CB_SESSION = session;
+    google.script.run
+      .withSuccessHandler(function (me) {
+        CB_ME = me || {};
+        document.body.classList.toggle('cb-can-edit', !!CB_ME.canEdit);
+        var tag = document.getElementById('cb-me');
+        if (!tag) { tag = document.createElement('div'); tag.id = 'cb-me'; document.body.appendChild(tag); }
+        tag.textContent = 'เข้าสู่ระบบเป็น ' + (CB_ME.nickname || '-') + (CB_ME.canEdit ? ' · แก้/ลบได้' : '');
+        cbHideGate();
+        if (CB_READY) CB_READY();
+      })
+      .withFailureHandler(function (err) { cbShowGate(cbAuthCode(err) || 'AUTH_UNAVAILABLE'); })
+      .cbWhoami(session);
+  });
+}
+
+document.getElementById('cb-gate-retry').addEventListener('click', function () {
+  var btn = this;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="cb-spin"></span> กำลังตรวจสอบ...';
+  CB_SESSION = null;
+  cbStart(CB_READY);
+});
+
+// Drop-in replacement for google.script.run that adds the login.
+function cbRun() {
+  var ok = null, fail = null, proxy = {};
+  proxy.withSuccessHandler = function (h) { ok = h; return proxy; };
+  proxy.withFailureHandler = function (h) { fail = h; return proxy; };
+  CB_FNS.forEach(function (name) {
+    proxy[name] = function () {
+      var args = Array.prototype.slice.call(arguments);
+      if (!CB_SESSION) {
+        // e.g. the 60-second auto refresh before anyone logged in: keep
+        // whatever the login screen already says.
+        if (document.getElementById('cb-gate').hidden) cbShowGate('AUTH_REQUIRED');
+        if (fail) fail(new Error('AUTH_REQUIRED: กรุณาเข้าสู่ระบบ Task Hub ก่อน'));
+        return;
+      }
+      var r = google.script.run
+        .withSuccessHandler(function (res) { if (ok) ok(res); })
+        .withFailureHandler(function (err) {
+          var code = cbAuthCode(err);
+          if (code) cbShowGate(code);
+          if (fail) fail(err);
+        });
+      r[name].apply(r, [CB_SESSION].concat(args));
+    };
+  });
+  return proxy;
+}
+</script>

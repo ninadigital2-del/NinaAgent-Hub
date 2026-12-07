@@ -9,6 +9,7 @@
 //    NOTION_API_KEY  = secret_xxxxxxxxxxxxxxxx
 //    NOTION_TASKS_DB = 2e69dccd181d81df8919fbacf921c7d5
 //    MASTER_SHEET_ID = 144OB0gy5dJ8MOnc5Te0k1KpltrDoG4ocnxcS3t4MR4g
+//    TASK_HUB_API_URL = URL /exec ของ GEM Task Hub API (login — ดู Auth.js / SETUP.md)
 // 4. Deploy → New deployment → Web app
 //    Execute as: Me | Who has access: Anyone with Google Account
 // ============================================================
@@ -36,27 +37,28 @@ const SHEET_COLUMNS = [
 ];
 
 const CAPACITY_THRESHOLD = { green: 3, amber: 8 }; // >8 = red
+const CREATED_BY_HUB_PROP = 'Created By (Hub)'; // Tasks DB: relation → GEM Team Member
 
 // ---------- ENTRY POINTS ----------
 
 // doGet/doPost moved to Router.js — see the big comment at the top of that
 // file before adding a route or touching the PM Task Status Board backend.
 
-function getAllData() {
+function getAllData_() {
   const t0 = new Date();
   const props = PropertiesService.getScriptProperties().getProperties();
   console.log('Props keys:', Object.keys(props).join(', '));
 
-  const capacity = getCapacityData();
+  const capacity = getCapacityData_();
   const t1 = new Date();
   console.log('getCapacityData: ' + (t1-t0) + 'ms');
 
-  const tasks = getNotionTasks();
+  const tasks = getNotionTasks_();
   const t2 = new Date();
   console.log('getNotionTasks: ' + (t2-t1) + 'ms');
   console.log('total: ' + (t2-t0) + 'ms');
 
-  const settings = getDropdownSettings();
+  const settings = getDropdownSettings_();
 
   if (tasks.ok && settings.brandMapping) {
     tasks.tasks.forEach(t => {
@@ -79,7 +81,7 @@ function getAllData() {
   };
 }
 
-function getDropdownSettings() {
+function getDropdownSettings_() {
   const props = PropertiesService.getScriptProperties();
   let brandsStr = props.getProperty('GEM_BRANDS');
   let workTypesStr = props.getProperty('GEM_WORK_TYPES');
@@ -98,7 +100,7 @@ function getDropdownSettings() {
   }
   
   // Fetch Brands from Notion dynamically
-  const notionBrandsObj = getNotionBrands();
+  const notionBrandsObj = getNotionBrands_();
   let brandMapping = {};
   
   let allBrandsSet = new Set(customBrands);
@@ -146,7 +148,7 @@ function getDropdownSettings() {
     props.setProperty('GEM_WORK_TYPES', JSON.stringify(Array.from(allWorkTypesSet)));
   }
 
-  const notionWorkTypesObj = getNotionWorkTypes();
+  const notionWorkTypesObj = getNotionWorkTypes_();
   if (notionWorkTypesObj.ok) {
     notionWorkTypesObj.workTypes.forEach(w => allWorkTypesSet.add(w));
   }
@@ -161,7 +163,7 @@ function getDropdownSettings() {
 }
 
 
-function addDropdownSetting(type, newValue) {
+function addDropdownSetting_(type, newValue) {
   const props = PropertiesService.getScriptProperties();
   const key = type === 'brand' ? 'GEM_BRANDS' : 'GEM_WORK_TYPES';
   let list = JSON.parse(props.getProperty(key) || '[]');
@@ -177,12 +179,12 @@ function addDropdownSetting(type, newValue) {
 
 // ---------- DATA: NOTION ----------
 
-function getNotionWorkTypes() {
+function getNotionWorkTypes_() {
   const props = PropertiesService.getScriptProperties();
   const key   = props.getProperty('NOTION_API_KEY');
   const dbId  = '2e69dccd181d81df8919fbacf921c7d5';
 
-  const res = notionFetch(`databases/${dbId}`, 'GET', null, key);
+  const res = notionFetch_(`databases/${dbId}`, 'GET', null, key);
   if (!res || res.error) return { ok: false, workTypes: [] };
   
   if (res.properties && res.properties['Work Type'] && res.properties['Work Type'].multi_select) {
@@ -191,7 +193,7 @@ function getNotionWorkTypes() {
   return { ok: false, workTypes: [] };
 }
 
-function getNotionTasks() {
+function getNotionTasks_() {
   const props = PropertiesService.getScriptProperties();
   const key   = props.getProperty('NOTION_API_KEY');
   const dbId  = '2e69dccd181d81df8919fbacf921c7d5';
@@ -215,7 +217,7 @@ function getNotionTasks() {
 
   // Native Sub-items ของ Notion เป็น relation สองฝั่งใน Tasks database เดียวกัน
   // รองรับทั้งชื่อมาตรฐานอังกฤษ ชื่อภาษาไทย และชื่อที่กำหนดเองผ่าน Script Properties
-  const database = notionFetch(`databases/${dbId}`, 'GET', null, key);
+  const database = notionFetch_(`databases/${dbId}`, 'GET', null, key);
   const databaseProperties = database && database.properties ? database.properties : {};
   const parentPropertyName = findNotionRelationPropertyName_(
     databaseProperties,
@@ -280,7 +282,7 @@ function queryAllNotionDatabasePages_(dbId, basePayload, key) {
   do {
     const payload = Object.assign({}, basePayload, { page_size: 100 });
     if (cursor) payload.start_cursor = cursor;
-    const response = notionFetch(`databases/${dbId}/query`, 'POST', payload, key);
+    const response = notionFetch_(`databases/${dbId}/query`, 'POST', payload, key);
     if (!response || !response.results) {
       return { ok: false, results: [], error: response?.message || 'อ่าน Tasks database จาก Notion ไม่สำเร็จ' };
     }
@@ -339,16 +341,16 @@ function getNotionPropertyLabels_(property, relationNames) {
     .filter(function(value, index, all) { return value && all.indexOf(value) === index; });
 }
 
-// PM Task Status Board backend (getTasksForStatusBoard, bulkUpdateStatus)
+// PM Task Status Board backend (getTasksForStatusBoard_, bulkUpdateStatus_)
 // moved to Router.js.
 
-function getNotionBrands() {
+function getNotionBrands_() {
   const props = PropertiesService.getScriptProperties();
   const key   = props.getProperty('NOTION_API_KEY');
   // ID ของ Database Brands
   const dbId  = '2eb9dccd181d808fb888cdf883503df6';
 
-  const res = notionFetch(`databases/${dbId}/query`, 'POST', {
+  const res = notionFetch_(`databases/${dbId}/query`, 'POST', {
     filter: { property: 'Active = Yes', checkbox: { equals: true } },
     sorts: [{ property: 'Name', direction: 'ascending' }],
     page_size: 100
@@ -367,11 +369,11 @@ function getNotionBrands() {
 }
 
 // ============================================================
-// REPLACE getCapacityData() ใน GEM_Capacity_Board.gs
+// REPLACE getCapacityData_() ใน GEM_Capacity_Board.gs
 // ด้วย function นี้ทั้งหมด
 // ============================================================
 
-function getCapacityData() {
+function getCapacityData_() {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -550,7 +552,7 @@ function getCapacityData() {
 
 // ---------- ACTION: MARK DONE ----------
 
-function handleMarkDone(body) {
+function handleMarkDone_(body) {
   const { assignee, rowIndex, taskName, jobNumber } = body;
   const sheetId = SHEET_IDS[assignee];
   if (!sheetId) return { ok: false, error: 'ไม่พบ Sheet ของ ' + assignee };
@@ -560,9 +562,9 @@ function handleMarkDone(body) {
     sheet.getRange(rowIndex, 1).setValue('Done');
     
     if (taskName) {
-      const pageId = findNotionPageId(taskName, jobNumber);
+      const pageId = findNotionPageId_(taskName, jobNumber);
       if (pageId) {
-        updateNotionTaskDetails(pageId, { status: 'Done' });
+        updateNotionTaskDetails_(pageId, { status: 'Done' });
       }
     }
     
@@ -572,7 +574,7 @@ function handleMarkDone(body) {
   }
 }
 
-function handleEditTask(body) {
+function handleEditTask_(body) {
   const { assignee, rowIndex, oldTaskName, oldJobNumber, taskName, brand, workType, dueDate } = body;
   const sheetId = SHEET_IDS[assignee];
   if (!sheetId) return { ok: false, error: 'ไม่พบ Sheet ของ ' + assignee };
@@ -614,9 +616,9 @@ function handleEditTask(body) {
     sheet.getRange(actualRow, 12).setValue(taskName || '');
     
     // 2. ค้นหาและอัปเดตใน Notion
-    const pageId = findNotionPageId(oldTaskName, oldJobNumber);
+    const pageId = findNotionPageId_(oldTaskName, oldJobNumber);
     if (pageId) {
-      updateNotionTaskDetails(pageId, { taskName, dueDate, workType, status: body.status });
+      updateNotionTaskDetails_(pageId, { taskName, dueDate, workType, status: body.status });
     }
     
     return { ok: true };
@@ -625,7 +627,7 @@ function handleEditTask(body) {
   }
 }
 
-function updateNotionTaskDetails(pageId, details) {
+function updateNotionTaskDetails_(pageId, details) {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const cleanId = pageId.replace(/-/g, '');
   
@@ -657,13 +659,13 @@ function updateNotionTaskDetails(pageId, details) {
     };
   }
   
-  const res = notionFetch(`pages/${cleanId}`, 'PATCH', { properties }, key);
+  const res = notionFetch_(`pages/${cleanId}`, 'PATCH', { properties }, key);
   if (!res || res.object === 'error') {
     console.error('Failed to update Notion task details: ' + (res?.message || 'Unknown error'));
   }
 }
 
-function handleUnassignTask(body) {
+function handleUnassignTask_(body) {
   const { assignee, rowIndex, taskName, jobNumber } = body;
   const sheetId = SHEET_IDS[assignee];
   if (!sheetId) return { ok: false, error: 'ไม่พบ Sheet ของ ' + assignee };
@@ -696,11 +698,11 @@ function handleUnassignTask(body) {
     sheet.getRange(actualRow, 14).clearContent(); // ลิงก์บรีฟ / ตัวอย่าง (N)
     
     // 2. ค้นหาใน Notion และลบ Assignee (ตีกลับเข้าระบบ)
-    const pageId = findNotionPageId(taskName, jobNumber);
+    const pageId = findNotionPageId_(taskName, jobNumber);
     if (pageId) {
       const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
       const cleanId = pageId.replace(/-/g, '');
-      const res = notionFetch(`pages/${cleanId}`, 'PATCH', {
+      const res = notionFetch_(`pages/${cleanId}`, 'PATCH', {
         properties: {
           'Graphic Assignee': null
         }
@@ -716,7 +718,7 @@ function handleUnassignTask(body) {
   }
 }
 
-function handleDeleteTaskPermanently(body) {
+function handleDeleteTaskPermanently_(body) {
   const { assignee, rowIndex, taskName, jobNumber } = body;
   const sheetId = SHEET_IDS[assignee];
   if (!sheetId) return { ok: false, error: 'ไม่พบ Sheet ของ ' + assignee };
@@ -749,11 +751,11 @@ function handleDeleteTaskPermanently(body) {
     sheet.getRange(actualRow, 14).clearContent(); // ลิงก์บรีฟ / ตัวอย่าง (N)
     
     // 2. ค้นหาใน Notion และ Archive (ลบถาวร)
-    const pageId = findNotionPageId(taskName, jobNumber);
+    const pageId = findNotionPageId_(taskName, jobNumber);
     if (pageId) {
       const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
       const cleanId = pageId.replace(/-/g, '');
-      const res = notionFetch(`pages/${cleanId}`, 'PATCH', { archived: true }, key);
+      const res = notionFetch_(`pages/${cleanId}`, 'PATCH', { archived: true }, key);
       if (!res || res.object === 'error') {
         console.error('Failed to archive Notion page: ' + (res?.message || 'Unknown error'));
       }
@@ -765,22 +767,22 @@ function handleDeleteTaskPermanently(body) {
   }
 }
 
-function handleEditNotionTask(body) {
+function handleEditNotionTask_(body) {
   const { pageId, taskName, brand, workType, dueDate, status } = body;
   try {
-    updateNotionTaskDetails(pageId, { taskName, dueDate, workType, status });
+    updateNotionTaskDetails_(pageId, { taskName, dueDate, workType, status });
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
   }
 }
 
-function handleDeleteNotionTask(body) {
+function handleDeleteNotionTask_(body) {
   const { pageId } = body;
   try {
     const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
     const cleanId = pageId.replace(/-/g, '');
-    const res = notionFetch(`pages/${cleanId}`, 'PATCH', { archived: true }, key);
+    const res = notionFetch_(`pages/${cleanId}`, 'PATCH', { archived: true }, key);
     if (!res || res.object === 'error') {
       return { ok: false, error: res?.message || 'Failed to archive Notion page' };
     }
@@ -790,7 +792,7 @@ function handleDeleteNotionTask(body) {
   }
 }
 
-function handleRelocate(body) {
+function handleRelocate_(body) {
   const { fromAssignee, rowIndex, targetAssignee, taskName: explicitTaskName } = body;
   
   const fromSheetId = SHEET_IDS[fromAssignee];
@@ -855,7 +857,7 @@ function handleRelocate(body) {
     }
 
     // 2. เขียนแถวใหม่ใน Sheet ของคนใหม่
-    const writeResult = writeToPersonSheet(targetAssignee, {
+    const writeResult = writeToPersonSheet_(targetAssignee, {
       taskName,
       dueDate,
       brand,
@@ -880,9 +882,9 @@ function handleRelocate(body) {
     fromSheet.getRange(actualRow, 13).clearContent(); // เจ้าของงาน (M)
     fromSheet.getRange(actualRow, 14).clearContent(); // ลิงก์บรีฟ / ตัวอย่าง (N)
     // 4. อัปเดต Notion
-    const pageId = findNotionPageId(taskName, jobNumber);
+    const pageId = findNotionPageId_(taskName, jobNumber);
     if (pageId) {
-      updateNotionAssignee(pageId, targetAssignee);
+      updateNotionAssignee_(pageId, targetAssignee);
     }
 
     return { ok: true };
@@ -891,7 +893,7 @@ function handleRelocate(body) {
   }
 }
 
-function findNotionPageId(taskName, jobNumber) {
+function findNotionPageId_(taskName, jobNumber) {
   const props = PropertiesService.getScriptProperties();
   const key   = props.getProperty('NOTION_API_KEY');
   const dbId  = '2e69dccd181d81df8919fbacf921c7d5';
@@ -905,7 +907,7 @@ function findNotionPageId(taskName, jobNumber) {
   };
 
   try {
-    const res = notionFetch(`databases/${dbId}/query`, 'POST', payload, key);
+    const res = notionFetch_(`databases/${dbId}/query`, 'POST', payload, key);
     if (res && res.results && res.results.length > 0) {
       if (jobNumber) {
         const match = res.results.find(p => {
@@ -925,7 +927,7 @@ function findNotionPageId(taskName, jobNumber) {
 
 // ---------- ACTION: ASSIGN ----------
 
-function handleAssign(body) {
+function handleAssign_(body) {
   const { taskId, taskName, taskUrl, assignee, dueDate,
           brand, workType, owner, jobNumber } = body;
   const briefLink = normalizeBriefLink_(body.briefLink);
@@ -937,11 +939,11 @@ function handleAssign(body) {
   const errors = [];
 
   // 1. อัปเดต Notion
-  const notionResult = updateNotionAssignee(taskId, assignee);
+  const notionResult = updateNotionAssignee_(taskId, assignee);
   if (!notionResult.ok) errors.push('Notion: ' + notionResult.error);
 
   // 2. เขียน row ใน Sheet ของคนนั้น
-  const sheetResult = writeToPersonSheet(assignee, {
+  const sheetResult = writeToPersonSheet_(assignee, {
     taskName, dueDate, brand, workType, owner, jobNumber, briefLink
   });
   if (!sheetResult.ok) errors.push('Sheet: ' + sheetResult.error);
@@ -963,13 +965,13 @@ function handleAssign(body) {
 // ============================================================
 // Owner ของ Bot Inbox project ต้องตรงกับ PM ที่กำลังสร้าง Task ให้ถูกต้อง —
 // หา/สร้าง Project ให้ผ่าน getOrCreateBotInboxProjectId_() (ดูด้านล่าง ใกล้
-// getProjectOwnerOptions()) ซึ่ง query จาก "GEM Team Member" แบบ dynamic
+// getProjectOwnerOptions_()) ซึ่ง query จาก "GEM Team Member" แบบ dynamic
 // แทนตารางผูกตายตัวแบบเดิม — ไม่ต้องแก้โค้ดทุกครั้งที่มี PM เข้า/ออกทีม
 // Service Type "Brand Management" — Project กลุ่มนี้ไม่มี Task ประเภท Graphic
 // ให้สร้างผ่านบอร์ดนี้ เลยตัดออกจาก dropdown
 const SERVICE_TYPE_BRAND_MANAGEMENT_ID = '2f09dccd-181d-8059-b2a6-cfa7b4a18b1e';
 
-function getNotionProjects() {
+function getNotionProjects_() {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const dbId = '2e69dccd181d81fabee1e65a00e86e72'; // Projects DB
   const filter = {
@@ -985,7 +987,7 @@ function getNotionProjects() {
   do {
     const payload = { page_size: 100, filter: filter };
     if (cursor) payload.start_cursor = cursor;
-    const res = notionFetch(`databases/${dbId}/query`, 'POST', payload, key);
+    const res = notionFetch_(`databases/${dbId}/query`, 'POST', payload, key);
     if (!res || !res.results) break;
     allResults = allResults.concat(res.results);
     cursor = res.has_more ? res.next_cursor : null;
@@ -1016,7 +1018,7 @@ function getActivePmTeamMembers_(key) {
       ]
     }
   };
-  const res = notionFetch(`databases/${GEM_TEAM_MEMBER_DB_ID}/query`, 'POST', payload, key);
+  const res = notionFetch_(`databases/${GEM_TEAM_MEMBER_DB_ID}/query`, 'POST', payload, key);
   if (!res || !res.results) return [];
   return res.results.map(function(p) {
     const nickname = (p.properties['ชื่อเล่น']?.rich_text || []).map(function(t) { return t.plain_text; }).join('').trim();
@@ -1029,7 +1031,7 @@ function getActivePmTeamMembers_(key) {
   }).filter(function(m) { return m.ownerName; });
 }
 
-function getProjectOwnerOptions() {
+function getProjectOwnerOptions_() {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   return getActivePmTeamMembers_(key).map(function(m) { return m.ownerName; }).sort((a, b) => a.localeCompare(b, 'th'));
 }
@@ -1046,7 +1048,7 @@ function getOrCreateBotInboxProjectId_(pmOwnerName, key) {
   if (member.botInboxProjectId) return { ok: true, id: member.botInboxProjectId };
 
   const nickname = pmOwnerName.replace(/^PM - /, '');
-  const created = notionFetch('pages', 'POST', {
+  const created = notionFetch_('pages', 'POST', {
     parent: { database_id: '2e69dccd181d81fabee1e65a00e86e72' }, // Projects DB
     properties: {
       'Project Name': { title: [{ text: { content: '🤖 Bot Inbox — รอจัด Project (' + nickname + ')' } }] },
@@ -1057,7 +1059,7 @@ function getOrCreateBotInboxProjectId_(pmOwnerName, key) {
     return { ok: false, error: 'สร้าง Bot Inbox Project ให้ ' + pmOwnerName + ' ไม่สำเร็จ: ' + ((created && created.message) || 'Notion API error') };
   }
 
-  notionFetch(`pages/${member.pageId}`, 'PATCH', {
+  notionFetch_(`pages/${member.pageId}`, 'PATCH', {
     properties: { 'Bot Inbox Project': { relation: [{ id: created.id }] } }
   }, key);
 
@@ -1067,11 +1069,11 @@ function getOrCreateBotInboxProjectId_(pmOwnerName, key) {
 // ผู้ติดต่อ (Contacts) ของแบรนด์ — ให้ PM เลือกเองว่าจะผูกใครเข้า Project ใหม่
 // แทนการ copy ทุกคนมาอัตโนมัติเหมือนก่อน (Brand ที่มี Contact หลายคนจะรกถ้า
 // เอามาหมด)
-function getContactsForBrand(brandId) {
+function getContactsForBrand_(brandId) {
   if (!brandId) return [];
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const dbId = '2e69dccd181d810bb092e486e4d9c7db'; // Contacts DB (database page id, not data source id)
-  const res = notionFetch(`databases/${dbId}/query`, 'POST', {
+  const res = notionFetch_(`databases/${dbId}/query`, 'POST', {
     filter: { property: 'Brand', relation: { contains: brandId } }
   }, key);
   if (!res || !res.results) return [];
@@ -1089,7 +1091,7 @@ function getContactsForBrand(brandId) {
 // ============================================================
 const SCOPE_BASELINE_DB_ID = '0e9b74ddce4747078198a3a9d9228459';
 
-function getScopeItemsForBrand(brandId) {
+function getScopeItemsForBrand_(brandId) {
   if (!brandId) return [];
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const filter = {
@@ -1104,7 +1106,7 @@ function getScopeItemsForBrand(brandId) {
   do {
     const payload = { page_size: 100, filter: filter };
     if (cursor) payload.start_cursor = cursor;
-    const res = notionFetch(`databases/${SCOPE_BASELINE_DB_ID}/query`, 'POST', payload, key);
+    const res = notionFetch_(`databases/${SCOPE_BASELINE_DB_ID}/query`, 'POST', payload, key);
     if (!res || !res.results) break;
     allResults = allResults.concat(res.results);
     cursor = res.has_more ? res.next_cursor : null;
@@ -1159,10 +1161,10 @@ function getScopeItemsForBrand(brandId) {
 // มา (เช่น flow สร้าง Project จากรูปปฏิทินที่ยังไม่มี UI ให้เลือก)
 const SERVICE_TYPE_CONTENT_GRAPHIC_ID = '2e89dccd181d80f59747e0c36a461402';
 
-function getServiceTypeOptions() {
+function getServiceTypeOptions_() {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const dbId = '2e89dccd181d8024a6edf9ead857546c'; // Service Type DB (database page id, not data source id)
-  const res = notionFetch(`databases/${dbId}/query`, 'POST', { page_size: 100 }, key);
+  const res = notionFetch_(`databases/${dbId}/query`, 'POST', { page_size: 100 }, key);
   if (!res || !res.results) return [];
   return res.results
     .map(function(p) { return { id: p.id, name: p.properties['Name']?.title?.[0]?.plain_text || '' }; })
@@ -1170,7 +1172,7 @@ function getServiceTypeOptions() {
     .sort(function(a, b) { return a.name.localeCompare(b, 'th'); });
 }
 
-function createNotionProject(name, brandName, ownerName, scopeItemIds, serviceTypeId, contactIds, key) {
+function createNotionProject_(name, brandName, ownerName, scopeItemIds, serviceTypeId, contactIds, key) {
   const payload = {
     parent: { type: 'data_source_id', data_source_id: '2e69dccd-181d-81d0-83af-000b1fd9260b' },
     template: { type: 'default' },
@@ -1184,7 +1186,7 @@ function createNotionProject(name, brandName, ownerName, scopeItemIds, serviceTy
     payload.properties['Scope Item'] = { relation: scopeItemIds.map(function(id) { return { id: id }; }) };
   }
   if (brandName) {
-    const brands = getNotionBrands();
+    const brands = getNotionBrands_();
     if (brands.ok) {
       const match = brands.brands.find(b => b.name === brandName);
       if (match) {
@@ -1202,7 +1204,7 @@ function createNotionProject(name, brandName, ownerName, scopeItemIds, serviceTy
     }
   }
   // parent.type=data_source_id + template ต้องใช้ Notion-Version 2025-09-03 เฉพาะ call นี้
-  const res = notionFetch('pages', 'POST', payload, key, '2025-09-03');
+  const res = notionFetch_('pages', 'POST', payload, key, '2025-09-03');
   if (!res || res.object === 'error') return { ok: false, error: (res && res.message) || 'Notion API error' };
   return { ok: true, id: res.id };
 }
@@ -1232,7 +1234,7 @@ function applyWorkTypeDefaults_(properties, workType, projectId, key) {
   if (workByNames === 'project') {
     workByNames = [];
     if (projectId) {
-      const proj = notionFetch(`pages/${projectId}`, 'GET', null, key);
+      const proj = notionFetch_(`pages/${projectId}`, 'GET', null, key);
       const owners = proj?.properties?.['Owner']?.multi_select || [];
       workByNames = owners.map(function(o) { return o.name; });
     }
@@ -1242,7 +1244,7 @@ function applyWorkTypeDefaults_(properties, workType, projectId, key) {
   properties['Financial Risk'] = { select: { name: rule.financialRisk } };
 }
 
-function handleCreateTask(body) {
+function handleCreateTask_(body) {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   if (!body || !body.taskName) return { ok: false, error: 'ไม่มีชื่อชิ้นงาน' };
   const briefLink = normalizeBriefLink_(body.briefLink);
@@ -1251,7 +1253,7 @@ function handleCreateTask(body) {
   // 1) หา / สร้าง Project
   let projectId = body.projectId || '';
   if (!projectId && body.newProjectName) {
-    const created = createNotionProject(body.newProjectName, body.newProjectBrand, body.newProjectOwner, body.newProjectScopeItemIds, body.newProjectServiceTypeId, body.newProjectContactIds, key);
+    const created = createNotionProject_(body.newProjectName, body.newProjectBrand, body.newProjectOwner, body.newProjectScopeItemIds, body.newProjectServiceTypeId, body.newProjectContactIds, key);
     if (!created.ok) return { ok: false, error: 'สร้าง Project ไม่สำเร็จ: ' + created.error };
     projectId = created.id;
   }
@@ -1276,11 +1278,24 @@ function handleCreateTask(body) {
   if (body.dueDate) properties['Due Date'] = { date: { start: body.dueDate } };
   if (body.assignee) properties['Graphic Assignee'] = { select: { name: body.assignee } };
   if (workTypes.length) applyWorkTypeDefaults_(properties, workTypes[0], projectId, key);
+  // ใครกดสร้าง (GEM Team Member) — ช่อง Created by ของ Notion เป็น bot เสมอ
+  // createdById มาจาก login ฝั่ง server เท่านั้น (Auth.js) ไม่รับจากหน้าเว็บ
+  const createdById = /^[0-9a-f-]{32,36}$/i.test(String(body.createdById || '')) ? String(body.createdById) : '';
+  if (createdById) properties[CREATED_BY_HUB_PROP] = { relation: [{ id: createdById }] };
 
-  const res = notionFetch('pages', 'POST', {
+  let res = notionFetch_('pages', 'POST', {
     parent: { database_id: '2e69dccd181d81df8919fbacf921c7d5' },
     properties: properties
   }, key);
+  // ถ้าช่อง "Created By (Hub)" ใช้ไม่ได้ (ถูกลบ/เปลี่ยนชื่อ/ไม่มีสิทธิ์) อย่าให้งานสร้างไม่ได้ — สร้างใหม่โดยไม่ใส่ช่องนี้
+  if (createdById && (!res || res.object === 'error')) {
+    console.error('Created By (Hub) not set: ' + ((res && res.message) || 'Notion API error'));
+    delete properties[CREATED_BY_HUB_PROP];
+    res = notionFetch_('pages', 'POST', {
+      parent: { database_id: '2e69dccd181d81df8919fbacf921c7d5' },
+      properties: properties
+    }, key);
+  }
 
   if (!res || res.object === 'error') {
     return { ok: false, error: (res && res.message) || 'Notion API error' };
@@ -1288,7 +1303,7 @@ function handleCreateTask(body) {
 
   // 3) ถ้าเลือกช่างไว้ → เขียนลงชีตของช่างคนนั้นด้วย (ให้ขึ้นบนบอร์ด)
   if (body.assignee) {
-    const sheetRes = writeToPersonSheet(body.assignee, {
+    const sheetRes = writeToPersonSheet_(body.assignee, {
       taskName: body.taskName,
       dueDate: body.dueDate || '',
       brand: body.newProjectBrand || '',
@@ -1322,7 +1337,7 @@ function normalizePlatforms_(list) {
     .filter(function(p, i, arr) { return CALENDAR_PLATFORMS.indexOf(p) >= 0 && arr.indexOf(p) === i; });
 }
 
-function analyzeCalendarImage(input) {
+function analyzeCalendarImage_(input) {
   try {
     const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
     if (!apiKey) return { ok: false, error: 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY ใน Script Properties' };
@@ -1599,7 +1614,7 @@ function normalizeCalendarImport_(data) {
   };
 }
 
-function handleBulkCreateCalendarPlan(body) {
+function handleBulkCreateCalendarPlan_(body) {
   try {
     body = body || {};
     const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
@@ -1644,7 +1659,7 @@ function handleBulkCreateCalendarPlan(body) {
     let projectId = pickedProjectId;
     let projectCreated = false;
     if (!projectId) {
-      const existing = getNotionProjects().find(function(project) {
+      const existing = getNotionProjects_().find(function(project) {
         return String(project.name || '').trim().toLowerCase() === projectName.toLowerCase();
       });
       if (existing) projectId = existing.id;
@@ -1653,7 +1668,7 @@ function handleBulkCreateCalendarPlan(body) {
       const scopeItemIds = Array.isArray(body.scopeItemIds) ? body.scopeItemIds : [];
       const serviceTypeId = body.serviceTypeId || null;
       const contactIds = Array.isArray(body.contactIds) ? body.contactIds : null;
-      const projectResult = createNotionProject(projectName, brandName, ownerName, scopeItemIds, serviceTypeId, contactIds, key);
+      const projectResult = createNotionProject_(projectName, brandName, ownerName, scopeItemIds, serviceTypeId, contactIds, key);
       if (!projectResult.ok) return { ok: false, error: 'สร้าง Project ไม่สำเร็จ: ' + projectResult.error };
       projectId = projectResult.id;
       projectCreated = true;
@@ -1662,12 +1677,13 @@ function handleBulkCreateCalendarPlan(body) {
     const results = tasks.map(function(task, index) {
       // เว้นจังหวะระหว่าง Notion API calls เพื่อลดโอกาสชน rate limit
       if (index > 0) Utilities.sleep(400);
-      const result = handleCreateTask({
+      const result = handleCreateTask_({
         taskName: task.taskName,
         dueDate: task.dueDate,
         workType: task.workType,
         projectId: projectId,
-        assignee: ''
+        assignee: '',
+        createdById: body.createdById || ''
       });
       task.taskId = result.taskId || '';
       return {
@@ -1707,7 +1723,7 @@ function handleBulkCreateCalendarPlan(body) {
         mediaUrl: String(cp.mediaUrl || '').trim(),
         posts: posts
       };
-      contentPlanner = pushPostsToContentPlanner(cpRequest);
+      contentPlanner = pushPostsToContentPlanner_(cpRequest);
       if (!contentPlanner.ok) contentPlanner.retry = cpRequest;
     }
     return {
@@ -1731,13 +1747,13 @@ function handleBulkCreateCalendarPlan(body) {
 function getProjectBrandAndOwner_(projectId, key) {
   const out = { brand: '', owner: '' };
   try {
-    const page = notionFetch('pages/' + String(projectId).replace(/-/g, ''), 'GET', null, key);
+    const page = notionFetch_('pages/' + String(projectId).replace(/-/g, ''), 'GET', null, key);
     const props = (page && page.properties) || {};
     const owners = (props['Owner'] && props['Owner'].multi_select) || [];
     if (owners.length) out.owner = owners[0].name;
     const brandRel = (props['Brand'] && props['Brand'].relation) || [];
     if (brandRel.length) {
-      const brandPage = notionFetch('pages/' + brandRel[0].id.replace(/-/g, ''), 'GET', null, key);
+      const brandPage = notionFetch_('pages/' + brandRel[0].id.replace(/-/g, ''), 'GET', null, key);
       const bp = (brandPage && brandPage.properties) || {};
       Object.keys(bp).some(function(name) {
         if (bp[name].type !== 'title') return false;
@@ -1754,7 +1770,7 @@ function getProjectBrandAndOwner_(projectId, key) {
 // ส่งโพสต์เข้า Content Planner (Apps Script อีกตัว) ผ่าน bulkCreate ที่มีอยู่แล้ว
 // ต้องตั้ง Script Property CONTENT_PLANNER_API_URL = URL /exec ของ Content Planner
 // เรียกจากหน้าเว็บตรงได้ด้วย (ปุ่ม "ส่งเข้า Content Planner อีกครั้ง")
-function pushPostsToContentPlanner(body) {
+function pushPostsToContentPlanner_(body) {
   try {
     body = body || {};
     const url = PropertiesService.getScriptProperties().getProperty('CONTENT_PLANNER_API_URL');
@@ -1805,11 +1821,11 @@ function pushPostsToContentPlanner(body) {
   }
 }
 
-function updateNotionAssignee(pageId, assigneeName) {
+function updateNotionAssignee_(pageId, assigneeName) {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const cleanId = pageId.replace(/-/g, '');
 
-  const res = notionFetch(`pages/${cleanId}`, 'PATCH', {
+  const res = notionFetch_(`pages/${cleanId}`, 'PATCH', {
     properties: {
       'Graphic Assignee': {
         select: { name: assigneeName }
@@ -1877,7 +1893,7 @@ function toSheetWorkType_(workType) {
   return String(workType).trim();
 }
 
-function writeToPersonSheet(assignee, task) {
+function writeToPersonSheet_(assignee, task) {
   const sheetId = SHEET_IDS[assignee];
   if (!sheetId) return { ok: false, error: `ไม่พบ Sheet ของ ${assignee}` };
   const briefLink = normalizeBriefLink_(task.briefLink);
@@ -1990,7 +2006,7 @@ function writeToPersonSheet(assignee, task) {
 
 // ---------- NOTION HELPER ----------
 
-function notionFetch(endpoint, method, payload, key, version) {
+function notionFetch_(endpoint, method, payload, key, version) {
   const options = {
     method,
     headers: {
@@ -2012,11 +2028,11 @@ function notionFetch(endpoint, method, payload, key, version) {
 
 // ---------- JSON HELPER ----------
 
-// jsonResponse moved to Router.js.
+// jsonResponse_ moved to Router.js.
 
 // ---------- HTML APP ----------
 
-function getHtml() {
+function getHtml_() {
   return `<!DOCTYPE html>
 <html lang="th">
 <head>
@@ -2213,6 +2229,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
 </style>
 </head>
 <body>
+<!--CB_AUTH-->
 <header>
   <div class="logo">GEM <span>/</span> Graphic Capacity Board</div>
   <div class="sync" id="sync-info">กำลังโหลด...</div>
@@ -2626,7 +2643,7 @@ function handleAddNewChip(type) {
   
   showToast('กำลังเพิ่ม ' + newVal + '...');
   
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       if (res.ok) {
         if (type === 'brand') {
@@ -2650,7 +2667,7 @@ function handleAddNewChip(type) {
 }
 
 function init() {
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       const cap = res.capacity || {};
       const tasks = res.tasks || {};
@@ -2681,7 +2698,7 @@ function init() {
 }
 
 function autoRefresh() {
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       const cap = res.capacity || {};
       const tasks = res.tasks || {};
@@ -2817,7 +2834,7 @@ function getAvailablePmNames_() {
 
 function ensureProjectOwnersLoaded_(callback) {
   if (state.projectOwners) { callback(); return; }
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(list) { state.projectOwners = list || []; callback(); })
     .withFailureHandler(function() { state.projectOwners = []; callback(); })
     .getProjectOwnerOptions();
@@ -2841,7 +2858,7 @@ function fillProjectOwnerSelect_(selectId) {
 
 function ensureServiceTypesLoaded_(callback) {
   if (state.serviceTypes) { callback(); return; }
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(list) { state.serviceTypes = list || []; callback(); })
     .withFailureHandler(function() { state.serviceTypes = []; callback(); })
     .getServiceTypeOptions();
@@ -3075,7 +3092,7 @@ function ensureProjectsLoaded_(selectId, callback) {
   if (state.projects) { callback(); return; }
   var pj = document.getElementById(selectId);
   pj.innerHTML = '<option value="">กำลังโหลด Project...</option>';
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(list) { state.projects = list || []; callback(); })
     .withFailureHandler(function() { pj.innerHTML = '<option value="">(โหลด Project ไม่ได้)</option>'; })
     .getNotionProjects();
@@ -3095,7 +3112,7 @@ function onCtProjectChange() {
 }
 function ensureBrandsLoaded_(callback) {
   if (state.brandsList) { callback(); return; }
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) { state.brandsList = (res && res.brands) || []; callback(); })
     .withFailureHandler(function() { state.brandsList = []; callback(); })
     .getNotionBrands();
@@ -3212,11 +3229,11 @@ function onNewProjectBrandChange(p) {
       renderContactEmpty_(p, 'ยังไม่มี Contact ของแบรนด์นี้ในระบบ');
       return;
     }
-    google.script.run
+    cbRun()
       .withSuccessHandler(function(items) { st.scopeItems = items || []; renderScopeItemList_(p); })
       .withFailureHandler(function() { renderScopeItemEmpty_(p, 'โหลด Scope Item ไม่สำเร็จ'); })
       .getScopeItemsForBrand(brand.id);
-    google.script.run
+    cbRun()
       .withSuccessHandler(function(contacts) {
         st.contacts = contacts || [];
         // แบรนด์มี Contact คนเดียว ไม่ต้องให้เลือก เลือกให้เลย
@@ -3297,7 +3314,7 @@ function submitCreateTask() {
   }
   var btn = document.getElementById('ct-save-btn');
   btn.disabled = true; btn.textContent = 'กำลังสร้าง...';
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       btn.disabled = false; btn.textContent = 'สร้าง Task';
       if (res && res.ok) {
@@ -3305,7 +3322,7 @@ function submitCreateTask() {
         if (res.warning) showToast(res.warning);
         closeCreateModal();
         state.projects = null; // โหลด Project ใหม่รอบหน้า (เผื่อเพิ่ง create project)
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -3544,7 +3561,7 @@ function analyzeSelectedCalendarImage() {
   button.disabled = true;
   button.innerHTML = '<i class="ti ti-loader"></i> กำลังวิเคราะห์...';
   document.getElementById('calendar-import-status').textContent = 'Gemini กำลังอ่านหัวเรื่อง ตำแหน่งงาน และวันที่ — หากระบบหนาแน่นจะลองใหม่อัตโนมัติ...';
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(result) {
       button.disabled = false;
       button.innerHTML = '<i class="ti ti-sparkles"></i> วิเคราะห์รูปอีกครั้ง';
@@ -3790,7 +3807,7 @@ function submitCalendarImport() {
   var button = document.getElementById('calendar-create-btn');
   button.disabled = true; button.textContent = 'กำลังสร้าง...';
   document.getElementById('calendar-import-status').textContent = 'กำลังสร้าง...';
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(result) {
       button.textContent = '';
       if (!result) {
@@ -3855,7 +3872,7 @@ function retryCalendarContentPlanner() {
   if (!req) return;
   var btn = document.getElementById('calendar-cp-retry-btn');
   btn.disabled = true; btn.textContent = 'กำลังส่ง...';
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       btn.disabled = false; btn.textContent = 'ส่งเข้า Content Planner อีกครั้ง';
       if (res && res.ok) {
@@ -3875,7 +3892,7 @@ function retryCalendarContentPlanner() {
 }
 
 function refreshAfterCalendarImport() {
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(allData) {
       if (allData && allData.capacity && allData.tasks) {
         state.people = allData.capacity.people || [];
@@ -3897,11 +3914,11 @@ function markTaskDone(assignee, rowIndex, taskName, jobNumber, btn, e) {
   e.stopPropagation();
   btn.disabled = true;
   btn.textContent = '...';
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       if (res.ok) {
         showToast('ทำเครื่องหมาย Done แล้ว!');
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -4076,11 +4093,11 @@ function confirmAssign() {
   renderTasks();
   renderPeople();
 
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       if (res.ok) {
         showToast('Assign "' + task.name + '" → ' + assignee + ' เสร็จแล้ว');
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -4107,11 +4124,11 @@ function confirmAssign() {
 
 function relocateTaskViaDrag(fromAssignee, rowIndex, targetAssignee) {
   showToast('กำลังย้ายงาน...');
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       if (res.ok) {
         showToast('ย้ายงาน \u2192 ' + targetAssignee + ' สำเร็จ!');
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -4206,14 +4223,14 @@ function saveEditTask() {
   btn.textContent = 'กำลังบันทึก...';
   
   if (!assignee) {
-    google.script.run
+    cbRun()
       .withSuccessHandler(function(res) {
         btn.disabled = false;
         btn.textContent = 'บันทึก';
         if (res.ok) {
           showToast('แก้ไขข้อมูลงานใน Notion สำเร็จ!');
           closeEditModal();
-          google.script.run
+          cbRun()
             .withSuccessHandler(function(allData) {
               if (allData.ok) {
                 state.people = allData.capacity.people;
@@ -4244,14 +4261,14 @@ function saveEditTask() {
     return;
   }
   
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       btn.disabled = false;
       btn.textContent = 'บันทึก';
       if (res.ok) {
         showToast('แก้ไขข้อมูลงานสำเร็จ!');
         closeEditModal();
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -4289,11 +4306,11 @@ function returnTaskToPool(assignee, rowIndex, taskName, jobNumber, btn) {
     return;
   }
   btn.disabled = true;
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       if (res.ok) {
         showToast('ตีงานกลับเข้าระบบเรียบร้อย!');
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -4326,11 +4343,11 @@ function deleteTaskPermanently(assignee, rowIndex, taskName, jobNumber, btn) {
     return false;
   }
   btn.disabled = true;
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       if (res.ok) {
         showToast('ลบงานถาวรเรียบร้อย!');
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -4384,11 +4401,11 @@ function deleteUnassignedTask(taskId, taskName, btn) {
     return false;
   }
   btn.disabled = true;
-  google.script.run
+  cbRun()
     .withSuccessHandler(function(res) {
       if (res.ok) {
         showToast('ลบงานใน Notion เรียบร้อย!');
-        google.script.run
+        cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
               state.people = allData.capacity.people;
@@ -4434,7 +4451,7 @@ function deleteTaskFromModal() {
   }
 }
 
-init();
+cbStart(init); // waits for the Task Hub login (AuthClient.html)
 </script>
 </body>
 </html>`;

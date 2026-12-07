@@ -194,10 +194,23 @@ var Auth = (function () {
         throw apiError('UNAUTHENTICATED', 'agent credential invalid');
       }
       if ((agent.allowedActions || []).indexOf(req.action) === -1) throw apiError('FORBIDDEN', 'action not allowed for this agent');
+      // Delegate agents (the gem-edge LINE gateway) act for the member named in
+      // `actAs`; that member is re-checked here exactly like a session user
+      // (Active, pilot, role). Ordinary agents are bound to one member and may
+      // not use actAs.
+      var actAs = req.actAs;
+      if (agent.delegate === true) {
+        if (typeof actAs !== 'string' || !/^[0-9a-f-]{32,36}$/i.test(actAs)) throw apiError('VALIDATION', 'actAs required for this agent');
+      } else if (actAs !== undefined) {
+        throw apiError('FORBIDDEN', 'this agent may not act for others');
+      }
+      var memberId = agent.delegate === true ? actAs : agent.memberId;
       var pa;
-      try { pa = Principal.resolve(agent.memberId); } catch (e) { if (e.code === 'UNAUTHENTICATED') throw apiError('UNAUTHENTICATED', 'agent member not eligible'); throw e; }
+      try { pa = Principal.resolve(memberId); } catch (e) { if (e.code === 'UNAUTHENTICATED') throw apiError('UNAUTHENTICATED', 'agent member not eligible'); throw e; }
       pa.via = 'agent';
       pa.agentId = agent.agentId;
+      pa.delegate = agent.delegate === true;
+      pa.source = typeof agent.source === 'string' && agent.source ? agent.source : 'Hermes';
       return pa;
     }
     var s = validateSession(req.session);
