@@ -46,7 +46,7 @@ Review gates (Brief): Discovery → Scope → Data → Workflow → Pilot → Tr
 
 ### 2.4 Workstream A — Intelligent Work Capture (Web-first) ≈ 10 วัน + LINE 3 วัน
 
-> ⚠️ **รอ CR-1 (D-044):** ถ้าอนุมัติ C-1…C-4 จะเปลี่ยนเป็นการต่อยอด Meeting Agent (ประมาณ 5 วัน, ไม่ต้องรอ Cloudflare) — ตารางด้านล่างคือแผนเดิม
+> ✅ **CR-1 (D-044) อนุมัติ 2026-12-07:** C-1…C-4 เปลี่ยนเป็นแท็บ "ให้ AI อ่าน" ใน Task Hub + ต่อยอด Meeting Agent (~5–6 วัน, ไม่ต้องรอ Cloudflare) · ขั้นแรก = mockup ให้ COO เลือก — ตารางด้านล่างคือแผนเดิม (จะปรับหลังยืนยัน mockup)
 | # | งาน | ที่ | วัน |
 |---|---|---|---|
 | C-1 | Intake: text / voice / audio / image / screenshot / PDF / ลายมือ Goodnotes → Gemini schema (class, brand, project, owner, due, follow-up, pages/quote) + validation + quota + job (Queue สำหรับงานยาว — D-035) | Worker | 3.5 |

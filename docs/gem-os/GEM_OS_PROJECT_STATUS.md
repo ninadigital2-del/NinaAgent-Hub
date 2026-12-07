@@ -7,7 +7,7 @@
 - **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
 - **กำลังทำ:** ขั้น 0 Capacity Board auth → ขั้น 1 โครง `gem-edge` → Workstream A (Capture เว็บ) + B (Web Push) คู่ขนาน
-- **ติดอะไร:** **CR-1 (D-044)** — deep audit พบว่า Meeting Agent มี web capture อยู่แล้ว ต้องให้ COO ตัดสินก่อนเริ่ม Workstream A · Cloudflare account (Web Push, LINE)
+- **ติดอะไร:** CR-1 (D-044) **อนุมัติแล้ว 2026-12-07** (แท็บ "ให้ AI อ่าน" ใน Task Hub + หลังบ้าน Meeting Agent) — รอ COO เลือก mockup · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — หลัง S-0 เสร็จ · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
 ## 2. Done ✅
@@ -51,7 +51,7 @@
 | B-8 | VAPID key pair ใส่ Cloudflare Secrets (Claude ให้คำสั่ง) | COO | W-4 |
 
 ## 6. Decisions ที่ยังรอ COO
-0. **CR-1 (D-044)** — Web Capture ต่อยอด Meeting Agent แทนสร้าง intake ใหม่ → แนะนำ **อนุมัติ** (เร็วกว่า ~5 วัน, ไม่ต้องรอ Cloudflare, ไม่มี business logic ซ้ำ)
+0. ~~CR-1 (D-044)~~ — **อนุมัติแล้ว 2026-12-07** · ต่อไป: COO ดู mockup แท็บ "ให้ AI อ่าน" ([mockups/capture-mockup.html](mockups/capture-mockup.html))
 1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ
 2. **D-032 + Permission Matrix (B-6)**
 3. **D-023** — ยืนยันหลัก "rules ที่ต้นทาง, delivery ที่ engine"

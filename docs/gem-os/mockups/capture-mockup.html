@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capture Mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="../../../task-hub.css">
+<style>
+/* Mockup-only switcher (not part of the design) */
+.mk-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: #0f172a; color: #fff; display: flex; gap: 6px; align-items: center; padding: 6px 12px; font-size: 13px; flex-wrap: wrap; }
+.mk-bar button { font: inherit; font-size: 12px; background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.mk-bar button.on { background: #6366f1; }
+body { padding-top: 40px; }
+
+/* ---- Proposed design ---- */
+.modal-card.wide { width: min(860px, 100%); }
+.mode-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: -4px 0 4px; }
+.mode-tabs .tab { font-size: 14px; }
+.ai-new { font-size: 10px; background: var(--primary); color: #fff; border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 2px; }
+.drop { border: 2px dashed #c7d2fe; background: #f8faff; border-radius: 12px; padding: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.drop .t { color: var(--text-2); font-size: 13px; }
+.drop .t b { color: var(--text); font-weight: 500; display: block; font-size: 14px; }
+.drop .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.rec { color: var(--red); border-color: #fecaca; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { display: inline-flex; gap: 6px; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12px; color: var(--text-2); }
+.chip b { color: var(--text); font-weight: 500; }
+.chip .x { cursor: pointer; color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); }
+
+.steps { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
+.step { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.step .ic { width: 22px; text-align: center; }
+.step.done { color: var(--text-2); } .step.done .ic { color: var(--green); font-weight: 700; }
+.step.wait { color: var(--muted); }
+.progress { height: 6px; background: #eef2ff; border-radius: 3px; overflow: hidden; } .progress i { display: block; height: 100%; width: 55%; background: var(--primary); }
+
+.sum { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--text-2); }
+.pill { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 500; border: 1px solid; }
+.pill.fu { background: var(--blue-bg); color: var(--primary); border-color: #c7d2fe; }
+.pill.pd { background: #fdf4ff; color: #a21caf; border-color: #f5d0fe; }
+.pill.dup { background: var(--amber-bg); color: var(--amber); border-color: #fde68a; }
+.grp { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.grp-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; background: var(--bg); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.grp-h h3 { margin: 0; font-size: 14px; }
+.grp-h .dest { font-size: 12px; color: var(--text-2); }
+.item { display: grid; grid-template-columns: 24px 1fr; gap: 6px 10px; padding: 12px; border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item > input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin-top: 9px; accent-color: var(--primary); }
+.item .body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.item .f { display: grid; grid-template-columns: 2fr 1.2fr 1fr 1fr; gap: 6px; }
+.item .f.pd { grid-template-columns: 2fr 1.3fr 1fr .7fr 1fr; }
+.colh { display: grid; gap: 6px; padding: 8px 12px 0 46px; font-size: 11px; color: var(--muted); }
+.colh.fu { grid-template-columns: 2fr 1.2fr 1fr 1fr; } .colh.pd { grid-template-columns: 2fr 1.3fr 1fr .7fr 1fr; }
+@media (max-width: 720px) { .colh { display: none; } }
+.item .subj-in { font-weight: 500; }
+.item .src { font-size: 12px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+.item .foot { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12px; }
+.linkbtn { font: inherit; font-size: 12px; background: none; border: 0; color: var(--primary); cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+.linkbtn:hover { background: var(--blue-bg); }
+.match { font-size: 12px; border-radius: 6px; padding: 1px 8px; border: 1px solid; font-weight: 500; }
+.match.ok { background: var(--green-bg); color: var(--green); border-color: #a7f3d0; }
+.match.q { background: var(--amber-bg); color: var(--amber); border-color: #fde68a; }
+.match.new { background: var(--blue-bg); color: var(--primary); border-color: #c7d2fe; }
+.dupbox { background: var(--amber-bg); border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--amber); display: flex; flex-direction: column; gap: 6px; }
+.dupbox .seg { align-self: flex-start; }
+.dupbox .seg-btn { font-size: 12px; min-height: 28px; padding: 3px 10px; }
+.need { outline: 2px solid #f59e0b; }
+.item.off .body { opacity: .45; }
+.foot-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; position: sticky; bottom: -20px; background: var(--card); padding: 12px 0 0; border-top: 1px solid var(--line); }
+.res { display: flex; flex-direction: column; gap: 6px; }
+.res a { color: var(--primary); text-decoration: none; }
+.res-row { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; flex-wrap: wrap; }
+.okbig { font-size: 40px; color: var(--green); line-height: 1; }
+@media (max-width: 720px) {
+  .item .f, .item .f.pd { grid-template-columns: 1fr 1fr; }
+  .item .f > :first-child { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+<div class="mk-bar">MOCKUP — ไม่ใช่ของจริง ·
+  <button data-s="1" class="on">1 ใส่งาน</button><button data-s="2">2 AI กำลังอ่าน</button><button data-s="3">3 ตรวจ/แก้</button><button data-s="4">4 เสร็จ</button>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">GEM <span>Task Hub</span></div>
+    <div class="topbar-right"><button class="btn btn-primary">+ New Task</button><span class="me">ชัย</span><button class="btn btn-ghost">ออกจากระบบ</button></div>
+  </header>
+  <section class="board"><div class="section-head"><h2>Morning Board</h2></div>
+    <div class="cards"><div class="card alert"><span class="n">3</span><span class="l">เลยกำหนด</span></div><div class="card warn"><span class="n">5</span><span class="l">ครบวันนี้</span></div><div class="card"><span class="n">8</span><span class="l">Follow-up วันนี้</span></div><div class="card zero"><span class="n">0</span><span class="l">Inbox</span></div></div>
+  </section>
+</div>
+
+<div class="modal">
+  <div class="modal-card wide">
+    <h2>บันทึกงานใหม่</h2>
+    <div class="mode-tabs"><button class="tab">พิมพ์เอง</button><button class="tab active">ให้ AI อ่าน<span class="ai-new">ใหม่</span></button></div>
+
+    <!-- 1 INPUT -->
+    <section data-v="1">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <label>วางข้อความ / แชท LINE / โน้ตประชุม
+          <textarea rows="5" placeholder="เช่น วางแชทลูกค้า หรือพิมพ์สั้น ๆ ว่า 'พรุ่งนี้โทรตาม PO แบรนด์ A, ทำโพสต์ปีใหม่ 3 ชิ้นส่ง 20 ธ.ค.'">คุณเมย์ (แบรนด์ Lumi) แจ้งในประชุม:
+- ขอโพสต์ปีใหม่ 3 ชิ้น + Story 2 ชิ้น ส่งภายใน 20 ธ.ค.
+- ให้ส่งใบเสนอราคา Q1 ภายในศุกร์นี้
+- ตามเรื่องรูปสินค้าใหม่จากลูกค้า</textarea></label>
+        <div class="drop">
+          <div class="t"><b>ลากไฟล์มาวางตรงนี้ หรือกดเลือกไฟล์</b>รูป/สกรีนช็อต · ลายมือ Goodnotes · PDF · เสียง (ไม่เกิน 8 MB ต่อไฟล์)</div>
+          <div class="btns"><button class="btn">📎 เลือกไฟล์</button><button class="btn rec">🎙 อัดเสียง</button></div>
+        </div>
+        <div class="chips"><span class="chip">🖼 <b>brief-lumi.png</b> 1.2 MB <span class="x">✕</span></span><span class="chip">🎧 <b>ประชุม 5 ธ.ค..m4a</b> 6.8 MB <span class="x">✕</span></span><span class="chip">📄 <b>scope-Q1.pdf</b> 0.9 MB <span class="x">✕</span></span></div>
+        <div class="row">
+          <label>แบรนด์ (ถ้ารู้ ช่วยให้ AI จับคู่ Project แม่นขึ้น)<select><option>Lumi</option></select></label>
+          <label>ผู้รับผิดชอบเริ่มต้นของงานติดตาม<select><option>ฉันเอง (ชัย)</option></select></label>
+        </div>
+        <p class="hint">AI จะทำร่างให้ตรวจก่อนเสมอ — ยังไม่มีอะไรถูกสร้างจนกว่าคุณกด "ยืนยัน"</p>
+      </div>
+      <div class="actions" style="margin-top:12px"><button class="btn btn-ghost">ยกเลิก</button><button class="btn btn-primary">✨ ให้ AI อ่าน</button></div>
+    </section>
+
+    <!-- 2 PROCESSING -->
+    <section data-v="2" hidden>
+      <div class="steps">
+        <div class="step done"><span class="ic">✓</span> อัปโหลด 3 ไฟล์</div>
+        <div class="step done"><span class="ic">✓</span> อ่านรูปและ PDF</div>
+        <div class="step"><span class="ic"><span class="spinner" style="color:var(--primary)"></span></span> กำลังถอดเสียงประชุม (6.8 MB) ...</div>
+        <div class="step wait"><span class="ic">○</span> แตกเป็นรายการงาน + จับคู่แบรนด์ / Project / ผู้รับผิดชอบ</div>
+        <div class="step wait"><span class="ic">○</span> ตรวจงานซ้ำกับงานที่เปิดอยู่</div>
+      </div>
+      <div class="progress"><i></i></div>
+      <p class="hint">ไฟล์เสียงยาวอาจใช้ 1–2 นาที · ปิดหน้าต่างนี้ได้ ร่างจะรอคุณใน "ร่างที่ยังไม่ยืนยัน"</p>
+      <div class="actions"><button class="btn btn-ghost">ปิดไว้ก่อน</button><button class="btn btn-primary is-busy" disabled>กำลังอ่าน...</button></div>
+    </section>
+
+    <!-- 3 REVIEW -->
+    <section data-v="3" hidden style="display:flex;flex-direction:column;gap:12px">
+      <div class="sum">AI พบ <b style="color:var(--text)">6 รายการ</b> <span class="pill fu">งานติดตาม 3</span><span class="pill pd">งานผลิต 3</span><span class="pill dup">อาจซ้ำ 1</span><span class="hint">· แก้ได้ทุกช่อง · เอาเครื่องหมายถูกออกเพื่อไม่สร้าง</span></div>
+
+      <div class="grp">
+        <div class="grp-h"><h3>งานติดตาม</h3><span class="dest">→ สร้างใน Task Hub</span></div>
+        <div class="colh fu"><span>หัวข้อ</span><span>ผู้รับผิดชอบ</span><span>Due</span><span>แบรนด์</span></div>
+        <div class="item">
+          <input type="checkbox" checked>
+          <div class="body">
+            <div class="f"><input class="subj-in" value="ส่งใบเสนอราคา Q1 ให้ Lumi"><select><option>ชัย</option></select><input type="date" value="2026-12-11"><select><option>Lumi</option></select></div>
+            <div class="src">จาก: "ให้ส่งใบเสนอราคา Q1 ภายในศุกร์นี้" (ข้อความ)</div>
+            <div class="foot"><button class="linkbtn">⇄ ย้ายไปงานผลิต</button><button class="linkbtn">+ รายละเอียด</button></div>
+          </div>
+        </div>
+        <div class="item">
+          <input type="checkbox" checked>
+          <div class="body">
+            <div class="f"><input class="subj-in" value="ตามรูปสินค้าใหม่จากลูกค้า Lumi"><select><option>ชัย</option></select><input type="date" value="2026-12-09"><select><option>Lumi</option></select></div>
+            <div class="dupbox">⚠ คล้ายกับงานที่เปิดอยู่ <b>HUB-142 · "ขอรูปสินค้าใหม่ Lumi"</b> (In Progress · พี่นุ่น)
+              <div class="seg"><button class="seg-btn on">เพิ่มเป็นโน้ตใน HUB-142</button><button class="seg-btn">สร้างใหม่</button><button class="seg-btn">ข้าม</button></div>
+            </div>
+            <div class="foot"><button class="linkbtn">⇄ ย้ายไปงานผลิต</button></div>
+          </div>
+        </div>
+        <div class="item off">
+          <input type="checkbox">
+          <div class="body">
+            <div class="f"><input class="subj-in" value="นัดประชุมสรุปแคมเปญ ม.ค."><select><option>— Inbox —</option></select><input type="date"><select><option>Lumi</option></select></div>
+            <div class="src">จาก: ไฟล์เสียง 12:40 · ไม่สร้าง (เอาเครื่องหมายถูกออก)</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grp">
+        <div class="grp-h"><h3>งานผลิต</h3><span class="dest">→ Production Task ใน Project · รอ assign ใน Capacity Board</span></div>
+        <div class="colh pd"><span>ชิ้นงาน</span><span>Project</span><span>ประเภทงาน</span><span>จำนวน</span><span>ส่งภายใน</span></div>
+        <div class="item">
+          <input type="checkbox" checked>
+          <div class="body">
+            <div class="f pd"><input class="subj-in" value="โพสต์ปีใหม่ (Feed)"><select><option>Lumi — Dec Campaign</option></select><select><option>Single Post</option></select><input type="number" value="3"><input type="date" value="2026-12-20"></div>
+            <div class="foot"><span class="match ok">✓ Project ตรง</span><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
+          </div>
+        </div>
+        <div class="item">
+          <input type="checkbox" checked>
+          <div class="body">
+            <div class="f pd"><input class="subj-in" value="Story ปีใหม่"><select><option>Lumi — Dec Campaign</option></select><select><option>Story</option></select><input type="number" value="2"><input type="date" value="2026-12-20"></div>
+            <div class="foot"><span class="match ok">✓ Project ตรง</span><button class="linkbtn">⇄ ย้ายไปงานติดตาม</button></div>
+          </div>
+        </div>
+        <div class="item">
+          <input type="checkbox" checked>
+          <div class="body">
+            <div class="f pd"><input class="subj-in" value="รีทัชรูปสินค้าใหม่"><select class="need"><option>— เลือก Project —</option><option>Lumi — Q1 Always-on</option><option>+ สร้าง Project ใหม่ "Lumi — Product Launch"</option></select><select><option>Photo Retouch</option></select><input type="number" value="8"><input type="date"></div>
+            <div class="src">จาก: brief-lumi.png · "รีทัชรูปสินค้าใหม่ 8 รูป"</div>
+            <div class="foot"><span class="match q">? ไม่แน่ใจ Project — ต้องเลือกก่อนยืนยัน</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot-bar">
+        <button class="btn btn-ghost">← กลับไปแก้ข้อมูลที่ใส่</button>
+        <div style="display:flex;gap:8px;align-items:center"><span class="hint">ต้องเลือก Project อีก 1 รายการ</span><button class="btn btn-primary" disabled>ยืนยัน 5 รายการ</button></div>
+      </div>
+    </section>
+
+    <!-- 4 DONE -->
+    <section data-v="4" hidden style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:12px;align-items:center"><span class="okbig">✓</span><div><b style="font-size:16px">สร้างแล้ว 5 รายการ</b><div class="hint">บันทึกเสียงและไฟล์เก็บใน Drive แล้ว</div></div></div>
+      <div class="res">
+        <div class="res-row"><span class="pill fu">Task Hub</span><a href="#">HUB-151</a> ส่งใบเสนอราคา Q1 ให้ Lumi · ชัย · 11 ธ.ค.</div>
+        <div class="res-row"><span class="pill fu">Task Hub</span><a href="#">HUB-142</a> เพิ่มโน้ตแล้ว (ไม่สร้างงานซ้ำ)</div>
+        <div class="res-row"><span class="pill pd">Production</span>โพสต์ปีใหม่ ×3 · Story ×2 → Lumi — Dec Campaign · <b>รอ assign</b></div>
+        <div class="res-row"><span class="pill pd">Production</span>Photo Retouch ×8 → Lumi — Product Launch (Project ใหม่) · <b>รอ assign</b></div>
+      </div>
+      <div class="actions"><button class="btn">เปิด Capacity Board (คิวรอ assign)</button><button class="btn">ใส่งานต่อ</button><button class="btn btn-primary">ปิด</button></div>
+    </section>
+  </div>
+</div>
+<div id="toast" class="toast" data-v="4" hidden>บันทึกแล้ว 5 รายการ</div>
+
+<script>
+document.querySelectorAll('.mk-bar button').forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll('.mk-bar button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.querySelectorAll('[data-v]').forEach(function (s) { s.hidden = s.getAttribute('data-v') !== b.dataset.s; });
+  };
+});
+</script>
+</body>
+</html>

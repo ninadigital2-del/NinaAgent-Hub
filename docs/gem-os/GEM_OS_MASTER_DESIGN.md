@@ -117,7 +117,7 @@ CORS เฉพาะ origin ของ Hub · rate limit ต่อ member/IP · *
 
 ## 5. Intelligent Work Capture / Multimodal Intake [Approved, D-011/D-033/D-039/D-040]
 
-> ⚠️ **Change Request CR-1 (D-044, รออนุมัติ):** Deep audit พบว่า Meeting Agent มี web capture หลาย input → Review → Project/Production Task อยู่แล้ว ([01 §8.2](01_SYSTEM_AUDIT.md)) — เสนอให้ Web Capture ต่อยอด Meeting Agent แทนการสร้าง `intake/` ใหม่ใน `gem-edge` · ส่วนนี้จะถูกปรับเมื่อ COO อนุมัติ
+> ✅ **CR-1 (D-044) อนุมัติ 2026-12-07** — Web Capture = แท็บ "ให้ AI อ่าน" ในปุ่ม + New Task ของ Task Hub, หลังบ้าน Meeting Agent · ข้อความเดิม: Deep audit พบว่า Meeting Agent มี web capture หลาย input → Review → Project/Production Task อยู่แล้ว ([01 §8.2](01_SYSTEM_AUDIT.md)) — เสนอให้ Web Capture ต่อยอด Meeting Agent แทนการสร้าง `intake/` ใหม่ใน `gem-edge` · ส่วนนี้จะถูกปรับเมื่อ COO อนุมัติ
 
 **ความหมายของ "Universal Capture" [D-036]:** ไม่ใช่ระบบใหม่ — คือชื่อเรียกการขยาย Intelligent Work Capture / Multimodal Intake ตัวเดียวกันนี้ (`intake/`)
 
