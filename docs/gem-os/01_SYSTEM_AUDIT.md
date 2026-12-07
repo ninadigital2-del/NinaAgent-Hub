@@ -75,12 +75,14 @@
 - Capacity Board ตัดสี capacity จาก **จำนวนแถวงานที่เปิดอยู่** (>3 เหลือง, >8 แดง) → ขัดหลัก Master Brief "ห้ามใช้จำนวน task เป็น capacity" ทั้งที่ข้อมูลชั่วโมง (`Hr`, `Estimated Hour`) มีอยู่แล้ว
 
 ## 7. Security findings ที่เจอระหว่างตรวจ (นอก scope แต่ต้องรายงาน)
+> รหัส **SEC-x** = ช่องโหว่ (ไม่เกี่ยวกับงาน S-0/S-1 ใน Roadmap)
+
 | # | เรื่อง | ความรุนแรง | ข้อเสนอ |
 |---|---|---|---|
-| S-1 | Capacity Board ไม่มีการตรวจตัวตนเลย: `appsscript.json` = `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] · ช่องทางเรียกมี 2 ทาง: `doPost` (10 action) **และ `google.script.run`** ที่หน้าเว็บใช้จริง (handleCreateTask, handleAssign, handleDeleteTaskPermanently, handleDeleteNotionTask, bulkUpdateStatus ฯลฯ — ทุก function ที่ไม่ลงท้าย `_` เรียกได้) · URL อยู่ใน `index.html` สาธารณะ | สูง | S-0: ต้องตรวจทั้งสองทาง ไม่ใช่แค่ `doPost` → **แก้ในโค้ดแล้ว 2026-12-07** (ทุก endpoint ตรวจ session, function อื่นเป็น private `_`, GET JSON ปิด) — **re-paste + ทดสอบผ่าน 2026-12-07 ✅** |
-| S-2 | GitHub Pages origin `ninadigital2-del.github.io` ใช้ร่วมกับ **ทุก repo** ของบัญชีนี้ → `localStorage.th_session` และ Service Worker ในอนาคตแชร์ origin กับ repo อื่น | กลาง | [Open Q-N1] พิจารณา custom domain ก่อน rollout Web Push |
-| S-3 | รายชื่อ/Sheet ID ดีไซเนอร์ hardcode ใน 2 โปรเจกต์ | ต่ำ (maintenance) | แก้ไปพร้อม redesign งานผลิต |
-| S-4 | Meeting Agent `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] → ใครมี URL เรียก `meetingCreate` (สร้าง Project/Task) และ `meetingUploadFile` (เขียน Drive) ได้ · URL อยู่ใน `index.html` | สูง | ใช้วิธีเดียวกับ S-0 (Task Hub session) |
+| SEC-1 | Capacity Board ไม่มีการตรวจตัวตนเลย: `appsscript.json` = `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] · ช่องทางเรียกมี 2 ทาง: `doPost` (10 action) **และ `google.script.run`** ที่หน้าเว็บใช้จริง (handleCreateTask, handleAssign, handleDeleteTaskPermanently, handleDeleteNotionTask, bulkUpdateStatus ฯลฯ — ทุก function ที่ไม่ลงท้าย `_` เรียกได้) · URL อยู่ใน `index.html` สาธารณะ | สูง | S-0: ต้องตรวจทั้งสองทาง ไม่ใช่แค่ `doPost` → **แก้ในโค้ดแล้ว 2026-12-07** (ทุก endpoint ตรวจ session, function อื่นเป็น private `_`, GET JSON ปิด) — **re-paste + ทดสอบผ่าน 2026-12-07 ✅** |
+| SEC-2 | GitHub Pages origin `ninadigital2-del.github.io` ใช้ร่วมกับ **ทุก repo** ของบัญชีนี้ → `localStorage.th_session` และ Service Worker ในอนาคตแชร์ origin กับ repo อื่น | กลาง | [Open Q-N1] พิจารณา custom domain ก่อน rollout Web Push |
+| SEC-3 | รายชื่อ/Sheet ID ดีไซเนอร์ hardcode ใน 2 โปรเจกต์ | ต่ำ (maintenance) | แก้ไปพร้อม redesign งานผลิต |
+| SEC-4 | Meeting Agent `ANYONE_ANONYMOUS` + `USER_DEPLOYING` [Confirmed] → ใครมี URL เรียก `meetingCreate` (สร้าง Project/Task) และ `meetingUploadFile` (เขียน Drive) ได้ · URL อยู่ใน `index.html` | สูง | ใช้วิธีเดียวกับ S-0 (Task Hub session) |
 
 ## 8. Deep Audit — Module ที่กำลังพัฒนา (2026-12-06, ตาม Existing System Awareness & Reuse Policy)
 
@@ -95,7 +97,7 @@
 | Existing User Workflows | ❌ | §8.2–8.3 |
 | Database Schema & Relationships | ⚠️ Tasks DB บางส่วน | §8.4 |
 | APIs & Reusable Functions | ⚠️ | §8.5 |
-| Authentication & Permissions | ✅ Task Hub · ⚠️ GAS อื่น | §8.6 + S-1 (แก้), S-4 (ใหม่) |
+| Authentication & Permissions | ✅ Task Hub · ⚠️ GAS อื่น | §8.6 + SEC-1 (แก้), SEC-4 (ใหม่) |
 | Dependencies between Modules | ❌ | §8.7 |
 | Known Limitations | ⚠️ | §8.8 |
 
@@ -148,8 +150,8 @@
 |---|---|
 | Task Hub API | Google Sign-In → session (hash) · Principal ตรวจ Active/pilot/Role ทุก request · agent keys + delegate |
 | Content Planner | ทีมใช้ Task Hub session (PR #95) · ลูกค้าใช้ลิงก์ · import ใช้ service key |
-| Capacity Board | ไม่มี (S-1) |
-| Meeting Agent | ไม่มี (S-4) |
+| Capacity Board | Task Hub session ผ่าน Hub (S-0, 2026-12-07) · แก้/ลบ = PM/COO/CEO · log การกระทำ |
+| Meeting Agent | ไม่มี (SEC-4) |
 | Content Performance | static Web Approval Code |
 
 ### 8.7 Dependencies ระหว่าง Module

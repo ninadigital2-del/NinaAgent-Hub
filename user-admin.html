@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Only our own script and the Task Hub API are allowed. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>จัดการผู้ใช้ — GEM</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+  <link rel="stylesheet" href="task-hub.css?v=11">
+  <link rel="stylesheet" href="user-admin.css?v=1">
+  <script src="user-admin.js?v=1" defer></script>
+</head>
+<body>
+  <div id="netbar" class="netbar" aria-hidden="true"></div>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">GEM <span>จัดการผู้ใช้</span><em id="envBadge" class="env-badge" hidden>STAGING</em></div>
+      <div class="topbar-right">
+        <span id="meName" class="me"></span>
+        <button id="reloadBtn" class="btn" hidden>รีเฟรช</button>
+      </div>
+    </header>
+
+    <section id="gateView" class="login" hidden>
+      <h1 id="gateTitle"></h1>
+      <p id="gateText"></p>
+      <a id="gateLink" class="btn btn-primary" href="task-hub.html" hidden>ไปเข้าสู่ระบบที่ Task Hub</a>
+    </section>
+
+    <div id="loadingView" class="ua-loading"><span class="spinner"></span> กำลังโหลด...</div>
+
+    <main id="mainView" hidden>
+      <div id="modeBar" class="ua-mode"></div>
+      <div id="counts" class="ua-counts"></div>
+
+      <div class="filters">
+        <input id="q" type="search" placeholder="ค้นหาชื่อหรืออีเมล" aria-label="ค้นหาชื่อหรืออีเมล">
+        <select id="statusFilter" aria-label="กรองตามสถานะ">
+          <option value="active">ทุกคนที่ Active</option>
+          <option value="all">ทั้งหมด (รวมคนที่ปิดใช้งาน)</option>
+          <option value="ok">ใช้งานได้</option>
+          <option value="noEmail">ยังไม่มีอีเมล login</option>
+          <option value="notPilot">ยังไม่อยู่ในรายชื่อทดลอง</option>
+          <option value="inactive">ปิดใช้งานใน Notion</option>
+        </select>
+      </div>
+
+      <div id="userList" class="ua-list"></div>
+
+      <section id="orphanSection" class="ua-orphans" hidden>
+        <h3>อีเมลที่ไม่ตรงกับใครใน Notion</h3>
+        <p class="muted">อาจพิมพ์ ID ผิด หรือสมาชิกถูกลบไปแล้ว — ควรลบออก</p>
+        <div id="orphanList"></div>
+      </section>
+
+      <details class="ua-help">
+        <summary>วิธีใช้: คนเข้าใหม่ / คนลาออก</summary>
+        <ol>
+          <li><strong>คนเข้าใหม่:</strong> เพิ่มเขาใน Notion GEM Team Member แล้วติ๊ก <em>Active</em> → กลับมาหน้านี้ กด <em>รีเฟรช</em> → ใส่อีเมล Google ของเขาแล้วกด <em>เพิ่ม</em></li>
+          <li><strong>คนลาออก:</strong> เอาติ๊ก <em>Active</em> ใน Notion ออก (ระบบตัดสิทธิ์ภายใน 5 นาที) → ลบอีเมลของเขาในหน้านี้</li>
+          <li><strong>เปลี่ยนอีเมล:</strong> เพิ่มอีเมลใหม่ก่อน แล้วค่อยลบอีเมลเก่า</li>
+          <li>สิทธิ์แก้ไข (PM/COO/CEO) มาจากช่อง <em>Role</em> ใน Notion — กด <em>เปิดใน Notion</em> เพื่อแก้</li>
+        </ol>
+      </details>
+    </main>
+  </div>
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+</body>
+</html>

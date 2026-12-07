@@ -29,6 +29,7 @@ function handleRequest_(e) {
       if (!pa.isAdmin) throw apiError('FORBIDDEN', 'admin only');
       return ok(Jobs.health());
     }
+    if (Admin.isKnown(req.action)) return ok(Admin.handle(Auth.authenticate(req), req));
     if (!TaskService.isKnown(req.action)) throw apiError('VALIDATION', 'unknown action');
     var p = Auth.authenticate(req);
     var out = TaskService.handle(p, req);

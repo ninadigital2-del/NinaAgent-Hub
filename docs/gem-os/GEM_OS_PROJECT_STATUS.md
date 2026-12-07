@@ -25,6 +25,7 @@
 | รายการ | สถานะ | ติดที่ |
 |---|---|---|
 | S-0 Capacity Board auth + scoped key งานรอ assign | ✅ เสร็จ 2026-12-07 — merge (#97) + re-paste + ทดสอบจริงผ่าน (login badge, Created By (Hub) = ชัย บน Task 646, เปิดตรงไม่ผ่าน Hub ถูกบล็อก) | — |
+| หน้า "จัดการผู้ใช้" (`user-admin.html`, เฉพาะ System Admin) + `PILOT_MEMBER_IDS` = `ALL` | โค้ด + 11 tests + E2E เสร็จ 2026-12-07 — รอ merge + re-paste Task Hub API | COO |
 | Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
 
 ## 4. Not Started ⬜
@@ -89,7 +90,7 @@
 | รายการ | ระดับ | สถานะ |
 |---|---|---|
 | Capacity Board ไม่มี auth (B-2) — รวม `google.script.run` ไม่ใช่แค่ `doPost` | สูง | ✅ ปิดแล้ว (S-0 re-paste 2026-12-07) |
-| Meeting Agent ไม่มี auth (S-4, พบใหม่) | สูง | แก้ด้วยวิธีเดียวกับ S-0 (รวมใน CR-1) |
+| Meeting Agent ไม่มี auth (SEC-4) | สูง | ถัดไป — วิธีเดียวกับ S-0 (รวมใน CR-1) |
 | Content Performance ใช้ static Web Approval Code (P-07) | กลาง | Proposed |
 | GAS URL อยู่ใน `index.html` สาธารณะ (F-23) | ต่ำ–กลาง | Future |
 | Origin github.io แชร์กับ repo อื่น (R-6) | ยอมรับใน MVP | ไม่มีโดเมนบริษัท |

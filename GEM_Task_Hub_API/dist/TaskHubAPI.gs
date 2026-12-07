@@ -731,6 +731,10 @@ var OpsStore = (function () {
     return null;
   }
 
+  function removeRow(name, rowIndex) {
+    tab(name).deleteRows(rowIndex, 1);
+  }
+
   function update(name, rowIndex, obj) {
     tab(name).getRange(rowIndex, 1, 1, headers(name).length).setValues([toRow(name, obj)]);
   }
@@ -752,7 +756,7 @@ var OpsStore = (function () {
     return book().getId();
   }
 
-  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update,
+  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update, removeRow: removeRow,
     removeOlderThan: removeOlderThan, setup: setup, _reset: function () { ss = null; } };
 })();
 
@@ -965,6 +969,16 @@ var Principal = (function () {
     return out;
   }
 
+  // PILOT_MEMBER_IDS = ["ALL"] opens Task Hub to every Active member;
+  // otherwise only the listed member ids (empty = nobody).
+  function pilotAll() {
+    return Config.list('PILOT_MEMBER_IDS').some(function (v) { return String(v).trim().toUpperCase() === 'ALL'; });
+  }
+
+  function inPilot(memberId) {
+    return pilotAll() || Config.list('PILOT_MEMBER_IDS').indexOf(memberId) !== -1;
+  }
+
   function isAdmin(memberId) {
     return Config.list('SYSTEM_ADMIN_MEMBER_IDS').indexOf(memberId) !== -1;
   }
@@ -974,8 +988,7 @@ var Principal = (function () {
     var m = getMember(memberId);
     if (!m) throw apiError('UNAUTHENTICATED', 'ไม่พบสมาชิกในระบบ');
     if (!m.active) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ถูกปิดการใช้งานแล้ว');
-    var pilot = Config.list('PILOT_MEMBER_IDS');
-    if (pilot.indexOf(memberId) === -1) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ยังไม่อยู่ในรายชื่อผู้ทดลองใช้ Task Hub');
+    if (!inPilot(memberId)) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ยังไม่อยู่ในรายชื่อผู้ทดลองใช้ Task Hub');
     var cfg = Config.load();
     var perms = {};
     Object.keys(cfg.PERMISSIONS).forEach(function (p) {
@@ -987,7 +1000,8 @@ var Principal = (function () {
   }
 
   return { resolve: resolve, getMember: getMember, invalidate: invalidate, findActiveByEmail: findActiveByEmail,
-    listActiveMembers: listActiveMembers, memberFromPage: memberFromPage, isAdmin: isAdmin };
+    listActiveMembers: listActiveMembers, memberFromPage: memberFromPage, isAdmin: isAdmin,
+    pilotAll: pilotAll, inPilot: inPilot };
 })();
 
 
@@ -1708,8 +1722,8 @@ var TaskService = (function () {
     markDuplicates(workingSet()).forEach(function (t) { byId[t.pageId] = t; });
     NotionRepo.queryClosedSince(since, new Date(now - 35 * 86400000).toISOString()).forEach(function (t) { byId[t.pageId] = t; });
     var tasks = Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (t) { return Permissions.canSeeTask(p, t); });
-    var pilot = Config.list('PILOT_MEMBER_IDS');
-    var members = Principal.listActiveMembers().filter(function (m) { return !pilot.length || pilot.indexOf(m.id) !== -1; })
+    var pilotOpen = !Config.list('PILOT_MEMBER_IDS').length;
+    var members = Principal.listActiveMembers().filter(function (m) { return pilotOpen || Principal.inPilot(m.id); })
       .map(function (m) { return { id: m.id, name: m.nickname }; });
     var brandNames = {};
     try { lookup(p, { type: 'brands' }).items.forEach(function (b) { brandNames[b.id] = b.name; }); } catch (e) { /* names optional */ }
@@ -2342,6 +2356,137 @@ var TaskService = (function () {
 })();
 
 
+// ===== Admin.js =====
+// ============================================================
+// Admin — the "จัดการผู้ใช้" page (user-admin.html). System admins
+// (SYSTEM_ADMIN_MEMBER_IDS) manage which Google email may log in as which
+// GEM Team Member, i.e. the Ops "Logins" tab, without opening the sheet.
+// Active / Role stay in Notion (the source of truth); this page only links
+// there. Session users only — agent keys can never call these actions.
+// ============================================================
+
+var ADMIN_ACTIONS = ['adminListUsers', 'adminAddLogin', 'adminRemoveLogin'];
+
+var Admin = (function () {
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  function norm(email) { return String(email || '').trim().toLowerCase(); }
+
+  function assertAdmin(p) {
+    if (p.via !== 'session' || !p.isAdmin) throw apiError('FORBIDDEN', 'เฉพาะผู้ดูแลระบบเท่านั้น');
+  }
+
+  function loginRows() {
+    return OpsStore.readAll('Logins').filter(function (r) { return norm(r.email); });
+  }
+
+  function allMembers() {
+    return NotionRepo.queryAll(Config.prop('TEAM_MEMBER_DB_ID'), {}).map(Principal.memberFromPage);
+  }
+
+  function notionUrl(id) { return 'https://www.notion.so/' + String(id).replace(/-/g, ''); }
+
+  // Pilot: ["ALL"] lets every Active member in; otherwise only listed ids.
+  function status(m, emails) {
+    if (!m.active) return 'inactive';
+    if (!Principal.inPilot(m.id)) return 'notPilot';
+    if (!emails.length) return 'noEmail';
+    return 'ok';
+  }
+
+  function listUsers() {
+    var rows = loginRows();
+    var bound = {};
+    OpsStore.readAll('Identity').forEach(function (r) {
+      var id = String(r.memberId);
+      if (!bound[id] || String(r.boundAt) > bound[id]) bound[id] = String(r.boundAt);
+    });
+    var members = allMembers();
+    var known = {};
+    var users = members.map(function (m) {
+      known[m.id] = true;
+      var emails = rows.filter(function (r) { return String(r.memberId).trim() === m.id; }).map(function (r) { return norm(r.email); });
+      return { id: m.id, nickname: m.nickname, name: m.name, roles: m.roles, active: m.active,
+        isAdmin: Principal.isAdmin(m.id), emails: emails, firstLoginAt: bound[m.id] || '',
+        status: status(m, emails), notionUrl: notionUrl(m.id) };
+    });
+    var order = { ok: 0, noEmail: 1, notPilot: 2, inactive: 3 };
+    users.sort(function (a, b) { return (order[a.status] - order[b.status]) || a.nickname.localeCompare(b.nickname, 'th'); });
+    // Rows pointing at nobody (typo or deleted member): shown so they can be cleaned up.
+    var orphans = rows.filter(function (r) { return !known[String(r.memberId).trim()]; })
+      .map(function (r) { return { email: norm(r.email), memberId: String(r.memberId).trim() }; });
+    var pilot = Config.list('PILOT_MEMBER_IDS');
+    return { users: users, orphans: orphans, pilotAll: Principal.pilotAll(), pilotCount: pilot.length };
+  }
+
+  function withLock(fn) {
+    var lock = LockService.getScriptLock();
+    try { lock.waitLock(Config.load().LOCK_WAIT_MS); } catch (e) { throw apiError('BUSY', 'ระบบกำลังทำงานอื่นอยู่ กรุณาลองใหม่', true); }
+    try { return fn(); } finally { lock.releaseLock(); }
+  }
+
+  function audit(p, action, memberId, email) {
+    Logs.activity('', memberId, p.memberId, action, ['email'], null, { email: email });
+  }
+
+  function addLogin(p, data) {
+    var email = norm(data.email);
+    var memberId = String(data.memberId || '').trim();
+    if (!EMAIL_RE.test(email) || email.length > 200) throw apiError('VALIDATION', 'รูปแบบอีเมลไม่ถูกต้อง');
+    if (!/^[0-9a-f-]{32,36}$/i.test(memberId)) throw apiError('VALIDATION', 'กรุณาเลือกสมาชิก');
+    var m = Principal.getMember(memberId);
+    if (!m) throw apiError('VALIDATION', 'ไม่พบสมาชิกนี้ใน GEM Team Member');
+    return withLock(function () {
+      var same = loginRows().filter(function (r) { return norm(r.email) === email; });
+      var other = same.filter(function (r) { return String(r.memberId).trim() !== memberId; });
+      if (other.length) throw apiError('CONFLICT', 'อีเมลนี้ผูกกับสมาชิกคนอื่นอยู่แล้ว ลบออกจากคนนั้นก่อน');
+      if (same.length) return { added: false, email: email, memberId: memberId };
+      OpsStore.append('Logins', { email: email, memberId: memberId, note: m.nickname + ' · by admin ' + new Date().toISOString().slice(0, 10) });
+      audit(p, 'admin.loginAdd', memberId, email);
+      return { added: true, email: email, memberId: memberId };
+    });
+  }
+
+  function removeLogin(p, data) {
+    var email = norm(data.email);
+    if (!email) throw apiError('VALIDATION', 'ไม่ระบุอีเมล');
+    return withLock(function () {
+      var rows = loginRows();
+      var hit = rows.filter(function (r) { return norm(r.email) === email; });
+      if (!hit.length) throw apiError('NOT_FOUND', 'ไม่พบอีเมลนี้ในรายชื่อ');
+      var ids = {};
+      hit.forEach(function (r) { ids[String(r.memberId).trim()] = true; });
+      if (ids[p.memberId]) {
+        var mine = rows.filter(function (r) { return String(r.memberId).trim() === p.memberId && norm(r.email) !== email; });
+        if (!mine.length) throw apiError('VALIDATION', 'ลบอีเมลสุดท้ายของตัวเองไม่ได้ (จะเข้าระบบไม่ได้อีก)');
+      }
+      // Bottom-up so row numbers stay valid while deleting.
+      hit.sort(function (a, b) { return b._row - a._row; }).forEach(function (r) { OpsStore.removeRow('Logins', r._row); });
+      // Free the Google account so the email can later go to someone else.
+      OpsStore.readAll('Identity').filter(function (r) { return norm(r.email) === email; })
+        .sort(function (a, b) { return b._row - a._row; }).forEach(function (r) { OpsStore.removeRow('Identity', r._row); });
+      var revoked = 0;
+      Object.keys(ids).forEach(function (id) {
+        var left = loginRows().some(function (r) { return String(r.memberId).trim() === id; });
+        if (!left) { Principal.invalidate(id); revoked += Auth.revokeSessions(id); }
+        audit(p, 'admin.loginRemove', id, email);
+      });
+      return { removed: true, email: email, sessionsRevoked: revoked };
+    });
+  }
+
+  function handle(p, req) {
+    assertAdmin(p);
+    if (req.action === 'adminListUsers') return listUsers();
+    if (req.action === 'adminAddLogin') return addLogin(p, req.data);
+    if (req.action === 'adminRemoveLogin') return removeLogin(p, req.data);
+    throw apiError('VALIDATION', 'unknown action');
+  }
+
+  return { handle: handle, isKnown: function (a) { return ADMIN_ACTIONS.indexOf(a) !== -1; } };
+})();
+
+
 // ===== Guard.js =====
 // ============================================================
 // Guard — shared error type, cheap request screening and system-wide
@@ -2696,6 +2841,7 @@ function handleRequest_(e) {
       if (!pa.isAdmin) throw apiError('FORBIDDEN', 'admin only');
       return ok(Jobs.health());
     }
+    if (Admin.isKnown(req.action)) return ok(Admin.handle(Auth.authenticate(req), req));
     if (!TaskService.isKnown(req.action)) throw apiError('VALIDATION', 'unknown action');
     var p = Auth.authenticate(req);
     var out = TaskService.handle(p, req);

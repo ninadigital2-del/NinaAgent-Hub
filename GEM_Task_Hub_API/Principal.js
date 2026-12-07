@@ -64,6 +64,16 @@ var Principal = (function () {
     return out;
   }
 
+  // PILOT_MEMBER_IDS = ["ALL"] opens Task Hub to every Active member;
+  // otherwise only the listed member ids (empty = nobody).
+  function pilotAll() {
+    return Config.list('PILOT_MEMBER_IDS').some(function (v) { return String(v).trim().toUpperCase() === 'ALL'; });
+  }
+
+  function inPilot(memberId) {
+    return pilotAll() || Config.list('PILOT_MEMBER_IDS').indexOf(memberId) !== -1;
+  }
+
   function isAdmin(memberId) {
     return Config.list('SYSTEM_ADMIN_MEMBER_IDS').indexOf(memberId) !== -1;
   }
@@ -73,8 +83,7 @@ var Principal = (function () {
     var m = getMember(memberId);
     if (!m) throw apiError('UNAUTHENTICATED', 'ไม่พบสมาชิกในระบบ');
     if (!m.active) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ถูกปิดการใช้งานแล้ว');
-    var pilot = Config.list('PILOT_MEMBER_IDS');
-    if (pilot.indexOf(memberId) === -1) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ยังไม่อยู่ในรายชื่อผู้ทดลองใช้ Task Hub');
+    if (!inPilot(memberId)) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ยังไม่อยู่ในรายชื่อผู้ทดลองใช้ Task Hub');
     var cfg = Config.load();
     var perms = {};
     Object.keys(cfg.PERMISSIONS).forEach(function (p) {
@@ -86,5 +95,6 @@ var Principal = (function () {
   }
 
   return { resolve: resolve, getMember: getMember, invalidate: invalidate, findActiveByEmail: findActiveByEmail,
-    listActiveMembers: listActiveMembers, memberFromPage: memberFromPage, isAdmin: isAdmin };
+    listActiveMembers: listActiveMembers, memberFromPage: memberFromPage, isAdmin: isAdmin,
+    pilotAll: pilotAll, inPilot: inPilot };
 })();

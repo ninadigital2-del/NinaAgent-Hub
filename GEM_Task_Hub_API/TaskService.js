@@ -151,8 +151,8 @@ var TaskService = (function () {
     markDuplicates(workingSet()).forEach(function (t) { byId[t.pageId] = t; });
     NotionRepo.queryClosedSince(since, new Date(now - 35 * 86400000).toISOString()).forEach(function (t) { byId[t.pageId] = t; });
     var tasks = Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (t) { return Permissions.canSeeTask(p, t); });
-    var pilot = Config.list('PILOT_MEMBER_IDS');
-    var members = Principal.listActiveMembers().filter(function (m) { return !pilot.length || pilot.indexOf(m.id) !== -1; })
+    var pilotOpen = !Config.list('PILOT_MEMBER_IDS').length;
+    var members = Principal.listActiveMembers().filter(function (m) { return pilotOpen || Principal.inPilot(m.id); })
       .map(function (m) { return { id: m.id, name: m.nickname }; });
     var brandNames = {};
     try { lookup(p, { type: 'brands' }).items.forEach(function (b) { brandNames[b.id] = b.name; }); } catch (e) { /* names optional */ }
