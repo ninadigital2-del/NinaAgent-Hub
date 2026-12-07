@@ -741,3 +741,31 @@ body.sidebar-collapsed .sidebar-footer {
 .tool-refresh-btn:disabled { cursor: progress; opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .tool-refresh-btn:active:not(:disabled) { transform: none; } }
 @media (max-width: 768px) { .tool-bar { padding: 8px 12px; } }
+
+/* ---------- Sidebar sign-in (hub-auth.js) ---------- */
+.hub-account { margin: 0 0 1rem; padding: 0.85rem; border-radius: 12px; background: rgba(255, 255, 255, 0.7); border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 0.5rem; }
+.hub-account:empty { display: none; }
+.hub-account-title { font-weight: 600; font-size: 0.85rem; color: var(--text-primary); }
+.hub-gsi { min-height: 44px; display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted); }
+.hub-account-msg { font-size: 0.78rem; color: #b45309; }
+.hub-account-msg:empty { display: none; }
+.hub-account-row { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.hub-account-row i { font-size: 1.6rem; color: var(--primary); }
+.hub-account-who { min-width: 0; }
+.hub-account-name { font-weight: 600; font-size: 0.9rem; color: var(--text-primary); overflow-wrap: anywhere; }
+.hub-account-role { font-size: 0.75rem; color: #64748b; overflow-wrap: anywhere; }
+.hub-account-btn { font: inherit; font-size: 0.8rem; align-self: flex-start; background: #fff; border: 1px solid #e2e8f0; color: #475569; border-radius: 8px; padding: 0.3rem 0.75rem; cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; gap: 6px; }
+.hub-account-btn:hover { border-color: var(--primary); color: var(--primary); }
+.hub-account-btn:active:not(:disabled) { transform: scale(.97); }
+.hub-account-btn:disabled { opacity: .6; cursor: progress; }
+.hub-account-btn.is-busy::before, .hub-spinner { content: ''; display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: hub-spin .8s linear infinite; }
+.hub-account.nudge { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); animation: hub-nudge .5s ease-in-out 2; }
+.hub-toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 300; transition: opacity .2s, transform .2s; font-size: 0.9rem; max-width: calc(100% - 32px); }
+.hub-toast.show { opacity: 1; transform: translate(-50%, 0); }
+@keyframes hub-spin { to { transform: rotate(360deg); } }
+@keyframes hub-nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .hub-account-btn.is-busy::before, .hub-spinner { animation-duration: 2s; }
+  .hub-account.nudge { animation: none; }
+  .hub-account-btn:active:not(:disabled) { transform: none; }
+}

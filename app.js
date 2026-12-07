@@ -216,7 +216,18 @@ syncAdminMenu();
 window.addEventListener('storage', (e) => { if (e.key === 'th_me' || e.key === 'th_session' || e.key === null) syncAdminMenu(); });
 window.addEventListener('focus', syncAdminMenu);
 
+// Tools that only work with a Task Hub login. Task Hub itself is not listed:
+// it has its own sign-in screen.
+const LOGIN_TOOL_PAGES = ['user-admin.html'];
+function needsLogin(url) {
+    return isSessionTool(url) || LOGIN_TOOL_PAGES.indexOf(String(url || '').split('?')[0]) !== -1;
+}
+
 function openToolAdaptive(element, toolName, url) {
+    if (needsLogin(url) && window.hubAuth && !window.hubAuth.signedIn()) {
+        window.hubAuth.requireLogin('กรุณาเข้าสู่ระบบก่อนเปิด ' + toolName);
+        return;
+    }
     if (window.innerWidth <= 768) {
         if (isSessionTool(url)) {
             // Keep a handle (no 'noopener') so the tool can ask for the login.
