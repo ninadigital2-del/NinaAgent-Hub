@@ -214,6 +214,7 @@
       t.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     ['emails', 'access', 'roles'].forEach(function (n) { $('tab-' + n).hidden = n !== name; });
+    if (state.access) renderSaveBar();
     if (name !== 'emails' && !state.access) loadAccess();
     else if (name !== 'emails') renderAccess();
   }
@@ -253,6 +254,7 @@
     if (!a) return;
     renderMembers(a);
     renderRoles(a);
+    renderSaveBar();
   }
 
   function renderMembers(a) {
@@ -272,27 +274,37 @@
     box.appendChild(el('div', { class: 'mx-wrap' }, [el('table', { class: 'mx' }, [el('thead', {}, [head]), el('tbody', {}, rows)])]));
   }
 
+  // Ticks are kept here until "บันทึก" (key -> change). Ticking a box back
+  // to what is saved removes it from the list.
+  state.pending = {};
+  function pendingCount() { return Object.keys(state.pending).length; }
+  function setPending(key, change) {
+    if (change) state.pending[key] = change; else delete state.pending[key];
+    renderAccess();
+  }
+
   function memberCell(m, t) {
     var c = m.cells[t.id] || { allowed: false, override: false };
-    var td = el('td', { class: 'c' + (c.override ? ' ov' : ' dim') });
+    var key = 'm|' + m.id + '|' + t.id;
+    var p = state.pending[key];
+    var byRole = c.override ? !!c.byRole : !!c.allowed;
+    // What the box shows: the pending choice if any, else what is saved.
+    var shown = p ? (p.data.allowed === null ? byRole : p.data.allowed) : !!c.allowed;
+    var isOverride = p ? p.data.allowed !== null : c.override;
+    var td = el('td', { class: 'c' + (isOverride ? ' ov' : ' dim') + (p ? ' pend' : '') });
     var box = el('input', { type: 'checkbox', 'aria-label': (m.nickname || '') + ' — ' + t.name });
-    box.checked = !!c.allowed;
-    td.title = c.override ? 'ตั้งเฉพาะคน (ค่าตาม Role = ' + (c.byRole ? 'เห็น' : 'ไม่เห็น') + ')' : 'ได้จาก Role';
+    box.checked = shown;
+    td.title = p ? 'ยังไม่บันทึก' : (c.override ? 'ตั้งเฉพาะคน — ติ๊กให้ตรงกับ Role (' + (byRole ? 'เห็น' : 'ไม่เห็น') + ') เพื่อยกเลิก' : 'ได้จาก Role');
     box.addEventListener('change', function () {
-      // Ticking it back to what the role gives = no special setting any more.
       var want = box.checked;
-      var byRole = c.override ? !!c.byRole : !!c.allowed;
-      saveCell(td, 'adminSetMemberAccess', { memberId: m.id, toolId: t.id, allowed: want === byRole ? null : want },
-        (want ? 'ให้ ' : 'ปิด ') + t.name + (want ? ' กับ ' : ' ของ ') + m.nickname, function () { box.checked = !want; });
+      var allowed = want === byRole ? null : want;            // same as role = no special setting
+      var savedAllowed = c.override ? c.allowed : null;
+      setPending(key, allowed === savedAllowed ? null : {
+        action: 'adminSetMemberAccess', data: { memberId: m.id, toolId: t.id, allowed: allowed },
+        label: m.nickname + ' · ' + t.name
+      });
     });
     td.appendChild(el('label', {}, [box]));
-    if (c.override) {
-      var rs = el('button', { class: 'rs', type: 'button', title: 'กลับไปใช้ค่าตาม Role', 'aria-label': 'กลับไปใช้ค่าตาม Role — ' + m.nickname + ' ' + t.name, text: '↺' });
-      rs.addEventListener('click', function () {
-        saveCell(td, 'adminSetMemberAccess', { memberId: m.id, toolId: t.id, allowed: null }, m.nickname + ' · ' + t.name + ' กลับไปใช้ค่าตาม Role');
-      });
-      td.appendChild(rs);
-    }
     return td;
   }
 
@@ -301,44 +313,110 @@
     var rows = a.roles.map(function (r) {
       return el('tr', {}, [el('td', { class: 'mxwho' }, [r.role])].concat(a.tools.map(function (t) {
         var c = r.cells[t.id] || { allowed: false, source: 'default' };
-        var td = el('td', { class: 'c' });
+        var key = 'r|' + r.role + '|' + t.id;
+        var p = state.pending[key];
+        var td = el('td', { class: 'c' + (p ? ' pend' : '') });
         var box = el('input', { type: 'checkbox', 'aria-label': r.role + ' — ' + t.name });
-        box.checked = !!c.allowed;
+        box.checked = p ? p.data.allowed : !!c.allowed;
         box.addEventListener('change', function () {
           var want = box.checked;
-          saveCell(td, 'adminSetRoleAccess', { role: r.role, toolId: t.id, allowed: want },
-            'Role ' + r.role + ': ' + (want ? 'เห็น ' : 'ไม่เห็น ') + t.name, function () { box.checked = !want; });
+          setPending(key, want === !!c.allowed ? null : {
+            action: 'adminSetRoleAccess', data: { role: r.role, toolId: t.id, allowed: want },
+            label: 'Role ' + r.role + ' · ' + t.name
+          });
         });
         td.appendChild(el('label', {}, [box]));
-        if (c.source === 'default') td.appendChild(el('span', { class: 'mx-src', text: 'ค่าเริ่มต้น' }));
+        if (p) td.appendChild(el('span', { class: 'mx-src pend-note', text: 'ยังไม่บันทึก' }));
+        else if (c.source === 'default') td.appendChild(el('span', { class: 'mx-src', text: 'ค่าเริ่มต้น' }));
         return td;
       })));
     });
     clear($('rolesBox')).appendChild(el('div', { class: 'mx-wrap' }, [el('table', { class: 'mx' }, [el('thead', {}, [head]), el('tbody', {}, rows)])]));
+    renderSaveBar();
   }
 
-  // Save one tick: spinner in the cell, all ticks locked, toast, then reload
-  // the table (a Role change moves many people at once).
-  var saving = false;
-  function saveCell(td, action, data, label, undo) {
-    if (saving) { if (undo) undo(); toast('กำลังบันทึกรายการก่อนหน้า รอสักครู่', true); return; }
-    saving = true;
-    td.classList.add('is-busy');
-    td.appendChild(el('span', { class: 'spinner', 'aria-label': 'กำลังบันทึก...' }));
-    document.querySelectorAll('.mx input, .mx .rs').forEach(function (n) { n.disabled = true; });
-    api(action, data).then(function (res) {
-      if (!res.ok) {
-        saving = false;
-        if (undo) undo();
-        toast(res.error.message, true);
-        renderAccess();
-        return;
-      }
-      return loadAccess().then(function () {
-        saving = false;
-        toast('บันทึกแล้ว — ' + label);
+  // When Role defaults change, per-person settings that end up the SAME as
+  // their Role are removed, so they follow the Role again (only differing
+  // ones stay as exceptions). Returns [{key, change}].
+  function staleOverrides() {
+    var a = state.access, out = [];
+    if (!a) return out;
+    var roleKeys = Object.keys(state.pending).filter(function (k) { return k.charAt(0) === 'r'; });
+    if (!roleKeys.length) return out;
+    var roleNow = {};
+    a.roles.forEach(function (r) { a.tools.forEach(function (t) { roleNow[r.role + '|' + t.id] = !!(r.cells[t.id] && r.cells[t.id].allowed); }); });
+    roleKeys.forEach(function (k) { var ch = state.pending[k]; roleNow[ch.data.role + '|' + ch.data.toolId] = ch.data.allowed; });
+    a.members.forEach(function (m) {
+      if (m.isAdmin) return;
+      var roles = m.roles && m.roles.length ? m.roles : ['(ไม่มี Role)'];
+      a.tools.forEach(function (t) {
+        var c = m.cells[t.id], key = 'm|' + m.id + '|' + t.id;
+        if (!c || !c.override || state.pending[key]) return;
+        var byRole = roles.some(function (r) { return roleNow[r + '|' + t.id] === true; });
+        if (c.allowed === byRole) out.push({ key: key, change: { action: 'adminSetMemberAccess', data: { memberId: m.id, toolId: t.id, allowed: null }, label: m.nickname + ' · ' + t.name + ' (กลับไปตาม Role)' } });
       });
     });
+    return out;
+  }
+
+  // Bottom bar: "เปลี่ยน N รายการ · ยกเลิก · บันทึก".
+  function renderSaveBar() {
+    var n = pendingCount();
+    var bar = $('saveBar');
+    bar.hidden = n === 0 || state.tab === 'emails';
+    $('saveCount').textContent = 'ยังไม่บันทึก ' + n + ' รายการ';
+    var roles = 0;
+    Object.keys(state.pending).forEach(function (k) { if (k.charAt(0) === 'r') roles++; });
+    var stale = staleOverrides().length;
+    $('saveNote').textContent = roles ? 'รวมค่าเริ่มต้นของ Role ' + roles + ' รายการ (มีผลกับทุกคนใน Role นั้น)' +
+      (stale ? ' · จะล้างค่าเฉพาะคนที่ตรงกับ Role แล้ว ' + stale + ' ช่อง' : '') : '';
+    $('saveBtn').textContent = 'บันทึก ' + n + ' รายการ';
+  }
+
+  // Role changes first (they move many people), then per-person ones, one by
+  // one. Stops at the first error and keeps what was not saved.
+  var saving = false;
+  function saveAll() {
+    if (saving || !pendingCount()) return;
+    saving = true;
+    staleOverrides().forEach(function (x) { state.pending[x.key] = x.change; });
+    var keys = Object.keys(state.pending).sort(function (a, b) { return (a.charAt(0) === 'r' ? 0 : 1) - (b.charAt(0) === 'r' ? 0 : 1); });
+    var total = keys.length, done = 0;
+    var btn = $('saveBtn');
+    var restore = busy(btn, 'กำลังบันทึก 0/' + total + '...');
+    $('cancelBtn').disabled = true;
+    document.querySelectorAll('.mx input, .mx .rs, .ua-tabs .tab').forEach(function (n) { n.disabled = true; });
+    function next() {
+      if (!keys.length) return finish(null);
+      var k = keys.shift(), ch = state.pending[k];
+      return api(ch.action, ch.data).then(function (res) {
+        if (!res.ok) return finish(ch.label + ': ' + res.error.message);
+        delete state.pending[k];
+        done++;
+        btn.textContent = 'กำลังบันทึก ' + done + '/' + total + '...';
+        return next();
+      });
+    }
+    function finish(err) {
+      return loadAccess().then(function () {
+        saving = false;
+        restore();
+        $('cancelBtn').disabled = false;
+        document.querySelectorAll('.ua-tabs .tab').forEach(function (n) { n.disabled = false; });
+        renderAccess();
+        if (err) toast('บันทึกได้ ' + done + '/' + total + ' รายการ — ' + err, true);
+        else toast('บันทึกแล้ว ' + done + ' รายการ — มีผลภายใน 5 นาที');
+      });
+    }
+    next();
+  }
+
+  function cancelAll() {
+    if (!pendingCount()) return;
+    if (!window.confirm('ยกเลิกการเปลี่ยนแปลงที่ยังไม่บันทึก ' + pendingCount() + ' รายการ?')) return;
+    state.pending = {};
+    renderAccess();
+    toast('ยกเลิกการเปลี่ยนแปลงแล้ว');
   }
 
   // ---------- start ----------
@@ -346,7 +424,15 @@
     $('envBadge').hidden = ENV !== 'staging';
     var m = me();
     if (m && m.nickname) $('meName').textContent = m.nickname;
-    $('reloadBtn').addEventListener('click', function () { if (state.tab === 'emails') load($('reloadBtn')); else loadAccess($('reloadBtn')); });
+    $('reloadBtn').addEventListener('click', function () {
+      if (state.tab === 'emails') { load($('reloadBtn')); return; }
+      if (pendingCount() && !window.confirm('มีการเปลี่ยนแปลงที่ยังไม่บันทึก ' + pendingCount() + ' รายการ — รีเฟรชแล้วจะหายไป ต่อไหม?')) return;
+      state.pending = {};
+      loadAccess($('reloadBtn'));
+    });
+    $('saveBtn').addEventListener('click', saveAll);
+    $('cancelBtn').addEventListener('click', cancelAll);
+    window.addEventListener('beforeunload', function (e) { if (pendingCount()) { e.preventDefault(); e.returnValue = ''; } });
     document.querySelectorAll('.ua-tabs .tab').forEach(function (t) { t.addEventListener('click', function () { showTab(t.getAttribute('data-tab')); }); });
     $('accessQ').addEventListener('input', function () { state.accessQ = this.value; if (state.access) renderMembers(state.access); });
     $('q').addEventListener('input', function () { state.q = this.value; if (state.data) render(); });
