@@ -113,8 +113,12 @@ function meetingNormalize_(raw, ctx) {
     let match = ['exact', 'uncertain', 'new'].indexOf(p.match_status) !== -1 ? p.match_status : 'new';
     if (unnamed) match = 'uncertain';
     let id = '';
-    const byName = ctx.projects.filter(function(x) { return x.name === name; })[0];
-    if (byName) { id = byName.id; match = 'exact'; }
+    // The AI often drops emoji / extra spaces ("🤖 Bot Inbox — ..." comes back as "Bot Inbox — ..."),
+    // so fall back to a loose comparison before calling the match uncertain.
+    const loose = function(v) { return String(v || '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase(); };
+    const byName = ctx.projects.filter(function(x) { return x.name === name; })[0] ||
+      ctx.projects.filter(function(x) { return loose(x.name) && loose(x.name) === loose(name); })[0];
+    if (byName) { id = byName.id; name = byName.name; match = 'exact'; }
     else if (match === 'exact') match = 'uncertain'; // claimed exact but the name is not in Notion
     const brand = ctx.brands.filter(function(b) { return b.toLowerCase() === str(p.brand).toLowerCase(); })[0] || '';
     const owner = ctx.owners.indexOf(str(p.owner)) !== -1 ? str(p.owner) : '';
