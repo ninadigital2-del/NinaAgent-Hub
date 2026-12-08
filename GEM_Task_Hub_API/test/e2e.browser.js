@@ -730,6 +730,36 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('D-048: + New Task opens ให้ AI อ่าน first, then remembers the last tab (also after reload); Content Planner link still opens พิมพ์เอง', async () => {
+    const env = setup(); addBrands(env);
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    assert.ok(await page.isVisible('#aiPane'), 'first open = ให้ AI อ่าน');
+    assert.ok(await page.isHidden('#captureForm'));
+    assert.ok(await page.isVisible('#capMode [data-mode=ai].on'));
+    if (SHOTS) await page.locator('#captureModal .modal, #captureModal > *').first().screenshot({ path: path.join(SHOTS, 'd048-1-default-ai.png') });
+    await page.click('#capMode [data-mode=form]');
+    await page.click('#capClose');
+    await page.click('#newTaskBtn');
+    assert.ok(await page.isVisible('#captureForm'), 'reopen = last tab (พิมพ์เอง)');
+    await page.reload();
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    assert.ok(await page.isVisible('#captureForm'), 'remembered after reload');
+    await page.click('#capMode [data-mode=ai]');
+    await page.click('#capClose');
+    await page.goto(maUrl + '&new=1&brand=ais');
+    await page.waitForSelector('#captureModal:not([hidden])');
+    assert.ok(await page.isVisible('#captureForm'), 'deep link with a brand fills the typed form');
+    await page.click('#capClose');
+    await page.click('#newTaskBtn');
+    assert.ok(await page.isVisible('#aiPane'), 'deep link does not change the remembered tab');
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
   await test('AI tab on a phone: review usable, no sideways scroll', async () => {
     const env = setup();
     const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
