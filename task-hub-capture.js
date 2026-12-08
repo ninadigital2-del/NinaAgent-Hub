@@ -1,0 +1,492 @@
+// GEM Task Hub — "ให้ AI อ่าน" tab inside "+ New Task" (CR-1, D-044 / D-054 / D-055).
+// Talks to the Meeting Agent JSON API (doPost) with the same Task Hub login.
+// The review step is the one in use in the Meeting Agent page since 2026-12-08:
+// one card per Project, Project picker on every card, "ไม่ผูก Project" for
+// follow-ups, follow-up / production switch per row, "สร้างงาน N รายการ".
+// Rules: every value from the server or the person goes through esc() before it
+// joins HTML; no inline handlers (CSP) — clicks are delegated via data-act.
+(function () {
+  'use strict';
+
+  var MA_URLS = {
+    staging: '',
+    production: 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec'
+  };
+  var q = new URLSearchParams(location.search);
+  var MA_URL = MA_URLS[q.get('env') === 'staging' ? 'staging' : 'production'];
+  // Test-only override, honoured on localhost ONLY (same rule as the Task Hub API).
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') MA_URL = q.get('ma') || MA_URL;
+
+  var FOLLOW_UP_TYPES = ['General', 'Operation', 'Project Management'];
+  var NEW_PROJECT = '__new', NO_PROJECT = '__none';
+  var DROP_MAX_BYTES = 8 * 1024 * 1024;
+  var MA_ROLES = ['PM', 'COO', 'CEO'];
+  var IC = {
+    plus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>',
+    trash: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>',
+    person: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="7" r="3"/><path d="M4 17c1-3 3.5-4.5 6-4.5s5 1.5 6 4.5"/></svg>',
+    clip: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5"/></svg>',
+    link: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></svg>'
+  };
+
+  var host = null;   // functions from task-hub.js (session, me, toast, busy, netBusy, onCreated)
+  var S = null;      // tab state
+  function fresh() {
+    return { view: 'input', text: '', title: '', date: today(), sources: [], driveOpen: false,
+      boot: null, tasks: [], phase: 'review', busy: false, savedFolderUrl: '', meetingDate: '', meetingTitle: '',
+      brandOptions: {}, errors: [], doneList: [], doneText: '' };
+  }
+  var seq = 0;
+  function newId(p) { return p + (++seq) + Math.random().toString(36).slice(2, 8); }
+  function today() { var t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function $(id) { return document.getElementById(id); }
+  function pane() { return $('aiPane'); }
+
+  function canUse(me) {
+    if (!MA_URL || !me) return false;
+    if (me.isAdmin === true) return true;
+    if (Array.isArray(me.tools)) return me.tools.indexOf('meeting') !== -1;
+    return (me.roles || []).some(function (r) { return MA_ROLES.indexOf(r) !== -1; });
+  }
+
+  // ---------- Meeting Agent API ----------
+  function call(action, data, timeoutMs) {
+    host.netBusy(1);
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs || 60000);
+    return fetch(MA_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: action, session: host.session(), data: data || {} }),
+      signal: ctrl ? ctrl.signal : undefined, credentials: 'omit', redirect: 'follow' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อ Meeting Agent ไม่ได้ กรุณาลองใหม่' } }; })
+      .then(function (res) {
+        clearTimeout(timer); host.netBusy(-1);
+        if (!res || !res.ok) throw new Error((res && res.error && res.error.message) || 'ระบบขัดข้อง');
+        return res.data;
+      });
+  }
+
+  // ---------- step 1: text + files ----------
+  function fileToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result).split(',')[1] || ''); };
+      fr.onerror = function () { reject(new Error('อ่านไฟล์ในเครื่องไม่สำเร็จ')); };
+      fr.readAsDataURL(file);
+    });
+  }
+  function addFiles(list) {
+    Array.prototype.forEach.call(list || [], function (file) {
+      var src = { id: newId('s'), name: file.name, size: file.size, file: file, ref: '', status: 'working', text: '' };
+      S.sources.push(src); ingest(src);
+    });
+    renderInput();
+  }
+  function addDrive(ref) {
+    ref = String(ref || '').trim();
+    if (!ref) { host.toast('วางลิงก์หรือ ID ไฟล์จาก Drive ก่อน', true); return; }
+    if (S.sources.some(function (x) { return x.ref === ref && x.status !== 'error'; })) { host.toast('ไฟล์นี้เพิ่มไว้แล้ว', true); return; }
+    var src = { id: newId('s'), name: 'ไฟล์จาก Drive', ref: ref, drive: true, status: 'working', text: '' };
+    S.sources.push(src); S.driveOpen = false; convert(src); renderInput();
+  }
+  function ingest(src) {
+    src.status = 'working'; src.error = '';
+    var file = src.file;
+    var p;
+    if (file.size > DROP_MAX_BYTES) p = Promise.reject(new Error('ไฟล์ใหญ่เกิน 8 MB — อัปโหลดเข้า Drive แล้วใช้ "ลิงก์ Drive" แทน'));
+    else if (/\.txt$/i.test(file.name) || file.type === 'text/plain') {
+      p = file.text().then(function (t) { if (!t.trim()) throw new Error('ไฟล์ว่างเปล่า'); src.text = t; src.label = 'ข้อความ / แชท'; src.status = 'done'; });
+    } else {
+      p = (src.ref ? Promise.resolve() : fileToBase64(file).then(function (b64) {
+        return call('uploadFile', { name: file.name, mime: file.type || '', base64: b64 }, 120000).then(function (up) {
+          if (!up || !up.ok) throw new Error((up && up.error) || 'อัปโหลดไม่สำเร็จ');
+          src.ref = up.id;
+        });
+      })).then(function () { return convert(src, true); });
+    }
+    return p.catch(function (e) { src.status = 'error'; src.error = e.message; }).then(renderInput);
+  }
+  function convert(src, inner) {
+    src.status = 'working'; src.error = '';
+    if (!inner) renderInput();
+    // Transcribing a long recording can take minutes (Apps Script allows 6).
+    return call('convertDriveFile', { ref: src.ref }, 370000).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || 'แปลงไม่สำเร็จ');
+      src.name = r.name || src.name; src.label = String(r.label || '').replace(/^[^฀-๿A-Za-z]+/, '');
+      src.text = r.text || ''; src.status = 'done';
+    }).catch(function (e) { src.status = 'error'; src.error = e.message; }).then(function () { if (!inner) renderInput(); });
+  }
+  function mb(n) { return n ? (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + ' MB' : ''; }
+
+  function combinedText() {
+    var parts = [S.text.trim()];
+    S.sources.forEach(function (s) { if (s.status === 'done' && s.text) parts.push('=== ' + (s.label || 'ไฟล์') + ' · ' + s.name + ' ===\n' + s.text); });
+    return parts.filter(Boolean).join('\n\n');
+  }
+
+  function renderInput() {
+    if (S.view !== 'input') return;
+    var files = S.sources.map(function (s) {
+      var st = s.status === 'working' ? '<span class="spinner"></span> กำลังแปลง…' :
+        s.status === 'error' ? '<span class="err">' + esc(s.error || 'ไม่สำเร็จ') + '</span> <button type="button" class="rm" data-act="retry" data-id="' + esc(s.id) + '">ลองใหม่</button>' :
+        esc(s.label || '') + (s.size ? ' · ' + mb(s.size) : '') + (s.drive ? ' · Drive' : '');
+      return '<span class="file ' + s.status + '"><b>' + esc(s.name) + '</b> ' + st + ' <button type="button" class="rm" data-act="rmfile" data-id="' + esc(s.id) + '">ลบ</button></span>';
+    }).join('');
+    var waiting = S.sources.some(function (s) { return s.status === 'working'; });
+    var drive = S.driveOpen ? '<div class="drive"><input id="aiDrive" placeholder="วางลิงก์หรือ ID ไฟล์จาก Google Drive" autocomplete="off"><button type="button" class="btn" data-act="adddrive">เพิ่ม</button></div>' : '';
+    pane().innerHTML =
+      '<div class="composer" id="aiDrop">' +
+        '<textarea id="aiText" placeholder="วางข้อความประชุม แชท LINE หรือโน้ต — หรือแนบไฟล์เสียง รูป PDF Word ด้านล่าง">' + esc(S.text) + '</textarea>' +
+        (files ? '<div class="files">' + files + '</div>' : '') + drive +
+        '<div class="tools"><div class="l">' +
+          '<button type="button" class="ib" data-act="pick">' + IC.clip + 'แนบไฟล์</button>' +
+          '<button type="button" class="ib" data-act="drive">' + IC.link + 'ลิงก์ Drive</button>' +
+        '</div><span class="muted">รูป · ลายมือ · PDF · Word · เสียง · แชท LINE (.txt)</span></div>' +
+        '<input type="file" id="aiFile" multiple hidden accept="audio/*,image/*,application/pdf,.pdf,.doc,.docx,.txt,text/plain">' +
+      '</div>' +
+      '<div class="ctx">' +
+        '<label class="pillsel"><span class="k">ชื่อประชุม</span><input id="aiTitle" placeholder="ไม่บังคับ" maxlength="200" value="' + esc(S.title) + '"></label>' +
+        '<label class="pillsel"><span class="k">วันที่ประชุม</span><input id="aiDate" type="date" value="' + esc(S.date) + '"></label>' +
+      '</div>' +
+      '<div class="foot"><span class="muted">AI ทำร่างให้ตรวจก่อนเสมอ · งานติดตามที่ไม่รู้เจ้าของ = คุณ</span>' +
+        '<button type="button" class="btn btn-primary go" id="aiGo" data-act="analyze"' + (waiting ? ' disabled' : '') + '>' + (waiting ? 'รอไฟล์แปลงเสร็จ…' : 'ให้ AI อ่าน') + '</button></div>';
+    if (S.driveOpen) $('aiDrive').focus();
+  }
+
+  // ---------- step 2: analyze ----------
+  function analyze(btn) {
+    var text = combinedText();
+    if (!text) { host.toast('ยังไม่มีข้อความ — พิมพ์ วาง หรือแนบไฟล์ก่อน', true); return; }
+    if (S.sources.some(function (s) { return s.status === 'working'; })) return;
+    var restore = host.busy(btn, 'กำลังส่งให้ AI...');
+    var n = S.sources.filter(function (s) { return s.status === 'done'; }).length;
+    S.view = 'reading'; setWide(false);
+    pane().innerHTML = '<div class="reading"><div class="orb"></div><h3>AI กำลังอ่าน' + (n ? ' ' + n + ' ไฟล์และข้อความ' : 'ข้อความ') + '…</h3>' +
+      '<div class="checks">' + (n ? '<div class="d">แปลงไฟล์เป็นข้อความ</div>' : '') + '<div class="n">แยกงาน + จับคู่ Project</div></div>' +
+      '<span class="muted">ปกติไม่เกิน 1 นาที</span></div>';
+    call('analyze', { input: { text: text, meetingDate: S.date, title: S.title } }, 370000).then(function (r) {
+      restore();
+      if (!r || !r.ok) throw new Error((r && r.error) || 'วิเคราะห์ไม่สำเร็จ');
+      S.boot = r.boot; S.meetingDate = r.meetingDate; S.meetingTitle = S.title; S.savedFolderUrl = r.savedFolderUrl || '';
+      S.phase = 'review'; S.errors = [];
+      S.tasks = (r.projects || []).map(function (p) {
+        var proj = Object.assign({}, p, {
+          _aiMatch: p.match_status, _aiName: /ยังไม่ระบุ Project/.test(p.project_name || '') ? '' : (p.project_name || ''),
+          scopeItemIds: [], _projSyncId: newId('p_'),
+          sub_tasks: (p.sub_tasks || []).map(function (s) { return Object.assign({}, s, { _syncId: newId('t_'), checked: true, synced: false }); })
+        });
+        if (proj.project_id) applyProjectMeta(proj, proj.project_id, true);
+        if (proj.match_status === 'uncertain') proj.project_id = '';
+        return proj;
+      });
+      if (r.saveWarning) host.toast(r.saveWarning, true);
+      S.view = 'review'; renderReview();
+    }).catch(function (e) {
+      restore();
+      S.view = 'input'; renderInput();
+      host.toast('วิเคราะห์ไม่สำเร็จ: ' + e.message, true);
+    });
+  }
+
+  // ---------- step 3: review (same rules as the Meeting Agent page) ----------
+  function brandNameById(id) { var b = id && S.boot.brands.filter(function (x) { return x.id === id; })[0]; return b ? b.name : ''; }
+  function applyProjectMeta(proj, id, fromAi) {
+    var np = S.boot.projects.filter(function (x) { return x.id === id; })[0];
+    if (!np) return;
+    proj.project_id = np.id; proj.project_name = np.name; proj.match_status = 'exact';
+    var bn = brandNameById(np.brandId);
+    if (bn || !fromAi) proj.brand = bn;
+    if (np.owner || !fromAi) proj.owner = np.owner || '';
+  }
+  function hasBrand(name) { return !!name && S.boot.brands.some(function (b) { return b.name === name; }); }
+  function pickProject(i, value) {
+    var p = S.tasks[i]; if (!p) return;
+    p._picked = true;
+    if (value === NO_PROJECT) { p.match_status = 'none'; p.project_id = ''; if (!hasBrand(p.brand)) p.brand = ''; }
+    else if (value === NEW_PROJECT) {
+      p.match_status = 'new'; p.project_id = ''; p.project_name = p._aiName || '';
+      if (!hasBrand(p.brand)) p.brand = '';
+      if (S.boot.owners.indexOf(p.owner) === -1) p.owner = '';
+      if (p.brand) loadBrandOptions(i);
+    } else if (value) applyProjectMeta(p, value, false);
+    else { p.match_status = 'uncertain'; p.project_id = ''; }
+    renderReview();
+  }
+  function effectiveTarget(s) {
+    if (s.target === 'taskhub' || s.target === 'production') return s.target;
+    return FOLLOW_UP_TYPES.indexOf(s.work_type) !== -1 ? 'taskhub' : 'production';
+  }
+  function isTaskHubDone(s) { return String(s.notion_page_id || '').indexOf('th:') === 0; }
+
+  function loadBrandOptions(i) {
+    var p = S.tasks[i];
+    var b = p && S.boot.brands.filter(function (x) { return x.name === p.brand; })[0];
+    if (!b || S.brandOptions[b.id]) return;
+    p._loadingBrand = true;
+    call('brandOptions', { brandId: b.id }).then(function (r) { S.brandOptions[b.id] = r && r.ok ? r : { scopeItems: [], error: (r && r.error) || 'โหลดไม่สำเร็จ' }; })
+      .catch(function (e) { S.brandOptions[b.id] = { scopeItems: [], error: e.message }; })
+      .then(function () { p._loadingBrand = false; if (S.view === 'review') renderReview(); });
+  }
+
+  function selection() {
+    var r = { n: 0, fu: 0, pd: 0, needProject: 0, newIncomplete: 0, emptyName: 0, sent: 0, pdNoProject: 0 };
+    S.tasks.forEach(function (p) {
+      var picked = (p.sub_tasks || []).filter(function (s) { return s.checked && !isTaskHubDone(s); });
+      r.sent += (p.sub_tasks || []).filter(function (s) { return s.synced; }).length;
+      picked.forEach(function (s) { r.n++; if (effectiveTarget(s) === 'taskhub' && !s.notion_page_id) r.fu++; else r.pd++; if (!String(s.name || '').trim()) r.emptyName++; });
+      if (!picked.length) return;
+      if (p.match_status === 'none') { r.pdNoProject += picked.filter(function (s) { return effectiveTarget(s) !== 'taskhub' || s.notion_page_id; }).length; return; }
+      if (p.match_status === 'uncertain' || (!p.project_id && p.match_status !== 'new')) r.needProject++;
+      else if (!p.project_id && (!String(p.project_name || '').trim() || !p.brand || !p.owner)) r.newIncomplete++;
+    });
+    return r;
+  }
+
+  function updateSummary() {
+    var s = selection();
+    var tags = [];
+    if (s.fu) tags.push('<span class="tag t-fu">งานติดตาม ' + s.fu + ' → Task Hub</span>');
+    if (s.pd) tags.push('<span class="tag t-pd">งานผลิต ' + s.pd + ' → Capacity Board</span>');
+    if (s.needProject) tags.push('<span class="tag t-warn">เลือก Project อีก ' + s.needProject + '</span>');
+    if (s.newIncomplete) tags.push('<span class="tag t-warn">ใส่ข้อมูล Project ใหม่</span>');
+    if (s.sent) tags.push('<span class="tag t-ok">สร้างแล้ว ' + s.sent + '</span>');
+    var total = S.tasks.reduce(function (a, p) { return a + (p.sub_tasks || []).length; }, 0);
+    var line = $('aiSumline');
+    if (line) line.innerHTML = 'AI พบ <b>' + total + ' งาน</b> ' + tags.join('');
+    var btn = $('aiCreate'), sum = $('aiSum');
+    if (!btn || S.busy) return;
+    var label, ok = false;
+    if (!s.n) label = 'เลือกงานอย่างน้อย 1 รายการ';
+    else if (s.needProject) label = 'เลือก Project ก่อน';
+    else if (s.pdNoProject) label = 'งานผลิตต้องเลือก Project';
+    else if (s.newIncomplete) label = 'ใส่ชื่อ / แบรนด์ / PM ของ Project ใหม่';
+    else if (s.emptyName) label = 'ใส่ชื่องานให้ครบ';
+    else { label = (S.phase === 'partial' ? 'ส่งที่ค้าง ' : 'สร้างงาน ') + s.n + ' รายการ'; ok = true; }
+    btn.textContent = label; btn.disabled = !ok;
+    sum.innerHTML = 'เลือก <b>' + s.n + ' งาน</b> · งานติดตาม ' + s.fu + ' → Task Hub · งานผลิต ' + s.pd + ' → Capacity Board';
+  }
+
+  function optionList(list, value, getV, getL) {
+    return list.map(function (x) { var v = getV(x); return '<option value="' + esc(v) + '"' + (v === value ? ' selected' : '') + '>' + esc(getL(x)) + '</option>'; }).join('');
+  }
+  function id(x) { return x.id; } function nm(x) { return x.name; } function self(x) { return x; }
+
+  function newProjectHTML(p, i) {
+    var b = S.boot.brands.filter(function (x) { return x.name === p.brand; })[0];
+    var opts = b ? S.brandOptions[b.id] : null;
+    var qt = '<div class="muted">เลือกแบรนด์ก่อน</div>';
+    if (p._loadingBrand) qt = '<div class="muted"><span class="spinner"></span> กำลังโหลด...</div>';
+    else if (opts && opts.error) qt = '<div class="muted err">โหลดไม่สำเร็จ: ' + esc(opts.error) + '</div>';
+    else if (opts) qt = (opts.scopeItems || []).map(function (c) {
+      return '<label class="pick"><input type="checkbox" data-act="scope" data-i="' + i + '" data-id="' + esc(c.id) + '"' + ((p.scopeItemIds || []).indexOf(c.id) !== -1 ? ' checked' : '') + '> ' + esc(c.item) + (c.qtNo ? ' · ' + esc(c.qtNo) : '') + '</label>';
+    }).join('') || '<div class="muted">ไม่มีบรรทัดใบเสนอราคาที่เปิดอยู่ (ไม่บังคับ)</div>';
+    return '<div class="newproj">' +
+      '<label>ชื่อ Project ใหม่ *<input class="sel" data-f="project_name" data-i="' + i + '" value="' + esc(p.project_name) + '" placeholder="เช่น Lumi — Product Launch" maxlength="200"></label>' +
+      '<label>แบรนด์ *<select class="sel" data-f="brand" data-i="' + i + '"><option value="">— เลือกแบรนด์ —</option>' + optionList(S.boot.brands, p.brand, nm, nm) + '</select></label>' +
+      '<label>PM *<select class="sel" data-f="owner" data-i="' + i + '"><option value="">— เลือก PM —</option>' + optionList(S.boot.owners, p.owner, self, self) + '</select></label>' +
+      '<div class="qt"><span>บรรทัดใบเสนอราคา (ไม่บังคับ)</span><div class="pick-list">' + qt + '</div></div>' +
+    '</div>';
+  }
+
+  function headHTML(p, i) {
+    var isNew = p.match_status === 'new', isNone = p.match_status === 'none';
+    var value = isNew ? NEW_PROJECT : isNone ? NO_PROJECT : (p.match_status === 'uncertain' ? '' : (p.project_id || ''));
+    var locked = (p.sub_tasks || []).some(function (s) { return s.synced; }) && (!!p.project_id || isNone);
+    var opts = value ? '' : '<option value="" selected>— เลือก Project —</option>';
+    opts += optionList(S.boot.projects, value, id, nm);
+    if (value && !isNew && !isNone && !S.boot.projects.some(function (x) { return x.id === value; })) opts = '<option value="' + esc(value) + '" selected>' + esc(p.project_name) + '</option>' + opts;
+    opts += '<option value="' + NEW_PROJECT + '"' + (isNew ? ' selected' : '') + '>+ สร้าง Project ใหม่</option>';
+    opts += '<option value="' + NO_PROJECT + '"' + (isNone ? ' selected' : '') + '>ไม่ผูก Project (งานติดตามภายใน)</option>';
+    var badge = p.match_status === 'uncertain' ? '<span class="tag t-warn">AI ไม่แน่ใจ — เลือกให้ตรง</span>' :
+      isNew ? '<span class="tag t-fu">Project ใหม่</span>' :
+      (!p._picked && p._aiMatch === 'exact') ? '<span class="tag t-ok">AI จับคู่ตรง</span>' : '';
+    var chips = isNew ? '' : isNone ?
+      '<span class="plabel">แบรนด์</span><select class="sel" data-f="brand" data-i="' + i + '"' + (locked ? ' disabled' : '') + '><option value="">ไม่ระบุแบรนด์</option>' + optionList(S.boot.brands, p.brand, nm, nm) + '</select>' +
+      '<div class="aiheard plain">งานในการ์ดนี้เข้า Task Hub เป็นงานติดตาม ไม่ผูก Project · งานผลิตต้องอยู่ในการ์ดที่มี Project</div>' :
+      '<span class="chip">แบรนด์ ' + esc(p.brand || '—') + '</span>' + (p.project_id ? '<span class="chip">PM ' + esc(String(p.owner || '—').replace(/^PM\s*-\s*/, '')) + '</span>' : '');
+    var heard = p.match_status === 'uncertain' && p._aiName ? '<div class="aiheard">AI ได้ยินว่า “' + esc(p._aiName) + '” — ถ้าไม่มีในรายการ เลือก “+ สร้าง Project ใหม่”</div>' : '';
+    return '<div class="chead"><div class="pline"><span class="plabel">Project</span>' +
+      '<select class="sel psel" data-act="project" data-i="' + i + '"' + (locked ? ' disabled' : '') + ' aria-label="Project">' + opts + '</select>' + badge + chips + heard + '</div>' +
+      '<button type="button" class="del" data-act="delproj" data-i="' + i + '">' + IC.trash + 'ลบ Project</button></div>';
+  }
+
+  function rowHTML(s, pi, si) {
+    var th = isTaskHubDone(s);
+    var target = s.notion_page_id ? (th ? 'taskhub' : 'production') : effectiveTarget(s);
+    var wts = (S.boot.workTypes && S.boot.workTypes.length) ? S.boot.workTypes : ['General'];
+    if (s.work_type && wts.indexOf(s.work_type) === -1) wts = [s.work_type].concat(wts);
+    var done = s.synced ? '<span class="tag t-ok">' + (th ? 'เข้า Task Hub แล้ว' : 'สร้างใน Capacity Board แล้ว') + '</span>' : '';
+    var who = s.owner_hint ? IC.person + 'คนที่พูดถึง: ' + esc(s.owner_hint) : '';
+    var dis = th ? ' disabled' : '', segDis = s.synced ? ' disabled' : '';
+    var at = ' data-p="' + pi + '" data-s="' + si + '"';
+    return '<div class="trow' + (s.checked && !th ? '' : ' off') + '">' +
+      '<input type="checkbox" data-act="check"' + at + (s.checked && !th ? ' checked' : '') + dis + ' aria-label="เลือกงานนี้">' +
+      '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (who || done ? '<div class="hint">' + who + done + '</div>' : '') + '</div>' +
+      '<div class="tctl">' +
+        '<select class="sel" data-sf="work_type"' + at + dis + ' aria-label="ประเภทงาน">' + optionList(wts, s.work_type, self, self) + '</select>' +
+        '<input class="sel" type="date" data-sf="due_date"' + at + ' value="' + esc(s.due_date || '') + '"' + dis + ' aria-label="กำหนดส่ง">' +
+        '<div class="seg"><button type="button" class="fu' + (target === 'taskhub' ? ' on' : '') + '" data-act="target" data-t="taskhub"' + at + segDis + '>งานติดตาม</button>' +
+        '<button type="button" class="pd' + (target === 'production' ? ' on' : '') + '" data-act="target" data-t="production"' + at + segDis + '>งานผลิต</button></div>' +
+        '<button type="button" class="del" data-act="delrow"' + at + dis + '>' + IC.trash + 'ลบ</button>' +
+      '</div></div>';
+  }
+
+  function renderReview() {
+    if (S.view !== 'review') return;
+    setWide(true);
+    var body = $('aiCards'), keep = body ? body.scrollTop : 0;
+    var cards = S.tasks.length ? S.tasks.map(function (p, i) {
+      var rows = (p.sub_tasks || []).map(function (s, si) { return rowHTML(s, i, si); }).join('') || '<div class="notasks">ยังไม่มีงานใน Project นี้</div>';
+      return '<div class="pcard' + (p.match_status === 'uncertain' ? ' warn' : '') + '">' + headHTML(p, i) +
+        (p.match_status === 'new' && !p.project_id ? newProjectHTML(p, i) : '') + rows +
+        '<div class="cfoot"><button type="button" class="add" data-act="addrow" data-i="' + i + '">' + IC.plus + 'เพิ่มงาน</button></div></div>';
+    }).join('') : '<div class="notasks">ไม่มีงานในรายการ — กด “เพิ่ม Project” หรือกลับไปแก้ข้อมูลแล้วให้ AI อ่านใหม่</div>';
+    var errs = S.errors.length ? '<div class="errbox"><b>สร้างไม่ครบ ' + S.errors.length + ' รายการ</b> — ที่สร้างสำเร็จแล้วถูกติ๊กออกให้ กด “ส่งที่ค้าง” เพื่อส่งเฉพาะที่เหลือ<ul>' +
+      S.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>' : '';
+    pane().innerHTML = '<div class="sumline" id="aiSumline"></div>' + errs +
+      '<div class="ai-cards" id="aiCards">' + cards +
+        '<button type="button" class="lk" data-act="addproj">' + IC.plus + 'เพิ่ม Project</button>' +
+        (S.savedFolderUrl ? '<div class="muted">เก็บข้อความประชุมไว้ใน Drive แล้ว · <a href="' + esc(S.savedFolderUrl) + '" target="_blank" rel="noopener">เปิดโฟลเดอร์</a></div>' : '') +
+      '</div>' +
+      '<div class="foot stick"><button type="button" class="lk" data-act="back">← แก้ข้อมูลที่ใส่</button>' +
+        '<div class="go-wrap"><span class="sum" id="aiSum"></span><button type="button" class="btn btn-primary go" id="aiCreate" data-act="create" disabled></button></div></div>';
+    if ($('aiCards')) $('aiCards').scrollTop = keep;
+    updateSummary();
+  }
+
+  // ---------- step 4: create ----------
+  function create(btn) {
+    var s = selection();
+    if (!s.n || s.needProject || s.pdNoProject || s.newIncomplete || s.emptyName) { updateSummary(); return; }
+    var payload = [];
+    S.tasks.forEach(function (p) {
+      var subs = (p.sub_tasks || []).filter(function (x) { return x.checked && !isTaskHubDone(x); }).map(function (x) {
+        return { _syncId: x._syncId, notion_page_id: x.notion_page_id || null, name: String(x.name || '').trim(), work_type: x.work_type || 'General',
+          target: x.notion_page_id ? '' : effectiveTarget(x), owner_hint: x.owner_hint || '', due_date: x.due_date || '', status: x.status || 'Not started' };
+      });
+      if (!subs.length) return;
+      payload.push({ _projSyncId: p._projSyncId, project_id: p.project_id || '', no_project: p.match_status === 'none' && !p.project_id,
+        project_name: String(p.project_name || '').trim() || 'Untitled Project', brand: p.brand || '', owner: p.owner || '',
+        serviceTypeId: '', contactIds: [], scopeItemIds: p.scopeItemIds || [], deadline: p.deadline || '', lead_status: p.lead_status || '-', sub_tasks: subs });
+    });
+    if (!payload.length) return;
+    S.busy = true;
+    var restore = host.busy(btn, 'กำลังสร้างงาน...');
+    call('create', { payload: { meeting: { title: S.meetingTitle || '', date: S.meetingDate || '', sourceRef: S.savedFolderUrl || '' }, projects: payload } }, 370000)
+      .then(function (r) {
+        Object.keys(r.updatedProjects || {}).forEach(function (k) {
+          S.tasks.forEach(function (p) { if (p._projSyncId === k) { p.project_id = r.updatedProjects[k]; p.match_status = 'exact'; } });
+        });
+        S.tasks.forEach(function (p) { (p.sub_tasks || []).forEach(function (x) {
+          var tid = r.taskIds && r.taskIds[x._syncId];
+          if (tid) {
+            x.notion_page_id = tid; x.synced = true; x.checked = false;
+            S.doneList.push({ hub: tid.indexOf('th:') === 0, name: x.name, project: p.match_status === 'none' ? '' : p.project_name });
+          }
+        }); });
+        if (r.warnings && r.warnings.length) host.toast(r.warnings.join(' · '), true);
+        if ((r.count || 0) > 0) host.onCreated();
+        S.errors = r.errors || [];
+        if (!r.success || S.errors.length) { S.phase = 'partial'; host.toast('สร้างไม่ครบ ' + S.errors.length + ' รายการ', true); return; }
+        S.phase = 'done'; S.view = 'done';
+        host.toast('สร้างงานแล้ว ' + S.doneList.length + ' รายการ');
+      })
+      .catch(function (e) { host.toast('สร้างไม่สำเร็จ: ' + e.message + ' — ยังไม่แน่ใจว่าสร้างไปบางส่วนหรือยัง ตรวจในรายการงานก่อนกดอีกครั้ง', true); })
+      .then(function () { S.busy = false; restore(); if (S.view === 'done') renderDone(); else renderReview(); });
+  }
+
+  function renderDone() {
+    setWide(false);
+    var hub = S.doneList.filter(function (d) { return d.hub; }).length;
+    pane().innerHTML = '<div class="done"><div class="ok">✓</div><h3>สร้างแล้ว ' + S.doneList.length + ' รายการ</h3>' +
+      '<span class="muted">งานติดตาม ' + hub + ' → Task Hub · งานผลิต ' + (S.doneList.length - hub) + ' → Capacity Board (รอ assign)</span></div>' +
+      '<div class="res">' + S.doneList.map(function (d) {
+        return '<div>' + (d.hub ? '<span class="tag t-fu">Task Hub</span>' : '<span class="tag t-pd">งานผลิต</span>') + '<span>' + esc(d.name) + (d.project ? ' <span class="muted">→ ' + esc(d.project) + '</span>' : '') + '</span></div>';
+      }).join('') + '</div>' +
+      '<div class="foot"><span></span><div class="go-wrap"><button type="button" class="btn" data-act="again">ใส่งานต่อ</button><button type="button" class="btn btn-primary go" data-act="close">เสร็จ</button></div></div>';
+  }
+
+  function setWide(on) { var c = $('capCard'); if (c) c.classList.toggle('wide', !!on); }
+
+  function render() {
+    if (S.view === 'review') renderReview();
+    else if (S.view === 'done') renderDone();
+    else { S.view = 'input'; setWide(false); renderInput(); }
+  }
+
+  // ---------- events (delegated) ----------
+  function bind() {
+    var el = pane();
+    el.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-act]');
+      if (!t || t.disabled || !el.contains(t)) return;
+      var a = t.getAttribute('data-act'), i = +t.getAttribute('data-i'), pi = +t.getAttribute('data-p'), si = +t.getAttribute('data-s');
+      if (a === 'pick') $('aiFile').click();
+      else if (a === 'drive') { S.driveOpen = !S.driveOpen; renderInput(); }
+      else if (a === 'adddrive') addDrive($('aiDrive').value);
+      else if (a === 'rmfile') { S.sources = S.sources.filter(function (s) { return s.id !== t.getAttribute('data-id'); }); renderInput(); }
+      else if (a === 'retry') { var src = S.sources.filter(function (s) { return s.id === t.getAttribute('data-id'); })[0]; if (src) { if (src.file) ingest(src); else convert(src); renderInput(); } }
+      else if (a === 'analyze') analyze(t);
+      else if (a === 'back') { S.view = 'input'; setWide(false); renderInput(); }
+      else if (a === 'target') { var s = S.tasks[pi].sub_tasks[si]; if (!s.synced) { s.target = t.getAttribute('data-t'); renderReview(); } }
+      else if (a === 'delrow') {
+        var p = S.tasks[pi], row = p.sub_tasks.splice(si, 1)[0]; renderReview();
+        host.toast('ลบงานแล้ว', false, { label: 'เลิกทำ', fn: function () { if (S.tasks.indexOf(p) !== -1) { p.sub_tasks.splice(si, 0, row); renderReview(); } } });
+      }
+      else if (a === 'delproj') {
+        var gone = S.tasks.splice(i, 1)[0]; renderReview();
+        host.toast('ลบ Project แล้ว', false, { label: 'เลิกทำ', fn: function () { S.tasks.splice(Math.min(i, S.tasks.length), 0, gone); renderReview(); } });
+      }
+      else if (a === 'addrow') { S.tasks[i].sub_tasks.push({ name: '', work_type: 'General', owner_hint: '', due_date: '', status: 'Not started', _syncId: newId('t_'), checked: true }); renderReview(); var names = el.querySelectorAll('.pcard')[i].querySelectorAll('.tname'); names[names.length - 1].focus(); }
+      else if (a === 'addproj') {
+        S.tasks.push({ project_name: '', brand: '', owner: '', match_status: 'new', project_id: '', _aiMatch: '', _aiName: '', _picked: true, scopeItemIds: [], lead_status: '-', _projSyncId: newId('p_'), sub_tasks: [] });
+        S.phase = S.phase === 'done' ? 'review' : S.phase; renderReview();
+      }
+      else if (a === 'create') create(t);
+      else if (a === 'again') { S = fresh(); render(); }
+      else if (a === 'close') { S = fresh(); host.close(); }
+    });
+    el.addEventListener('change', function (e) {
+      var t = e.target, a = t.getAttribute('data-act'), f = t.getAttribute('data-f'), sf = t.getAttribute('data-sf');
+      if (t.id === 'aiFile') { addFiles(t.files); t.value = ''; return; }
+      if (t.id === 'aiDate') { S.date = t.value; return; }
+      if (a === 'project') { pickProject(+t.getAttribute('data-i'), t.value); return; }
+      if (a === 'check') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].checked = t.checked; renderReview(); return; }
+      if (a === 'scope') {
+        var p = S.tasks[+t.getAttribute('data-i')], sid = t.getAttribute('data-id'), at = p.scopeItemIds.indexOf(sid);
+        if (t.checked && at < 0) p.scopeItemIds.push(sid); if (!t.checked && at >= 0) p.scopeItemIds.splice(at, 1);
+        return;
+      }
+      if (f) {
+        var pr = S.tasks[+t.getAttribute('data-i')]; pr[f] = t.value;
+        if (f === 'brand') { pr.scopeItemIds = []; if (pr.match_status === 'new') { loadBrandOptions(+t.getAttribute('data-i')); renderReview(); return; } }
+        updateSummary(); return;
+      }
+      if (sf) {
+        var s = S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')]; s[sf] = t.value;
+        if (sf === 'work_type') renderReview(); else updateSummary();
+      }
+    });
+    el.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t.id === 'aiText') S.text = t.value;
+      else if (t.id === 'aiTitle') S.title = t.value;
+      else if (t.getAttribute('data-sf') === 'name') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].name = t.value; updateSummary(); }
+      else if (t.getAttribute('data-f') === 'project_name') { S.tasks[+t.getAttribute('data-i')].project_name = t.value; updateSummary(); }
+    });
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'aiDrive') { e.preventDefault(); addDrive(e.target.value); } });
+    ['dragenter', 'dragover'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (S.view !== 'input') return; e.preventDefault(); var z = $('aiDrop'); if (z) z.classList.add('over'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (S.view !== 'input') return; e.preventDefault(); var z = $('aiDrop'); if (z) z.classList.remove('over'); }); });
+    el.addEventListener('drop', function (e) { if (S.view === 'input' && e.dataTransfer) addFiles(e.dataTransfer.files); });
+  }
+
+  window.THCapture = {
+    // host: { session(), me(), toast(msg, isErr, action), busy(btn, label), netBusy(delta), onCreated(), close() }
+    init: function (h) { host = h; S = fresh(); bind(); },
+    available: function () { return !!host && canUse(host.me()); },
+    show: function () { render(); },
+    hide: function () { setWide(false); },
+    busy: function () { return !!S && (S.busy || S.view === 'reading' || S.sources.some(function (s) { return s.status === 'working'; })); }
+  };
+})();

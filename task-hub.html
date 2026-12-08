@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Only our own script, Google Sign-In and the Task Hub API are allowed. -->
+  <!-- Only our own scripts, Google Sign-In and the Apps Script APIs (Task Hub, Meeting Agent) are allowed. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>GEM Task Hub</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=11">
+  <link rel="stylesheet" href="task-hub.css?v=12">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=15" defer></script>
+  <script src="task-hub.js?v=16" defer></script>
+  <script src="task-hub-capture.js?v=1" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
@@ -82,8 +83,10 @@
 
   <!-- Quick capture -->
   <div id="captureModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="captureTitle">
-    <form id="captureForm" class="modal-card" novalidate>
-      <h2 id="captureTitle">บันทึกงานใหม่</h2>
+    <div id="capCard" class="modal-card cap">
+    <div class="cap-head"><h2 id="captureTitle">บันทึกงานใหม่</h2><button type="button" id="capClose" class="x">ปิด</button></div>
+    <div class="seg2" id="capMode" role="tablist" hidden><button type="button" data-mode="form" class="on" role="tab">พิมพ์เอง</button><button type="button" data-mode="ai" role="tab">ให้ AI อ่าน</button></div>
+    <form id="captureForm" class="cap-form" novalidate>
       <label><span>หัวข้อ <span class="req">*</span></span><input name="subject" required maxlength="500" autocomplete="off"></label>
       <div class="row brand-row">
         <label>แบรนด์<select name="brandId"><option value="">— ไม่ระบุ —</option></select></label>
@@ -110,6 +113,8 @@
         <button type="submit" id="captureSubmit" class="btn btn-primary">บันทึก</button>
       </div>
     </form>
+    <div id="aiPane" class="ai" hidden></div>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

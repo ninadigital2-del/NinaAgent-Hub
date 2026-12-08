@@ -6,7 +6,7 @@
 ## 1. สรุปสำหรับผู้บริหาร
 - **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
-- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (โค้ดเสร็จ รอ re-paste Meeting Agent) → แท็บจริง → ตรวจซ้ำ + QT/โควตาในแท็บ → อัดเสียง → ใช้คู่ขนาน 2 สัปดาห์ · S-1 `gem-edge` รอ B-3
+- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (PR #116, re-paste แล้ว 2026-12-08) → แท็บจริง (โค้ด + E2E เสร็จ รอทดสอบจริง) → ตรวจซ้ำ + QT/โควตาในแท็บ → อัดเสียง → ใช้คู่ขนาน 2 สัปดาห์ · S-1 `gem-edge` รอ B-3
 - **ติดอะไร:** COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4 อย่างเป็นทางการ) + เช็ก PM Task Status Board · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — **re-paste แล้ว 2026-12-07 (S-0 ✅ ทดสอบผ่าน)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 

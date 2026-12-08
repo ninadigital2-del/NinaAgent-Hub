@@ -11,6 +11,7 @@ style.css
 task-hub.html
 task-hub.css
 task-hub.js
+task-hub-capture.js
 user-admin.html
 user-admin.css
 user-admin.js
