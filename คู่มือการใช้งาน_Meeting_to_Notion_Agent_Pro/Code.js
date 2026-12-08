@@ -7,6 +7,7 @@
 //                        brands, contacts, scope items, service types, work-type defaults)
 //   MeetingInputs.js     turn Drive files (audio / image / PDF / Word / text) into text
 //   MeetingAnalyze.js    prompt + analysis + creating Projects/Tasks in Notion
+//   MeetingFollowUp.js   follow-up work (General / Operation / PM) -> GEM Task Hub
 //   Auth.js              the ONLY functions the page may call: each checks the
 //                        GEM Task Hub login first (PM / COO / CEO only) and logs
 //   AuthClient.html      gets the login from NinaAgent Hub (inserted into Index)

@@ -1,0 +1,97 @@
+// ==========================================
+// MeetingFollowUp.js -- follow-up work goes to GEM Task Hub (CR-1 phase 1, D-051)
+// ==========================================
+// A meeting produces two kinds of work:
+//   * production work (Content, Graphic, Video, Ads, ...) -> Production Tasks DB,
+//     assigned later on the Capacity Board (unchanged, MeetingAnalyze.js)
+//   * follow-up work (General / Operation / Project Management) -> GEM Task Hub,
+//     created AS the person who pressed "create" (their Task Hub login), so
+//     Task Hub's own rules apply: permissions, duplicate check, activity log.
+//
+// The page may set sub.target = 'taskhub' | 'production' to override the
+// default from the work type (the review step lets the PM switch it).
+//
+// Task Hub tasks come back to the page with a "th:" prefix on their page id,
+// so a later "update" of the same row is never PATCHed into the Production
+// Tasks DB by mistake: Task Hub tasks are edited in Task Hub.
+
+const MEETING_FOLLOWUP_WORK_TYPES = ['General', 'Operation', 'Project Management'];
+const MEETING_TASKHUB_ID_PREFIX = 'th:';
+
+/** 'taskhub' or 'production' for one sub task. */
+function meetingTargetOf_(sub) {
+  const t = String((sub && sub.target) || '');
+  if (t === 'taskhub' || t === 'production') return t;
+  return MEETING_FOLLOWUP_WORK_TYPES.indexOf(String((sub && sub.work_type) || '')) !== -1 ? 'taskhub' : 'production';
+}
+
+function meetingIsTaskHubId_(id) {
+  return String(id || '').indexOf(MEETING_TASKHUB_ID_PREFIX) === 0;
+}
+
+/** Stable Task Hub requestId per row: retrying the same row never creates a second task. */
+function meetingFollowUpRequestId_(createdById, syncId, name) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    [createdById || '', syncId || '', name || ''].join('|'), Utilities.Charset.UTF_8);
+  return 'ma-' + bytes.map(function(b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); }).join('').slice(0, 40);
+}
+
+/** One Task Hub API call with the person's own session. Never throws. */
+function meetingTaskHubCall_(action, session, requestId, data) {
+  const url = PropertiesService.getScriptProperties().getProperty('TASK_HUB_API_URL');
+  if (!url) return { ok: false, error: { message: 'ระบบยังตั้งค่าไม่ครบ (TASK_HUB_API_URL)' } };
+  try {
+    const res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ action: action, session: session, requestId: requestId, data: data }),
+      muteHttpExceptions: true,
+      followRedirects: true,
+    });
+    return JSON.parse(res.getContentText());
+  } catch (e) {
+    return { ok: false, error: { message: 'ติดต่อ Task Hub ไม่ได้ชั่วคราว กรุณากดส่งอีกครั้ง', retryable: true } };
+  }
+}
+
+/**
+ * Creates one follow-up task in Task Hub.
+ * ctx = { session, createdById, projectId, brandId, meetingTitle, meetingDate, sourceRef }
+ * Owner = the person who pressed create (they can reassign in Task Hub).
+ * @return {{ok:boolean, id?:string, taskId?:string, warning?:string, error?:string}}
+ */
+function meetingCreateFollowUp_(sub, ctx) {
+  if (!ctx.session) return { ok: false, error: 'ไม่พบการเข้าสู่ระบบ Task Hub — กรุณาเข้าสู่ระบบใหม่' };
+  const context = ['จากประชุม' + (ctx.meetingTitle ? ': ' + ctx.meetingTitle : '') + (ctx.meetingDate ? ' (' + ctx.meetingDate + ')' : ''),
+    sub.owner_hint ? 'ผู้รับผิดชอบที่พูดถึงในประชุม: ' + sub.owner_hint : '',
+    sub.work_type ? 'ประเภทงาน: ' + sub.work_type : ''].filter(Boolean).join('\n');
+  const data = { subject: String(sub.name || '').slice(0, 500), taskType: 'Follow-up', context: context };
+  if (ctx.createdById) data.ownerId = ctx.createdById;
+  if (sub.due_date) data.dueDate = sub.due_date;
+  if (ctx.projectId) data.projectId = ctx.projectId;
+  if (ctx.brandId) data.brandId = ctx.brandId;
+  if (ctx.sourceRef) data.sourceRef = ctx.sourceRef;
+
+  const res = meetingTaskHubCall_('createTask', ctx.session,
+    meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name), data);
+  if (!res || !res.ok) {
+    const msg = (res && res.error && res.error.message) || 'Task Hub ไม่ตอบกลับ';
+    return { ok: false, error: msg };
+  }
+  const task = (res.data && res.data.task) || {};
+  const dup = (res.warnings || []).filter(function(w) { return String(w).indexOf('POSSIBLE_DUPLICATE:') === 0; });
+  return {
+    ok: true,
+    id: MEETING_TASKHUB_ID_PREFIX + (task.pageId || ''),
+    taskId: task.taskId || '',
+    warning: dup.length ? 'งาน "' + sub.name + '" อาจซ้ำกับงานที่มีอยู่ใน Task Hub (' + dup.map(function(w) { return w.split(':')[1]; }).join(', ') + ')' : '',
+  };
+}
+
+/** Brand name -> Notion page id (Task Hub stores the relation). '' when unknown. */
+function meetingBrandIdByName_(name) {
+  if (!name) return '';
+  const res = getNotionBrands_();
+  const hit = ((res && res.brands) || []).filter(function(b) { return b.name === name; })[0];
+  return hit ? hit.id : '';
+}

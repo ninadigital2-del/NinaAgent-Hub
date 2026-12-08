@@ -178,22 +178,31 @@ function meetingSaveTranscript_(title, meetingDate, text) {
 }
 
 /**
- * Step [5]. payload = array of projects as the page shows them:
+ * Step [5]. payload = { meeting: { title, date, sourceRef }, projects: [...] } (or just the
+ * projects array, from an older page). Each project as the page shows it:
  *   { project_id, project_name, brand, owner, serviceTypeId, contactIds[], scopeItemIds[],
- *     deadline, lead_status, _projSyncId, sub_tasks:[{ name, work_type, due_date, status, notion_page_id, _syncId }] }
+ *     deadline, lead_status, _projSyncId,
+ *     sub_tasks:[{ name, work_type, target, owner_hint, due_date, status, notion_page_id, _syncId }] }
  * A project without project_id is created with the Capacity Board's createNotionProject_().
+ * Follow-up work (MeetingFollowUp.js) goes to Task Hub as the signed-in person (session);
+ * production work goes to the Production Tasks DB as before.
  */
 // "Created By (Hub)" = who pressed create (GEM Team Member relation). The
 // Notion "Created by" column is always the integration bot.
 const MEETING_CREATED_BY_PROP = 'Created By (Hub)';
 
-function meetingCreate_(payload, createdById) {
+function meetingCreate_(payload, createdById, session) {
   const creator = /^[0-9a-f-]{32,36}$/i.test(String(createdById || '')) ? String(createdById) : '';
-  const result = { success: true, count: 0, errors: [], warnings: [], successfulSyncIds: [], updatedProjects: {}, taskIds: {} };
+  const result = { success: true, count: 0, productionCount: 0, followUpCount: 0, followUps: [],
+    errors: [], warnings: [], successfulSyncIds: [], updatedProjects: {}, taskIds: {} };
   try {
     if (typeof payload === 'string') payload = JSON.parse(payload);
+    const meeting = (payload && !Array.isArray(payload) && payload.meeting) || {};
+    if (payload && !Array.isArray(payload)) payload = payload.projects;
     if (!Array.isArray(payload) || !payload.length) return { success: false, errors: ['ไม่มีข้อมูลที่จะส่งเข้า Notion'], warnings: [], count: 0 };
     const key = meetingNotionKey_();
+    const sourceRef = /^https:\/\/(drive|docs)\.google\.com\//.test(String(meeting.sourceRef || '')) ? String(meeting.sourceRef) : '';
+    const brandIds = {};
 
     payload.forEach(function(proj) {
       let projectId = proj.project_id || '';
@@ -218,6 +227,23 @@ function meetingCreate_(payload, createdById) {
       }
 
       (proj.sub_tasks || []).forEach(function(sub) {
+        if (meetingIsTaskHubId_(sub.notion_page_id)) {
+          result.warnings.push('"' + sub.name + '" อยู่ใน Task Hub แล้ว — แก้ไขต่อในหน้า Task Hub');
+          return;
+        }
+        if (!sub.notion_page_id && meetingTargetOf_(sub) === 'taskhub') {
+          if (!(proj.brand in brandIds)) brandIds[proj.brand] = meetingBrandIdByName_(proj.brand);
+          const fu = meetingCreateFollowUp_(sub, {
+            session: session, createdById: creator, projectId: projectId, brandId: brandIds[proj.brand],
+            meetingTitle: String(meeting.title || '').trim().slice(0, 200), meetingDate: meetingValidDate_(meeting.date), sourceRef: sourceRef,
+          });
+          if (!fu.ok) { result.errors.push(sub.name + ' (Task Hub): ' + fu.error); return; }
+          result.count++; result.followUpCount++;
+          result.followUps.push({ name: sub.name, taskId: fu.taskId });
+          if (fu.warning) result.warnings.push(fu.warning);
+          if (sub._syncId) { result.successfulSyncIds.push(sub._syncId); result.taskIds[sub._syncId] = fu.id; }
+          return;
+        }
         const properties = {
           'Name': { title: [{ text: { content: sub.name } }] },
           'Project': { relation: [{ id: projectId }] },
@@ -242,7 +268,7 @@ function meetingCreate_(payload, createdById) {
         if (!res || res.object === 'error') {
           result.errors.push(sub.name + ': ' + ((res && res.message) || 'Notion API error'));
         } else {
-          result.count++;
+          result.count++; result.productionCount++;
           if (sub._syncId) { result.successfulSyncIds.push(sub._syncId); result.taskIds[sub._syncId] = res.id; }
         }
         Utilities.sleep(350);

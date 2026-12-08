@@ -114,7 +114,7 @@ test('arguments pass through; the creator comes from the login, never from the p
   ctx.meetingCreate(PM, [{ project_id: 'p1' }], 'someone-else');
   assert.deepStrictEqual(impl[0].args, ['brand-1']);
   assert.deepStrictEqual(impl[1].args, ['a.m4a', 'audio/mp4', 'QUJD']);
-  assert.deepStrictEqual(impl[2].args, [[{ project_id: 'p1' }], M1]);
+  assert.deepStrictEqual(impl[2].args, [[{ project_id: 'p1' }], M1, PM]);
   const created = logs.map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(x => x && x.action === 'create');
   assert.strictEqual(created.length, 1);
   assert.strictEqual(created[0].who, M1);

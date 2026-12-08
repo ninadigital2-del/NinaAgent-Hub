@@ -34,7 +34,7 @@
 ## Git
 - ทำงานบน branch ที่ระบบกำหนด, ไม่ force push
 - หลัง squash-merge: `git checkout -B <branch> origin/main` → `git merge -s ours origin/<branch>` → push
-- รัน test ก่อน commit: Task Hub `bash GEM_Task_Hub_API/test/run-all.sh` (และ `TEST_BUNDLE=1`), Capacity Board `node --test GEM_Capacity_Board/test/auth.test.js`, Meeting Agent `node --test "คู่มือการใช้งาน_Meeting_to_Notion_Agent_Pro/test/"`
+- รัน test ก่อน commit: Task Hub `bash GEM_Task_Hub_API/test/run-all.sh` (และ `TEST_BUNDLE=1`), Capacity Board `node --test GEM_Capacity_Board/test/auth.test.js`, Meeting Agent `node --test "คู่มือการใช้งาน_Meeting_to_Notion_Agent_Pro/test/"*.js`
 
 ## สถาปัตยกรรมย่อ
 - Hub = GitHub Pages (`index.html`, `app.js`, `hub-auth.js`) · login ครั้งเดียวด้วย Task Hub session แล้วส่งให้เครื่องมืออื่นผ่าน postMessage
