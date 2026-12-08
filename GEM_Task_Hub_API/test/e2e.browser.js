@@ -544,6 +544,128 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  // ---------- "ให้ AI อ่าน" tab (Meeting Agent JSON API, faked here) ----------
+  const maUrl = url + '&ma=' + encodeURIComponent(base + '/fake-ma');
+  const MA_BOOT = {
+    projects: [{ id: 'p-lumi', name: 'Lumi — Dec Campaign', brandId: 'b-lumi', owner: 'PM - ชัย' }, { id: 'p-ais', name: 'AIS - Q4 Campaign', brandId: 'b-ais', owner: 'PM - ยู้' }],
+    brands: [{ id: 'b-lumi', name: 'Lumi' }, { id: 'b-ais', name: 'AIS' }], owners: ['PM - ชัย', 'PM - ยู้'],
+    workTypes: ['Content', 'Graphic / Artwork', 'Video', 'Project Management', 'Operation', 'General']
+  };
+  const MA_ANALYZE = { ok: true, meetingDate: '2026-12-05', boot: MA_BOOT, savedFolderUrl: 'https://drive.google.com/fake-folder', projects: [
+    { project_name: 'Lumi — Dec Campaign', project_id: 'p-lumi', match_status: 'exact', brand: 'Lumi', owner: 'PM - ชัย', sub_tasks: [
+      { name: 'โพสต์ปีใหม่ ×3 (Feed)', work_type: 'Content', owner_hint: '', due_date: '2026-12-20' },
+      { name: 'ส่งใบเสนอราคา Q1 ให้ Lumi', work_type: 'Project Management', owner_hint: 'PM', due_date: '2026-12-11' }] },
+    { project_name: 'Lumi Packaging', project_id: '', match_status: 'uncertain', brand: 'Lumi', owner: '', sub_tasks: [
+      { name: 'รีทัชรูปสินค้าใหม่ ×8', work_type: 'Graphic / Artwork', owner_hint: '', due_date: '' }] },
+    { project_name: 'ยังไม่ระบุ Project', project_id: '', match_status: 'none', brand: '', owner: '', sub_tasks: [
+      { name: 'นัดประชุมสรุปแคมเปญ ม.ค.', work_type: 'General', owner_hint: '', due_date: '' }] }] };
+  async function fakeMeeting(ctx, opts) {
+    opts = opts || {};
+    const calls = [];
+    await ctx.route('**/fake-ma', async route => {
+      const body = JSON.parse(route.request().postData());
+      calls.push(body);
+      if (opts.delayMs) await new Promise(r => setTimeout(r, opts.delayMs));
+      let data;
+      if (!body.session) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'UNAUTHENTICATED', message: 'กรุณาเข้าสู่ระบบ' } }) });
+      if (body.action === 'analyze') data = MA_ANALYZE;
+      else if (body.action === 'brandOptions') data = { ok: true, contacts: [], scopeItems: [{ id: 's1', item: 'Design Packaging', qtNo: 'QT2026120007' }] };
+      else if (body.action === 'uploadFile') data = { ok: true, id: 'drive-1', name: body.data.name };
+      else if (body.action === 'convertDriveFile') data = { ok: true, name: 'brief.pdf', label: 'เอกสาร PDF', text: 'Brief: ทำโพสต์ปีใหม่' };
+      else if (body.action === 'create') {
+        const out = { success: true, count: 0, followUpCount: 0, productionCount: 0, errors: [], warnings: [], updatedProjects: {}, taskIds: {} };
+        body.data.payload.projects.forEach(p => {
+          if (!p.project_id && !p.no_project) out.updatedProjects[p._projSyncId] = 'p-new';
+          p.sub_tasks.forEach(t => { out.count++; if (t.target === 'taskhub') out.followUpCount++; else out.productionCount++; out.taskIds[t._syncId] = (t.target === 'taskhub' ? 'th:' : '') + 'id-' + out.count; });
+        });
+        data = out;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data }) });
+    });
+    return calls;
+  }
+
+  await test('AI tab: text → review (card per Project) → create; button says what is missing; login sent on every call', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    const calls = await fakeMeeting(ctx, { delayMs: 300 });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    assert.ok(await page.isVisible('#capMode'), 'mode switch shown to COO');
+    await page.click('#capMode [data-mode=ai]');
+    assert.ok(await page.isHidden('#captureForm'));
+    await page.fill('#aiText', 'คุณเมย์ (Lumi) ขอโพสต์ปีใหม่ 3 ชิ้น ส่ง 20 ธ.ค.\n- ส่งใบเสนอราคา Q1 ภายในศุกร์นี้');
+    await page.fill('#aiTitle', 'Lumi รายเดือน ธ.ค.');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-1-input.png') });
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .reading');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-2-reading.png') });
+    await page.waitForSelector('.ai .pcard');
+    assert.strictEqual(await page.locator('.ai .pcard').count(), 3);
+    assert.strictEqual(await page.textContent('#aiCreate'), 'เลือก Project ก่อน');
+    assert.ok(await page.isDisabled('#aiCreate'));
+    // the AI-less card is "ไม่ผูก Project"; the uncertain one becomes a new project
+    await page.selectOption('.ai .pcard >> nth=1 >> .psel', '__new');
+    await page.waitForSelector('.ai .newproj .pick');
+    assert.strictEqual(await page.textContent('#aiCreate'), 'ใส่ชื่อ / แบรนด์ / PM ของ Project ใหม่');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-3-review-missing.png'), fullPage: true });
+    await page.selectOption('.ai .newproj select[data-f=owner]', 'PM - ชัย');
+    await page.check('.ai .newproj .pick input');
+    assert.strictEqual(await page.textContent('#aiCreate'), 'สร้างงาน 4 รายการ');
+    // switch one row: follow-up → production on the no-project card is refused by the button
+    await page.click('.ai .pcard >> nth=2 >> .seg .pd');
+    assert.strictEqual(await page.textContent('#aiCreate'), 'งานผลิตต้องเลือก Project');
+    await page.click('.ai .pcard >> nth=2 >> .seg .fu');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-3-review-ready.png'), fullPage: true });
+    await page.click('#aiCreate');
+    await page.waitForSelector('.ai .done');
+    const create = calls.find(c => c.action === 'create').data.payload;
+    assert.strictEqual(create.meeting.title, 'Lumi รายเดือน ธ.ค.');
+    assert.strictEqual(create.projects.length, 3);
+    assert.deepStrictEqual(create.projects[1].scopeItemIds, ['s1']);
+    assert.strictEqual(create.projects[1].owner, 'PM - ชัย');
+    assert.strictEqual(create.projects[2].no_project, true);
+    assert.strictEqual(create.projects[0].sub_tasks[1].target, 'taskhub');
+    assert.strictEqual(create.projects[0].sub_tasks[0].target, 'production');
+    assert.ok(calls.every(c => c.session && c.session.length > 30), 'every call carries the Task Hub login');
+    assert.match(await page.textContent('.ai .done h3'), /สร้างแล้ว 4 รายการ/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-4-done.png') });
+    await page.click('.ai [data-act=close]');
+    assert.ok(await page.isHidden('#captureModal'));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('AI tab: hidden for someone without the Meeting Agent tick; พิมพ์เอง still works', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await ctx.addInitScript(() => { const m = JSON.parse(localStorage.getItem('th_me') || 'null'); if (m) { m.tools = ['taskhub']; localStorage.setItem('th_me', JSON.stringify(m)); } });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    assert.ok(await page.isHidden('#capMode'));
+    assert.ok(await page.isVisible('#captureForm'));
+    await ctx.close();
+  });
+
+  await test('AI tab on a phone: review usable, no sideways scroll', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
+    await fakeMeeting(ctx);
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.click('#capMode [data-mode=ai]');
+    await page.fill('#aiText', 'ประชุม Lumi');
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .pcard');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, 'horizontal overflow ' + overflow);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-mobile-review.png') });
+    await ctx.close();
+  });
+
   await browser.close();
   srv.close();
   done();

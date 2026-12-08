@@ -859,7 +859,18 @@
   }
 
   // ---------- quick capture ----------
+  // "+ New Task" has two modes: พิมพ์เอง (this form) and ให้ AI อ่าน (task-hub-capture.js,
+  // shown only to people with the Meeting Agent tick).
+  function setCaptureMode(mode) {
+    var ai = mode === 'ai' && !!window.THCapture && THCapture.available();
+    $('captureForm').hidden = ai; $('aiPane').hidden = !ai;
+    Array.prototype.forEach.call($('capMode').children, function (b) { b.classList.toggle('on', b.getAttribute('data-mode') === (ai ? 'ai' : 'form')); });
+    if (ai) THCapture.show(); else if (window.THCapture) THCapture.hide();
+  }
+
   function openCapture(prefill) {
+    $('capMode').hidden = !(window.THCapture && THCapture.available());
+    setCaptureMode('form');
     var f = $('captureForm');
     f.reset();
     f.priority.value = 'Normal'; // reset() would fall back to the first option (Low)
@@ -877,7 +888,11 @@
     if (!on) f.clientVisible.checked = false;
     $('cvLabel').classList.toggle('is-disabled', !on);
   }
-  function closeCapture() { var was = !$('captureModal').hidden; $('captureModal').hidden = true; if (was) afterFormClosed(); }
+  function closeCapture() {
+    var was = !$('captureModal').hidden;
+    if (was && window.THCapture && THCapture.busy()) { toast('AI กำลังทำงานอยู่ — รอให้เสร็จก่อนปิด', true); return; }
+    $('captureModal').hidden = true; if (was) afterFormClosed();
+  }
 
   function submitCapture(ev) {
     ev.preventDefault();
@@ -1033,6 +1048,15 @@
     $('logoutBtn').addEventListener('click', logout);
     $('newTaskBtn').addEventListener('click', openCapture);
     $('captureCancel').addEventListener('click', closeCapture);
+    $('capClose').addEventListener('click', closeCapture);
+    $('capMode').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) setCaptureMode(b.getAttribute('data-mode')); });
+    if (window.THCapture) THCapture.init({
+      session: function () { return store.get('session'); },
+      me: function () { return state.me; },
+      toast: toast, busy: busy, netBusy: netBusy,
+      onCreated: function () { loadBoard(); loadList(); },
+      close: closeCapture
+    });
     $('captureForm').addEventListener('submit', submitCapture);
     $('drawerClose').addEventListener('click', requestCloseDrawer);
     // pointerdown too: Safari doesn't focus a checkbox/select when it's clicked.
