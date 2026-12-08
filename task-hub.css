@@ -408,3 +408,9 @@ tr.busy .load i { background: var(--red); }
   .ai .stick { flex-wrap: nowrap; }
   .ai .stick .sum { display: none; } /* the line at the top already shows the counts */
 }
+
+.ai .hint .cv { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; font-size: 12px; color: var(--text-2); cursor: pointer; margin-right: 6px; }
+.ai .hint .cv input { width: 14px; height: 14px; min-height: 0; margin: 0; accent-color: #0f172a; }
+.ai .hint .cv.off { color: var(--muted); cursor: default; }
+.ai .hint .cv small { font-size: 11px; }
+.ai .hint .who { display: inline-flex; align-items: center; gap: 4px; }

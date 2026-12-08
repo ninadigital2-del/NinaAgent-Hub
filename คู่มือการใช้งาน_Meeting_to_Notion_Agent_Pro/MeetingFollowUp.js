@@ -70,6 +70,8 @@ function meetingCreateFollowUp_(sub, ctx) {
   if (sub.due_date) data.dueDate = sub.due_date;
   if (ctx.projectId) data.projectId = ctx.projectId;
   if (ctx.brandId) data.brandId = ctx.brandId;
+  // "ให้ลูกค้าเห็น" is ticked by a person on the review page, never by the AI; Task Hub needs a brand for it.
+  if (sub.client_visible === true && ctx.brandId) data.clientVisible = true;
   if (ctx.sourceRef) data.sourceRef = ctx.sourceRef;
 
   const requestId = meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name);
@@ -83,10 +85,10 @@ function meetingCreateFollowUp_(sub, ctx) {
   if ((!res || !res.ok) && (code === 'UPSTREAM' || code === 'VALIDATION') && (data.projectId || data.brandId)) {
     console.log(JSON.stringify({ tool: 'meeting', action: 'followUpRetryWithoutLinks', code: code }));
     const plain = Object.assign({}, data);
-    delete plain.projectId; delete plain.brandId;
+    delete plain.projectId; delete plain.brandId; delete plain.clientVisible;
     if (ctx.projectName) plain.context = data.context + '\nProject: ' + ctx.projectName;
     res = meetingTaskHubCall_('createTask', ctx.session, requestId.slice(0, 40) + '-nolink', plain);
-    if (res && res.ok) linkWarning = 'งาน "' + sub.name + '" เข้า Task Hub แล้ว แต่ผูก Project/Brand ไม่ได้ — ใส่ชื่อ Project ไว้ในรายละเอียดงานแทน';
+    if (res && res.ok) linkWarning = 'งาน "' + sub.name + '" เข้า Task Hub แล้ว แต่ผูก Project/Brand ไม่ได้ — ใส่ชื่อ Project ไว้ในรายละเอียดงานแทน' + (data.clientVisible ? ' (ลูกค้ายังไม่เห็นงานนี้)' : '');
   }
   if (!res || !res.ok) {
     const msg = (res && res.error && res.error.message) || 'Task Hub ไม่ตอบกลับ';

@@ -619,6 +619,10 @@ async function newPage(browser, env, memberId, opts) {
     await page.click('.ai .pcard >> nth=2 >> .seg .pd');
     assert.strictEqual(await page.textContent('#aiCreate'), 'งานผลิตต้องเลือก Project');
     await page.click('.ai .pcard >> nth=2 >> .seg .fu');
+    // ให้ลูกค้าเห็น: on follow-up rows only, needs a brand on the card
+    assert.strictEqual(await page.locator('.ai .pcard >> nth=0 >> [data-act=cv]').count(), 1, 'one follow-up row on the Lumi card');
+    assert.ok(await page.isDisabled('.ai .pcard >> nth=2 >> [data-act=cv]'), 'no brand → cannot tick');
+    await page.check('.ai .pcard >> nth=0 >> [data-act=cv]');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-3-review-ready.png'), fullPage: true });
     await page.click('#aiCreate');
     await page.waitForSelector('.ai .done');
@@ -630,6 +634,8 @@ async function newPage(browser, env, memberId, opts) {
     assert.strictEqual(create.projects[2].no_project, true);
     assert.strictEqual(create.projects[0].sub_tasks[1].target, 'taskhub');
     assert.strictEqual(create.projects[0].sub_tasks[0].target, 'production');
+    assert.strictEqual(create.projects[0].sub_tasks[1].client_visible, true);
+    assert.strictEqual(create.projects[2].sub_tasks[0].client_visible, false);
     assert.ok(calls.every(c => c.session && c.session.length > 30), 'every call carries the Task Hub login');
     assert.match(await page.textContent('.ai .done h3'), /สร้างแล้ว 4 รายการ/);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-4-done.png') });

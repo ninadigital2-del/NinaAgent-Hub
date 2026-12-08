@@ -313,7 +313,7 @@
       '<button type="button" class="del" data-act="delproj" data-i="' + i + '">' + IC.trash + 'ลบ Project</button></div>';
   }
 
-  function rowHTML(s, pi, si) {
+  function rowHTML(s, pi, si, brand) {
     var th = isTaskHubDone(s);
     var target = s.notion_page_id ? (th ? 'taskhub' : 'production') : effectiveTarget(s);
     var wts = (S.boot.workTypes && S.boot.workTypes.length) ? S.boot.workTypes : ['General'];
@@ -322,9 +322,12 @@
     var who = s.owner_hint ? IC.person + 'คนที่พูดถึง: ' + esc(s.owner_hint) : '';
     var dis = th ? ' disabled' : '', segDis = s.synced ? ' disabled' : '';
     var at = ' data-p="' + pi + '" data-s="' + si + '"';
+    // ให้ลูกค้าเห็น: follow-ups only, off unless a person ticks it, needs the card's brand (Content Planner shows tasks per brand).
+    var cv = target === 'taskhub' && !s.synced ?
+      '<label class="cv' + (brand ? '' : ' off') + '"><input type="checkbox" data-act="cv"' + at + (brand && s.client_visible ? ' checked' : '') + (brand ? '' : ' disabled') + '> ให้ลูกค้าเห็น' + (brand ? '' : ' <small>(เลือกแบรนด์ก่อน)</small>') + '</label>' : '';
     return '<div class="trow' + (s.checked && !th ? '' : ' off') + '">' +
       '<input type="checkbox" data-act="check"' + at + (s.checked && !th ? ' checked' : '') + dis + ' aria-label="เลือกงานนี้">' +
-      '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (who || done ? '<div class="hint">' + who + done + '</div>' : '') + '</div>' +
+      '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (who || done || cv ? '<div class="hint">' + cv + (who ? '<span class="who">' + who + '</span>' : '') + done + '</div>' : '') + '</div>' +
       '<div class="tctl">' +
         '<select class="sel" data-sf="work_type"' + at + dis + ' aria-label="ประเภทงาน">' + optionList(wts, s.work_type, self, self) + '</select>' +
         '<input class="sel" type="date" data-sf="due_date"' + at + ' value="' + esc(s.due_date || '') + '"' + dis + ' aria-label="กำหนดส่ง">' +
@@ -339,7 +342,7 @@
     setWide(true);
     var body = $('aiCards'), keep = body ? body.scrollTop : 0;
     var cards = S.tasks.length ? S.tasks.map(function (p, i) {
-      var rows = (p.sub_tasks || []).map(function (s, si) { return rowHTML(s, i, si); }).join('') || '<div class="notasks">ยังไม่มีงานใน Project นี้</div>';
+      var rows = (p.sub_tasks || []).map(function (s, si) { return rowHTML(s, i, si, p.brand); }).join('') || '<div class="notasks">ยังไม่มีงานใน Project นี้</div>';
       return '<div class="pcard' + (p.match_status === 'uncertain' ? ' warn' : '') + '">' + headHTML(p, i) +
         (p.match_status === 'new' && !p.project_id ? newProjectHTML(p, i) : '') + rows +
         '<div class="cfoot"><button type="button" class="add" data-act="addrow" data-i="' + i + '">' + IC.plus + 'เพิ่มงาน</button></div></div>';
@@ -365,7 +368,8 @@
     S.tasks.forEach(function (p) {
       var subs = (p.sub_tasks || []).filter(function (x) { return x.checked && !isTaskHubDone(x); }).map(function (x) {
         return { _syncId: x._syncId, notion_page_id: x.notion_page_id || null, name: String(x.name || '').trim(), work_type: x.work_type || 'General',
-          target: x.notion_page_id ? '' : effectiveTarget(x), owner_hint: x.owner_hint || '', due_date: x.due_date || '', status: x.status || 'Not started' };
+          target: x.notion_page_id ? '' : effectiveTarget(x),
+          client_visible: !!(x.client_visible && p.brand && effectiveTarget(x) === 'taskhub'), owner_hint: x.owner_hint || '', due_date: x.due_date || '', status: x.status || 'Not started' };
       });
       if (!subs.length) return;
       payload.push({ _projSyncId: p._projSyncId, project_id: p.project_id || '', no_project: p.match_status === 'none' && !p.project_id,
@@ -454,6 +458,7 @@
       if (t.id === 'aiFile') { addFiles(t.files); t.value = ''; return; }
       if (t.id === 'aiDate') { S.date = t.value; return; }
       if (a === 'project') { pickProject(+t.getAttribute('data-i'), t.value); return; }
+      if (a === 'cv') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].client_visible = t.checked; return; }
       if (a === 'check') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].checked = t.checked; renderReview(); return; }
       if (a === 'scope') {
         var p = S.tasks[+t.getAttribute('data-i')], sid = t.getAttribute('data-id'), at = p.scopeItemIds.indexOf(sid);
@@ -462,7 +467,7 @@
       }
       if (f) {
         var pr = S.tasks[+t.getAttribute('data-i')]; pr[f] = t.value;
-        if (f === 'brand') { pr.scopeItemIds = []; if (pr.match_status === 'new') { loadBrandOptions(+t.getAttribute('data-i')); renderReview(); return; } }
+        if (f === 'brand') { pr.scopeItemIds = []; if (pr.match_status === 'new') loadBrandOptions(+t.getAttribute('data-i')); renderReview(); return; }
         updateSummary(); return;
       }
       if (sf) {

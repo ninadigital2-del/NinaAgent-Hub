@@ -259,6 +259,19 @@ test('follow-up work types go to Task Hub as the signed-in person; production st
   assert.strictEqual(r.taskIds.t1, 'prod-page');
 });
 
+test('ให้ลูกค้าเห็น: sent only when the person ticked it AND the card has a brand', () => {
+  const { ctx, calls } = load(hubHandler());
+  ctx.meetingCreate_({ meeting: { title: 'x' }, projects: [
+    { project_id: 'p-1', project_name: 'AIS - Q4', brand: 'AIS', sub_tasks: [
+      { name: 'ส่งสรุปให้ลูกค้า', work_type: 'General', client_visible: true, _syncId: 'v1' },
+      { name: 'งานภายใน', work_type: 'General', _syncId: 'v2' }] },
+    { no_project: true, project_id: '', brand: '', sub_tasks: [{ name: 'ไม่มีแบรนด์', work_type: 'General', client_visible: true, _syncId: 'v3' }] }] }, ME, SESSION);
+  const hub = hubCalls(calls).map(c => c.body.data);
+  assert.strictEqual(hub.find(d => d.subject === 'ส่งสรุปให้ลูกค้า').clientVisible, true);
+  assert.strictEqual(hub.find(d => d.subject === 'งานภายใน').clientVisible, undefined);
+  assert.strictEqual(hub.find(d => d.subject === 'ไม่มีแบรนด์').clientVisible, undefined);
+});
+
 test('no_project card: follow-ups go to Task Hub with no Project (Brand optional); production refused; no project created', () => {
   const { ctx, calls } = load(hubHandler());
   const r = ctx.meetingCreate_({ meeting: { title: 'ประชุมภายใน' }, projects: [
