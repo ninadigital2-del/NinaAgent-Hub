@@ -568,8 +568,13 @@ async function newPage(browser, env, memberId, opts) {
       if (opts.delayMs) await new Promise(r => setTimeout(r, opts.delayMs));
       let data;
       if (!body.session) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'UNAUTHENTICATED', message: 'กรุณาเข้าสู่ระบบ' } }) });
-      if (body.action === 'analyze') data = MA_ANALYZE;
-      else if (body.action === 'brandOptions') data = { ok: true, contacts: [], scopeItems: [{ id: 's1', item: 'Design Packaging', qtNo: 'QT2026120007' }] };
+      if (body.action === 'analyze') data = opts.analyze || MA_ANALYZE;
+      else if (body.action === 'quota') {
+        const all = opts.lines || [];
+        const ids = body.data.scopeItemIds || all.map(l => l.id);
+        data = { ok: true, scopeItemIds: ids, lines: all.filter(l => ids.includes(l.id)) };
+      }
+      else if (body.action === 'brandOptions') data = { ok: true, contacts: [], scopeItems: [{ id: 's1', item: 'Design Packaging', qtNo: 'QT2026120007' }].concat(opts.lines || []) };
       else if (body.action === 'uploadFile') data = { ok: true, id: 'drive-1', name: body.data.name };
       else if (body.action === 'convertDriveFile') data = { ok: true, name: 'brief.pdf', label: 'เอกสาร PDF', text: 'Brief: ทำโพสต์ปีใหม่' };
       else if (body.action === 'create') {
@@ -641,6 +646,74 @@ async function newPage(browser, env, memberId, opts) {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-4-done.png') });
     await page.click('.ai [data-act=close]');
     assert.ok(await page.isHidden('#captureModal'));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('AI tab: QT quota per card (formula numbers + rows about to be made), over-quota note, change lines; similar follow-up → note in the old task', async () => {
+    const env = setup();
+    const old = env.as(IDS.coo)('createTask', { subject: 'ส่งใบเสนอราคา Q1 ให้ลูกค้า Lumi', ownerId: IDS.coo }).data.task;
+    const pad = n => String(n).padStart(2, '0'), d = new Date();
+    const ym = d.getFullYear() + '-' + pad(d.getMonth() + 1), nx = new Date(d.getFullYear(), d.getMonth() + 1, 3);
+    const nym = nx.getFullYear() + '-' + pad(nx.getMonth() + 1);
+    const TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const lines = [
+      { id: 'L1', item: 'LUM | Dec | Feed post', itemType: 'Retainer', qtNo: 'QT2026120007', lineNo: '1', monthTarget: 10, monthPlanned: 8, totalTarget: null, totalUsed: null, projectCount: 1 },
+      { id: 'L2', item: 'LUM | Dec | Story', itemType: 'Retainer', qtNo: 'QT2026120007', lineNo: '2', monthTarget: 4, monthPlanned: 3, totalTarget: null, totalUsed: null, projectCount: 1 }];
+    const analyze = { ok: true, meetingDate: ym + '-05', boot: MA_BOOT, projects: [
+      { project_name: 'Lumi — Dec Campaign', project_id: 'p-lumi', match_status: 'exact', brand: 'Lumi', owner: 'PM - ชัย', sub_tasks: [
+        { name: 'โพสต์ปีใหม่ (Feed)', work_type: 'Content', due_date: ym + '-20' },
+        { name: 'Story ปีใหม่', work_type: 'Content', due_date: ym + '-22' },
+        { name: 'โพสต์ต้อนรับปีใหม่', work_type: 'Content', due_date: nym + '-03' },
+        { name: 'ภาพ KV แคมเปญ', work_type: 'Graphic / Artwork', due_date: '' },
+        { name: 'ส่งใบเสนอราคา Q1 ให้ Lumi', work_type: 'Project Management', owner_hint: 'PM', due_date: ym + '-11' }] }] };
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    const calls = await fakeMeeting(ctx, { analyze, lines });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.click('#capMode [data-mode=ai]');
+    await page.fill('#aiText', 'ประชุม Lumi');
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .quota .ql');
+    await page.waitForSelector('.ai .note.dup');
+    const q = await page.textContent('.ai .quota');
+    assert.match(q, /QT2026120007/);
+    assert.match(q, /L1 · Feed post.*เป้า 10 · วางแผนแล้ว 8 · เหลือ 2 → 0 หลังสร้าง/);
+    assert.match(q, /L2 · Story.*เหลือ 1 → เกิน 1/);
+    assert.match(q, /ผูก 2 บรรทัด/);
+    const tags = await page.$$eval('.ai .trow .mtag', x => x.map(e => e.textContent));
+    assert.deepStrictEqual(tags, ['นับโควตาเดือนนี้', 'นับโควตาเดือนนี้', 'นับโควตาเดือน ' + TH[nx.getMonth()], 'ยังไม่นับโควตา — ใส่วันส่ง']);
+    assert.match(await page.textContent('.ai .note.oos'), /L2 · Story เกินโควตาเดือนนี้ 1 ชิ้น/);
+    assert.match(await page.textContent('#aiSumline'), /อาจซ้ำ 1.*เกินโควตา 1/);
+    assert.match(await page.textContent('.ai .note.dup'), new RegExp(old.taskId));
+    assert.strictEqual(await page.textContent('#aiCreate'), 'สร้างงาน 4 รายการ + โน้ต 1');
+    assert.ok(!(await page.isDisabled('#aiCreate')), 'create button enabled');
+    assert.match(await page.textContent('.ai .trow >> nth=1'), /เกินโควตา/, 'over note under the Story row');
+    if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'ai-5-quota-dup.png'), fullPage: true }); }
+    // a date into this month moves the KV row into this month's count
+    await page.fill('.ai .trow >> nth=3 >> input[type=date]', ym + '-25');
+    await page.dispatchEvent('.ai .trow >> nth=3 >> input[type=date]', 'change');
+    assert.match(await page.textContent('.ai .quota'), /L1 · Feed post.*เหลือ 2 → เกิน 1/);
+    // change the QT lines of this Project: drop L2
+    await page.click('.ai .quota [data-act=qtedit]');
+    await page.waitForSelector('.ai .qtpick .pick');
+    await page.uncheck('.ai .qtpick input[data-id=L2]');
+    await page.waitForFunction(() => !/L2/.test(document.querySelector('.ai .quota').textContent));
+    // the row asked to be skipped/kept works both ways
+    await page.click('.ai [data-act=dupmode][data-m=skip]');
+    assert.strictEqual(await page.textContent('#aiCreate'), 'สร้างงาน 4 รายการ');
+    await page.click('.ai [data-act=dupmode][data-m=note]');
+    await page.click('#aiCreate');
+    await page.waitForSelector('.ai .done');
+    const create = calls.find(c => c.action === 'create').data.payload.projects[0];
+    assert.strictEqual(create.scope_changed, true);
+    assert.deepStrictEqual(create.scopeItemIds, ['L1']);
+    assert.strictEqual(create.sub_tasks.length, 4, 'the follow-up became a note, not a task');
+    assert.match(await page.textContent('.ai .done h3'), /สร้างแล้ว 4 รายการ · เพิ่มโน้ต 1/);
+    const notes = JSON.stringify(Object.values(env.notion.pages).find(p => p.properties && JSON.stringify(p.properties).includes('ส่งใบเสนอราคา Q1 ให้ลูกค้า Lumi')).children || []);
+    assert.match(notes, /จากประชุม.*ส่งใบเสนอราคา Q1 ให้ Lumi/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-6-done-note.png') });
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   });

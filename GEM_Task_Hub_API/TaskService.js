@@ -341,6 +341,44 @@ var TaskService = (function () {
     return { brandFound: true, tasks: tasks };
   }
 
+  // "ให้ AI อ่าน" tab (D-056): for each follow-up the AI found, the most similar
+  // OPEN task this person can see — so they can add a note to it instead of
+  // making a second task. Same brand, or either side without a brand.
+  var SIMILAR_MIN = 0.6;
+  function bigrams(s) {
+    var x = Rules.normalizeText(s).replace(/[\s\-_.,:;()"'“”]+/g, ''), out = {};
+    for (var i = 0; i < x.length - 1; i++) out[x.substr(i, 2)] = (out[x.substr(i, 2)] || 0) + 1;
+    if (x.length === 1) out[x] = 1;
+    return out;
+  }
+  function similarity(a, b) {
+    var n = 0, total = 0, k;
+    for (k in a) { total += a[k]; if (b[k]) n += Math.min(a[k], b[k]); }
+    for (k in b) total += b[k];
+    return total ? (2 * n) / total : 0;
+  }
+  function similarTasks(p, d) {
+    if (p.via !== 'session') throw apiError('FORBIDDEN', 'not allowed');
+    var items = Array.isArray(d.items) ? d.items.slice(0, 30) : [];
+    var now = Date.now(), names = memberNames();
+    var open = workingSet().filter(function (t) { return !Rules.isClosed(t) && Permissions.canSeeTask(p, t); })
+      .map(function (t) { return { t: t, g: bigrams(t.subject) }; });
+    var matches = {};
+    items.forEach(function (it) {
+      var key = String((it && it.key) || ''), subject = String((it && it.subject) || '');
+      if (!key || subject.trim().length < 3) return;
+      var g = bigrams(subject), brandId = it.brandId || null, best = null, bestScore = SIMILAR_MIN;
+      open.forEach(function (x) {
+        if (brandId && x.t.brandId && x.t.brandId !== brandId) return;
+        var sc = similarity(g, x.g);
+        if (sc >= bestScore) { best = x.t; bestScore = sc; }
+      });
+      if (best) matches[key] = { taskId: best.taskId, subject: best.subject, ownerName: names[best.ownerId] || '', dueDate: best.dueDate,
+        status: best.status, canWrite: Permissions.canWrite(p, best), score: Math.round(bestScore * 100) / 100 };
+    });
+    return { matches: matches };
+  }
+
   function getRequestStatus(p, d) {
     if (!Idempotency.validRequestId(d.requestId) || !d.action) throw apiError('VALIDATION', 'requestId/action required');
     var rec = Idempotency.lookup(Idempotency.keyFor(p.memberId, d.action, d.requestId));
@@ -771,6 +809,7 @@ var TaskService = (function () {
     lookup: lookup,
     getRequestStatus: getRequestStatus,
     brandTasks: brandTasks,
+    similarTasks: similarTasks,
     whoami: function (p) { if (p.via !== 'session') throw apiError('FORBIDDEN', 'not allowed'); return { me: Auth.publicMe(p) }; }
   };
 

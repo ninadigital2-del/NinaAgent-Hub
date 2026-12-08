@@ -414,3 +414,35 @@ tr.busy .load i { background: var(--red); }
 .ai .hint .cv.off { color: var(--muted); cursor: default; }
 .ai .hint .cv small { font-size: 11px; }
 .ai .hint .who { display: inline-flex; align-items: center; gap: 4px; }
+
+/* "ให้ AI อ่าน": QT quota + duplicate check (D-056 / D-057) */
+.ai .t-oos { background: var(--red-bg); color: var(--red); }
+.ai .t-dup { background: var(--amber-bg); color: var(--amber); }
+.ai .qtline { width: 100%; font-size: 12px; color: var(--text-2); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ai .qtline.none { color: var(--muted); }
+.ai .lk.qt, .ai .quota .lk, .ai .qtline .lk { padding: 2px 4px; font-size: 12px; color: var(--primary); }
+.ai .quota { width: 100%; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: grid; gap: 4px; background: #fff; }
+.ai .quota .qh { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text-2); }
+.ai .quota .qh b { color: var(--text); font-weight: 500; }
+.ai .quota .ql { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ai .quota .ql .nums { color: var(--muted); }
+.ai .quota .ok { color: var(--green); font-weight: 500; }
+.ai .quota .bad { color: var(--red); font-weight: 500; }
+.ai .quota .multi { color: var(--amber); }
+.ai .qtpick { width: 100%; padding: 6px 2px; }
+.ai .mtag { display: inline-block; font-size: 11px; border-radius: 999px; padding: 2px 8px; }
+.ai .mtag.now { background: var(--green-bg); color: var(--green); }
+.ai .mtag.later { background: #f1f5f9; color: #64748b; }
+.ai .mtag.nodate { background: var(--amber-bg); color: var(--amber); }
+.ai .note { grid-column: 2 / -1; border-radius: 8px; padding: 6px 10px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.ai .note.dup { background: var(--amber-bg); color: var(--amber); }
+.ai .note.oos { background: var(--red-bg); color: var(--red); }
+.ai .note b { font-weight: 600; }
+.ai .mini-seg { display: inline-flex; border: 1px solid #fde68a; border-radius: 7px; overflow: hidden; background: #fff; }
+.ai .mini-seg button { font: inherit; font-size: 12px; border: 0; background: none; padding: 4px 10px; color: var(--amber); cursor: pointer; min-height: 28px; }
+.ai .mini-seg button + button { border-left: 1px solid #fde68a; }
+.ai .mini-seg button.on { background: var(--amber); color: #fff; }
+.ai .mini-seg button:disabled { opacity: .45; cursor: not-allowed; }
+.ai .mini-seg button:active:not(:disabled) { transform: scale(.97); }
+.ai .trow.merged .tname { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .ai .mini-seg button:active { transform: none; } }

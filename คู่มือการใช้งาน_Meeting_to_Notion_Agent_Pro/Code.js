@@ -8,6 +8,7 @@
 //   MeetingInputs.js     turn Drive files (audio / image / PDF / Word / text) into text
 //   MeetingAnalyze.js    prompt + analysis + creating Projects/Tasks in Notion
 //   MeetingFollowUp.js   follow-up work (General / Operation / PM) -> GEM Task Hub
+//   MeetingQuota.js      QT line quota read from the Scope Baseline formulas
 //   Auth.js              the ONLY functions the page may call: each checks the
 //                        GEM Task Hub login first (PM / COO / CEO only) and logs
 //   AuthClient.html      gets the login from NinaAgent Hub (inserted into Index)
@@ -45,6 +46,7 @@ const MA_API_ACTIONS = {
   uploadFile: (s, d) => meetingUploadFile(s, d.name, d.mime, d.base64),
   convertDriveFile: (s, d) => meetingConvertDriveFile(s, d.ref),
   analyze: (s, d) => meetingAnalyze(s, d.input),
+  quota: (s, d) => meetingQuota(s, d),
   create: (s, d) => meetingCreate(s, d.payload),
 };
 const MA_API_MAX_BODY = 40 * 1024 * 1024;

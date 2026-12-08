@@ -214,7 +214,7 @@ function meetingSaveTranscript_(title, meetingDate, text) {
 /**
  * Step [5]. payload = { meeting: { title, date, sourceRef }, projects: [...] } (or just the
  * projects array, from an older page). Each project as the page shows it:
- *   { project_id, project_name, brand, owner, serviceTypeId, contactIds[], scopeItemIds[],
+ *   { project_id, project_name, brand, owner, serviceTypeId, contactIds[], scopeItemIds[], scope_changed,
  *     deadline, lead_status, _projSyncId,
  *     sub_tasks:[{ name, work_type, target, owner_hint, due_date, status, notion_page_id, _syncId }] }
  * A project without project_id is created with the Capacity Board's createNotionProject_(),
@@ -261,6 +261,11 @@ function meetingCreate_(payload, createdById, session) {
           if (!r || r.object === 'error') result.warnings.push('ตั้ง Deadline/Lead Status ของ [' + proj.project_name + '] ไม่สำเร็จ: ' + ((r && r.message) || 'Notion API error'));
         }
         Utilities.sleep(300);
+      } else if (projectId && proj.scope_changed === true && Array.isArray(proj.scopeItemIds)) {
+        // The person changed the QT lines of an existing Project on the review page.
+        if (!meetingSetProjectScope_(projectId, proj.scopeItemIds, key)) {
+          result.warnings.push('เปลี่ยนใบเสนอราคาของ [' + proj.project_name + '] ไม่สำเร็จ — แก้ใน Notion แทน');
+        }
       }
 
       (proj.sub_tasks || []).forEach(function(sub) {

@@ -46,10 +46,11 @@ function load(handler) {
         const out = handler(url, opts, body, calls);
         return { getContentText: () => JSON.stringify(out), getResponseCode: () => 200, getHeaders: () => ({}) };
       },
+      fetchAll(reqs) { return reqs.map(r => this.fetch(r.url, r)); },
     },
   };
   vm.createContext(ctx);
-  ['CapacityStandards.js', 'MeetingInputs.js', 'MeetingAnalyze.js', 'MeetingFollowUp.js', 'Code.js'].forEach(f => {
+  ['CapacityStandards.js', 'MeetingInputs.js', 'MeetingAnalyze.js', 'MeetingFollowUp.js', 'MeetingQuota.js', 'Code.js'].forEach(f => {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
   });
   return { ctx, calls };
@@ -428,6 +429,65 @@ test('Index.html script has no "//" inside a string (Apps Script cuts the line t
     if (quotes % 2 === 1) bad.push((i + 1) + ': ' + line.trim().slice(0, 80));
   });
   assert.deepStrictEqual(bad, []);
+});
+
+// ---------- QT quota (D-057) ----------
+const PJ = '11111111-1111-4111-8111-111111111111', L1 = '22222222-2222-4222-8222-222222222222', L2 = '33333333-3333-4333-8333-333333333333';
+function quotaNotion(url) {
+  const fm = url.match(/pages\/([^/]+)\/properties\/(.+)$/);
+  if (fm) {
+    const vals = { [L1]: { mt: 10, mp: 8 }, [L2]: { tc: 4, done: 2 } }[fm[1]] || {};
+    const n = { mt: vals.mt, mp: vals.mp, tc: vals.tc, done: vals.done }[decodeURIComponent(fm[2])];
+    return { object: 'property_item', type: 'formula', formula: { type: 'number', number: n === undefined ? null : n } };
+  }
+  const pm = url.match(/pages\/([^/?]+)$/);
+  if (pm && pm[1] === PJ) return { object: 'page', properties: { 'Scope Item': { relation: [{ id: L1 }, { id: L2 }] } } };
+  const t = s => [{ plain_text: s }];
+  const f = id => ({ id, type: 'formula' });
+  if (pm && pm[1] === L1) return { object: 'page', properties: { 'Item': { title: t('LUM | Dec | Feed post') }, 'Item Type': { select: { name: 'Retainer' } },
+    'QT No.': { rich_text: t('QT2026120007') }, 'Line No.': { rich_text: t('1') }, 'Target รวม': { number: null }, 'Projects': { relation: [{ id: PJ }] },
+    'เป้าเดือนนี้': f('mt'), 'แผนเดือนนี้': f('mp'), 'Task Count': f('tc'), 'ส่งแล้วสะสม': f('done') } };
+  if (pm && pm[1] === L2) return { object: 'page', properties: { 'Item': { title: t('LUM | Dec | Key visual') }, 'Item Type': { select: { name: 'Deliverable' } },
+    'QT No.': { rich_text: t('QT2026120007') }, 'Line No.': { rich_text: t('2') }, 'Target รวม': { number: 6 }, 'Projects': { relation: [{ id: PJ }, { id: 'x' }] },
+    'เป้าเดือนนี้': f('mt'), 'แผนเดือนนี้': f('mp'), 'Task Count': f('tc'), 'ส่งแล้วสะสม': f('done') } };
+  return { object: 'error', message: 'not found' };
+}
+
+test('quota: reads the Project\'s QT lines and the formula values (Retainer = this month, Deliverable = total)', () => {
+  const { ctx, calls } = load(quotaNotion);
+  const r = ctx.meetingQuota_({ projectId: PJ });
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(Array.from(r.scopeItemIds), [L1, L2]);
+  const a = r.lines[0], b = r.lines[1];
+  assert.strictEqual(JSON.stringify([a.itemType, a.qtNo, a.lineNo, a.monthTarget, a.monthPlanned, a.totalUsed]), JSON.stringify(['Retainer', 'QT2026120007', '1', 10, 8, null]));
+  assert.strictEqual(JSON.stringify([b.itemType, b.totalTarget, b.totalUsed, b.projectCount]), JSON.stringify(['Deliverable', 6, 2, 2]));
+  // formula values via the page-property endpoint (a page object can be wrong past 25 relations)
+  assert.ok(calls.some(c => /pages\/2{8}-.*\/properties\/mp$/.test(c.url)));
+});
+
+test('quota: by scopeItemIds (new project), junk ids dropped, empty list is fine', () => {
+  const { ctx } = load(quotaNotion);
+  const r = ctx.meetingQuota_({ scopeItemIds: [L2, 'not-an-id', L2] });
+  assert.deepStrictEqual(Array.from(r.scopeItemIds), [L2]);
+  assert.strictEqual(r.lines.length, 1);
+  assert.strictEqual(ctx.meetingQuota_({ scopeItemIds: [] }).lines.length, 0);
+  assert.strictEqual(ctx.meetingQuota_({ projectId: 'nope' }).ok, false);
+});
+
+test('create: QT lines changed on an existing Project are written to its Scope Item relation', () => {
+  const { ctx, calls } = load(url => (/\/pages$/.test(url) ? { object: 'page', id: 'task-1' } : { object: 'page', id: PJ }));
+  ctx.applyWorkTypeDefaults_ = () => {};
+  const r = ctx.meetingCreate_({ projects: [{ project_id: PJ, project_name: 'Lumi', scope_changed: true, scopeItemIds: [L1, 'bad'],
+    sub_tasks: [{ name: 'Post', work_type: 'Content', target: 'production', _syncId: 't1' }] }] }, '', 's');
+  assert.strictEqual(r.count, 1);
+  const patch = calls.filter(c => c.method === 'PATCH' && c.url.endsWith('pages/' + PJ))[0];
+  assert.ok(patch, 'project patched');
+  assert.strictEqual(JSON.stringify(patch.body.properties['Scope Item']), JSON.stringify({ relation: [{ id: L1 }] }));
+  // untouched lines: no write
+  const again = load(url => (/\/pages$/.test(url) ? { object: 'page', id: 'task-1' } : { object: 'page', id: PJ }));
+  again.ctx.applyWorkTypeDefaults_ = () => {};
+  again.ctx.meetingCreate_({ projects: [{ project_id: PJ, project_name: 'Lumi', scopeItemIds: [L1], sub_tasks: [{ name: 'Post', work_type: 'Content', target: 'production', _syncId: 't1' }] }] }, '', 's');
+  assert.ok(!again.calls.some(c => c.method === 'PATCH' && c.url.endsWith('pages/' + PJ)));
 });
 
 console.log('');
