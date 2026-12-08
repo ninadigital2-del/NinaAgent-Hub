@@ -41,7 +41,12 @@ function getNotionProjects_() {
   return allResults.map(p => {
     const t = p.properties['Project Name'];
     const name = (t && t.title && t.title[0] && t.title[0].plain_text) ? t.title[0].plain_text : 'Untitled';
-    return { id: p.id, name: name };
+    // brandId + owner let the review page show (and send) the project's own Brand / PM
+    // when someone switches the project, instead of what the AI guessed.
+    const b = p.properties['Brand'], o = p.properties['Owner'];
+    const brandId = (b && b.relation && b.relation[0] && b.relation[0].id) || '';
+    const owner = (o && o.multi_select && o.multi_select[0] && o.multi_select[0].name) || '';
+    return { id: p.id, name: name, brandId: brandId, owner: owner };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 

@@ -2,387 +2,273 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Meeting → Notion Agent Pro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meeting Agent</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@300;400;500;600&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap');
 
+  /* Same tokens and font as Task Hub (task-hub.css) so the tools look like one product. */
   :root {
-    /* ☀️ LIGHT THEME COLORS */
-    --bg: #f1f5f9;
-    --surface: #ffffff;
-    --surface2: #f8fafc;
-    --border: #e2e8f0;
-    --accent: #6366f1; 
-    --accent2: #10b981; 
-    --warn: #f59e0b;
-    --danger: #ef4444;
-    --text: #1e293b;
-    --muted: #64748b;
-    --mono: 'IBM Plex Mono', monospace;
-    --sans: 'IBM Plex Sans Thai', sans-serif;
+    --bg: #f8fafc; --card: #ffffff; --line: #e2e8f0; --line-2: #f1f5f9;
+    --text: #0f172a; --text-2: #475569; --muted: #94a3b8;
+    --primary: #4f46e5; --primary-hover: #4338ca; --primary-bg: #eef2ff;
+    --red: #dc2626; --red-bg: #fef2f2; --amber: #b45309; --amber-bg: #fffbeb; --amber-line: #fcd34d;
+    --green: #047857; --green-bg: #ecfdf5; --pd: #a21caf; --pd-bg: #fdf4ff;
   }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { font-family: 'Prompt', sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; overflow: hidden; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--primary); }
 
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  /* Fits the Hub iframe: only the panels scroll, the header and the footers stay put. */
+  .app { height: 100vh; display: flex; flex-direction: column; }
+  .netbar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 2000; overflow: hidden; pointer-events: none; }
+  .netbar::before { content: ''; position: absolute; top: 0; bottom: 0; width: 35%; background: var(--primary); animation: netmove 1s ease-in-out infinite; }
+  @keyframes netmove { from { left: -35%; } to { left: 100%; } }
 
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    overflow-x: hidden;
-  }
+  .top { height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .steps { display: flex; gap: 6px; align-items: center; }
+  .step { font-size: 13px; color: var(--muted); padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+  .step.done { color: var(--green); border-color: #a7f3d0; background: var(--green-bg); }
+  .step.on { color: #fff; background: var(--primary); border-color: var(--primary); }
+  .conn { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .conn::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
+  .conn.ok { color: var(--green); }
+  .conn.ok::before { background: #10b981; }
 
-  .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 28px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-  }
-  .topbar-logo {
-    font-family: var(--mono);
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--accent);
-    letter-spacing: 0.08em;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .topbar-logo .dot {
-    width: 8px; height: 8px;
-    background: var(--accent2);
-    border-radius: 50%;
-    animation: dotPulse 2s infinite;
-  }
-  @keyframes dotPulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.5; transform: scale(0.8); }
-  }
-  .topbar-steps {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-family: var(--mono);
-    font-size: 11px;
-  }
-  .step-pill {
-    padding: 4px 12px;
-    border-radius: 20px;
-    border: 1px solid var(--border);
-    color: var(--muted);
-    background: var(--surface2);
-    transition: all 0.2s;
-  }
-  .step-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .step-pill.done { background: rgba(16, 185, 129, 0.1); border-color: var(--accent2); color: var(--accent2); }
-  .step-arrow { color: var(--border); font-size: 10px; }
+  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); }
+  .left { border-right: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; min-height: 0; }
+  .left .scroll { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .act { flex: none; padding: 12px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; background: var(--card); }
+  .h { font-size: 15px; font-weight: 600; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .field { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; background-color: #fff; min-height: 38px; }
+  .field:focus, .sel:focus, .tname:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+  .row2 { display: flex; gap: 8px; align-items: center; }
+  .lbl { font-size: 12px; color: var(--text-2); }
+  .drop { border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 12px; text-align: center; color: var(--text-2); font-size: 13px; cursor: pointer; transition: border-color .15s, background-color .15s; }
+  .drop:hover, .drop.over { border-color: var(--primary); background-color: var(--primary-bg); }
+  textarea.field { min-height: 180px; resize: none; line-height: 1.6; flex: 1; }
+  textarea.field::placeholder, .field::placeholder { color: var(--muted); }
 
-  .main { display: grid; grid-template-columns: 380px 1fr; flex: 1; overflow: hidden; height: calc(100vh - 53px); }
-  @media (max-width: 1024px) { .main { grid-template-columns: 1fr; height: auto; overflow-y: auto; } .left-panel { border-right: none; border-bottom: 1px solid var(--border); height: auto; } }
+  /* UI rule 1: chevron 10px in from the right, 14px wide, 32px right padding.
+     Selects only ever use background-color (the background shorthand erases the chevron). */
+  select.sel { appearance: none; -webkit-appearance: none; -moz-appearance: none; border: 1px solid var(--line); border-radius: 8px; background-color: #fff; min-height: 34px; padding: 4px 32px 4px 10px; max-width: 100%;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");
+    background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; cursor: pointer; }
+  input.sel { border: 1px solid var(--line); border-radius: 8px; background-color: #fff; min-height: 34px; padding: 4px 10px; }
+  .sel:disabled, .tname:disabled { cursor: default; opacity: .7; }
 
-  .left-panel { border-right: 1px solid var(--border); display: flex; flex-direction: column; background: var(--surface); }
-  .panel-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--surface); }
-  .panel-title { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
-  .badge { font-family: var(--mono); font-size: 10px; padding: 2px 8px; border-radius: 4px; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); }
-  .badge.green { border-color: var(--accent2); color: var(--accent2); background: rgba(16,185,129,0.08); }
-  .badge.purple { border-color: var(--accent); color: var(--accent); background: rgba(99,102,241,0.08); }
-
-  .textarea-wrap { flex: 1; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; background: var(--surface2); }
-  .meeting-meta { display: flex; gap: 8px; flex-wrap: wrap; }
-  .meta-chip { font-family: var(--mono); font-size: 10px; padding: 3px 10px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); display: flex; align-items: center; gap: 5px; }
-
-  textarea { min-height: 250px; flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.7; padding: 14px; resize: none; outline: none; transition: all 0.2s; box-shadow: inset 0 2px 4px rgba(0,0,0,0.02); }
-  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,0.1); }
-  textarea::placeholder { color: #94a3b8; }
-
-  .action-row { padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface); display: flex; gap: 8px; }
-  .btn { font-family: var(--mono); font-size: 11px; font-weight: 500; padding: 9px 14px; border-radius: 6px; border: none; cursor: pointer; transition: all 0.2s; letter-spacing: 0.04em; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  .btn-primary { background: var(--accent); color: #fff; flex: 1; }
-  .btn-primary:hover:not(:disabled) { background: #4f46e5; box-shadow: 0 4px 10px rgba(99,102,241,0.2); }
-  .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-  .btn-ghost { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
-  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); background: #fff; }
-  .btn-success { background: var(--accent2); color: #fff; flex: 1; font-weight: 600; }
-  .btn-success:hover:not(:disabled) { background: #059669; box-shadow: 0 4px 10px rgba(16,185,129,0.2); }
-  .btn-success:disabled { opacity: 0.6; cursor: not-allowed; }
-
-  .right-panel { display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
-  .review-header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--surface); flex-wrap: wrap; gap: 12px; }
-  .review-stats { display: flex; gap: 16px; flex-wrap: wrap; }
-  .stat { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-  .stat-num { font-size: 16px; font-weight: 600; color: var(--text); }
-
-  .review-body { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 20px; }
-  .review-body::-webkit-scrollbar { width: 6px; }
-  .review-body::-webkit-scrollbar-track { background: transparent; }
-  .review-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
-
-  .project-group { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.03); transition: all 0.2s; position: relative; }
-  .project-group:hover { border-color: #cbd5e1; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05); }
-  .project-group.new-project { border-color: rgba(99,102,241,0.4); }
-  .project-group.uncertain { border-color: rgba(245,158,11,0.4); }
-
-  .project-bar { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; background: var(--surface2); border-bottom: 1px solid var(--border); }
-  .project-bar-left { display: flex; align-items: center; gap: 10px; }
-  .project-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; background: #fff; border: 1px solid var(--border); }
-  .project-icon.existing { background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.2); }
-  .project-icon.new { background: rgba(99,102,241,0.1); border-color: rgba(99,102,241,0.2); }
-  .project-icon.uncertain { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.2); }
-
-  .project-name { font-size: 14px; font-weight: 500; color: var(--text); }
-  .project-sub { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; }
-  .project-bar-right { display: flex; align-items: center; gap: 12px; }
-  .task-count { font-family: var(--mono); font-size: 11px; color: var(--muted); font-weight: 500; }
-
-  .control-btns { display: flex; gap: 4px; }
-  .ctrl-btn { background: #fff; border: 1px solid var(--border); color: var(--muted); width: 26px; height: 26px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; transition: all 0.15s; }
-  .ctrl-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--surface2); }
-  .ctrl-btn:disabled { opacity: 0.3; cursor: not-allowed; background: var(--surface2); }
-
-  .uncertain-bar { padding: 10px 16px; background: #fffbeb; border-bottom: 1px solid #fde68a; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #b45309; font-family: var(--mono); }
-  .uncertain-bar select { background: #fff; border: 1px solid #fcd34d; color: var(--text); font-family: var(--sans); font-size: 12px; padding: 6px 8px; border-radius: 6px; outline: none; flex: 1; cursor: pointer; }
-  .uncertain-bar select optgroup { font-family: var(--sans); font-weight: 600; color: var(--accent); }
-
-  .project-meta-form { padding: 14px 16px; border-bottom: 1px solid var(--border); background: var(--surface2); display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
-  .meta-field { display: flex; flex-direction: column; gap: 4px; }
-  .meta-field label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; font-weight: 500; }
-  .meta-field input, .meta-field select { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; color: var(--text); font-size: 12px; outline: none; width: 100%; transition: border 0.2s; }
-  .meta-field input:focus, .meta-field select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(99,102,241,0.1); }
-
-  .task-list { padding: 4px 0; }
-  .task-row { padding: 12px 16px; display: grid; grid-template-columns: 1fr auto auto auto auto auto; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); transition: background 0.15s; }
-  .task-row:last-child { border-bottom: none; }
-  .task-row:hover { background: var(--surface2); }
-
-  .task-name-input { background: transparent; border: none; border-bottom: 1px solid transparent; color: var(--text); font-family: var(--sans); font-size: 13px; outline: none; width: 100%; padding: 2px 0; transition: all 0.2s; }
-  .task-name-input.editing { background: #fff; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
-  .task-name-input:focus { border-bottom-color: var(--accent); }
-  .task-select { background: #fff; border: 1px solid var(--border); color: var(--text); font-size: 11px; padding: 4px 6px; border-radius: 4px; outline: none; }
-
-  .tag { font-family: var(--mono); font-size: 10px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; font-weight: 500; }
-  .tag-worktype { background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; }
-  .tag-workby { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
-  .tag-priority-high { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
-  .tag-priority-med { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
-  .tag-priority-low { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
-  .due-date { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; background: var(--surface2); padding: 4px 8px; border-radius: 6px; }
-
-  .row-check { width: 20px; height: 20px; border-radius: 6px; border: 2px solid #cbd5e1; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; flex-shrink: 0; background: #fff; }
-  .row-check.checked { background: var(--accent2); border-color: var(--accent2); color: #fff; font-size: 12px; font-weight: bold; }
-  .row-check:hover { border-color: var(--accent); }
-
-  .confirm-bar { padding: 16px 24px; border-top: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; box-shadow: 0 -4px 10px rgba(0,0,0,0.02); }
-  .confirm-summary { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-  .confirm-summary span { color: var(--accent2); font-weight: 600; font-size: 14px; }
-
-  .status-line { padding: 10px 24px; background: #eef2ff; border-top: 1px solid #e0e7ff; font-family: var(--mono); font-size: 11px; color: var(--accent); display: flex; align-items: center; gap: 8px; }
-  .spinner { width: 12px; height: 12px; border: 2px solid rgba(99,102,241,0.3); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  /* UI rule 2: press effect, busy spinner + label + disabled */
+  .btn { border: 1px solid var(--line); background-color: var(--card); border-radius: 8px; padding: 6px 14px; min-height: 36px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; transition: transform .08s, background-color .15s, border-color .15s, color .15s; }
+  .btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:disabled { cursor: not-allowed; opacity: .55; }
+  .btn-primary { background-color: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background-color: var(--primary-hover); color: #fff; }
+  .btn-grow { flex: 1; }
+  .btn svg, .ib svg { width: 14px; height: 14px; flex: none; }
+  .spinner { width: 14px; height: 14px; border: 2px solid rgba(79,70,229,.25); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; flex: none; display: inline-block; }
+  .btn-primary .spinner { border-color: rgba(255,255,255,.4); border-top-color: #fff; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .ib { border: 1px solid transparent; background-color: transparent; border-radius: 6px; padding: 4px 8px; font-size: 12px; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: transform .08s, background-color .15s, color .15s; }
+  .ib:hover { background-color: var(--red-bg); color: var(--red); }
+  .ib:active { transform: scale(.97); }
+  .ib.add:hover, .ib.plain:hover { background-color: var(--primary-bg); color: var(--primary); }
 
-  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #94a3b8; padding: 40px; }
-  .empty-icon { font-size: 42px; opacity: 0.5; }
-  .empty-text { font-family: var(--mono); font-size: 13px; text-align: center; }
+  /* sources (files being turned into text) */
+  .src-list { display: flex; flex-direction: column; gap: 6px; }
+  .src-list:empty { display: none; }
+  .src-card { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 6px 6px 10px; font-size: 12px; background-color: var(--bg); }
+  .src-card.error { border-color: #fecaca; background-color: var(--red-bg); }
+  .src-card.done { border-color: #a7f3d0; background-color: var(--green-bg); }
+  .src-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+  .src-card.error .src-dot { background: var(--red); }
+  .src-main { flex: 1; min-width: 0; }
+  .src-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src-msg { font-size: 11px; color: var(--text-2); }
 
-  .notion-badge { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; color: var(--muted); padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface2); }
-  .notion-dot { width: 6px; height: 6px; background: var(--accent2); border-radius: 50%; }
+  /* right: review */
+  .right { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .rhead { flex: none; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tag { font-size: 12px; padding: 1px 10px; border-radius: 999px; white-space: nowrap; }
+  .t-fu { background: var(--primary-bg); color: var(--primary); }
+  .t-pd { background: var(--pd-bg); color: var(--pd); }
+  .t-ok { background: var(--green-bg); color: var(--green); }
+  .t-warn { background: var(--amber-bg); color: var(--amber); }
+  .rscroll { flex: 1; overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .state-msg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 40px; text-align: center; color: var(--text-2); }
+  .state-msg .big { font-size: 16px; font-weight: 500; color: var(--text); }
+  .state-msg .spinner { width: 28px; height: 28px; border-width: 3px; }
 
-  #toast-container { position: fixed; top: 24px; right: 24px; bottom: auto; z-index: 1000; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-  .toast { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(0,0,0,0.05); border-left: 4px solid var(--accent); color: var(--text); padding: 14px 20px; border-radius: 10px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); font-family: var(--sans); font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 12px; min-width: 300px; max-width: 450px; pointer-events: auto; animation: slideIn 0.3s ease-out; }
-  .toast.error { border-left-color: var(--danger); }
-  .toast.success { border-left-color: var(--accent2); }
-  .toast.warn { border-left-color: var(--warn); }
-  @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-  
-  .undo-toast { position: fixed; top: 24px; left: 24px; bottom: auto; z-index: 1000; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--border); color: var(--text); padding: 14px 20px; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); display: flex; align-items: center; gap: 14px; font-family: var(--sans); font-size: 13px; font-weight: 500; animation: slideInLeft 0.3s ease-out; pointer-events: auto; }
-  @keyframes slideInLeft { from { transform: translateX(-100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-  .undo-btn { background: var(--accent); color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-family: var(--mono); font-size: 11px; font-weight: 600; transition: background 0.2s; }
-  .undo-btn:hover { background: #4f46e5; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; flex: none; }
+  .card.warn { border-color: var(--amber-line); }
+  .chead { display: flex; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); align-items: flex-start; }
+  .pline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  .plabel { font-size: 12px; color: var(--muted); }
+  .psel { flex: 0 1 380px; min-width: 240px; font-weight: 500; }
+  .card.warn .psel { border-color: #f59e0b; background-color: var(--amber-bg); }
+  .chip { font-size: 12px; color: var(--text-2); background: var(--line-2); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+  .aiheard { font-size: 12px; color: var(--amber); width: 100%; }
 
-  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.3); backdrop-filter: blur(4px); z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.2s ease-out; }
-  .modal-overlay.active { opacity: 1; pointer-events: auto; }
-  .modal-content { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 400px; overflow: hidden; transform: scale(0.95); transition: transform 0.2s ease-out; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); }
-  .modal-overlay.active .modal-content { transform: scale(1); }
-  .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--surface2); }
-  .modal-header h3 { font-size: 14px; font-family: var(--mono); font-weight: 600; }
-  .close-btn { background: transparent; border: none; color: var(--muted); font-size: 20px; cursor: pointer; }
-  .close-btn:hover { color: var(--danger); }
-  .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-  .modal-input-row { display: flex; gap: 8px; }
-  .modal-input-row input { flex: 1; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); font-size: 13px; outline: none; }
-  .owner-list { max-height: 180px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--surface2); }
-  .owner-item { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
-  .owner-item:last-child { border-bottom: none; }
-  .owner-item button { background: transparent; border: none; color: var(--danger); cursor: pointer; padding: 4px; border-radius: 4px; }
-  .owner-item button:hover { background: #fee2e2; }
-  /* --- Meeting input: sources --- */
-  .src-form { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
-  .src-form input[type=text] { flex:1; min-width:160px; }
-  .src-form input, .src-add input { border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-family:var(--sans); font-size:12px; background:#fff; color:var(--text); }
-  .src-date { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); font-family:var(--mono); }
-  .src-add { display:flex; gap:8px; margin-bottom:6px; }
-  .src-add input { flex:1; min-width:0; }
-  .drop-zone { border:2px dashed var(--border); border-radius:8px; padding:12px; text-align:center; font-size:12px; color:var(--muted); cursor:pointer; margin-bottom:6px; background:#fff; }
-  .drop-zone.over { border-color:#4f46e5; background:#eef2ff; color:var(--text); }
-  .src-hint { font-size:10px; color:var(--muted); line-height:1.5; margin-bottom:8px; }
-  .src-list { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
-  .src-card { display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:8px; padding:6px 10px; background:var(--surface2); font-size:12px; }
-  .src-card.error { border-color:#fecaca; background:#fef2f2; }
-  .src-card.done { border-color:#a7f3d0; background:#ecfdf5; }
-  .src-main { flex:1; min-width:0; }
-  .src-name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .src-msg { font-size:10px; color:var(--muted); }
-  .newproj-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; padding:10px 16px; border-top:1px dashed var(--border); background:#faf5ff; }
-  .newproj-form label { display:block; font-family:var(--mono); font-size:9px; text-transform:uppercase; color:var(--muted); margin-bottom:3px; }
-  .newproj-form select { width:100%; border:1px solid var(--border); border-radius:6px; padding:5px 6px; font-size:12px; background:#fff; }
-  .newproj-form .pick-list { max-height:110px; overflow:auto; border:1px solid var(--border); border-radius:6px; padding:4px 6px; background:#fff; font-size:11px; }
-  .newproj-form .pick-list label { font-family:var(--sans); font-size:11px; text-transform:none; color:var(--text); display:flex; gap:6px; margin:2px 0; }
-  .newproj-wide { grid-column:1 / -1; }
-  .hint-tag { font-size:10px; color:var(--muted); margin-left:6px; }
+  .newproj { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); background-color: #fafaff; }
+  .newproj label.k { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 3px; }
+  .newproj .sel, .newproj .field { width: 100%; }
+  .newproj .wide { grid-column: 1 / -1; }
+  .pick-list { max-height: 112px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background-color: #fff; font-size: 13px; }
+  .pick-list label { display: flex; gap: 6px; align-items: center; margin: 3px 0; cursor: pointer; }
+  .muted { font-size: 12px; color: var(--muted); }
+
+  .task { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line-2); }
+  .task.off .tmain, .task.off .tctl { opacity: .5; }
+  .task input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; }
+  .tname { border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; width: 100%; font-weight: 500; background-color: transparent; }
+  .tname:hover:not(:disabled) { border-color: var(--line); }
+  .tname:focus { background-color: #fff; }
+  .hint { font-size: 12px; color: var(--muted); padding-left: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hint svg { width: 12px; height: 12px; }
+  .hint .tag { font-size: 11px; }
+  .tctl { display: flex; gap: 8px; align-items: center; }
+  .tctl select.sel { width: 200px; }
+  .tctl input.sel { width: 140px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+  .seg button { border: none; background-color: #fff; padding: 5px 10px; font-size: 12px; cursor: pointer; color: var(--text-2); white-space: nowrap; transition: background-color .15s; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button:active:not(:disabled) { transform: scale(.97); }
+  .seg button:disabled { cursor: default; }
+  .seg button.on.fu { background-color: var(--primary-bg); color: var(--primary); font-weight: 500; }
+  .seg button.on.pd { background-color: var(--pd-bg); color: var(--pd); font-weight: 500; }
+  .cfoot { padding: 6px 14px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .notasks { padding: 12px 14px; font-size: 13px; color: var(--muted); }
+
+  .foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--line); background: var(--card); }
+  .foot .sum { font-size: 13px; color: var(--text-2); }
+  .foot .sum b { color: var(--text); font-weight: 600; }
+  .foot .sum.ok { color: var(--green); }
+  .foot-r { display: flex; align-items: center; gap: 14px; min-width: 0; }
+
+  #toast-container { position: fixed; top: 16px; right: 16px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--primary); color: var(--text); padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 25px -5px rgba(15,23,42,.12); font-size: 13px; max-width: 420px; pointer-events: auto; animation: slideIn .25s ease-out; transition: opacity .3s, transform .3s; }
+  .toast.error { border-left-color: var(--red); }
+  .toast.success { border-left-color: #10b981; }
+  .toast.warn { border-left-color: #f59e0b; }
+  @keyframes slideIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .undo { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 1000; background: var(--text); color: #fff; border-radius: 10px; padding: 8px 8px 8px 16px; display: flex; align-items: center; gap: 12px; font-size: 13px; box-shadow: 0 10px 25px -5px rgba(15,23,42,.3); }
+  .undo button { background-color: transparent; color: #c7d2fe; border: 1px solid #475569; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+  .undo button:hover { background-color: #1e293b; }
+
+  @media (max-width: 1180px) {
+    .task { grid-template-columns: 22px minmax(0, 1fr); }
+    .tctl { grid-column: 2; flex-wrap: wrap; }
+  }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    .app { height: auto; min-height: 100vh; }
+    .body { grid-template-columns: 1fr; }
+    .left { border-right: none; border-bottom: 1px solid var(--line); }
+    .left .scroll { overflow: visible; }
+    .psel { width: 100%; }
+    .foot { flex-wrap: wrap; position: sticky; bottom: 0; }
+    .top { height: auto; padding: 10px 16px; flex-wrap: wrap; }
+    .rscroll { overflow: visible; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn:active, .ib:active, .seg button:active { transform: none; }
+    .spinner, .netbar::before { animation-duration: 3s; }
+  }
 </style>
 </head>
 <body>
 <!--MA_AUTH-->
 
-<div class="topbar">
-  <div class="topbar-logo">
-    <div class="dot"></div>
-    GEM / MEETING AGENT PRO
-  </div>
-  <div class="topbar-steps">
-    <div id="step1" class="step-pill active">01 INPUT</div>
-    <div class="step-arrow">›</div>
-    <div id="step2" class="step-pill">02 REVIEW</div>
-    <div class="step-arrow">›</div>
-    <div id="step3" class="step-pill">03 CONFIRM</div>
-  </div>
-  <div style="display:flex; align-items:center; gap: 12px;">
-    <div class="notion-badge" id="notionBadge">
-      <div class="notion-dot" id="notionDot" style="background: var(--muted);"></div>
-      <span id="notionStatusText">Notion Standby</span>
-    </div>
-  </div>
-</div>
+<div id="netbar" class="netbar" hidden></div>
 
-<div class="main">
-
-  <div class="left-panel">
-    <div class="panel-header">
-      <span class="panel-title">Meeting Input</span>
-      <span class="badge green">หลายไฟล์ได้</span>
+<div class="app">
+  <div class="top">
+    <div class="steps">
+      <span id="step1" class="step on">1 ใส่ข้อมูล</span>
+      <span id="step2" class="step">2 ตรวจงาน</span>
+      <span id="step3" class="step">3 เสร็จ</span>
     </div>
-    <div class="textarea-wrap">
-      <div class="src-form">
-        <input id="meetTitle" type="text" placeholder="ชื่อการประชุม (เช่น Kickoff AIS Q4)">
-        <label class="src-date">📅 วันที่ประชุม <input id="meetDate" type="date"></label>
-      </div>
-      <div class="src-add">
-        <input id="srcDriveRef" type="text" placeholder="วางลิงก์ / ID ไฟล์จาก Google Drive แล้วกด + เพิ่มไฟล์" onkeydown="if(event.key==='Enter'){addDriveSource();}">
-        <button class="btn btn-ghost" onclick="addDriveSource()">+ เพิ่มไฟล์</button>
-      </div>
-      <div id="dropZone" class="drop-zone" onclick="document.getElementById('fileInput').click()">
-        📎 ลากไฟล์มาวางที่นี่ หรือกดเพื่อเลือกไฟล์ (หลายไฟล์ได้) · ไฟล์ไม่เกิน 8MB
-        <input id="fileInput" type="file" multiple hidden accept="audio/*,image/*,.pdf,.docx,.txt,.m4a,.mp3,.wav" onclick="event.stopPropagation();" onchange="handleFiles(this.files); this.value='';">
-      </div>
-      <div class="src-hint">รองรับ เสียงประชุม · รูปโน้ต/ลายมือ · PDF · Word · Google Doc · .txt (แชท LINE) &nbsp;|&nbsp; ไฟล์ใหญ่กว่า 8MB (เช่น เสียง 1 ชม.) ให้อัปโหลดเข้า Drive แล้ววางลิงก์ด้านบน · บัญชีเจ้าของระบบต้องเปิดไฟล์นั้นได้ · ไม่เกิน ~48MB</div>
-      <div id="srcList" class="src-list"></div>
-      <textarea id="notesInput" placeholder="ข้อความรวมจากทุกแหล่ง — ตรวจและแก้ไขได้ก่อนกดวิเคราะห์
-
-หรือวาง Meeting Notes / แชท LINE ตรงนี้ได้เลย (แชทที่มีวันที่และชื่อผู้ส่งให้วางมาทั้งหมด)"></textarea>
-    </div>
-    <div class="action-row">
-      <button class="btn btn-ghost" onclick="clearText()">ล้าง</button>
-      <button id="analyzeBtn" class="btn btn-primary" onclick="showAnalyzing()">▶ วิเคราะห์ด้วย Gemini</button>
-    </div>
+    <span id="connBadge" class="conn">ยังไม่ได้เชื่อม Notion</span>
   </div>
 
-  <div class="right-panel" id="rightPanel">
-    <div id="emptyState" class="empty-state">
-      <div class="empty-icon">🤖</div>
-      <div class="empty-text">กรุณากรอกข้อความและกดปุ่ม "วิเคราะห์ด้วย Gemini" ด้านซ้ายเพื่อเริ่มวิเคราะห์โปรเจกต์</div>
-    </div>
-
-    <div id="analyzingState" style="display:none; flex:1; flex-direction:column; align-items:center; justify-content:center; gap:16px;">
-      <div style="font-size:42px; animation: spin 2s linear infinite;">🤖</div>
-      <div style="font-family:var(--mono);font-size:14px;color:var(--accent); font-weight: 600;" id="analyzingMainText">กำลังเตรียมระบบ...</div>
-      <div style="font-family:var(--mono);font-size:11px;color:var(--muted);" id="analyzingSubText">เริ่มกระบวนการทำงาน</div>
-    </div>
-
-    <div id="reviewState" style="display:none; flex-direction:column; height:100%;">
-      <div class="review-header">
-        <div class="panel-title">Review & Confirm</div>
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button class="btn btn-ghost" style="padding: 6px 12px; font-size: 11px;" onclick="addNewProject()">+ Project ใหม่</button>
-          <button id="editToggleBtn" class="btn btn-ghost" style="padding: 6px 12px; font-size: 11px; border-color: var(--accent); color: var(--accent); background:#fff;" onclick="toggleEditMode()">✍️ แก้ไขข้อมูล</button>
+  <div class="body">
+    <aside class="left">
+      <div class="scroll">
+        <div><div class="h">ข้อมูลประชุม</div><div class="sub">ใส่ได้หลายไฟล์ · เสียง รูป PDF Word ข้อความ</div></div>
+        <input id="meetTitle" class="field" type="text" placeholder="ชื่อการประชุม เช่น Kickoff AIS Q4">
+        <div class="row2"><span class="lbl">วันที่ประชุม</span><input id="meetDate" class="sel" type="date" style="flex:1"></div>
+        <div class="row2">
+          <input id="srcDriveRef" class="field" type="text" placeholder="วางลิงก์ไฟล์ Google Drive" style="flex:1; min-width:0" onkeydown="if(event.key==='Enter'){addDriveSource();}">
+          <button class="btn" onclick="addDriveSource()">เพิ่มไฟล์</button>
         </div>
-        <div class="review-stats">
-          <div class="stat"><span class="stat-num" id="stat-total">0</span>&nbsp;Tasks</div>
-          <div class="stat"><span class="stat-num" style="color:var(--accent2)" id="stat-matched">0</span>&nbsp;Matched</div>
-          <div class="stat"><span class="stat-num" style="color:var(--warn)" id="stat-uncertain">0</span>&nbsp;Uncertain</div>
-          <div class="stat"><span class="stat-num" style="color:var(--accent)" id="stat-new">0</span>&nbsp;New Project</div>
+        <div id="dropZone" class="drop" onclick="document.getElementById('fileInput').click()">
+          ลากไฟล์มาวาง หรือกดเลือก · ไม่เกิน 8 MB<br><span class="sub">ไฟล์ใหญ่กว่านี้ใส่ Drive แล้ววางลิงก์ (ถึง 48 MB · บัญชีเจ้าของระบบต้องเปิดไฟล์ได้)</span>
+          <input id="fileInput" type="file" multiple hidden accept="audio/*,image/*,.pdf,.docx,.txt,.m4a,.mp3,.wav" onclick="event.stopPropagation();" onchange="handleFiles(this.files); this.value='';">
         </div>
+        <div id="srcList" class="src-list"></div>
+        <textarea id="notesInput" class="field" placeholder="ข้อความจากทุกไฟล์จะมารวมที่นี่ — ตรวจหรือแก้ได้ก่อนวิเคราะห์
+
+หรือวางบันทึกประชุม / แชท LINE ตรงนี้ได้เลย"></textarea>
+      </div>
+      <div class="act">
+        <button class="btn" onclick="clearText()">ล้าง</button>
+        <button id="analyzeBtn" class="btn btn-primary btn-grow" onclick="showAnalyzing()">วิเคราะห์</button>
+      </div>
+    </aside>
+
+    <section class="right">
+      <div id="emptyState" class="state-msg">
+        <div class="big">ยังไม่มีงานให้ตรวจ</div>
+        <div>ใส่ข้อมูลประชุมด้านซ้าย แล้วกด “วิเคราะห์” — AI จะแยกงานและจับคู่ Project ให้</div>
       </div>
 
-      <div class="review-body" id="reviewBody">
+      <div id="analyzingState" class="state-msg" hidden>
+        <span class="spinner"></span>
+        <div class="big" id="analyzingMainText">กำลังวิเคราะห์...</div>
+        <div id="analyzingSubText">ดึงรายชื่อ Project / Brand / PM ล่าสุดจาก Notion แล้วให้ AI แยกงาน</div>
       </div>
 
-      <div class="status-line" id="syncStatusLine">
-        <div class="spinner"></div>
-        <span id="statusText">เชื่อมโยงระบบสำเร็จ · ดึงข้อมูลโครงสร้างโปรเจกต์แบบเรียลไทม์</span>
-      </div>
-
-      <div class="confirm-bar">
-        <div class="confirm-summary" id="confirmSummary">
-          เลือกแล้ว <span>0/0</span> tasks
+      <div id="reviewState" class="right" style="flex:1" hidden>
+        <div class="rhead">
+          <div style="min-width:0">
+            <div class="h">ตรวจงานก่อนสร้าง</div>
+            <div class="tags" id="headTags" style="margin-top:4px"></div>
+          </div>
+          <button class="btn" onclick="addNewProject()"><span id="icAddProj"></span>เพิ่ม Project</button>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap: wrap;" id="confirmActionBtns">
-          <button class="btn btn-ghost" onclick="backToEdit()">← แก้ Notes</button>
-          <button id="syncBtn" class="btn btn-success" onclick="showSuccess()">✓ สร้างใน Notion</button>
+        <div class="rscroll" id="reviewBody"></div>
+        <div class="foot">
+          <button class="btn" onclick="backToEdit()">← แก้ข้อความ</button>
+          <div class="foot-r">
+            <span class="sum" id="confirmSummary"></span>
+            <button id="syncBtn" class="btn btn-primary" onclick="showSuccess()">สร้างงาน</button>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   </div>
 </div>
 
 <div id="toast-container"></div>
 
-<div id="undoToast" class="undo-toast" style="display:none; opacity:0; transition: opacity 0.3s;">
-  <span>ลบรายการเรียบร้อย</span>
-  <button onclick="handleUndo()" class="undo-btn">🔄 เลิกทำ (Undo)</button>
-  <button onclick="hideUndoToast()" style="background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:18px;">&times;</button>
-</div>
-
-<div id="deleteModal" class="modal-overlay">
-  <div class="modal-content" style="max-width:320px;">
-    <div class="modal-header">
-      <h3>⚠️ ยืนยันการลบ?</h3>
-      <button onclick="closeDeleteModal()" class="close-btn">&times;</button>
-    </div>
-    <div class="modal-body" style="padding-bottom:15px;">
-      <p style="font-size:13px; color:var(--text); line-height:1.5;">คุณแน่ใจหรือไม่ที่จะลบรายการนี้? คุณสามารถใช้แถบเลิกทำ (Undo) เพื่อเรียกคืนงานกลับมาได้หากเปลี่ยนใจ</p>
-      <div style="display:flex; gap:8px; margin-top:10px;">
-        <button onclick="closeDeleteModal()" class="btn btn-ghost" style="flex:1; background:#fff;">ยกเลิก</button>
-        <button onclick="confirmDelete()" class="btn btn-primary" style="background:var(--danger); flex:1;">ยืนยันการลบ</button>
-      </div>
-    </div>
-  </div>
+<div id="undoToast" class="undo" hidden>
+  <span id="undoText">ลบแล้ว</span>
+  <button onclick="handleUndo()">เลิกทำ</button>
 </div>
 
 <script>
 // --- GLOBAL STATE ---
 let state = {
-  tasks: [],
-  stats: null,
+  tasks: [],           // projects, each with sub_tasks
   owners: [],          // PM names, loaded from Notion (GEM Team Member) -- never hardcoded
-  isEditMode: false,
   deletedItems: [],
   undoTimeout: null,
-  notionProjects: [],
+  notionProjects: [],  // [{id,name,brandId,owner}]
   brands: [],          // [{id,name}]
   serviceTypes: [],    // [{id,name}]
   workTypes: [],
@@ -390,12 +276,29 @@ let state = {
   sources: [],         // files being converted to text
   meetingDate: '',
   meetingTitle: '',
-  savedFolderUrl: ''   // Drive folder with the transcript (goes on Task Hub tasks as the source link)
+  savedFolderUrl: '',  // Drive folder with the transcript (goes on Task Hub tasks as the source link)
+  phase: 'review',     // review | partial (some failed, resend the rest) | done
+  busy: false
 };
 
-let deleteConfig = { type: null, tIndex: null, sIndex: null };
+// Work types that go to Task Hub as follow-ups unless the row is switched (same list as MeetingFollowUp.js).
+const FOLLOW_UP_TYPES = ['General', 'Operation', 'Project Management'];
+const NEW_PROJECT = '__new';
+
+const IC = {
+  plus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>',
+  trash: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>',
+  person: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="7" r="3"/><path d="M4 17c1-3 3.5-4.5 6-4.5s5 1.5 6 4.5"/></svg>'
+};
+document.getElementById('icAddProj').outerHTML = IC.plus;
 
 // Every server call carries the Hub login first (Auth.js). Mock mode has no login.
+// netBusy drives the thin top bar so something always moves while a call is in flight (UI rule 2).
+let inFlight = 0;
+function netBusy(delta) {
+  inFlight = Math.max(0, inFlight + delta);
+  document.getElementById('netbar').hidden = inFlight === 0;
+}
 function runGoogleScript(serverFunctionName, ...args) {
   return new Promise((resolve, reject) => {
     const mock = window.__maMock === true;
@@ -405,16 +308,29 @@ function runGoogleScript(serverFunctionName, ...args) {
       reject(err);
       return;
     }
+    netBusy(1);
     google.script.run
-      .withSuccessHandler(resolve)
-      .withFailureHandler(err => { if (typeof maOnAuthError === 'function') maOnAuthError(err); reject(err); })
+      .withSuccessHandler(v => { netBusy(-1); resolve(v); })
+      .withFailureHandler(err => { netBusy(-1); if (typeof maOnAuthError === 'function') maOnAuthError(err); reject(err); })
       [serverFunctionName](...(mock ? args : [MA_SESSION].concat(args)));
   });
 }
 
-// --- FETCH PROJECTS FROM NOTION (REALTIME VIA GAS) ---
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function newId(prefix) { return prefix + Math.random().toString(36).substr(2, 9); }
+
+// Button busy state (UI rule 2): spinner + working label + disabled; restore() puts it back.
+function busy(btn, label) {
+  const html = btn.innerHTML, was = btn.disabled;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>' + esc(label);
+  return function restore() { btn.innerHTML = html; btn.disabled = was; };
+}
+
+function setStep(n) {
+  [1, 2, 3].forEach(i => { document.getElementById('step' + i).className = 'step' + (i < n ? ' done' : i === n ? ' on' : ''); });
 }
 
 // Applies the lists the server read from Notion. There is NO built-in fallback list:
@@ -425,8 +341,8 @@ function applyBootstrap(boot) {
   state.owners = boot.owners;
   state.serviceTypes = boot.serviceTypes || [];
   state.workTypes = boot.workTypes || [];
-  const dot = document.getElementById('notionDot'), txt = document.getElementById('notionStatusText');
-  if (dot && txt) { dot.style.background = 'var(--accent2)'; txt.textContent = 'Notion Connected'; }
+  const c = document.getElementById('connBadge');
+  c.className = 'conn ok'; c.textContent = 'Notion เชื่อมต่อแล้ว';
 }
 
 function initMeetingForm() {
@@ -438,16 +354,16 @@ function initMeetingForm() {
   renderSources();
 }
 
-// ---------- Step 1-2: sources -> text ----------
+// ---------- Step 1: sources -> text ----------
 let srcSeq = 0;
 function renderSources() {
   const el = document.getElementById('srcList');
   if (!el) return;
   el.innerHTML = state.sources.map(s => {
-    const icon = s.status === 'working' ? '⏳' : s.status === 'done' ? '✅' : '❌';
     const msg = s.status === 'working' ? 'กำลังแปลงเป็นข้อความ...' : s.status === 'done' ? `${s.label || ''} · ${s.chars} ตัวอักษร (ใส่ในช่องข้อความแล้ว)` : (s.error || 'ไม่สำเร็จ');
-    const retry = s.status === 'error' ? `<button class="ctrl-btn" onclick="retrySource(${s.id})">ลองใหม่</button>` : '';
-    return `<div class="src-card ${s.status}"><span>${icon}</span><div class="src-main"><div class="src-name">${esc(s.name || s.ref)}</div><div class="src-msg">${esc(msg)}</div></div>${retry}<button class="ctrl-btn" onclick="removeSource(${s.id})" title="ลบการ์ด (ข้อความที่ใส่แล้วแก้/ลบเองในช่องด้านล่าง)">&times;</button></div>`;
+    const mark = s.status === 'working' ? '<span class="spinner"></span>' : '<span class="src-dot"></span>';
+    const retry = s.status === 'error' ? `<button class="ib plain" onclick="retrySource(${s.id})">ลองใหม่</button>` : '';
+    return `<div class="src-card ${s.status}">${mark}<div class="src-main"><div class="src-name">${esc(s.name || s.ref)}</div><div class="src-msg">${esc(msg)}</div></div>${retry}<button class="ib" onclick="removeSource(${s.id})">${IC.trash}ลบ</button></div>`;
   }).join('');
 }
 function addDriveSource() {
@@ -498,7 +414,7 @@ async function ingestLocalFile(src) {
     if (/\.txt$/i.test(file.name) || file.type === 'text/plain') {
       const text = await file.text();
       if (!text.trim()) throw new Error('ไฟล์ว่างเปล่า');
-      src.label = '💬 ข้อความ / แชท'; src.chars = text.length; src.status = 'done';
+      src.label = 'ข้อความ / แชท'; src.chars = text.length; src.status = 'done';
       appendSourceText(src.label, file.name, text);
     } else {
       if (!src.ref) {
@@ -527,8 +443,8 @@ async function convertSource(src) {
   try {
     const r = await runGoogleScript('meetingConvertDriveFile', src.ref);
     if (!r || !r.ok) throw new Error((r && r.error) || 'แปลงไม่สำเร็จ');
-    src.name = r.name; src.label = r.label; src.chars = r.text.length; src.status = 'done';
-    appendSourceText(r.label, r.name, r.text);
+    src.name = r.name; src.label = String(r.label || '').replace(/^[^฀-๿A-Za-z]+/, ''); src.chars = r.text.length; src.status = 'done';
+    appendSourceText(src.label, r.name, r.text);
   } catch (e) {
     src.status = 'error'; src.error = e.message || String(e);
   }
@@ -538,64 +454,46 @@ async function convertSource(src) {
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
   const toast = document.createElement('div');
-  toast.className = `toast ${type}`;
-  
-  let icon = 'ℹ️';
-  if (type === 'success') icon = '✅';
-  if (type === 'error') icon = '❌';
-  if (type === 'warn') icon = '⚠️';
-
-  toast.innerHTML = `<div style="font-size:16px;">${icon}</div><div>${message}</div>`;
+  toast.className = 'toast ' + type;
+  toast.textContent = message;
   container.appendChild(toast);
-
   setTimeout(() => {
     toast.style.opacity = '0';
-    toast.style.transform = 'translateX(100%)';
-    toast.style.transition = 'all 0.3s ease-out';
+    toast.style.transform = 'translateX(24px)';
     setTimeout(() => { toast.remove(); }, 300);
-  }, 4000);
+  }, type === 'error' || type === 'warn' ? 7000 : 4000);
 }
 
 function clearText() {
   document.getElementById('notesInput').value = '';
-  showToast('ล้างข้อความเรียบร้อยแล้ว', 'info');
+  showToast('ล้างข้อความแล้ว', 'info');
 }
 
 function backToEdit() {
-  document.getElementById('step1').className = 'step-pill active';
-  document.getElementById('step2').className = 'step-pill';
-  document.getElementById('step3').className = 'step-pill';
-  showToast('ย้อนกลับมาที่ขั้นตอนแก้ไข Notes', 'info');
+  const ta = document.getElementById('notesInput');
+  ta.focus();
+  ta.scrollIntoView({ block: 'nearest' });
 }
 
+function showPanel(which) {
+  document.getElementById('emptyState').hidden = which !== 'empty';
+  document.getElementById('analyzingState').hidden = which !== 'analyzing';
+  document.getElementById('reviewState').hidden = which !== 'review';
+}
+
+// ---------- Step 2: analyze ----------
 async function showAnalyzing() {
   const notes = document.getElementById('notesInput').value.trim();
-  if (!notes) {
-    showToast('ยังไม่มีข้อความ — เพิ่มไฟล์หรือวางบันทึกการประชุมก่อนครับ', 'warn');
-    return;
-  }
-  if (state.sources.some(x => x.status === 'working')) {
-    showToast('รอให้ไฟล์ทุกไฟล์แปลงเสร็จก่อน', 'warn');
-    return;
-  }
+  if (!notes) { showToast('ยังไม่มีข้อความ — เพิ่มไฟล์หรือวางบันทึกการประชุมก่อน', 'warn'); return; }
+  if (state.sources.some(x => x.status === 'working')) { showToast('รอให้ไฟล์ทุกไฟล์แปลงเสร็จก่อน', 'warn'); return; }
 
-  const emptyState = document.getElementById('emptyState');
-  const analyzingState = document.getElementById('analyzingState');
-  const reviewState = document.getElementById('reviewState');
   const analyzeBtn = document.getElementById('analyzeBtn');
-
-  emptyState.style.display = 'none';
-  analyzingState.style.display = 'flex';
-  reviewState.style.display = 'none';
-  analyzeBtn.disabled = true;
-  analyzeBtn.innerHTML = 'กำลังประมวลผล...';
-  document.getElementById('step1').className = 'step-pill done';
-  document.getElementById('step2').className = 'step-pill active';
+  const hadResults = state.tasks.length > 0;
+  const restore = busy(analyzeBtn, 'กำลังวิเคราะห์...');
+  showPanel('analyzing');
+  setStep(1);
 
   try {
-    document.getElementById('analyzingMainText').textContent = 'กำลังให้ AI วิเคราะห์...';
-    document.getElementById('analyzingSubText').textContent = 'ดึงรายชื่อ Project / Brand / PM ล่าสุดจาก Notion แล้วให้ Gemini แยกงาน';
-
     const r = await runGoogleScript('meetingAnalyze', {
       text: notes,
       meetingDate: document.getElementById('meetDate').value,
@@ -607,345 +505,251 @@ async function showAnalyzing() {
     state.meetingDate = r.meetingDate;
     state.meetingTitle = document.getElementById('meetTitle').value;
     state.savedFolderUrl = r.savedFolderUrl || '';
-    state.stats = r.stats;
-    state.tasks = r.projects.map(p => ({
-      ...p,
-      contactIds: [],
-      scopeItemIds: [],
-      serviceTypeId: '',
-      _projSyncId: 'p_' + Math.random().toString(36).substr(2, 9),
-      sub_tasks: p.sub_tasks.map(sub => ({
-        ...sub,
-        _syncId: 't_' + Math.random().toString(36).substr(2, 9),
-        checked: true, editing: false, synced: false
-      }))
-    }));
+    state.phase = 'review';
+    state.deletedItems = [];
+    state.tasks = r.projects.map(p => {
+      const proj = {
+        ...p,
+        _aiMatch: p.match_status,
+        _aiName: /ยังไม่ระบุ Project/.test(p.project_name || '') ? '' : (p.project_name || ''),
+        contactIds: [], scopeItemIds: [], serviceTypeId: '',
+        _projSyncId: newId('p_'),
+        sub_tasks: p.sub_tasks.map(sub => ({ ...sub, _syncId: newId('t_'), checked: true, synced: false }))
+      };
+      if (proj.project_id) applyProjectMeta(proj, proj.project_id, true);
+      if (proj.match_status === 'uncertain') proj.project_id = '';
+      return proj;
+    });
+    showPanel('review');
+    setStep(2);
     render();
-
-    const syncBtn = document.getElementById('syncBtn');
-    if (syncBtn) { syncBtn.disabled = false; syncBtn.innerHTML = '✓ สร้างใน Notion'; syncBtn.style.background = 'var(--accent2)'; }
-
-    analyzingState.style.display = 'none';
-    reviewState.style.display = 'flex';
-    showToast('วิเคราะห์เรียบร้อย — ตรวจข้อมูลโปรเจกต์ใหม่ก่อนสร้าง', 'success');
+    showToast('วิเคราะห์เสร็จ — ตรวจ Project และงานก่อนกดสร้าง', 'success');
     if (r.saveWarning) showToast(r.saveWarning, 'warn');
-    if (r.savedFolderUrl) document.getElementById('statusText').innerHTML = 'บันทึกข้อความไว้ใน Drive แล้ว · <a href="' + esc(r.savedFolderUrl) + '" target="_blank">เปิดโฟลเดอร์</a>';
   } catch (error) {
     console.error(error);
-    showToast(`เกิดข้อผิดพลาด: ${error.message}`, 'error');
-    analyzingState.style.display = 'none';
-    emptyState.style.display = 'flex';
-    document.getElementById('step1').className = 'step-pill active';
-    document.getElementById('step2').className = 'step-pill';
+    showToast('วิเคราะห์ไม่สำเร็จ: ' + error.message, 'error');
+    showPanel(hadResults ? 'review' : 'empty');
+    if (hadResults) setStep(2);
   } finally {
-    analyzeBtn.disabled = false;
-    analyzeBtn.innerHTML = '▶ วิเคราะห์ด้วย Gemini';
+    restore();
+    analyzeBtn.textContent = state.tasks.length ? 'วิเคราะห์ใหม่' : 'วิเคราะห์';
   }
 }
 
-
-function getStatusClass(status) {
-  if (!status) return 'tag-priority-med';
-  const s = status.toLowerCase();
-  if (s === 'done' || s === 'completed') return 'tag-priority-low';
-  if (s === 'in progress') return 'tag-worktype';
-  return 'tag-priority-med';
+// ---------- project helpers ----------
+function brandNameById(id) {
+  const b = id ? state.brands.find(x => x.id === id) : null;
+  return b ? b.name : '';
 }
 
-function updateProjectField(projIdx, field, value) {
-  if (state.tasks[projIdx]) state.tasks[projIdx][field] = value;
+// Uses the project's own Brand / PM from Notion. On the first load (fromAi) a project
+// without a Brand keeps the Brand the AI heard; after a manual switch it never keeps a stale one.
+function applyProjectMeta(proj, id, fromAi) {
+  const np = state.notionProjects.find(x => x.id === id);
+  if (!np) return;
+  proj.project_id = np.id;
+  proj.project_name = np.name;
+  proj.match_status = 'exact';
+  const bn = brandNameById(np.brandId);
+  if (bn || !fromAi) proj.brand = bn;
+  if (np.owner || !fromAi) proj.owner = np.owner || '';
 }
 
-function updateSubtaskField(projIdx, subIdx, field, value) {
-  if (state.tasks[projIdx] && state.tasks[projIdx].sub_tasks[subIdx]) {
-    state.tasks[projIdx].sub_tasks[subIdx][field] = value;
-  }
-}
-
-function toggleEditSubtask(projIdx, subIdx) {
-  const sub = state.tasks[projIdx].sub_tasks[subIdx];
-  sub.editing = !sub.editing;
-  render();
-  if (sub.editing) showToast('กำลังแก้ไขรายละเอียดงานย่อยชิ้นนี้', 'info');
-  else showToast('บันทึกรายละเอียดงานย่อยเรียบร้อยแล้ว', 'success');
-}
-
-function toggleEditMode() {
-  state.isEditMode = !state.isEditMode;
-  const btn = document.getElementById('editToggleBtn');
-  if (state.isEditMode) {
-    btn.innerHTML = '💾 บันทึกการแก้ไข';
-    btn.style.borderColor = 'var(--accent2)';
-    btn.style.color = 'var(--accent2)';
-    showToast('เข้าสู่โหมดแก้ไขโปรเจกต์และงานย่อยทั้งหมด', 'warn');
+function pickProject(i, value) {
+  const proj = state.tasks[i];
+  if (!proj) return;
+  proj._picked = true;
+  if (value === NEW_PROJECT) {
+    proj.match_status = 'new';
+    proj.project_id = '';
+    proj.project_name = proj._aiName || '';
+    proj.brand = proj.brand && state.brands.some(b => b.name === proj.brand) ? proj.brand : '';
+    proj.owner = state.owners.indexOf(proj.owner) !== -1 ? proj.owner : '';
+  } else if (value) {
+    applyProjectMeta(proj, value, false);
   } else {
-    btn.innerHTML = '✍️ แก้ไขข้อมูล';
-    btn.style.borderColor = 'var(--accent)';
-    btn.style.color = 'var(--accent)';
-    showToast('บันทึกการปรับแก้ข้อมูลแล้ว', 'success');
+    proj.match_status = 'uncertain';
+    proj.project_id = '';
   }
   render();
 }
 
-function toggleCheck(projIdx, subIdx, el) {
-  const isChecked = !state.tasks[projIdx].sub_tasks[subIdx].checked;
-  state.tasks[projIdx].sub_tasks[subIdx].checked = isChecked;
-  el.classList.toggle('checked');
-  el.textContent = isChecked ? '✓' : '';
-  updateSummary();
+function effectiveTarget(sub) {
+  if (sub.target === 'taskhub' || sub.target === 'production') return sub.target;
+  return FOLLOW_UP_TYPES.indexOf(sub.work_type) !== -1 ? 'taskhub' : 'production';
+}
+function isTaskHubDone(sub) { return String(sub.notion_page_id || '').indexOf('th:') === 0; }
+
+function setProjField(i, field, value) { if (state.tasks[i]) state.tasks[i][field] = value; updateSummary(); }
+
+function updateSubtaskField(projIdx, subIdx, field, value, rerender) {
+  const sub = state.tasks[projIdx] && state.tasks[projIdx].sub_tasks[subIdx];
+  if (!sub) return;
+  sub[field] = value;
+  // Editing a production task that is already in Notion ticks it again so the change is sent.
+  if (sub.synced && !isTaskHubDone(sub)) sub.checked = true;
+  if (rerender) render(); else updateSummary();
 }
 
-function updateSummary() {
-  let total = 0;
-  let checked = 0;
-  
-  state.tasks.forEach(proj => {
-    (proj.sub_tasks || []).forEach(sub => {
-      total++;
-      if (sub.checked !== false) checked++;
-    });
-  });
-
-  const summary = document.getElementById('confirmSummary');
-  if (summary) {
-    summary.innerHTML = `เลือกแล้ว <span>${checked}/${total}</span> tasks เพื่อจัดเตรียมซิงค์เข้าบอร์ด`;
-  }
-}
-
-function updateUncertainMap(projIdx, selectedOption, selectedId) {
-  if (state.tasks[projIdx]) {
-    state.stats = null; 
-    if (selectedOption === "NEW_PROJECT") {
-      state.tasks[projIdx].match_status = "new";
-      state.tasks[projIdx].project_id = "";
-      showToast("ปรับสถานะเป็นโปรเจกต์ใหม่เสร็จสิ้น", "info");
-    } else if (selectedOption !== "") {
-      state.tasks[projIdx].project_name = selectedOption;
-      state.tasks[projIdx].project_id = selectedId; 
-      state.tasks[projIdx].match_status = "exact";
-      state.tasks[projIdx].project_sub = `EXISTING · ID: ${selectedId}`;
-      showToast(`จับคู่ไปยัง ${selectedOption} สำเร็จ`, "success");
-    }
-    render();
-  }
-}
-
-function moveProject(index, direction) {
-  state.stats = null; 
-  const newIndex = index + direction;
-  if (newIndex < 0 || newIndex >= state.tasks.length) return;
-  const temp = state.tasks[index];
-  state.tasks[index] = state.tasks[newIndex];
-  state.tasks[newIndex] = temp;
+function setTarget(projIdx, subIdx, target) {
+  const sub = state.tasks[projIdx] && state.tasks[projIdx].sub_tasks[subIdx];
+  if (!sub || sub.synced) return;
+  sub.target = target;
   render();
 }
 
-function moveSubTask(tIndex, sIndex, direction) {
-  state.stats = null; 
-  const newIndex = sIndex + direction;
-  if (newIndex < 0 || newIndex >= state.tasks[tIndex].sub_tasks.length) return;
-  const temp = state.tasks[tIndex].sub_tasks[sIndex];
-  state.tasks[tIndex].sub_tasks[sIndex] = state.tasks[tIndex].sub_tasks[newIndex];
-  state.tasks[tIndex].sub_tasks[newIndex] = temp;
+function toggleCheck(projIdx, subIdx, checked) {
+  const sub = state.tasks[projIdx] && state.tasks[projIdx].sub_tasks[subIdx];
+  if (!sub) return;
+  sub.checked = checked;
   render();
-}
-
-function duplicateProject(index) {
-  state.stats = null;
-  const copy = JSON.parse(JSON.stringify(state.tasks[index]));
-  copy.project_name = `${copy.project_name} (Copy)`;
-  copy._projSyncId = 'p_' + Math.random().toString(36).substr(2, 9);
-  (copy.sub_tasks || []).forEach(sub => { sub._syncId = 't_' + Math.random().toString(36).substr(2, 9); delete sub.notion_page_id; sub.synced = false; sub.checked = true; });
-  state.tasks.splice(index + 1, 0, copy);
-  render();
-  showToast('คัดลอกโปรเจกต์เรียบร้อยแล้ว', 'success');
 }
 
 function addNewProject() {
-  state.stats = null;
-  const today = new Date().toISOString().split('T')[0];
-  state.tasks.unshift({
-    project_name: 'โปรเจกต์ใหม่',
-    brand: '',
-    owner: '',
-    match_status: 'new',
-    project_id: '',
-    contactIds: [],
-    scopeItemIds: [],
-    serviceTypeId: '',
-    tags: 'General',
-    notes: '',
-    start_date: today,
-    deadline: '',
-    status: 'Not started',
-    lead_status: '-',
-    _projSyncId: 'p_' + Math.random().toString(36).substr(2, 9),
-    sub_tasks: []
+  state.tasks.push({
+    project_name: '', brand: '', owner: '', match_status: 'new', project_id: '', _aiMatch: '', _aiName: '', _picked: true,
+    contactIds: [], scopeItemIds: [], serviceTypeId: '', tags: 'General', notes: '',
+    start_date: new Date().toISOString().split('T')[0], deadline: '', status: 'Not started', lead_status: '-',
+    _projSyncId: newId('p_'), sub_tasks: []
   });
-  document.getElementById('emptyState').style.display = 'none';
-  document.getElementById('reviewState').style.display = 'flex';
+  if (state.phase === 'done') state.phase = 'review';
+  showPanel('review');
   render();
-  showToast('เพิ่มโปรเจกต์ใหม่แล้ว — เลือก Brand และ PM', 'success');
+  const body = document.getElementById('reviewBody');
+  body.scrollTop = body.scrollHeight;
 }
 
 function addNewSubtask(projIdx) {
-  state.stats = null;
-  if (state.tasks[projIdx]) {
-    state.tasks[projIdx].sub_tasks.push({
-      name: 'งานย่อยใหม่',
-      work_type: 'General',
-      owner_hint: '',
-      due_date: '',
-      status: 'Not started',
-      _syncId: 't_' + Math.random().toString(36).substr(2, 9),
-      checked: true,
-      editing: false
-    });
-    render();
-    showToast('เพิ่มงานย่อยสำเร็จ', 'success');
-  }
+  const proj = state.tasks[projIdx];
+  if (!proj) return;
+  proj.sub_tasks.push({ name: '', work_type: 'General', owner_hint: '', due_date: '', status: 'Not started', _syncId: newId('t_'), checked: true });
+  if (state.phase === 'done') state.phase = 'review';
+  render();
+  const rows = document.querySelectorAll('[data-proj="' + projIdx + '"] .tname');
+  if (rows.length) rows[rows.length - 1].focus();
 }
 
-function openDeleteModal(type, tIndex, sIndex = null) {
-  deleteConfig = { type, tIndex, sIndex };
-  document.getElementById('deleteModal').classList.add('active');
-}
-
-function closeDeleteModal() {
-  document.getElementById('deleteModal').classList.remove('active');
-}
-
-function confirmDelete() {
-  closeDeleteModal();
-  state.stats = null; 
-  if (deleteConfig.type === 'project') {
-    const deleted = state.tasks[deleteConfig.tIndex];
-    state.deletedItems.push({ type: 'project', index: deleteConfig.tIndex, data: deleted });
-    state.tasks.splice(deleteConfig.tIndex, 1);
-    showUndoToastNotification();
-  } else if (deleteConfig.type === 'subtask') {
-    const deleted = state.tasks[deleteConfig.tIndex].sub_tasks[deleteConfig.sIndex];
-    state.deletedItems.push({ type: 'subtask', tIndex: deleteConfig.tIndex, sIndex: deleteConfig.sIndex, data: deleted });
-    state.tasks[deleteConfig.tIndex].sub_tasks.splice(deleteConfig.sIndex, 1);
-    showUndoToastNotification();
-  }
+// Delete right away; the undo bar brings it back (no confirm dialog to click through).
+function deleteProject(i) {
+  const p = state.tasks[i];
+  if (!p) return;
+  state.deletedItems.push({ type: 'project', index: i, data: p });
+  state.tasks.splice(i, 1);
+  showUndo('ลบ Project แล้ว');
   render();
 }
-
-function showUndoToastNotification() {
-  const toast = document.getElementById('undoToast');
-  toast.style.display = 'flex';
-  setTimeout(() => { toast.style.opacity = '1'; }, 10);
-  
+function deleteSubtask(pi, si) {
+  const p = state.tasks[pi];
+  if (!p || !p.sub_tasks[si]) return;
+  state.deletedItems.push({ type: 'subtask', tIndex: pi, sIndex: si, data: p.sub_tasks[si], proj: p });
+  p.sub_tasks.splice(si, 1);
+  showUndo('ลบงานแล้ว');
+  render();
+}
+function showUndo(text) {
+  document.getElementById('undoText').textContent = text;
+  document.getElementById('undoToast').hidden = false;
   if (state.undoTimeout) clearTimeout(state.undoTimeout);
-  state.undoTimeout = setTimeout(() => {
-    hideUndoToast();
-  }, 5000);
+  state.undoTimeout = setTimeout(hideUndoToast, 6000);
 }
-
-function hideUndoToast() {
-  const toast = document.getElementById('undoToast');
-  toast.style.opacity = '0';
-  setTimeout(() => { toast.style.display = 'none'; }, 300);
-}
-
+function hideUndoToast() { document.getElementById('undoToast').hidden = true; }
 function handleUndo() {
-  if (state.deletedItems.length === 0) return;
-  state.stats = null; 
   const last = state.deletedItems.pop();
-  
-  if (last.type === 'project') {
-    state.tasks.splice(last.index, 0, last.data);
-  } else if (last.type === 'subtask' && state.tasks[last.tIndex]) {
-    state.tasks[last.tIndex].sub_tasks.splice(last.sIndex, 0, last.data);
-  }
-  
+  if (!last) return;
+  if (last.type === 'project') state.tasks.splice(Math.min(last.index, state.tasks.length), 0, last.data);
+  else if (state.tasks.indexOf(last.proj) !== -1) last.proj.sub_tasks.splice(last.sIndex, 0, last.data);
   hideUndoToast();
   render();
-  showToast('กู้คืนรายการลบแล้ว', 'success');
 }
 
-function validateBeforeSync() {
-  const problems = [];
+// ---------- counts + the create button ----------
+function selection() {
+  let n = 0, fu = 0, pd = 0, needProject = 0, newIncomplete = 0, emptyName = 0, sent = 0;
   state.tasks.forEach(p => {
-    const picked = (p.sub_tasks || []).filter(sub => sub.checked !== false);
-    if (p.project_id && !picked.length) return;
-    const label = '"' + (p.project_name || 'ไม่มีชื่อ') + '"';
-    if (!p.project_id && p.match_status === 'uncertain') problems.push(label + ': ยืนยันการจับคู่โปรเจกต์ หรือเลือก "สร้างโปรเจกต์ใหม่"');
-    if (!p.project_id) {
-      if (!p.owner) problems.push(label + ': เลือก PM Owner');
-      if (!p.brand) problems.push(label + ': เลือก Brand');
-    }
+    const picked = (p.sub_tasks || []).filter(s => s.checked && !isTaskHubDone(s));
+    sent += (p.sub_tasks || []).filter(s => s.synced).length;
+    picked.forEach(s => { n++; if (effectiveTarget(s) === 'taskhub' && !s.notion_page_id) fu++; else pd++; if (!String(s.name || '').trim()) emptyName++; });
+    if (!picked.length) return;
+    if (p.match_status === 'uncertain' || (!p.project_id && p.match_status !== 'new')) needProject++;
+    else if (!p.project_id && (!String(p.project_name || '').trim() || !p.brand || !p.owner)) newIncomplete++;
   });
-  return problems;
+  return { n, fu, pd, needProject, newIncomplete, emptyName, sent };
 }
 
-async function showSuccess() {
-  if (state.tasks.length === 0) {
-    showToast('ไม่มีรายการสรุปโปรเจกต์จะใช้จัดส่ง', 'warn');
-    return;
+function updateSummary() {
+  const s = selection();
+  const btn = document.getElementById('syncBtn');
+  const sum = document.getElementById('confirmSummary');
+  const tags = [];
+  if (s.fu) tags.push(`<span class="tag t-fu">งานติดตาม ${s.fu} → Task Hub</span>`);
+  if (s.pd) tags.push(`<span class="tag t-pd">งานผลิต ${s.pd} → Capacity Board</span>`);
+  if (s.needProject) tags.push(`<span class="tag t-warn">เลือก Project อีก ${s.needProject}</span>`);
+  if (s.sent) tags.push(`<span class="tag t-ok">สร้างแล้ว ${s.sent}</span>`);
+  document.getElementById('headTags').innerHTML = tags.join('');
+  if (state.busy) return;
+
+  let label, ok = false;
+  if (!s.n) label = state.phase === 'done' ? 'สร้างครบแล้ว' : 'เลือกงานอย่างน้อย 1 รายการ';
+  else if (s.needProject) label = 'เลือก Project ก่อน';
+  else if (s.newIncomplete) label = 'ใส่ชื่อ / Brand / PM ของ Project ใหม่';
+  else if (s.emptyName) label = 'ใส่ชื่องานให้ครบ';
+  else { label = (state.phase === 'partial' ? 'ส่งที่ค้าง ' : 'สร้างงาน ') + s.n + ' รายการ'; ok = true; }
+  btn.textContent = label;
+  btn.disabled = !ok;
+
+  if (state.phase === 'done' && !s.n) {
+    sum.className = 'sum ok';
+    sum.textContent = state.doneText || 'สร้างงานเรียบร้อย';
+  } else {
+    sum.className = 'sum';
+    sum.innerHTML = `เลือก <b>${s.n} งาน</b> · งานติดตาม ${s.fu} → Task Hub · งานผลิต ${s.pd} → Capacity Board`;
   }
-  const problems = validateBeforeSync();
-  if (problems.length) {
-    alert('ยังส่งเข้า Notion ไม่ได้ — กรุณาแก้ก่อน:\n\n• ' + problems.join('\n• '));
-    return;
-  }
+}
+
+// ---------- Step 3: create ----------
+function showSuccess() {
+  const s = selection();
+  if (!s.n || s.needProject || s.newIncomplete || s.emptyName) { updateSummary(); return; }
   executeSync();
 }
 
-// ==============================================================
-// 🚀 SYNC INTO NOTION (อัปเดต: รองรับการ Patch แก้ไขข้อมูล)
-// ==============================================================
 async function executeSync() {
   const syncBtn = document.getElementById('syncBtn');
-  const backBtn = document.querySelector('#confirmActionBtns .btn-ghost');
-
   const payload = [];
   state.tasks.forEach(proj => {
-    proj._projSyncId = proj._projSyncId || ('p_' + Math.random().toString(36).substr(2, 9));
     const subs = [];
     (proj.sub_tasks || []).forEach(sub => {
-      if (sub.checked === false) return;
-      sub._syncId = sub._syncId || ('t_' + Math.random().toString(36).substr(2, 9));
+      if (!sub.checked || isTaskHubDone(sub)) return;
       subs.push({
         _syncId: sub._syncId,
         notion_page_id: sub.notion_page_id || null,
-        name: sub.name || 'Untitled Subtask',
+        name: String(sub.name || '').trim() || 'Untitled Subtask',
         work_type: sub.work_type || 'General',
-        target: sub.target || '',
+        target: sub.notion_page_id ? '' : effectiveTarget(sub),
         owner_hint: sub.owner_hint || '',
         due_date: sub.due_date || '',
         status: sub.status || 'Not started'
       });
     });
-    if (subs.length || !proj.project_id) {
-      payload.push({
-        _projSyncId: proj._projSyncId,
-        project_id: proj.project_id || '',
-        project_name: proj.project_name || 'Untitled Project',
-        brand: proj.brand || '',
-        owner: proj.owner || '',
-        serviceTypeId: proj.serviceTypeId || '',
-        contactIds: proj.contactIds || [],
-        scopeItemIds: proj.scopeItemIds || [],
-        deadline: proj.deadline || '',
-        lead_status: proj.lead_status || '-',
-        sub_tasks: subs
-      });
-    }
+    if (!subs.length) return;
+    payload.push({
+      _projSyncId: proj._projSyncId,
+      project_id: proj.project_id || '',
+      project_name: String(proj.project_name || '').trim() || 'Untitled Project',
+      brand: proj.brand || '',
+      owner: proj.owner || '',
+      serviceTypeId: proj.serviceTypeId || '',
+      contactIds: proj.contactIds || [],
+      scopeItemIds: proj.scopeItemIds || [],
+      deadline: proj.deadline || '',
+      lead_status: proj.lead_status || '-',
+      sub_tasks: subs
+    });
   });
+  if (!payload.length) { updateSummary(); return; }
 
-  if (payload.length === 0) {
-    showToast('โปรดติ๊กเลือกรายการที่ต้องการส่ง', 'warn');
-    return;
-  }
-
-  if (syncBtn) {
-    syncBtn.disabled = true;
-    syncBtn.innerHTML = '<div class="spinner" style="border-width:2px; border-color: rgba(255,255,255,0.4); border-top-color: #fff; margin-right:8px;"></div> กำลังบันทึก...';
-  }
-  if (backBtn) backBtn.style.display = 'none';
-
+  state.busy = true;
+  const restore = busy(syncBtn, 'กำลังสร้างงาน...');
   try {
     const result = await runGoogleScript('meetingCreate', {
       meeting: { title: state.meetingTitle || '', date: state.meetingDate || '', sourceRef: state.savedFolderUrl || '' },
@@ -954,66 +758,39 @@ async function executeSync() {
 
     if (result.updatedProjects) {
       state.tasks.forEach(proj => {
-        if (result.updatedProjects[proj._projSyncId]) { proj.project_id = result.updatedProjects[proj._projSyncId]; proj.match_status = 'exact'; }
+        const id = result.updatedProjects[proj._projSyncId];
+        if (id) { proj.project_id = id; proj.match_status = 'exact'; }
       });
     }
     if (result.taskIds) {
       state.tasks.forEach(proj => (proj.sub_tasks || []).forEach(sub => {
-        if (result.taskIds[sub._syncId]) { sub.notion_page_id = result.taskIds[sub._syncId]; sub.synced = true; sub.checked = false; sub.editing = false; }
+        if (result.taskIds[sub._syncId]) { sub.notion_page_id = result.taskIds[sub._syncId]; sub.synced = true; sub.checked = false; }
       }));
     }
-    render();
-
     if (result.warnings && result.warnings.length) showToast(result.warnings.join(' · '), 'warn');
 
     if (!result.success || (result.errors && result.errors.length)) {
-      showToast(`มีข้อผิดพลาด ${(result.errors || []).length} รายการ`, 'warn');
-      alert('⚠️ ส่งเข้า Notion ไม่ครบ:\n\n' + (result.errors || []).join('\n\n') + '\n\nรายการที่ผ่านแล้วถูกติ๊กออกให้ กดส่งอีกครั้งเพื่อส่งเฉพาะที่ค้าง');
-      if (syncBtn) { syncBtn.disabled = false; syncBtn.innerHTML = '🔄 ส่งรายการที่ค้างอีกครั้ง'; syncBtn.style.background = 'var(--warn)'; }
-      if (backBtn) backBtn.style.display = 'inline-flex';
-      return;
+      state.phase = 'partial';
+      showToast('สร้างไม่ครบ ' + (result.errors || []).length + ' รายการ — ที่ผ่านแล้วถูกติ๊กออกให้ กดส่งที่ค้างอีกครั้ง', 'warn');
+      alert('สร้างงานไม่ครบ:\n\n' + (result.errors || []).join('\n\n') + '\n\nงานที่สร้างสำเร็จถูกติ๊กออกให้แล้ว กด "ส่งที่ค้าง" เพื่อส่งเฉพาะที่เหลือ');
+    } else {
+      state.phase = 'done';
+      setStep(3);
+      const split = ` · งานติดตาม ${result.followUpCount || 0} → Task Hub · งานผลิต ${result.productionCount || 0} → Capacity Board`;
+      state.doneText = `สร้างแล้ว ${result.count} งาน${split}`;
+      showToast(`สร้างงานแล้ว ${result.count} รายการ`, 'success');
     }
-
-    document.getElementById('step2').className = 'step-pill done';
-    document.getElementById('step3').className = 'step-pill active';
-    if (syncBtn) { syncBtn.disabled = false; syncBtn.innerHTML = '✓ ส่งครบแล้ว'; syncBtn.style.background = 'var(--accent2)'; }
-    const split = result.followUpCount ? ` (งานผลิต ${result.productionCount || 0} · งานติดตามเข้า Task Hub ${result.followUpCount})` : '';
-    document.getElementById('confirmSummary').innerHTML = `<span style="color:var(--accent2); font-size:13px;">✅ สร้าง/อัปเดต ${result.count} Tasks เรียบร้อย!${split}</span>`;
-    showToast(`สร้าง/อัปเดตสำเร็จ ${result.count} รายการ${split}`, 'success');
   } catch (error) {
     console.error(error);
-    showToast(`ระบบขัดข้อง: ${error.message}`, 'error');
-    if (syncBtn) { syncBtn.disabled = false; syncBtn.innerHTML = '🔄 ลองใหม่อีกครั้ง'; syncBtn.style.background = 'var(--danger)'; }
-    if (backBtn) backBtn.style.display = 'inline-flex';
+    showToast('ระบบขัดข้อง: ' + error.message, 'error');
+  } finally {
+    state.busy = false;
+    restore();
+    render();
   }
 }
 
-// 🟢 อัปเดตฟังก์ชันกดเซฟการแก้ไข
-function toggleEditSubtask(projIdx, subIdx) {
-  const sub = state.tasks[projIdx].sub_tasks[subIdx];
-  sub.editing = !sub.editing;
-  
-  if (!sub.editing) {
-      // ถ้ากดปิดโหมดแก้ ให้ติ๊กถูกงานนี้อัตโนมัติ เพื่อเตรียมส่งไปอัปเดตบน Notion
-      sub.checked = true;
-      if (sub.synced) {
-          showToast('เตรียมอัปเดตข้อมูลไปยัง Notion (กดปุ่มซิงค์เพื่อยืนยัน)', 'info');
-          const syncBtn = document.getElementById('syncBtn');
-          if(syncBtn) {
-              syncBtn.innerHTML = '🔄 อัปเดตไปที่ Notion';
-              syncBtn.style.background = 'var(--accent)';
-          }
-      } else {
-          showToast('บันทึกรายละเอียดงานย่อยเรียบร้อยแล้ว', 'success');
-      }
-  } else {
-      showToast('กำลังแก้ไขรายละเอียดงานย่อยชิ้นนี้', 'info');
-  }
-  render();
-}
-
-function setProjField(i, field, value) { if (state.tasks[i]) state.tasks[i][field] = value; }
-
+// ---------- new project fields ----------
 async function onProjBrandChange(i, name) {
   const p = state.tasks[i];
   if (!p) return;
@@ -1021,7 +798,8 @@ async function onProjBrandChange(i, name) {
   const b = state.brands.find(x => x.name === name);
   if (b && !state.brandOptions[b.id]) {
     p._loadingBrand = true; render();
-    const r = await runGoogleScript('meetingBrandOptions', b.id);
+    let r = null;
+    try { r = await runGoogleScript('meetingBrandOptions', b.id); } catch (e) { r = { ok: false, error: e.message }; }
     p._loadingBrand = false;
     state.brandOptions[b.id] = (r && r.ok) ? r : { contacts: [], scopeItems: [], error: (r && r.error) || 'โหลดไม่สำเร็จ' };
   }
@@ -1040,152 +818,104 @@ function toggleProjList(i, field, id, checked) {
 function newProjectFormHTML(proj, i) {
   const b = state.brands.find(x => x.name === proj.brand);
   const opts = b ? state.brandOptions[b.id] : null;
-  const sel = (list, cur, ph) => `<option value="">${ph}</option>` + list.map(o => `<option value="${esc(o.id || o)}" ${(o.id || o) === cur ? 'selected' : ''}>${esc(o.name || o)}</option>`).join('');
   const brandSel = `<option value="">— เลือก Brand —</option>` + state.brands.map(x => `<option value="${esc(x.name)}" ${x.name === proj.brand ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   const ownerSel = `<option value="">— เลือก PM —</option>` + state.owners.map(o => `<option value="${esc(o)}" ${o === proj.owner ? 'selected' : ''}>${esc(o)}</option>`).join('');
-  let contacts = '<div class="hint-tag">เลือก Brand ก่อน</div>', scopes = '<div class="hint-tag">เลือก Brand ก่อน</div>';
-  if (proj._loadingBrand) { contacts = scopes = '<div class="hint-tag">กำลังโหลด...</div>'; }
+  const stSel = `<option value="">Content / Graphic (ค่าเริ่มต้น)</option>` + state.serviceTypes.map(o => `<option value="${esc(o.id)}" ${o.id === proj.serviceTypeId ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
+  let contacts = '<div class="muted">เลือก Brand ก่อน</div>', scopes = contacts;
+  if (proj._loadingBrand) contacts = scopes = '<div class="muted"><span class="spinner" style="width:12px;height:12px;vertical-align:-2px"></span> กำลังโหลด...</div>';
   else if (opts) {
-    contacts = (opts.contacts || []).map(c => `<label><input type="checkbox" ${(proj.contactIds || []).includes(c.id) ? 'checked' : ''} onchange="toggleProjList(${i}, 'contactIds', '${esc(c.id)}', this.checked)"> ${esc(c.name)}</label>`).join('') || '<div class="hint-tag">ไม่มีผู้ติดต่อ</div>';
-    scopes = (opts.scopeItems || []).map(c => `<label><input type="checkbox" ${(proj.scopeItemIds || []).includes(c.id) ? 'checked' : ''} onchange="toggleProjList(${i}, 'scopeItemIds', '${esc(c.id)}', this.checked)"> ${esc(c.item)}${c.qtNo ? ' · ' + esc(c.qtNo) : ''}</label>`).join('') || '<div class="hint-tag">ไม่มี Scope Item ที่เปิดอยู่</div>';
-    if (opts.error) contacts = scopes = '<div class="hint-tag" style="color:var(--danger)">โหลดไม่สำเร็จ: ' + esc(opts.error) + '</div>';
+    contacts = (opts.contacts || []).map(c => `<label><input type="checkbox" ${(proj.contactIds || []).includes(c.id) ? 'checked' : ''} onchange="toggleProjList(${i}, 'contactIds', '${esc(c.id)}', this.checked)"> ${esc(c.name)}</label>`).join('') || '<div class="muted">ไม่มีผู้ติดต่อ</div>';
+    scopes = (opts.scopeItems || []).map(c => `<label><input type="checkbox" ${(proj.scopeItemIds || []).includes(c.id) ? 'checked' : ''} onchange="toggleProjList(${i}, 'scopeItemIds', '${esc(c.id)}', this.checked)"> ${esc(c.item)}${c.qtNo ? ' · ' + esc(c.qtNo) : ''}</label>`).join('') || '<div class="muted">ไม่มี Scope Item ที่เปิดอยู่</div>';
+    if (opts.error) contacts = scopes = '<div class="muted" style="color:var(--red)">โหลดไม่สำเร็จ: ' + esc(opts.error) + '</div>';
   }
   return `
-    <div class="newproj-form">
-      <div><label>Brand *</label><select onchange="onProjBrandChange(${i}, this.value)">${brandSel}</select></div>
-      <div><label>PM Owner *</label><select onchange="setProjField(${i}, 'owner', this.value)">${ownerSel}</select></div>
-      <div><label>Service Type</label><select onchange="setProjField(${i}, 'serviceTypeId', this.value)">${sel(state.serviceTypes, proj.serviceTypeId, '— Content / Graphic (ค่าเริ่มต้น) —')}</select></div>
-      <div><label>ผู้ติดต่อ (Contacts)</label><div class="pick-list">${contacts}</div></div>
-      <div class="newproj-wide"><label>Scope Item (ใบเสนอราคา)</label><div class="pick-list">${scopes}</div></div>
+    <div class="newproj">
+      <div class="wide"><label class="k">ชื่อ Project ใหม่ *</label><input class="field" value="${esc(proj.project_name)}" placeholder="เช่น AIS - Q1 Campaign" oninput="setProjField(${i}, 'project_name', this.value)"></div>
+      <div><label class="k">Brand *</label><select class="sel" onchange="onProjBrandChange(${i}, this.value)">${brandSel}</select></div>
+      <div><label class="k">PM *</label><select class="sel" onchange="setProjField(${i}, 'owner', this.value)">${ownerSel}</select></div>
+      <div><label class="k">Service Type</label><select class="sel" onchange="setProjField(${i}, 'serviceTypeId', this.value)">${stSel}</select></div>
+      <div><label class="k">ผู้ติดต่อ</label><div class="pick-list">${contacts}</div></div>
+      <div><label class="k">Scope Item (ใบเสนอราคา)</label><div class="pick-list">${scopes}</div></div>
+    </div>`;
+}
+
+// ---------- render ----------
+function projectHeadHTML(proj, i) {
+  const isNew = proj.match_status === 'new';
+  const value = isNew ? NEW_PROJECT : (proj.match_status === 'uncertain' ? '' : (proj.project_id || ''));
+  const locked = (proj.sub_tasks || []).some(s => s.synced) && !!proj.project_id;
+  let opts = value ? '' : '<option value="" selected>— เลือก Project —</option>';
+  opts += state.notionProjects.map(p => `<option value="${esc(p.id)}" ${p.id === value ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  if (value && !isNew && !state.notionProjects.some(p => p.id === value)) opts = `<option value="${esc(value)}" selected>${esc(proj.project_name)}</option>` + opts;
+  opts += `<option value="${NEW_PROJECT}" ${isNew ? 'selected' : ''}>+ สร้าง Project ใหม่</option>`;
+
+  let badge = '';
+  if (proj.match_status === 'uncertain') badge = '<span class="tag t-warn">AI ไม่แน่ใจ — เลือกให้ตรง</span>';
+  else if (isNew) badge = '<span class="tag t-fu">Project ใหม่</span>';
+  else if (!proj._picked && proj._aiMatch === 'exact') badge = '<span class="tag t-ok">AI จับคู่ตรง</span>';
+
+  const chips = isNew ? '' :
+    `<span class="chip">แบรนด์ ${esc(proj.brand || '—')}</span>` + (proj.project_id ? `<span class="chip">PM ${esc(String(proj.owner || '—').replace(/^PM\s*-\s*/, ''))}</span>` : '');
+  const heard = proj.match_status === 'uncertain' && proj._aiName ? `<div class="aiheard">AI ได้ยินว่า “${esc(proj._aiName)}” — ถ้าไม่มีในรายการ เลือก “+ สร้าง Project ใหม่”</div>` : '';
+
+  return `
+    <div class="chead">
+      <div class="pline">
+        <span class="plabel">Project</span>
+        <select class="sel psel" onchange="pickProject(${i}, this.value)" ${locked ? 'disabled' : ''}>${opts}</select>
+        ${badge}${chips}${heard}
+      </div>
+      <button class="ib" onclick="deleteProject(${i})">${IC.trash}ลบ Project</button>
+    </div>`;
+}
+
+function taskRowHTML(sub, pi, si) {
+  const th = isTaskHubDone(sub);
+  const target = sub.notion_page_id ? (th ? 'taskhub' : 'production') : effectiveTarget(sub);
+  const wtList = state.workTypes.length ? state.workTypes : ['General'];
+  const wt = wtList.map(o => `<option value="${esc(o)}" ${sub.work_type === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
+  const done = sub.synced ? `<span class="tag t-ok">${th ? 'เข้า Task Hub แล้ว' : 'สร้างใน Capacity Board แล้ว'}</span>` : '';
+  const who = sub.owner_hint ? `${IC.person}คนที่พูดถึง: ${esc(sub.owner_hint)}` : '';
+  const hint = (who || done) ? `<div class="hint">${who}${done}</div>` : '';
+  const dis = th ? 'disabled' : '';
+  const segDis = sub.synced ? 'disabled' : '';
+  return `
+    <div class="task ${sub.checked && !th ? '' : 'off'}">
+      <input type="checkbox" ${sub.checked && !th ? 'checked' : ''} ${dis} onchange="toggleCheck(${pi}, ${si}, this.checked)" aria-label="เลือกงานนี้">
+      <div class="tmain"><input class="tname" value="${esc(sub.name)}" placeholder="ชื่องาน" ${dis} oninput="updateSubtaskField(${pi}, ${si}, 'name', this.value)">${hint}</div>
+      <div class="tctl">
+        <select class="sel" ${dis} onchange="updateSubtaskField(${pi}, ${si}, 'work_type', this.value, true)" aria-label="ประเภทงาน">${wt}</select>
+        <input class="sel" type="date" value="${esc(sub.due_date || '')}" ${dis} onchange="updateSubtaskField(${pi}, ${si}, 'due_date', this.value)" aria-label="กำหนดส่ง">
+        <div class="seg">
+          <button class="fu ${target === 'taskhub' ? 'on' : ''}" ${segDis} onclick="setTarget(${pi}, ${si}, 'taskhub')">งานติดตาม</button><button class="pd ${target === 'production' ? 'on' : ''}" ${segDis} onclick="setTarget(${pi}, ${si}, 'production')">งานผลิต</button>
+        </div>
+        <button class="ib" ${dis} onclick="deleteSubtask(${pi}, ${si})">${IC.trash}ลบ</button>
+      </div>
     </div>`;
 }
 
 function render() {
-  const reviewBody = document.getElementById('reviewBody');
-  reviewBody.innerHTML = '';
-  let totalTasks = 0, matched = 0, uncertain = 0, sNew = 0;
-  if (state.stats) {
-    totalTasks = state.stats.tasks; matched = state.stats.matched; uncertain = state.stats.uncertain; sNew = state.stats.new;
-  } else {
-    totalTasks = state.tasks.reduce((sum, p) => sum + (p.sub_tasks ? p.sub_tasks.length : 0), 0);
-    matched = state.tasks.filter(p => p.match_status === 'exact').length;
-    uncertain = state.tasks.filter(p => p.match_status === 'uncertain').length;
-    sNew = state.tasks.filter(p => p.match_status === 'new').length;
+  const body = document.getElementById('reviewBody');
+  const keepScroll = body.scrollTop;
+  if (!state.tasks.length) {
+    body.innerHTML = `<div class="state-msg"><div class="big">ไม่มีงานในรายการ</div><div>กด “เพิ่ม Project” เพื่อเพิ่มเอง หรือแก้ข้อความแล้ววิเคราะห์ใหม่</div></div>`;
+    updateSummary();
+    return;
   }
-  document.getElementById('stat-total').textContent = totalTasks;
-  document.getElementById('stat-matched').textContent = matched;
-  document.getElementById('stat-uncertain').textContent = uncertain;
-  document.getElementById('stat-new').textContent = sNew;
-
-  if (state.tasks.length === 0) {
-    reviewBody.innerHTML = '<div class="empty-state">ไม่พบรายการโปรเจกต์ใดๆ ในปัจจุบัน</div>';
-    updateSummary(); return;
-  }
-
-  state.tasks.forEach((proj, projIdx) => {
-    let groupClass = 'project-group', groupIcon = '📁', groupBadge = `<span class="badge green">exact match</span>`;
-    if (proj.match_status === 'uncertain') {
-      groupClass = 'project-group uncertain'; groupIcon = '⚠️'; groupBadge = `<span class="badge" style="border-color:var(--warn);color:var(--warn); background:#fffbeb;">uncertain</span>`;
-    } else if (proj.match_status === 'new') {
-      groupClass = 'project-group new-project'; groupIcon = '✨'; groupBadge = `<span class="badge purple">new</span>`;
-    }
-    const element = document.createElement('div');
-    element.className = groupClass;
-
-    const headerHTML = `
-      <div class="project-bar">
-        <div class="project-bar-left">
-          <div class="project-icon ${proj.match_status === 'exact' ? 'existing' : proj.match_status === 'new' ? 'new' : 'uncertain'}">${groupIcon}</div>
-          <div>
-            <div class="project-name">${esc(proj.project_name)}</div>
-            <div class="project-sub">BRAND: ${esc(proj.brand || '-')} · PM: ${esc(proj.owner || 'ยังไม่เลือก')}${proj.deadline ? ' · Deadline: ' + esc(proj.deadline) : ''}</div>
-          </div>
-        </div>
-        <div class="project-bar-right">
-          <span class="task-count">${proj.sub_tasks ? proj.sub_tasks.length : 0} tasks</span>
-          ${groupBadge}
-          <div class="control-btns">
-            <button class="ctrl-btn" onclick="moveProject(${projIdx}, -1)" ${projIdx === 0 ? 'disabled' : ''} title="เลื่อนขึ้น">▲</button>
-            <button class="ctrl-btn" onclick="moveProject(${projIdx}, 1)" ${projIdx === state.tasks.length - 1 ? 'disabled' : ''} title="เลื่อนลง">▼</button>
-            <button class="ctrl-btn" onclick="duplicateProject(${projIdx})" title="คัดลอกโปรเจกต์">📋</button>
-            <button class="ctrl-btn" onclick="openDeleteModal('project', ${projIdx})" style="color:var(--danger); border-color:rgba(239,68,68,0.2);" title="ลบโปรเจกต์">&times;</button>
-          </div>
-        </div>
+  body.innerHTML = state.tasks.map((proj, i) => {
+    const rows = (proj.sub_tasks || []).map((sub, si) => taskRowHTML(sub, i, si)).join('') || '<div class="notasks">ยังไม่มีงานใน Project นี้</div>';
+    const form = proj.match_status === 'new' && !proj.project_id ? newProjectFormHTML(proj, i) : '';
+    return `
+      <div class="card ${proj.match_status === 'uncertain' ? 'warn' : ''}" data-proj="${i}">
+        ${projectHeadHTML(proj, i)}
+        ${form}
+        ${rows}
+        <div class="cfoot"><button class="ib add" onclick="addNewSubtask(${i})">${IC.plus}เพิ่มงาน</button></div>
       </div>`;
-
-    let uncertainHTML = '';
-    if (proj.match_status === 'uncertain') {
-      const optionList = state.notionProjects.map(p => `<option value="${esc(p.name)}" data-id="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-      uncertainHTML = `
-        <div class="uncertain-bar">
-          <span>จับคู่โปรเจกต์กับ:</span>
-          <select onchange="updateUncertainMap(${projIdx}, this.value, this.options[this.selectedIndex].getAttribute('data-id'))">
-            <option value="">— โปรดเลือกเพื่อยืนยัน —</option>
-            ${optionList}
-            <option value="NEW_PROJECT" data-id="">➕ สร้างโปรเจกต์ใหม่</option>
-          </select>
-        </div>`;
-    }
-
-    const newFormHTML = (!proj.project_id && proj.match_status === 'new') ? newProjectFormHTML(proj, projIdx) : '';
-
-    let editFormHTML = '';
-    if (state.isEditMode) {
-      const ownerOptions = '<option value="">— เลือก PM —</option>' + state.owners.map(o => `<option value="${esc(o)}" ${proj.owner === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
-      editFormHTML = `
-        <div class="project-meta-form">
-          <div class="meta-field"><label>ชื่อโปรเจกต์</label><input type="text" value="${esc(proj.project_name)}" oninput="updateProjectField(${projIdx}, 'project_name', this.value)"></div>
-          <div class="meta-field"><label>ผู้รับผิดชอบ (PM)</label><select onchange="updateProjectField(${projIdx}, 'owner', this.value)">${ownerOptions}</select></div>
-        </div>`;
-    }
-
-    let subtasksHTML = '';
-    (proj.sub_tasks || []).forEach((sub, subIdx) => {
-      const statusClass = getStatusClass(sub.status);
-      let rowContent = '';
-      if (state.isEditMode || sub.editing) {
-        const wtOptions = (state.workTypes.length ? state.workTypes : ['General']).map(opt => `<option value="${esc(opt)}" ${sub.work_type === opt ? 'selected' : ''}>${esc(opt)}</option>`).join('');
-        rowContent = `
-          <input class="task-name-input editing" style="flex: 2;" value="${esc(sub.name)}" oninput="updateSubtaskField(${projIdx}, ${subIdx}, 'name', this.value)">
-          <select class="task-select" style="width: 130px;" onchange="updateSubtaskField(${projIdx}, ${subIdx}, 'work_type', this.value)">${wtOptions}</select>
-          <input type="date" class="task-select" value="${esc(sub.due_date || '')}" onchange="updateSubtaskField(${projIdx}, ${subIdx}, 'due_date', this.value)">
-          <select class="task-select" onchange="updateSubtaskField(${projIdx}, ${subIdx}, 'status', this.value)">
-            <option value="Not started" ${sub.status === 'Not started' || !sub.status ? 'selected' : ''}>Not started</option>
-            <option value="In progress" ${sub.status === 'In progress' ? 'selected' : ''}>In progress</option>
-            <option value="Done" ${sub.status === 'Done' ? 'selected' : ''}>Done</option>
-          </select>`;
-      } else {
-        const syncedBadge = sub.synced ? `<span class="tag" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; margin-left:8px;">${String(sub.notion_page_id || '').indexOf('th:') === 0 ? '✅ เข้า Task Hub แล้ว' : '✅ ซิงค์แล้ว'}</span>` : '';
-        const hint = sub.owner_hint ? `<span class="hint-tag" title="ข้อมูลจากที่ประชุม (ไม่ได้ส่งเข้า Notion)">💬 ${esc(sub.owner_hint)}</span>` : '';
-        rowContent = `
-          <div class="task-name">${esc(sub.name)} ${syncedBadge}${hint}</div>
-          <span class="tag tag-worktype">${esc(sub.work_type || 'General')}</span>
-          <span class="tag ${statusClass}">${esc(sub.status || 'Not started')}</span>
-          <span class="due-date">${esc(sub.due_date || '—')}</span>`;
-      }
-      const actionBtns = `
-        <button class="ctrl-btn" onclick="moveSubTask(${projIdx}, ${subIdx}, -1)" ${subIdx === 0 ? 'disabled' : ''}>▲</button>
-        <button class="ctrl-btn" onclick="moveSubTask(${projIdx}, ${subIdx}, 1)" ${subIdx === proj.sub_tasks.length - 1 ? 'disabled' : ''}>▼</button>
-        <button class="ctrl-btn" onclick="toggleEditSubtask(${projIdx}, ${subIdx})" title="แก้ไขงานนี้" style="color: ${sub.editing ? 'var(--accent2)' : 'var(--accent)'};">${sub.editing ? '💾' : '✏️'}</button>
-        <button class="ctrl-btn" onclick="openDeleteModal('subtask', ${projIdx}, ${subIdx})" style="color:var(--danger); border-color:rgba(239,68,68,0.2);">&times;</button>
-        <div class="row-check ${sub.checked ? 'checked' : ''}" onclick="toggleCheck(${projIdx}, ${subIdx}, this)">${sub.checked ? '✓' : ''}</div>`;
-      subtasksHTML += `<div class="task-row">${rowContent}<div style="display: flex; gap: 4px; align-items: center;">${actionBtns}</div></div>`;
-    });
-
-    element.innerHTML = `
-      ${headerHTML}
-      ${uncertainHTML}
-      ${newFormHTML}
-      ${editFormHTML}
-      <div style="padding: 10px 16px 4px; font-family:var(--mono); font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; display:flex; justify-content:space-between; align-items:center;">
-        <span>งานย่อยทั้งหมด <span class="hint-tag">Work By / Task Type / Financial Risk เติมอัตโนมัติตามประเภทงาน</span></span><button onclick="addNewSubtask(${projIdx})" style="background:transparent; border:none; color:var(--accent); font-family:var(--mono); cursor:pointer; font-weight:600;">+ เพิ่มงานย่อย</button>
-      </div>
-      <div class="task-list">${subtasksHTML}</div>`;
-    reviewBody.appendChild(element);
-  });
+  }).join('') + (state.savedFolderUrl ? `<div class="muted">บันทึกข้อความประชุมไว้ใน Drive แล้ว · <a href="${esc(state.savedFolderUrl)}" target="_blank" rel="noopener">เปิดโฟลเดอร์</a></div>` : '');
+  body.scrollTop = keepScroll;
   updateSummary();
 }
-
 
 // ============================================================
 // MOCK MODE -- lets the page be tried without Google or Notion.
@@ -1207,9 +937,9 @@ function render() {
   const BOOT = {
     ok: true, today: new Date().toISOString().slice(0, 10),
     projects: [
-      { id: 'mock-p1', name: 'AIS - Q4 Campaign' },
-      { id: 'mock-p2', name: "Neil's Bake Shoppe - Packaging Design - (2026)" },
-      { id: 'mock-p3', name: 'BPS - Website Maintenance - (2026)' }
+      { id: 'mock-p1', name: 'AIS - Q4 Campaign', brandId: 'mock-b1', owner: 'PM - ยู้' },
+      { id: 'mock-p2', name: "Neil's Bake Shoppe - Packaging Design - (2026)", brandId: 'mock-b4', owner: 'PM - ชัย' },
+      { id: 'mock-p3', name: 'BPS - Website Maintenance - (2026)', brandId: 'mock-b2', owner: 'PM - ชัย' }
     ],
     brands: [{ id: 'mock-b1', name: 'AIS' }, { id: 'mock-b2', name: 'BPS' }, { id: 'mock-b3', name: 'Bangmod Aesthetic' }, { id: 'mock-b4', name: "Neil's Bake Shoppe" }],
     owners: ['PM - ยู้', 'PM - ชัย'],
@@ -1251,7 +981,8 @@ function render() {
           { project_name: 'AIS - Q4 Campaign', project_id: 'mock-p1', match_status: 'exact', brand: 'AIS', owner: 'PM - ยู้', tags: 'Content', start_date: d, deadline: addDays(d, 14), status: 'In progress', lead_status: '-', notes: '',
             sub_tasks: [
               { name: 'แบนเนอร์ชุดแรก', work_type: 'Graphic / Artwork', owner_hint: 'ยู้', status: 'Not started', due_date: addDays(d, 1) },
-              { name: 'คลิปรีวิว', work_type: 'Video', owner_hint: '', status: 'Not started', due_date: addDays(d, 7) }] },
+              { name: 'คลิปรีวิว', work_type: 'Video', owner_hint: '', status: 'Not started', due_date: addDays(d, 7) },
+              { name: 'ส่ง QT ให้ลูกค้า', work_type: 'Project Management', owner_hint: 'PM', status: 'Not started', due_date: addDays(d, 3) }] },
           { project_name: "Neil's Packaging", project_id: '', match_status: 'uncertain', brand: "Neil's Bake Shoppe", owner: '', tags: 'Graphic', start_date: d, deadline: '', status: 'Not started', lead_status: '-', notes: 'ยังไม่ confirm ราคา',
             sub_tasks: [{ name: 'แบบร่าง Packaging', work_type: 'Graphic / Artwork', owner_hint: '', status: 'Not started', due_date: addDays(d, 14) }] },
           { project_name: 'Bangmod Aesthetic - Influencer Q1', project_id: '', match_status: 'new', brand: 'Bangmod Aesthetic', owner: '', tags: 'Influencer', start_date: d, deadline: '', status: 'Not started', lead_status: '-', notes: '',
@@ -1305,7 +1036,7 @@ function render() {
   window.google = { script: { run: { withSuccessHandler: ok => ({ withFailureHandler: fail => runner(ok, fail) }) } } };
 
   const badge = document.createElement('div');
-  badge.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:9999;background:#dc2626;color:#fff;font:600 11px var(--mono,monospace);padding:6px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.25);';
+  badge.style.cssText = 'position:fixed;right:12px;bottom:68px;z-index:9999;background:#dc2626;color:#fff;font:600 11px var(--mono,monospace);padding:6px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.25);';
   badge.innerHTML = '🧪 MOCK MODE — ไม่ได้ต่อ Google/Notion จริง &nbsp;' + Object.keys(FILES).concat(['mock-bad', 'mock-huge']).map(k => '<a href="#" style="color:#fecaca;margin-left:6px" onclick="event.preventDefault();document.getElementById(\'srcDriveRef\').value=\'' + k + '\';addDriveSource();">' + k + '</a>').join('');
   document.body.appendChild(badge);
 })();

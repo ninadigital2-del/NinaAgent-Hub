@@ -138,6 +138,17 @@ test('getNotionProjects paginates and sends the Done/Archived filter', () => {
   assert.ok(f.includes('Done') && f.includes('Archived'));
 });
 
+test('getNotionProjects returns each project\'s Brand id and first Owner (review page shows them)', () => {
+  const { ctx } = load(() => ({ results: [{ id: 'p1', properties: {
+    'Project Name': { title: [{ plain_text: 'AIS Plan' }] },
+    'Brand': { relation: [{ id: 'b-ais' }] }, 'Owner': { multi_select: [{ name: 'PM - ยู้' }] } } },
+    { id: 'p2', properties: { 'Project Name': { title: [{ plain_text: 'Bare' }] } } }], has_more: false }));
+  const list = ctx.getNotionProjects_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(list)), [
+    { id: 'p1', name: 'AIS Plan', brandId: 'b-ais', owner: 'PM - ยู้' },
+    { id: 'p2', name: 'Bare', brandId: '', owner: '' }]);
+});
+
 test('meetingBootstrap fails loudly when Notion returns no projects (no made-up fallback list)', () => {
   const { ctx } = load(() => ({ object: 'error', message: 'unauthorized' }));
   const r = ctx.meetingBootstrap_();

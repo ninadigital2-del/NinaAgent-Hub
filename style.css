@@ -742,6 +742,8 @@ body.sidebar-collapsed .sidebar-footer {
 .tool-refresh-btn:disabled { cursor: progress; opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .tool-refresh-btn:active:not(:disabled) { transform: none; } }
 @media (max-width: 768px) { .tool-bar { padding: 8px 12px; } }
+/* Collapsed sidebar: the floating » button sits top-left, keep the tool name clear of it. */
+body.sidebar-collapsed .tool-bar { padding-left: 52px; }
 
 /* ---------- Sidebar sign-in (hub-auth.js) ---------- */
 /* Account pinned at the bottom of the sidebar (outside the scrolling menu). */
