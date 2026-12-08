@@ -2232,6 +2232,9 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
           <select id="pm-filter" onchange="setPmFilter(this.value)" title="กรองงานตาม PM" style="max-width:150px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:12px;">
             <option value="">PM ทั้งหมด</option>
           </select>
+          <select id="brand-filter" onchange="setBrandFilter(this.value)" title="กรองงานตามแบรนด์" style="max-width:150px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:12px;">
+            <option value="">แบรนด์ทั้งหมด</option>
+          </select>
           <button id="btn-open-create" onclick="openCreateModal()" style="background:#22A06B; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px;"><i class="ti ti-plus"></i> สร้าง Task</button>
           <button id="btn-open-calendar-import" onclick="openCalendarImportModal()" style="background:#378ADD; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px;"><i class="ti ti-photo-plus"></i> สร้างงานจากรูปปฏิทิน</button>
           <span class="pc" id="task-count"></span>
@@ -2898,22 +2901,64 @@ function setPmFilter(value) {
   renderTasks();
 }
 
+// ชื่อแบรนด์ของงาน (ใช้ทั้งตัวกรองและการแบ่งกลุ่มในรายการ ให้ตรงกัน)
+function taskBrandName_(task) {
+  const mapping = (state.settings && state.settings.brandMapping) || {};
+  const raw = task.brandCode || '';
+  return raw ? (mapping[raw] || raw) : '(ไม่ระบุแบรนด์)';
+}
+
+// ตัวเลือกแบรนด์มาจากงานที่ผ่านตัวกรอง PM อยู่ พร้อมจำนวนงาน
+// แบรนด์ที่เลือกไว้ไม่มีงานเหลือแล้ว (เช่น หลัง Auto refresh) → กลับไปแบรนด์ทั้งหมด
+function syncBrandFilterOptions_(pmTasks) {
+  const select = document.getElementById('brand-filter');
+  if (!select) return;
+  const counts = {};
+  pmTasks.forEach(function(task) {
+    const b = taskBrandName_(task);
+    counts[b] = (counts[b] || 0) + 1;
+  });
+  const names = Object.keys(counts).sort();
+  if (state.brandFilter && !counts[state.brandFilter]) state.brandFilter = '';
+  select.innerHTML = '';
+  const allOption = document.createElement('option');
+  allOption.value = '';
+  allOption.textContent = 'แบรนด์ทั้งหมด';
+  select.appendChild(allOption);
+  names.forEach(function(name) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name + ' (' + counts[name] + ')';
+    select.appendChild(option);
+  });
+  select.value = state.brandFilter || '';
+}
+
+function setBrandFilter(value) {
+  state.brandFilter = value || '';
+  renderTasks();
+}
+
 function renderTasks() {
   const el = document.getElementById('task-panel');
   syncPmFilterOptions_();
-  const visibleTasks = state.tasks.filter(function(task) {
+  const pmTasks = state.tasks.filter(function(task) {
     const pmNames = getTaskPmNames_(task);
     if (!state.pmFilter) return true;
     if (state.pmFilter === '__NO_PM__') return pmNames.length === 0;
     return pmNames.indexOf(state.pmFilter) >= 0;
   });
-  document.getElementById('task-count').textContent = state.pmFilter
+  syncBrandFilterOptions_(pmTasks);
+  const visibleTasks = state.brandFilter
+    ? pmTasks.filter(function(task) { return taskBrandName_(task) === state.brandFilter; })
+    : pmTasks;
+  document.getElementById('task-count').textContent = (state.pmFilter || state.brandFilter)
     ? visibleTasks.length + '/' + state.tasks.length + ' งาน'
     : state.tasks.length + ' งาน';
   el.innerHTML = '';
   if (!visibleTasks.length) {
     el.innerHTML = '<div class="empty"><i class="ti ti-circle-check" style="font-size:28px;display:block;margin:0 auto 8px;color:#639922"></i>'
-      + (state.pmFilter ? 'ไม่มีงานรอ assign สำหรับ PM ที่เลือก' : 'ไม่มีงานรอ assign') + '</div>';
+      + ((state.pmFilter || state.brandFilter) ? 'ไม่มีงานรอ assign ตามตัวกรองที่เลือก' : 'ไม่มีงานรอ assign') + '</div>';
     return;
   }
 
