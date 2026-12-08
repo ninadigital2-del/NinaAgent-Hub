@@ -14,7 +14,7 @@
 | 6 Deploy staging | ⏳ รอ COO | ต้องมี integration, OAuth Client ID, Script ID → `GEM_Task_Hub_API/SETUP.md` |
 | 7 Frontend | ✅ (โค้ด) | `task-hub.html/js/css` · `test/e2e.browser.js` 8 ผ่าน (desktop, iframe, iPhone) · รอใส่ API URL หลังขั้น 6 |
 | 8 Hermes | ✅ (client) | `tools/hermes-taskhub/` · `test/hermes-client.test.js` 3 ผ่าน · ทดสอบจริงหลังขั้น 6 |
-| 9 Acceptance บน staging | ⏳ | ทำร่วมกับ COO หลังขั้น 6 — ข้อที่ต้องทำบนระบบจริง: #2, #3, #15, #21, #32 (Google Sign-In จริง), #34 (สิทธิ์ Notion) |
+| 9 Acceptance บน staging | ✅ | COO ทดสอบบนระบบจริงผ่านหมด 2026-12-08 — ข้อที่ต้องทำบนระบบจริง: #2, #3, #15, #21, #32 (Google Sign-In จริง), #34 (สิทธิ์ Notion) |
 | 10–11 Production + Pilot | ⏳ | ขออนุมัติแยก |
 
 ---

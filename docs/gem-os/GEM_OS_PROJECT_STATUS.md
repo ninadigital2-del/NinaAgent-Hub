@@ -4,9 +4,9 @@
 > แผน: [Roadmap](GEM_OS_ROADMAP.md) · สถาปัตยกรรม: [Master Design](GEM_OS_MASTER_DESIGN.md) · Decisions: [Decision Log](GEM_OS_DECISION_LOG.md)
 
 ## 1. สรุปสำหรับผู้บริหาร
-- **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
+- **Phase ปัจจุบัน:** Phase 1 — Capture · **Priority 1 Task Hub ปิดแล้ว 2026-12-08** (COO เทส acceptance 6 ข้อผ่านหมด — B-1)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
-- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (PR #116, re-paste แล้ว 2026-12-08) → แท็บจริง (โค้ด + E2E เสร็จ รอทดสอบจริง) → ตรวจซ้ำ + QT/โควตาในแท็บ (D-057 · ใช้งานจริงแล้ว 2026-12-08 (PR #122) · Deliverable นับจาก Task Count → ~~อัดเสียง~~ (ตัดออก D-058 — แนบไฟล์เสียงแทน) → D-048 (+ New Task เปิด "ให้ AI อ่าน" ก่อน + จำแท็บล่าสุด · โค้ด + E2E เสร็จ 2026-12-08 รอ merge) → ใช้คู่ขนาน 2 สัปดาห์ · SOP: ยังไม่ให้ AI แนะนำงานจาก SOP (0 ตัว Active) — COO ปรับ SOP Event & Roadshow / Influencer & KOL ในแชทแยก · S-1 `gem-edge` รอ B-3
+- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (PR #116, re-paste แล้ว 2026-12-08) → แท็บจริง (โค้ด + E2E เสร็จ รอทดสอบจริง) → ตรวจซ้ำ + QT/โควตาในแท็บ (D-057 · ใช้งานจริงแล้ว 2026-12-08 (PR #122) · Deliverable นับจาก Task Count → ~~อัดเสียง~~ (ตัดออก D-058 — แนบไฟล์เสียงแทน) → D-048 (+ New Task เปิด "ให้ AI อ่าน" ก่อน + จำแท็บล่าสุด · ใช้งานจริงแล้ว 2026-12-08 · PR #124) → ใช้คู่ขนาน 2 สัปดาห์ · SOP: ยังไม่ให้ AI แนะนำงานจาก SOP (0 ตัว Active) — COO ปรับ SOP Event & Roadshow / Influencer & KOL ในแชทแยก · S-1 `gem-edge` รอ B-3
 - **ติดอะไร:** COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4 อย่างเป็นทางการ) + เช็ก PM Task Status Board · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — **re-paste แล้ว 2026-12-07 (S-0 ✅ ทดสอบผ่าน)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
@@ -32,7 +32,6 @@
 |---|---|---|
 | S-0 Capacity Board auth + scoped key งานรอ assign | ✅ เสร็จ 2026-12-07 — merge (#97) + re-paste + ทดสอบจริงผ่าน (login badge, Created By (Hub) = ชัย บน Task 646, เปิดตรงไม่ผ่าน Hub ถูกบล็อก) | — |
 | Login ที่ sidebar ของ Hub (`hub-auth.js`) — login ครั้งเดียวใช้ได้ทุกเครื่องมือ · ตรวจ login ซ้ำทุกครั้งที่เปิด Hub | โค้ด + E2E เสร็จ 2026-12-07 — ไม่ต้อง re-paste | — |
-| Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
 | CR-1 เฟส 1: แยกงานติดตาม → Task Hub ในหลังบ้าน Meeting Agent (`MeetingFollowUp.js`) — General / Operation / Project Management สร้างใน Task Hub ด้วยบัญชีคนกด (Task Type = Follow-up, ผู้รับผิดชอบเริ่มต้น = คนกด, ผูก Project/Brand, ลิงก์โฟลเดอร์ transcript) · งานผลิตยังเข้า Production Tasks | ใช้งานจริงแล้ว (งานเข้า Task Hub ได้) · 2026-12-08 หน้าตรวจใหม่: เลือก Project ทุกการ์ด, สลับงานติดตาม/งานผลิตรายแถว, ปุ่ม "สร้างงาน N รายการ", font Prompt, ตัวเลือก "ไม่ผูก Project" สำหรับงานติดตาม (แบรนด์ไม่บังคับ) · Task Hub แสดงแถว Project · รอ re-paste `Index.html` + `CapacityStandards.js` + `MeetingAnalyze.js` | — |
 | CR-1 เฟส 2–5: ตรวจซ้ำ + QT/โควตา · SOP · แท็บใน Task Hub (อัดเสียงตัดออก D-058 — แนบไฟล์เสียงแทน) · pilot 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent | ~6.5 วัน | เฟส 5 ต้องมี B-5 (Gemini key ผูกบิล) |
 
@@ -50,11 +49,11 @@
 ## 5. Blockers & Dependencies
 | # | Blocker | เจ้าของ | Block อะไร |
 |---|---|---|---|
-| B-1 | Task Hub acceptance 6 ข้อบนระบบจริง | COO | ปิด Priority 1 / ขยาย pilot |
+| B-1 | ✅ ปิดแล้ว 2026-12-08 — COO เทส acceptance 6 ข้อบนระบบจริงผ่านหมด | — | — |
 | B-2 | ✅ ปิดแล้ว 2026-12-07 — Capacity Board ต้อง login Task Hub | — | — |
-| B-3 | Cloudflare account บริษัท (อีเมลกลาง + 2FA + admin สำรอง) + สิทธิ์ deploy | COO | deploy staging ทั้งสอง workstream |
+| B-3 | Cloudflare account บริษัท ✅ · 2FA ✅ (2026-12-08) · **เหลือ:** admin สำรอง + สิทธิ์ deploy (เสนอ API token ใน GitHub Secrets — รอ COO) | COO | deploy staging ทั้งสอง workstream |
 | B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 (ไม่ block Web Capture แล้ว) |
-| B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert | COO | C-1 บน staging |
+| B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert — 5 โปรเจกต์ GAS ใช้ key แยกกัน; แนะนำสร้าง key ใหม่ต่อเครื่องมือใน project ที่ผูกบิลแล้ว (เริ่มที่ Meeting Agent ก่อนช่วงใช้คู่ขนาน) | COO | C-1 บน staging |
 | B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management / offboarding เต็มรูปแบบ |
 | B-7 | PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า | PM / COO | POC PDF + ลายมือ |
 | B-8 | VAPID key pair ใส่ Cloudflare Secrets (Claude ให้คำสั่ง) | COO | W-4 |

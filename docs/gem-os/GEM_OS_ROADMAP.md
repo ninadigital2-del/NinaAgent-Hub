@@ -24,7 +24,7 @@ Review gates (Brief): Discovery → Scope → Data → Workflow → Pilot → Tr
 | งาน | สถานะ |
 |---|---|
 | Build + deploy production + pilot UI (PR #89–#96) | ✅ |
-| Acceptance บนระบบจริงที่ค้าง: #2, #3, #15, #21, #32, #34 (ดู [Implementation Plan](../gem-task-hub/GEM_TASK_HUB_IMPLEMENTATION_PLAN.md)) | ⏳ รอ COO (B-1) |
+| Acceptance บนระบบจริง: #2, #3, #15, #21, #32, #34 (ดู [Implementation Plan](../gem-task-hub/GEM_TASK_HUB_IMPLEMENTATION_PLAN.md)) | ✅ COO ผ่านหมด 2026-12-08 |
 
 ### 2.2 ลำดับที่อนุมัติ (D-039, D-040, D-041 — 2026-12-06)
 ```
