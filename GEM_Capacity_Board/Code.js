@@ -2092,6 +2092,15 @@ header{background:#fff;border-bottom:1px solid #e5e3dd;padding:10px 20px;display
 .pt{font-size:13px;font-weight:500;color:#888;text-transform:uppercase;letter-spacing:.05em}
 .pc{font-size:13px;color:#aaa}
 .cond{font-size:12px;color:#bbb;margin-top:4px}
+.as-top{gap:10px;flex-wrap:wrap}
+.as-acts{display:flex;gap:8px;flex-wrap:wrap}
+.as-btn{border:none;border-radius:6px;padding:6px 12px;font-family:inherit;font-size:12px;font-weight:600;color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.as-btn:active{transform:scale(.97)}
+.as-btn-green{background-color:#22A06B}.as-btn-blue{background-color:#378ADD}
+.as-filters{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.as-filter{flex:1 1 140px;min-width:0;background-color:#fff;color:#555;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-family:inherit;font-size:12px}
+.as-count{margin-left:auto;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.as-btn:active{transform:none}}
 .pb{overflow-y:auto;flex:1;padding:10px}
 .person-card{border:1px solid #e5e3dd;border-radius:12px;padding:0;margin:0;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s;overflow:hidden}
 .person-card:hover{border-color:#bbb;box-shadow:0 2px 8px rgba(0,0,0,0.06)}
@@ -2278,21 +2287,24 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
   </div>
   <div class="panel">
     <div class="ph">
-      <div class="ph-row">
+      <!-- 2 แถว: หัวข้อ + ปุ่ม / ตัวกรอง + จำนวนงาน (แถวเดียวไม่พอที่ในแผงครึ่งจอ ปุ่มตกบรรทัด) -->
+      <div class="ph-row as-top">
         <span class="pt"><i class="ti ti-clipboard-list"></i> งานรอ assign</span>
-        <span style="display:flex; align-items:center; gap:8px;">
-          <select id="pm-filter" onchange="setPmFilter(this.value)" title="กรองงานตาม PM" style="max-width:150px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:12px;">
-            <option value="">PM ทั้งหมด</option>
-          </select>
-          <select id="brand-filter" onchange="setBrandFilter(this.value)" title="กรองงานตามแบรนด์" style="max-width:150px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:12px;">
-            <option value="">แบรนด์ทั้งหมด</option>
-          </select>
-          <button id="btn-open-create" onclick="openCreateModal()" style="background:#22A06B; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px;"><i class="ti ti-plus"></i> สร้าง Task</button>
-          <button id="btn-open-calendar-import" onclick="openCalendarImportModal()" style="background:#378ADD; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px;"><i class="ti ti-photo-plus"></i> สร้างงานจากรูปปฏิทิน</button>
-          <span class="pc" id="task-count"></span>
+        <span class="as-acts">
+          <button id="btn-open-create" class="as-btn as-btn-green" onclick="openCreateModal()"><i class="ti ti-plus"></i> สร้าง Task</button>
+          <button id="btn-open-calendar-import" class="as-btn as-btn-blue" onclick="openCalendarImportModal()"><i class="ti ti-photo-plus"></i> นำเข้าจากรูปปฏิทิน</button>
         </span>
       </div>
-      <div class="cond">Status = Not started · ยังไม่มี Graphic Assignee</div>
+      <div class="as-filters">
+        <select id="pm-filter" class="as-filter" onchange="setPmFilter(this.value)" title="กรองงานตาม PM">
+          <option value="">PM ทั้งหมด</option>
+        </select>
+        <select id="brand-filter" class="as-filter" onchange="setBrandFilter(this.value)" title="กรองงานตามแบรนด์">
+          <option value="">แบรนด์ทั้งหมด</option>
+        </select>
+        <span class="pc as-count" id="task-count"></span>
+      </div>
+      <div class="cond">Status ≠ Done · ยังไม่มี Graphic Assignee</div>
     </div>
     <div class="pb" id="task-panel"><div class="empty">กำลังดึงข้อมูล...</div></div>
   </div>
