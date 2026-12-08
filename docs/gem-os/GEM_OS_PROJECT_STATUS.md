@@ -25,6 +25,8 @@
 | ถอดป้าย "เข้าสู่ระบบเป็น…" (Meeting Agent, Capacity Board) | PR #103 |
 | **D-052** PM เห็นงานทั้งทีม + ภาพรวมทีมใน Task Hub (ดูอย่างเดียว) | PR #104 · re-paste แล้ว 2026-12-07 |
 | หน้าจัดการผู้ใช้เรียงตามตำแหน่ง (CEO → COO → PM → อื่น ๆ) | PR #107 |
+| **Priority 1 Task Hub acceptance** (#2, #3, #15, #21, #32, #34) บนระบบจริง | COO ยืนยันผ่านหมด 2026-12-08 |
+| **D-048** + New Task เปิด "ให้ AI อ่าน" ก่อน + จำแท็บล่าสุด | PR #124 (merged 2026-12-08) |
 | **Mockup Capture แบบคลีน** (composer, QT ย้ายไปหน้าตรวจ — D-053) — COO อนุมัติ | PR #105–#106 · `docs/gem-os/mockups/capture-mockup.html` |
 
 ## 3. In Progress ⏳
