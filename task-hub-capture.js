@@ -1,5 +1,7 @@
 // GEM Task Hub — "ให้ AI อ่าน" tab inside "+ New Task" (CR-1, D-044 / D-054 / D-055).
 // Talks to the Meeting Agent JSON API (doPost) with the same Task Hub login.
+// D-056 / D-057: QT quota per card (read from the Scope Baseline formulas via
+// the Meeting Agent) and a duplicate check of follow-ups (Task Hub similarTasks).
 // The review step is the one in use in the Meeting Agent page since 2026-12-08:
 // one card per Project, Project picker on every card, "ไม่ผูก Project" for
 // follow-ups, follow-up / production switch per row, "สร้างงาน N รายการ".
@@ -34,7 +36,7 @@
   function fresh() {
     return { view: 'input', text: '', title: '', date: today(), sources: [], driveOpen: false,
       boot: null, tasks: [], phase: 'review', busy: false, savedFolderUrl: '', meetingDate: '', meetingTitle: '',
-      brandOptions: {}, errors: [], doneList: [], doneText: '' };
+      brandOptions: {}, errors: [], doneList: [], doneText: '', quota: {} };
   }
   var seq = 0;
   function newId(p) { return p + (++seq) + Math.random().toString(36).slice(2, 8); }
@@ -182,6 +184,8 @@
       });
       if (r.saveWarning) host.toast(r.saveWarning, true);
       S.view = 'review'; renderReview();
+      S.tasks.forEach(loadQuota);
+      checkDuplicates();
     }).catch(function (e) {
       restore();
       S.view = 'input'; renderInput();
@@ -211,6 +215,8 @@
       if (p.brand) loadBrandOptions(i);
     } else if (value) applyProjectMeta(p, value, false);
     else { p.match_status = 'uncertain'; p.project_id = ''; }
+    p.scope_changed = false; p._qtEdit = false; if (value !== NEW_PROJECT) p.scopeItemIds = [];
+    loadQuota(p);
     renderReview();
   }
   function effectiveTarget(s) {
@@ -218,6 +224,154 @@
     return FOLLOW_UP_TYPES.indexOf(s.work_type) !== -1 ? 'taskhub' : 'production';
   }
   function isTaskHubDone(s) { return String(s.notion_page_id || '').indexOf('th:') === 0; }
+
+  // ---------- QT quota (D-050 / D-057): numbers come from the Scope Baseline formulas ----------
+  // The formulas count every task of every Project on the QT line, except Project
+  // Management / Operation, by Due Date month (Retainer) or in total (Deliverable).
+  // This page only adds the rows it is about to create; it never blocks.
+  var NOT_COUNTED_TYPES = ['Project Management', 'Operation'];
+  var TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  function thMonth(ym) { return TH_MONTHS[+String(ym).slice(5, 7) - 1] || ym; }
+  function quotaKey(p) {
+    if (p.match_status === 'none' || p.match_status === 'uncertain') return '';
+    if (p.project_id && !p.scope_changed) return 'p:' + p.project_id;
+    if (p.project_id || p.match_status === 'new') return 's:' + (p.scopeItemIds || []).slice().sort().join(',');
+    return '';
+  }
+  function loadQuota(p) {
+    var key = quotaKey(p);
+    if (!key || S.quota[key] || key === 's:') return;
+    S.quota[key] = { loading: true };
+    var data = key.indexOf('p:') === 0 ? { projectId: p.project_id } : { scopeItemIds: (p.scopeItemIds || []).slice() };
+    call('quota', data).then(function (r) {
+      S.quota[key] = r && r.ok ? { lines: r.lines || [], ids: r.scopeItemIds || [] } : { error: (r && r.error) || 'โหลดไม่สำเร็จ' };
+    }).catch(function (e) { S.quota[key] = { error: e.message }; })
+      .then(function () { if (S.view === 'review') renderReview(); });
+  }
+  function quotaOf(p) {
+    var key = quotaKey(p);
+    if (key === 's:') return { lines: [], ids: [] };
+    return key ? S.quota[key] || null : null;
+  }
+  function counts(s) {
+    return !s.synced && !s.notion_page_id && s.checked && s.dupMode !== 'skip' && effectiveTarget(s) === 'production' &&
+      NOT_COUNTED_TYPES.indexOf(s.work_type) === -1;
+  }
+  function lineLabel(l) {
+    var name = String(l.item || '').split('|').map(function (x) { return x.trim(); }).filter(Boolean).pop() || l.item || '';
+    return (l.lineNo ? 'L' + l.lineNo + ' · ' : '') + name;
+  }
+  // Per card: the numbers after this create, and which lines go over.
+  function quotaCalc(p) {
+    var q = quotaOf(p);
+    if (!q || !q.lines) return null;
+    var month = today().slice(0, 7), rows = (p.sub_tasks || []).filter(counts);
+    var nowN = rows.filter(function (s) { return String(s.due_date || '').slice(0, 7) === month; }).length;
+    var out = { lines: [], over: [], monthly: false, total: false };
+    q.lines.forEach(function (l) {
+      var o = { l: l, label: lineLabel(l) };
+      if (l.itemType === 'Retainer' && l.monthTarget) {
+        out.monthly = true;
+        o.kind = 'month'; o.target = l.monthTarget; o.used = l.monthPlanned || 0; o.add = nowN;
+      } else if (l.itemType === 'Deliverable' && l.totalTarget) {
+        out.total = true;
+        o.kind = 'total'; o.target = l.totalTarget; o.used = l.totalUsed || 0; o.add = rows.length;
+      } else o.kind = 'none';
+      if (o.kind !== 'none') { o.left = o.target - o.used; o.after = o.left - o.add; if (o.after < 0) out.over.push(o); }
+      out.lines.push(o);
+    });
+    return out;
+  }
+  function rowQuotaTag(s, calc) {
+    if (!calc || !calc.lines.length || effectiveTarget(s) !== 'production' || s.synced || s.notion_page_id) return '';
+    if (NOT_COUNTED_TYPES.indexOf(s.work_type) !== -1) return '<span class="mtag later">ไม่นับโควตา (' + esc(s.work_type) + ')</span>';
+    if (calc.monthly) {
+      if (!s.due_date) return '<span class="mtag nodate">ยังไม่นับโควตา — ใส่วันส่ง</span>';
+      var ym = String(s.due_date).slice(0, 7);
+      return ym === today().slice(0, 7) ? '<span class="mtag now">นับโควตาเดือนนี้</span>' : '<span class="mtag later">นับโควตาเดือน ' + esc(thMonth(ym)) + '</span>';
+    }
+    return calc.total ? '<span class="mtag now">นับโควตารวมของใบเสนอราคา</span>' : '';
+  }
+  function quotaText(s, calc) { return rowQuotaTag(s, calc).replace(/<[^>]+>/g, ''); }
+
+  function quotaHTML(p, i, calc) {
+    if (p.match_status === 'none' || p.match_status === 'uncertain' || (!p.project_id && p.match_status !== 'new')) return '';
+    var q = quotaOf(p), existing = !!p.project_id;
+    var change = existing && !p._locked ? '<button type="button" class="lk" data-act="qtedit" data-i="' + i + '">' + (p._qtEdit ? 'เสร็จ' : (q && q.lines && q.lines.length ? 'เปลี่ยน' : 'เลือกใบเสนอราคา')) + '</button>' : '';
+    var pick = existing && p._qtEdit ? qtPickHTML(p, i) : '';
+    if (!q) return pick;
+    if (q.loading) return '<div class="quota"><span class="muted"><span class="spinner"></span> กำลังโหลดโควตา...</span></div>' + pick;
+    if (q.error) return '<div class="qtline none">โหลดโควตาไม่ได้: ' + esc(q.error) + ' ' + change + '</div>' + pick;
+    if (!calc.lines.length) {
+      if (!existing) return pick;
+      return '<div class="qtline none">ยังไม่ผูกใบเสนอราคา — งานในการ์ดนี้ไม่นับโควตา ' + change + '</div>' + pick;
+    }
+    var qts = calc.lines.map(function (o) { return o.l.qtNo; }).filter(function (x, k, a) { return x && a.indexOf(x) === k; });
+    var html = '<div class="quota"><div class="qh"><span>ใบเสนอราคา <b>' + esc(qts.join(', ') || '—') + '</b>' + (calc.monthly ? ' · โควตาเดือนนี้ (' + esc(thMonth(today())) + ')' : '') + '</span>' + change + '</div>';
+    calc.lines.forEach(function (o) {
+      var nums;
+      if (o.kind === 'none') nums = 'ไม่มีเป้าจำนวน — ไม่นับโควตา';
+      else {
+        nums = (o.kind === 'total' ? 'รวมทั้งใบ: เป้า ' + o.target + ' · ส่งแล้ว ' : 'เป้า ' + o.target + ' · วางแผนแล้ว ') + o.used + ' · เหลือ ' + Math.max(o.left, 0) +
+          (o.left < 0 ? ' (เกินอยู่แล้ว ' + (-o.left) + ')' : '');
+        if (o.add) nums += ' → ' + (o.after < 0 ? '<span class="bad">เกิน ' + (-o.after) + '</span>' : '<span class="ok">' + o.after + ' หลังสร้าง</span>');
+      }
+      html += '<div class="ql"><span>' + esc(o.label) + '</span><span class="nums">' + nums + '</span></div>';
+    });
+    if (calc.lines.length > 1) html += '<div class="multi">Project นี้ผูก ' + calc.lines.length + ' บรรทัด — งานผลิตทุกชิ้นนับเข้าทุกบรรทัด (ตามสูตรใน Notion)</div>';
+    return html + '</div>' + pick;
+  }
+  function qtPickHTML(p, i) {
+    var b = S.boot.brands.filter(function (x) { return x.name === p.brand; })[0];
+    var opts = b ? S.brandOptions[b.id] : null;
+    if (!b) return '<div class="qtpick muted">Project นี้ไม่มีแบรนด์ — ผูกใบเสนอราคาใน Notion แทน</div>';
+    if (!opts) return '<div class="qtpick muted"><span class="spinner"></span> กำลังโหลด...</div>';
+    if (opts.error) return '<div class="qtpick muted err">โหลดไม่สำเร็จ: ' + esc(opts.error) + '</div>';
+    var list = (opts.scopeItems || []).slice(), q = S.quota['p:' + p.project_id];
+    ((q && q.lines) || []).forEach(function (l) { if (!list.some(function (c) { return c.id === l.id; })) list.unshift({ id: l.id, item: l.item, qtNo: l.qtNo }); });
+    return '<div class="qtpick pick-list">' + (list.map(function (c) {
+      return '<label class="pick"><input type="checkbox" data-act="scope" data-i="' + i + '" data-id="' + esc(c.id) + '"' + ((p.scopeItemIds || []).indexOf(c.id) !== -1 ? ' checked' : '') + '> ' + esc(c.item) + (c.qtNo ? ' · ' + esc(c.qtNo) : '') + '</label>';
+    }).join('') || '<div class="muted">ไม่มีบรรทัดใบเสนอราคาที่เปิดอยู่</div>') + '</div>';
+  }
+  function editScope(i) {
+    var p = S.tasks[i];
+    if (p._qtEdit) { p._qtEdit = false; renderReview(); return; }
+    if (!p.scope_changed) { var q = S.quota['p:' + p.project_id]; p.scopeItemIds = ((q && q.ids) || []).slice(); }
+    p._qtEdit = true; loadBrandOptions(i); renderReview();
+  }
+
+  // ---------- duplicate check (D-056): follow-ups similar to an open Task Hub task ----------
+  function brandIdByName(name) { var b = name && S.boot.brands.filter(function (x) { return x.name === name; })[0]; return b ? b.id : ''; }
+  function checkDuplicates() {
+    if (!host.api) return;
+    var rows = [], items = [];
+    S.tasks.forEach(function (p) { (p.sub_tasks || []).forEach(function (s) {
+      if (s._dupChecked || s.synced || s.notion_page_id || effectiveTarget(s) !== 'taskhub' || String(s.name || '').trim().length < 3) return;
+      s._dupChecked = true; rows.push(s);
+      items.push({ key: s._syncId, subject: String(s.name).trim(), brandId: brandIdByName(p.brand) || null });
+    }); });
+    if (!items.length) return;
+    host.api('similarTasks', { items: items }, null, { quiet: true }).then(function (res) {
+      var m = (res && res.ok && res.data && res.data.matches) || {};
+      rows.forEach(function (s) {
+        var d = m[s._syncId];
+        if (d && !s.dup) { s.dup = d; s.dupMode = d.canWrite ? 'note' : 'new'; }
+      });
+      if (S.view === 'review' && Object.keys(m).length) renderReview();
+    }).catch(function () {});
+  }
+  function isNote(s) { return !!s.dup && s.dupMode === 'note' && effectiveTarget(s) === 'taskhub' && !s.notion_page_id; }
+  function isSkip(s) { return !!s.dup && s.dupMode === 'skip' && effectiveTarget(s) === 'taskhub' && !s.notion_page_id; }
+  function dupHTML(s, at) {
+    if (!s.dup || s.synced || s.notion_page_id || effectiveTarget(s) !== 'taskhub') return '';
+    var d = s.dup, b = function (m, label, dis) {
+      return '<button type="button" class="' + (s.dupMode === m ? 'on' : '') + '" data-act="dupmode" data-m="' + m + '"' + at + (dis ? ' disabled title="ไม่มีสิทธิ์แก้งานนี้"' : '') + '>' + label + '</button>';
+    };
+    return '<div class="note dup"><span>คล้ายงานที่มีอยู่ <b>' + esc(d.taskId) + '</b> “' + esc(d.subject) + '”' + (d.ownerName ? ' · ' + esc(d.ownerName) : '') +
+      (d.dueDate ? ' · ครบ ' + esc(thDate(d.dueDate)) : '') + '</span>' +
+      '<span class="mini-seg">' + b('note', 'เพิ่มเป็นโน้ตในงานเดิม', !d.canWrite) + b('new', 'สร้างใหม่') + b('skip', 'ข้าม') + '</span></div>';
+  }
+  function thDate(iso) { var x = String(iso).slice(0, 10).split('-'); return x.length === 3 ? (+x[2]) + ' ' + thMonth(x[0] + '-' + x[1]) : iso; }
 
   function loadBrandOptions(i) {
     var p = S.tasks[i];
@@ -230,9 +384,11 @@
   }
 
   function selection() {
-    var r = { n: 0, fu: 0, pd: 0, needProject: 0, newIncomplete: 0, emptyName: 0, sent: 0, pdNoProject: 0 };
+    var r = { n: 0, fu: 0, pd: 0, needProject: 0, newIncomplete: 0, emptyName: 0, sent: 0, pdNoProject: 0, notes: 0, over: 0, dups: 0 };
     S.tasks.forEach(function (p) {
-      var picked = (p.sub_tasks || []).filter(function (s) { return s.checked && !isTaskHubDone(s); });
+      (p.sub_tasks || []).forEach(function (s) { if (s.checked && !isTaskHubDone(s)) { if (isNote(s)) r.notes++; if (s.dup && !s.synced) r.dups++; } });
+      var calc = quotaCalc(p); if (calc) r.over += calc.over.length;
+      var picked = (p.sub_tasks || []).filter(function (s) { return s.checked && !isTaskHubDone(s) && !isNote(s) && !isSkip(s); });
       r.sent += (p.sub_tasks || []).filter(function (s) { return s.synced; }).length;
       picked.forEach(function (s) { r.n++; if (effectiveTarget(s) === 'taskhub' && !s.notion_page_id) r.fu++; else r.pd++; if (!String(s.name || '').trim()) r.emptyName++; });
       if (!picked.length) return;
@@ -248,6 +404,8 @@
     var tags = [];
     if (s.fu) tags.push('<span class="tag t-fu">งานติดตาม ' + s.fu + ' → Task Hub</span>');
     if (s.pd) tags.push('<span class="tag t-pd">งานผลิต ' + s.pd + ' → Capacity Board</span>');
+    if (s.dups) tags.push('<span class="tag t-dup">อาจซ้ำ ' + s.dups + '</span>');
+    if (s.over) tags.push('<span class="tag t-oos">เกินโควตา ' + s.over + '</span>');
     if (s.needProject) tags.push('<span class="tag t-warn">เลือก Project อีก ' + s.needProject + '</span>');
     if (s.newIncomplete) tags.push('<span class="tag t-warn">ใส่ข้อมูล Project ใหม่</span>');
     if (s.sent) tags.push('<span class="tag t-ok">สร้างแล้ว ' + s.sent + '</span>');
@@ -257,14 +415,17 @@
     var btn = $('aiCreate'), sum = $('aiSum');
     if (!btn || S.busy) return;
     var label, ok = false;
-    if (!s.n) label = 'เลือกงานอย่างน้อย 1 รายการ';
+    if (!s.n && !s.notes) label = 'เลือกงานอย่างน้อย 1 รายการ';
     else if (s.needProject) label = 'เลือก Project ก่อน';
     else if (s.pdNoProject) label = 'งานผลิตต้องเลือก Project';
     else if (s.newIncomplete) label = 'ใส่ชื่อ / แบรนด์ / PM ของ Project ใหม่';
     else if (s.emptyName) label = 'ใส่ชื่องานให้ครบ';
-    else { label = (S.phase === 'partial' ? 'ส่งที่ค้าง ' : 'สร้างงาน ') + s.n + ' รายการ'; ok = true; }
+    else {
+      label = !s.n ? 'เพิ่มโน้ต ' + s.notes + ' รายการ' : (S.phase === 'partial' ? 'ส่งที่ค้าง ' : 'สร้างงาน ') + s.n + ' รายการ' + (s.notes ? ' + โน้ต ' + s.notes : '');
+      ok = true;
+    }
     btn.textContent = label; btn.disabled = !ok;
-    sum.innerHTML = 'เลือก <b>' + s.n + ' งาน</b> · งานติดตาม ' + s.fu + ' → Task Hub · งานผลิต ' + s.pd + ' → Capacity Board';
+    sum.innerHTML = 'เลือก <b>' + (s.n + s.notes) + ' งาน</b> · งานติดตาม ' + s.fu + ' → Task Hub' + (s.notes ? ' · โน้ตในงานเดิม ' + s.notes : '') + ' · งานผลิต ' + s.pd + ' → Capacity Board';
   }
 
   function optionList(list, value, getV, getL) {
@@ -289,10 +450,11 @@
     '</div>';
   }
 
-  function headHTML(p, i) {
+  function headHTML(p, i, calc) {
     var isNew = p.match_status === 'new', isNone = p.match_status === 'none';
     var value = isNew ? NEW_PROJECT : isNone ? NO_PROJECT : (p.match_status === 'uncertain' ? '' : (p.project_id || ''));
     var locked = (p.sub_tasks || []).some(function (s) { return s.synced; }) && (!!p.project_id || isNone);
+    p._locked = locked;
     // The two special choices sit at the top (COO 2026-12-08): no scrolling past every project to reach them.
     var opts = value ? '' : '<option value="" selected>— เลือก Project —</option>';
     opts += '<option value="' + NEW_PROJECT + '"' + (isNew ? ' selected' : '') + '>+ สร้าง Project ใหม่</option>';
@@ -309,32 +471,35 @@
       '<span class="chip">แบรนด์ ' + esc(p.brand || '—') + '</span>' + (p.project_id ? '<span class="chip">PM ' + esc(String(p.owner || '—').replace(/^PM\s*-\s*/, '')) + '</span>' : '');
     var heard = p.match_status === 'uncertain' && p._aiName ? '<div class="aiheard">AI ได้ยินว่า “' + esc(p._aiName) + '” — ถ้าไม่มีในรายการ เลือก “+ สร้าง Project ใหม่”</div>' : '';
     return '<div class="chead"><div class="pline"><span class="plabel">Project</span>' +
-      '<select class="sel psel" data-act="project" data-i="' + i + '"' + (locked ? ' disabled' : '') + ' aria-label="Project">' + opts + '</select>' + badge + chips + heard + '</div>' +
+      '<select class="sel psel" data-act="project" data-i="' + i + '"' + (locked ? ' disabled' : '') + ' aria-label="Project">' + opts + '</select>' + badge + chips + heard +
+      quotaHTML(p, i, calc) + '</div>' +
       '<button type="button" class="del" data-act="delproj" data-i="' + i + '">' + IC.trash + 'ลบ Project</button></div>';
   }
 
-  function rowHTML(s, pi, si, brand) {
+  function rowHTML(s, pi, si, brand, calc, overNote) {
     var th = isTaskHubDone(s);
     var target = s.notion_page_id ? (th ? 'taskhub' : 'production') : effectiveTarget(s);
     var wts = (S.boot.workTypes && S.boot.workTypes.length) ? S.boot.workTypes : ['General'];
     if (s.work_type && wts.indexOf(s.work_type) === -1) wts = [s.work_type].concat(wts);
-    var done = s.synced ? '<span class="tag t-ok">' + (th ? 'เข้า Task Hub แล้ว' : 'สร้างใน Capacity Board แล้ว') + '</span>' : '';
+    var done = s.synced ? '<span class="tag t-ok">' + (s.noted ? 'เพิ่มโน้ตใน ' + esc(s.dup.taskId) + ' แล้ว' : th ? 'เข้า Task Hub แล้ว' : 'สร้างใน Capacity Board แล้ว') + '</span>' : '';
     var who = s.owner_hint ? IC.person + 'คนที่พูดถึง: ' + esc(s.owner_hint) : '';
     var dis = th ? ' disabled' : '', segDis = s.synced ? ' disabled' : '';
     var at = ' data-p="' + pi + '" data-s="' + si + '"';
     // ให้ลูกค้าเห็น: follow-ups only, off unless a person ticks it, needs the card's brand (Content Planner shows tasks per brand).
-    var cv = target === 'taskhub' && !s.synced ?
+    var cv = target === 'taskhub' && !s.synced && !isNote(s) && !isSkip(s) ?
       '<label class="cv' + (brand ? '' : ' off') + '"><input type="checkbox" data-act="cv"' + at + (brand && s.client_visible ? ' checked' : '') + (brand ? '' : ' disabled') + '> ให้ลูกค้าเห็น' + (brand ? '' : ' <small>(เลือกแบรนด์ก่อน)</small>') + '</label>' : '';
-    return '<div class="trow' + (s.checked && !th ? '' : ' off') + '">' +
+    var qtag = rowQuotaTag(s, calc);
+    var hint = cv + qtag + (who ? '<span class="who">' + who + '</span>' : '') + done;
+    return '<div class="trow' + (s.checked && !th && !isSkip(s) ? '' : ' off') + (isNote(s) ? ' merged' : '') + '">' +
       '<input type="checkbox" data-act="check"' + at + (s.checked && !th ? ' checked' : '') + dis + ' aria-label="เลือกงานนี้">' +
-      '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (who || done || cv ? '<div class="hint">' + cv + (who ? '<span class="who">' + who + '</span>' : '') + done + '</div>' : '') + '</div>' +
+      '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>' +
       '<div class="tctl">' +
         '<select class="sel" data-sf="work_type"' + at + dis + ' aria-label="ประเภทงาน">' + optionList(wts, s.work_type, self, self) + '</select>' +
         '<input class="sel" type="date" data-sf="due_date"' + at + ' value="' + esc(s.due_date || '') + '"' + dis + ' aria-label="กำหนดส่ง">' +
         '<div class="seg"><button type="button" class="fu' + (target === 'taskhub' ? ' on' : '') + '" data-act="target" data-t="taskhub"' + at + segDis + '>งานติดตาม</button>' +
         '<button type="button" class="pd' + (target === 'production' ? ' on' : '') + '" data-act="target" data-t="production"' + at + segDis + '>งานผลิต</button></div>' +
         '<button type="button" class="del" data-act="delrow"' + at + dis + '>' + IC.trash + 'ลบ</button>' +
-      '</div></div>';
+      '</div>' + dupHTML(s, at) + (overNote || '') + '</div>';
   }
 
   function renderReview() {
@@ -342,8 +507,15 @@
     setWide(true);
     var body = $('aiCards'), keep = body ? body.scrollTop : 0;
     var cards = S.tasks.length ? S.tasks.map(function (p, i) {
-      var rows = (p.sub_tasks || []).map(function (s, si) { return rowHTML(s, i, si, p.brand); }).join('') || '<div class="notasks">ยังไม่มีงานใน Project นี้</div>';
-      return '<div class="pcard' + (p.match_status === 'uncertain' ? ' warn' : '') + '">' + headHTML(p, i) +
+      var calc = quotaCalc(p), subs = p.sub_tasks || [], lastCounted = -1;
+      var month = today().slice(0, 7);
+      // The note sits under the last row that actually adds to a line going over.
+      subs.forEach(function (s, si) { if (counts(s) && (calc && calc.over.some(function (o) { return o.kind === 'total'; }) || String(s.due_date || '').slice(0, 7) === month)) lastCounted = si; });
+      var over = calc && calc.over.length ? '<div class="note oos"><span>หลังสร้าง ' + calc.over.map(function (o) {
+        return esc(o.label) + ' เกินโควตา' + (o.kind === 'month' ? 'เดือนนี้ ' : 'รวม ') + (-o.after) + ' ชิ้น';
+      }).join(' · ') + ' — สร้างได้ แต่ควรแจ้งลูกค้าหรือเสนอราคาเพิ่ม</span></div>' : '';
+      var rows = subs.map(function (s, si) { return rowHTML(s, i, si, p.brand, calc, si === lastCounted ? over : ''); }).join('') || '<div class="notasks">ยังไม่มีงานใน Project นี้</div>';
+      return '<div class="pcard' + (p.match_status === 'uncertain' ? ' warn' : '') + '">' + headHTML(p, i, calc) +
         (p.match_status === 'new' && !p.project_id ? newProjectHTML(p, i) : '') + rows +
         '<div class="cfoot"><button type="button" class="add" data-act="addrow" data-i="' + i + '">' + IC.plus + 'เพิ่มงาน</button></div></div>';
     }).join('') : '<div class="notasks">ไม่มีงานในรายการ — กด “เพิ่ม Project” หรือกลับไปแก้ข้อมูลแล้วให้ AI อ่านใหม่</div>';
@@ -356,17 +528,43 @@
       '</div>' +
       '<div class="foot stick"><button type="button" class="lk" data-act="back">← แก้ข้อมูลที่ใส่</button>' +
         '<div class="go-wrap"><span class="sum" id="aiSum"></span><button type="button" class="btn btn-primary go" id="aiCreate" data-act="create" disabled></button></div></div>';
-    if ($('aiCards')) $('aiCards').scrollTop = keep;
+    // Button state first: reading scrollTop forces a style pass, and a button
+    // drawn disabled then enabled after it would fade in on every re-render.
     updateSummary();
+    if ($('aiCards')) $('aiCards').scrollTop = keep;
   }
 
   // ---------- step 4: create ----------
+  function noteText(s) {
+    return ['จากประชุม' + (S.meetingTitle ? ': ' + S.meetingTitle : '') + (S.meetingDate ? ' (' + S.meetingDate + ')' : '') + ' — ' + String(s.name || '').trim(),
+      s.owner_hint ? 'คนที่พูดถึง: ' + s.owner_hint : '', s.due_date ? 'กำหนด: ' + s.due_date : ''].filter(Boolean).join(' · ');
+  }
+  // Follow-ups the person chose to add to an existing task: one progress note each,
+  // with a requestId kept on the row so a retry never writes the note twice.
+  function sendNotes() {
+    var rows = [];
+    S.tasks.forEach(function (p) { (p.sub_tasks || []).forEach(function (s) { if (s.checked && !s.synced && isNote(s)) rows.push(s); }); });
+    return rows.reduce(function (chain, s) {
+      return chain.then(function () {
+        s._noteReq = s._noteReq || host.uuid();
+        return host.api('updateProgress', { taskId: s.dup.taskId, note: noteText(s) }, { requestId: s._noteReq }).then(function (res) {
+          if (res && res.ok) {
+            s.synced = true; s.noted = true; s.checked = false; s.notion_page_id = 'th:note';
+            S.doneList.push({ note: true, name: s.dup.taskId + ' ' + s.dup.subject });
+          } else S.errors.push(s.name + ' (โน้ตใน ' + s.dup.taskId + '): ' + ((res && res.error && res.error.message) || 'ไม่สำเร็จ'));
+        });
+      });
+    }, Promise.resolve());
+  }
+
   function create(btn) {
     var s = selection();
-    if (!s.n || s.needProject || s.pdNoProject || s.newIncomplete || s.emptyName) { updateSummary(); return; }
+    if ((!s.n && !s.notes) || s.needProject || s.pdNoProject || s.newIncomplete || s.emptyName) { updateSummary(); return; }
     var payload = [];
     S.tasks.forEach(function (p) {
-      var subs = (p.sub_tasks || []).filter(function (x) { return x.checked && !isTaskHubDone(x); }).map(function (x) {
+      var calc = quotaCalc(p);
+      var subs = (p.sub_tasks || []).filter(function (x) { return x.checked && !isTaskHubDone(x) && !isNote(x) && !isSkip(x); }).map(function (x) {
+        x._quota = quotaText(x, calc);
         return { _syncId: x._syncId, notion_page_id: x.notion_page_id || null, name: String(x.name || '').trim(), work_type: x.work_type || 'General',
           target: x.notion_page_id ? '' : effectiveTarget(x),
           client_visible: !!(x.client_visible && p.brand && effectiveTarget(x) === 'taskhub'), owner_hint: x.owner_hint || '', due_date: x.due_date || '', status: x.status || 'Not started' };
@@ -374,41 +572,53 @@
       if (!subs.length) return;
       payload.push({ _projSyncId: p._projSyncId, project_id: p.project_id || '', no_project: p.match_status === 'none' && !p.project_id,
         project_name: String(p.project_name || '').trim() || 'Untitled Project', brand: p.brand || '', owner: p.owner || '',
-        serviceTypeId: '', contactIds: [], scopeItemIds: p.scopeItemIds || [], deadline: p.deadline || '', lead_status: p.lead_status || '-', sub_tasks: subs });
+        serviceTypeId: '', contactIds: [], scopeItemIds: p.scopeItemIds || [], scope_changed: !!(p.project_id && p.scope_changed), deadline: p.deadline || '', lead_status: p.lead_status || '-', sub_tasks: subs });
     });
-    if (!payload.length) return;
-    S.busy = true;
+    S.busy = true; S.errors = [];
     var restore = host.busy(btn, 'กำลังสร้างงาน...');
-    call('create', { payload: { meeting: { title: S.meetingTitle || '', date: S.meetingDate || '', sourceRef: S.savedFolderUrl || '' }, projects: payload } }, 370000)
+    var created = 0, failed = false;
+    var step = !payload.length ? Promise.resolve() :
+      call('create', { payload: { meeting: { title: S.meetingTitle || '', date: S.meetingDate || '', sourceRef: S.savedFolderUrl || '' }, projects: payload } }, 370000)
       .then(function (r) {
         Object.keys(r.updatedProjects || {}).forEach(function (k) {
-          S.tasks.forEach(function (p) { if (p._projSyncId === k) { p.project_id = r.updatedProjects[k]; p.match_status = 'exact'; } });
+          S.tasks.forEach(function (p) { if (p._projSyncId === k) { p.project_id = r.updatedProjects[k]; p.match_status = 'exact'; p.scope_changed = false; } });
         });
-        S.tasks.forEach(function (p) { (p.sub_tasks || []).forEach(function (x) {
-          var tid = r.taskIds && r.taskIds[x._syncId];
-          if (tid) {
-            x.notion_page_id = tid; x.synced = true; x.checked = false;
-            S.doneList.push({ hub: tid.indexOf('th:') === 0, name: x.name, project: p.match_status === 'none' ? '' : p.project_name });
-          }
-        }); });
+        S.tasks.forEach(function (p) {
+          if (p.project_id && p.scope_changed && !(r.errors || []).length) p.scope_changed = false;
+          (p.sub_tasks || []).forEach(function (x) {
+            var tid = r.taskIds && r.taskIds[x._syncId];
+            if (tid) {
+              x.notion_page_id = tid; x.synced = true; x.checked = false;
+              S.doneList.push({ hub: tid.indexOf('th:') === 0, name: x.name, project: p.match_status === 'none' ? '' : p.project_name, quota: tid.indexOf('th:') === 0 ? '' : x._quota });
+            }
+          });
+        });
         if (r.warnings && r.warnings.length) host.toast(r.warnings.join(' · '), true);
-        if ((r.count || 0) > 0) host.onCreated();
-        S.errors = r.errors || [];
-        if (!r.success || S.errors.length) { S.phase = 'partial'; host.toast('สร้างไม่ครบ ' + S.errors.length + ' รายการ', true); return; }
+        created = r.count || 0;
+        S.errors = (r.errors || []).slice();
+        if (!r.success) S.errors.push('ระบบสร้างงานไม่ครบ');
+      });
+    step.then(sendNotes)
+      .then(function () {
+        if (created > 0 || S.doneList.some(function (d) { return d.note; })) host.onCreated();
+        if (S.errors.length) { S.phase = 'partial'; host.toast('สร้างไม่ครบ ' + S.errors.length + ' รายการ', true); return; }
         S.phase = 'done'; S.view = 'done';
-        host.toast('สร้างงานแล้ว ' + S.doneList.length + ' รายการ');
+        host.toast('เสร็จแล้ว ' + S.doneList.length + ' รายการ');
       })
-      .catch(function (e) { host.toast('สร้างไม่สำเร็จ: ' + e.message + ' — ยังไม่แน่ใจว่าสร้างไปบางส่วนหรือยัง ตรวจในรายการงานก่อนกดอีกครั้ง', true); })
+      .catch(function (e) { failed = true; host.toast('สร้างไม่สำเร็จ: ' + e.message + ' — ยังไม่แน่ใจว่าสร้างไปบางส่วนหรือยัง ตรวจในรายการงานก่อนกดอีกครั้ง', true); })
       .then(function () { S.busy = false; restore(); if (S.view === 'done') renderDone(); else renderReview(); });
   }
 
   function renderDone() {
     setWide(false);
-    var hub = S.doneList.filter(function (d) { return d.hub; }).length;
-    pane().innerHTML = '<div class="done"><div class="ok">✓</div><h3>สร้างแล้ว ' + S.doneList.length + ' รายการ</h3>' +
-      '<span class="muted">งานติดตาม ' + hub + ' → Task Hub · งานผลิต ' + (S.doneList.length - hub) + ' → Capacity Board (รอ assign)</span></div>' +
+    var notes = S.doneList.filter(function (d) { return d.note; }).length;
+    var hub = S.doneList.filter(function (d) { return d.hub; }).length, made = S.doneList.length - notes;
+    pane().innerHTML = '<div class="done"><div class="ok">✓</div><h3>' + (made ? 'สร้างแล้ว ' + made + ' รายการ' : '') + (made && notes ? ' · ' : '') + (notes ? 'เพิ่มโน้ต ' + notes : '') + '</h3>' +
+      '<span class="muted">งานติดตาม ' + hub + ' → Task Hub · งานผลิต ' + (made - hub) + ' → Capacity Board (รอ assign)</span></div>' +
       '<div class="res">' + S.doneList.map(function (d) {
-        return '<div>' + (d.hub ? '<span class="tag t-fu">Task Hub</span>' : '<span class="tag t-pd">งานผลิต</span>') + '<span>' + esc(d.name) + (d.project ? ' <span class="muted">→ ' + esc(d.project) + '</span>' : '') + '</span></div>';
+        if (d.note) return '<div><span class="tag t-dup">โน้ต</span><span>' + esc(d.name) + ' <span class="muted">· เพิ่มโน้ตจากประชุมแล้ว</span></span></div>';
+        return '<div>' + (d.hub ? '<span class="tag t-fu">Task Hub</span>' : '<span class="tag t-pd">งานผลิต</span>') + '<span>' + esc(d.name) +
+          (d.project ? ' <span class="muted">→ ' + esc(d.project) + (d.quota ? ' · ' + esc(d.quota) : '') + '</span>' : '') + '</span></div>';
       }).join('') + '</div>' +
       '<div class="foot"><span></span><div class="go-wrap"><button type="button" class="btn" data-act="again">ใส่งานต่อ</button><button type="button" class="btn btn-primary go" data-act="close">เสร็จ</button></div></div>';
   }
@@ -435,7 +645,9 @@
       else if (a === 'retry') { var src = S.sources.filter(function (s) { return s.id === t.getAttribute('data-id'); })[0]; if (src) { if (src.file) ingest(src); else convert(src); renderInput(); } }
       else if (a === 'analyze') analyze(t);
       else if (a === 'back') { S.view = 'input'; setWide(false); renderInput(); }
-      else if (a === 'target') { var s = S.tasks[pi].sub_tasks[si]; if (!s.synced) { s.target = t.getAttribute('data-t'); renderReview(); } }
+      else if (a === 'target') { var s = S.tasks[pi].sub_tasks[si]; if (!s.synced) { s.target = t.getAttribute('data-t'); renderReview(); checkDuplicates(); } }
+      else if (a === 'dupmode') { var ds = S.tasks[pi].sub_tasks[si]; ds.dupMode = t.getAttribute('data-m'); renderReview(); }
+      else if (a === 'qtedit') editScope(i);
       else if (a === 'delrow') {
         var p = S.tasks[pi], row = p.sub_tasks.splice(si, 1)[0]; renderReview();
         host.toast('ลบงานแล้ว', false, { label: 'เลิกทำ', fn: function () { if (S.tasks.indexOf(p) !== -1) { p.sub_tasks.splice(si, 0, row); renderReview(); } } });
@@ -463,6 +675,8 @@
       if (a === 'scope') {
         var p = S.tasks[+t.getAttribute('data-i')], sid = t.getAttribute('data-id'), at = p.scopeItemIds.indexOf(sid);
         if (t.checked && at < 0) p.scopeItemIds.push(sid); if (!t.checked && at >= 0) p.scopeItemIds.splice(at, 1);
+        if (p.project_id) p.scope_changed = true;
+        loadQuota(p); renderReview();
         return;
       }
       if (f) {
@@ -472,7 +686,8 @@
       }
       if (sf) {
         var s = S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')]; s[sf] = t.value;
-        if (sf === 'work_type') renderReview(); else updateSummary();
+        if (sf === 'work_type' || sf === 'due_date') renderReview(); else updateSummary();
+        if (sf === 'name' && !s.dup) { s._dupChecked = false; checkDuplicates(); }
       }
     });
     el.addEventListener('input', function (e) {
@@ -489,7 +704,8 @@
   }
 
   window.THCapture = {
-    // host: { session(), me(), toast(msg, isErr, action), busy(btn, label), netBusy(delta), onCreated(), close() }
+    // host: { session(), me(), toast(msg, isErr, action), busy(btn, label), netBusy(delta), onCreated(), close(),
+    //         api(action, data, extra, opts) = Task Hub API, uuid() }
     init: function (h) { host = h; S = fresh(); bind(); },
     available: function () { return !!host && canUse(host.me()); },
     show: function () { render(); },

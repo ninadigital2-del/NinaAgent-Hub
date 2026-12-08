@@ -458,6 +458,35 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(planner({ brand: '' }).error.code, 'VALIDATION');
   });
 
+  console.log('Similar tasks (AI tab duplicate check, D-056)');
+  await test('similarTasks: best open match the person can see, same brand only, closed tasks ignored', () => {
+    const { env, AIS, BK } = brandEnv(); const coo = env.as(IDS.coo);
+    const a = coo('createTask', { subject: 'ขอรูปสินค้าใหม่ Lumi', brandId: AIS, ownerId: IDS.pm }).data.task;
+    coo('createTask', { subject: 'ขอรูปสินค้าใหม่ Lumi', brandId: BK });
+    const c = coo('createTask', { subject: 'ส่งใบเสนอราคา Q1' }).data.task;
+    coo('completeTask', { taskId: c.taskId, completionNote: 'ส่งแล้วเรียบร้อยครับ', expectedVersion: c.version });
+    const r = coo('similarTasks', { items: [
+      { key: 'r1', subject: 'ตามรูปสินค้าใหม่ Lumi', brandId: AIS },
+      { key: 'r2', subject: 'ส่งใบเสนอราคา Q1' },
+      { key: 'r3', subject: 'นัดประชุมสรุปแคมเปญ' }] });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(r.data.matches.r1.taskId, a.taskId);
+    assert.strictEqual(r.data.matches.r1.ownerName, 'ยู้');
+    assert.strictEqual(r.data.matches.r1.canWrite, true);
+    assert.ok(!r.data.matches.r2, 'closed task is not a duplicate');
+    assert.ok(!r.data.matches.r3);
+  });
+  await test('similarTasks is session-only and never shows tasks the person cannot see', () => {
+    const { env, AIS } = brandEnv(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'ขอรูปสินค้าใหม่ Lumi', brandId: AIS, ownerId: IDS.coo });
+    assert.strictEqual(env.call('similarTasks', { items: [] }, { agentKey: 'd'.repeat(64) }).error.code, 'FORBIDDEN');
+    const gfx = env.as(IDS.gfx);
+    const seen = gfx('similarTasks', { items: [{ key: 'k', subject: 'ขอรูปสินค้าใหม่ Lumi' }] });
+    assert.strictEqual(seen.ok, true, JSON.stringify(seen));
+    assert.ok(!seen.data.matches.k, 'designer cannot see the COO\'s task');
+    assert.ok(coo('similarTasks', { items: [{ key: 'k', subject: 'ขอรูปสินค้าใหม่ Lumi' }] }).data.matches.k);
+  });
+
   console.log('Inbox badge & change check');
   await test('Inbox badge counts unseen Inbox tasks; opening Inbox clears it; a new task brings it back', () => {
     const env = setup(); const coo = env.as(IDS.coo);

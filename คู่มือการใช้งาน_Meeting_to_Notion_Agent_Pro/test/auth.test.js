@@ -54,12 +54,12 @@ function load(opts) {
   };
   vm.createContext(ctx);
   SERVER_FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
-  Object.keys(ctx).filter(k => /^meeting(Bootstrap|BrandOptions|UploadFile|ConvertDriveFile|Analyze|Create)_$/.test(k))
+  Object.keys(ctx).filter(k => /^meeting(Bootstrap|BrandOptions|Quota|UploadFile|ConvertDriveFile|Analyze|Create)_$/.test(k))
     .forEach(k => { ctx[k] = function () { impl.push({ fn: k, args: Array.from(arguments) }); return { ok: true, success: true, count: 2 }; }; });
   return { ctx, calls, impl, logs };
 }
 
-const ENDPOINTS = ['maWhoami', 'meetingBootstrap', 'meetingBrandOptions', 'meetingUploadFile', 'meetingConvertDriveFile', 'meetingAnalyze', 'meetingCreate'];
+const ENDPOINTS = ['maWhoami', 'meetingBootstrap', 'meetingBrandOptions', 'meetingQuota', 'meetingUploadFile', 'meetingConvertDriveFile', 'meetingAnalyze', 'meetingCreate'];
 
 function topLevelFunctions(src) {
   const out = []; const re = /^function\s+([A-Za-z0-9_$]+)\s*\(/gm; let m;

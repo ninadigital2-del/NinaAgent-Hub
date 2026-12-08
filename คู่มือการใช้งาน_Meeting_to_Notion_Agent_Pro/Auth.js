@@ -108,6 +108,7 @@ function maWhoami(session) { const p = maPrincipal_(session); return { nickname:
 
 function meetingBootstrap(session) { maPrincipal_(session); return meetingBootstrap_(); }
 function meetingBrandOptions(session, brandId) { maPrincipal_(session); return meetingBrandOptions_(brandId); }
+function meetingQuota(session, data) { maPrincipal_(session); return meetingQuota_(data); }
 
 function meetingUploadFile(session, name, mime, base64) {
   const p = maPrincipal_(session);
