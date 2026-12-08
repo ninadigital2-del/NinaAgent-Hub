@@ -53,7 +53,7 @@
 |---|---|---|---|
 | B-1 | ✅ ปิดแล้ว 2026-12-08 — COO เทส acceptance 6 ข้อบนระบบจริงผ่านหมด | — | — |
 | B-2 | ✅ ปิดแล้ว 2026-12-07 — Capacity Board ต้อง login Task Hub | — | — |
-| B-3 | Cloudflare account บริษัท ✅ · 2FA ✅ (2026-12-08) · **เหลือ:** admin สำรอง + สิทธิ์ deploy (เสนอ API token ใน GitHub Secrets — รอ COO) | COO | deploy staging ทั้งสอง workstream |
+| B-3 | Cloudflare account บริษัท ✅ · 2FA ✅ (2026-12-08) · **เหลือ:** admin สำรอง + สร้าง API token ใส่ GitHub Secrets ตาม D-059 (อนุมัติแล้ว 2026-12-08) | COO | deploy staging ทั้งสอง workstream |
 | B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 (ไม่ block Web Capture แล้ว) |
 | B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert — 5 โปรเจกต์ GAS ใช้ key แยกกัน; แนะนำสร้าง key ใหม่ต่อเครื่องมือใน project ที่ผูกบิลแล้ว (เริ่มที่ Meeting Agent ก่อนช่วงใช้คู่ขนาน) | COO | C-1 บน staging |
 | B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management / offboarding เต็มรูปแบบ |
