@@ -312,7 +312,7 @@
       var nums;
       if (o.kind === 'none') nums = 'ไม่มีเป้าจำนวน — ไม่นับโควตา';
       else {
-        nums = (o.kind === 'total' ? 'รวมทั้งใบ: เป้า ' + o.target + ' · ส่งแล้ว ' : 'เป้า ' + o.target + ' · วางแผนแล้ว ') + o.used + ' · เหลือ ' + Math.max(o.left, 0) +
+        nums = (o.kind === 'total' ? 'รวมทั้งใบ: เป้า ' + o.target + ' · สร้างงานแล้ว ' : 'เป้า ' + o.target + ' · วางแผนแล้ว ') + o.used + ' · เหลือ ' + Math.max(o.left, 0) +
           (o.left < 0 ? ' (เกินอยู่แล้ว ' + (-o.left) + ')' : '');
         if (o.add) nums += ' → ' + (o.after < 0 ? '<span class="bad">เกิน ' + (-o.after) + '</span>' : '<span class="ok">' + o.after + ' หลังสร้าง</span>');
       }

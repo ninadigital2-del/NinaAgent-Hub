@@ -11,8 +11,9 @@
 // Formula values come from the page-property endpoint: a page object's
 // formula over relations with more than 25 pages can be wrong.
 
-// D-057: switch to 'Task Count' once staging shows it counts tasks that are not Done yet.
-const MEETING_QUOTA_DELIVERABLE_USED = 'ส่งแล้วสะสม';
+// D-057: Task Count counts tasks not Done yet too (COO checked in Notion 2026-12-08),
+// so "left" = Target รวม − Task Count; ส่งแล้วสะสม would ignore work already planned.
+const MEETING_QUOTA_DELIVERABLE_USED = 'Task Count';
 const MEETING_QUOTA_FORMULAS = ['เป้าเดือนนี้', 'แผนเดือนนี้', 'Task Count', 'ส่งแล้วสะสม'];
 const MEETING_QUOTA_MAX_LINES = 12;
 
