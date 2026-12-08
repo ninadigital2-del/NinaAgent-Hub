@@ -14,6 +14,8 @@ const MEETING_LEAD_STATUSES = ['Lead - Initial Brief', 'Lead - Planning', 'Lead 
 const MEETING_MAX_TEXT_CHARS = 300000;
 const MEETING_ANALYZE_MODEL = 'gemini-2.5-flash';
 const MEETING_UPLOAD_ROOT_FOLDER = 'Meeting Agent Uploads';
+// Shown when the AI returns tasks without naming a project: the PM picks one.
+const MEETING_UNMATCHED_PROJECT = '(ยังไม่ระบุ Project — เลือกให้ตรง)';
 
 function meetingNotionKey_() {
   const k = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
@@ -95,10 +97,21 @@ function meetingBuildSystemPrompt_(ctx) {
 function meetingNormalize_(raw, ctx) {
   const wtSet = {}; ctx.workTypes.forEach(function(w) { wtSet[w] = true; });
   const str = function(v) { return String(v == null ? '' : v).trim(); };
-  const projects = ((raw && raw.projects) || []).map(function(p) {
-    const name = str(p.project_name);
-    if (!name) return null;
+  // Never drop work silently: tasks the AI returned without a project (or at the
+  // top level) are kept under a placeholder the PM must match before creating.
+  let rawProjects = Array.isArray(raw) ? raw : ((raw && (raw.projects || raw.Projects)) || []);
+  if (!Array.isArray(rawProjects)) rawProjects = [];
+  const looseTasks = raw && !Array.isArray(raw) && (raw.sub_tasks || raw.tasks);
+  if (Array.isArray(looseTasks) && looseTasks.length) rawProjects = rawProjects.concat([{ sub_tasks: looseTasks }]);
+  const projects = rawProjects.map(function(p) {
+    p = p || {};
+    if (!Array.isArray(p.sub_tasks) && Array.isArray(p.tasks)) p.sub_tasks = p.tasks;
+    let name = str(p.project_name || p.name);
+    if (!name && !(p.sub_tasks || []).length) return null;
+    const unnamed = !name;
+    if (unnamed) name = MEETING_UNMATCHED_PROJECT;
     let match = ['exact', 'uncertain', 'new'].indexOf(p.match_status) !== -1 ? p.match_status : 'new';
+    if (unnamed) match = 'uncertain';
     let id = '';
     const byName = ctx.projects.filter(function(x) { return x.name === name; })[0];
     if (byName) { id = byName.id; match = 'exact'; }
@@ -157,6 +170,13 @@ function meetingAnalyze_(input) {
     catch (e) { return { ok: false, error: 'Gemini ส่ง JSON ที่อ่านไม่ได้ — ลองวิเคราะห์ใหม่อีกครั้ง' }; }
 
     const result = meetingNormalize_(raw, ctx);
+    // Diagnosis without content: how much the AI returned vs how much survived.
+    console.log(JSON.stringify({ tool: 'meeting', action: 'analyzeResult',
+      rawProjects: Array.isArray(raw && raw.projects) ? raw.projects.length : -1,
+      projects: result.projects.length, tasks: result.stats.tasks }));
+    if (!result.stats.tasks) {
+      return { ok: false, error: 'AI ไม่พบงานในข้อความนี้ — ลองเขียนให้ชัดขึ้นว่าใครต้องทำอะไร หรือกดวิเคราะห์อีกครั้ง' };
+    }
     const saved = meetingSaveTranscript_(ctx.meetingTitle, meetingDate, text);
     return Object.assign({ ok: true, meetingDate: meetingDate, boot: boot }, result, saved);
   } catch (err) {

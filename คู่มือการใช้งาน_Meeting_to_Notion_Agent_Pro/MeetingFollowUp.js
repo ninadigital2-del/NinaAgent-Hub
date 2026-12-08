@@ -76,7 +76,9 @@ function meetingCreateFollowUp_(sub, ctx) {
     meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name), data);
   if (!res || !res.ok) {
     const msg = (res && res.error && res.error.message) || 'Task Hub ไม่ตอบกลับ';
-    return { ok: false, error: msg };
+    // Visible in Apps Script -> Executions (code + message only, never the meeting text).
+    console.log(JSON.stringify({ tool: 'meeting', action: 'followUpFailed', code: (res && res.error && res.error.code) || '', message: msg }));
+    return { ok: false, error: msg + ((res && res.error && res.error.code) ? ' [' + res.error.code + ']' : '') };
   }
   const task = (res.data && res.data.task) || {};
   const dup = (res.warnings || []).filter(function(w) { return String(w).indexOf('POSSIBLE_DUPLICATE:') === 0; });
