@@ -254,7 +254,7 @@ function meetingCreate_(payload, createdById, session) {
         if (!sub.notion_page_id && meetingTargetOf_(sub) === 'taskhub') {
           if (!(proj.brand in brandIds)) brandIds[proj.brand] = meetingBrandIdByName_(proj.brand);
           const fu = meetingCreateFollowUp_(sub, {
-            session: session, createdById: creator, projectId: projectId, brandId: brandIds[proj.brand],
+            session: session, createdById: creator, projectId: projectId, projectName: proj.project_name || '', brandId: brandIds[proj.brand],
             meetingTitle: String(meeting.title || '').trim().slice(0, 200), meetingDate: meetingValidDate_(meeting.date), sourceRef: sourceRef,
           });
           if (!fu.ok) { result.errors.push(sub.name + ' (Task Hub): ' + fu.error); return; }
