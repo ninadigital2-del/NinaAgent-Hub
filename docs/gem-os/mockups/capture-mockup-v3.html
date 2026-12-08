@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capture Tab v3</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="../../../task-hub.css">
+<style>
+/* Mockup-only switcher */
+.mk-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: #0f172a; color: #fff; display: flex; gap: 6px; align-items: center; padding: 6px 12px; font-size: 13px; flex-wrap: wrap; }
+.mk-bar button { font: inherit; font-size: 12px; background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.mk-bar button.on { background: #6366f1; }
+body { padding-top: 40px; }
+.modal { position: static; background: none; padding: 12px; }
+/* NEW in this phase (D-054 step 3): QT line per card, QT line per production row, duplicate note */
+.ai .t-oos { background: var(--red-bg); color: var(--red); }
+.ai .t-dup { background: var(--amber-bg); color: var(--amber); }
+.ai .qtline { width: 100%; font-size: 12px; color: var(--text-2); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ai .qtline b { color: var(--text); font-weight: 500; }
+.ai .qtline.none { color: var(--muted); }
+.ai .qtline .lk { padding: 2px 4px; font-size: 12px; color: var(--primary); }
+.ai .qtsel { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ai .qtsel select { height: 26px; min-height: 0; font-size: 12px; padding: 0 28px 0 8px; border-radius: 999px; border: 1px solid #bbf7d0; background-color: var(--green-bg); color: var(--green); width: auto; background-position: right 8px center; background-size: 12px; }
+.ai .qtsel.over select { border-color: #fecaca; background-color: var(--red-bg); color: var(--red); }
+.ai .note { grid-column: 2 / -1; border-radius: 8px; padding: 6px 10px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.ai .note.dup { background: var(--amber-bg); color: var(--amber); }
+.ai .note.oos { background: var(--red-bg); color: var(--red); }
+.ai .note b { font-weight: 600; }
+.ai .mini-seg { display: inline-flex; border: 1px solid #fde68a; border-radius: 7px; overflow: hidden; background: #fff; }
+.ai .mini-seg button { font: inherit; font-size: 12px; border: 0; background: none; padding: 4px 10px; color: var(--amber); cursor: pointer; min-height: 28px; }
+.ai .mini-seg button + button { border-left: 1px solid #fde68a; }
+.ai .mini-seg button.on { background: var(--amber); color: #fff; }
+.ai .trow.merged .tname { color: var(--text-2); }
+.new-mark { outline: 2px dashed #f59e0b; outline-offset: 2px; border-radius: 8px; }
+.legend { font-size: 12px; color: #b45309; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<div class="mk-bar">MOCKUP v3 — ตรวจงานซ้ำ + ใบเสนอราคา/โควตา (D-054 ขั้น 3) ·
+  <button data-s="r" class="on">ตรวจ</button><button data-s="d">เสร็จ</button>
+  <span style="opacity:.7">กรอบส้มประ = ของใหม่ในขั้นนี้</span>
+</div>
+
+<div class="modal">
+<div class="modal-card cap wide" id="cap">
+  <div class="cap-head"><h2>บันทึกงานใหม่</h2><button class="x">ปิด</button></div>
+  <div class="seg2"><button>พิมพ์เอง</button><button class="on">ให้ AI อ่าน</button></div>
+
+  <div class="ai" data-v="r">
+    <div class="sumline">AI พบ <b>7 งาน</b> <span class="tag t-fu">งานติดตาม 3 → Task Hub</span><span class="tag t-pd">งานผลิต 3 → Capacity Board</span><span class="tag t-dup new-mark">อาจซ้ำ 1</span><span class="tag t-oos new-mark">เกินโควตา 1</span></div>
+    <div class="ai-cards">
+
+      <!-- card 1: project with a QT -->
+      <div class="pcard">
+        <div class="chead"><div class="pline">
+          <span class="plabel">Project</span><select class="sel psel"><option>Lumi — Dec Campaign</option></select>
+          <span class="tag t-ok">AI จับคู่ตรง</span><span class="chip">แบรนด์ Lumi</span><span class="chip">PM ชัย</span>
+          <div class="qtline new-mark">ใบเสนอราคา <b>QT2026120007</b> · Lumi Dec Campaign · 2 บรรทัด <button class="lk">เปลี่ยน</button></div>
+        </div><button class="del">ลบ Project</button></div>
+
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="โพสต์ปีใหม่ ×3 (Feed)">
+            <div class="hint"><label class="qtsel new-mark">QT <select><option>L1 · Feed post — เหลือ 4 → 1</option><option>L2 · Story — เหลือ 1</option><option>ไม่นับโควตา</option></select></label></div></div>
+          <div class="tctl"><select class="sel"><option>Content</option></select><input class="sel" type="date" value="2026-12-20"><div class="seg"><button class="fu">งานติดตาม</button><button class="pd on">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="Story ปีใหม่ ×2">
+            <div class="hint"><label class="qtsel over new-mark">QT <select><option>L2 · Story — เหลือ 1 → เกิน 1</option></select></label></div></div>
+          <div class="tctl"><select class="sel"><option>Content</option></select><input class="sel" type="date" value="2026-12-20"><div class="seg"><button class="fu">งานติดตาม</button><button class="pd on">งานผลิต</button></div><button class="del">ลบ</button></div>
+          <div class="note oos new-mark"><span>เกินโควตา 1 ชิ้น — สร้างได้ แต่ควรแจ้งลูกค้าหรือเสนอราคาเพิ่ม</span></div>
+        </div>
+
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="ส่งใบเสนอราคา Q1 ให้ Lumi">
+            <div class="hint"><label class="cv"><input type="checkbox" checked> ให้ลูกค้าเห็น</label><span class="who">คนที่พูดถึง: PM</span></div></div>
+          <div class="tctl"><select class="sel"><option>Project Management</option></select><input class="sel" type="date" value="2026-12-11"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+
+        <div class="trow merged"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="ตามรูปสินค้าใหม่จากลูกค้า Lumi">
+            <div class="hint"><label class="cv"><input type="checkbox"> ให้ลูกค้าเห็น</label></div></div>
+          <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" type="date" value="2026-12-09"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+          <div class="note dup new-mark"><span>คล้ายงานที่มีอยู่ <b>HUB-142</b> “ขอรูปสินค้าใหม่ Lumi” · นุ่น · ครบ 10 ธ.ค.</span>
+            <span class="mini-seg"><button class="on">เพิ่มเป็นโน้ตในงานเดิม</button><button>สร้างใหม่</button><button>ข้าม</button></span></div>
+        </div>
+        <div class="cfoot"><button class="add">+ เพิ่มงาน</button></div>
+      </div>
+
+      <!-- card 2: project without a QT -->
+      <div class="pcard">
+        <div class="chead"><div class="pline">
+          <span class="plabel">Project</span><select class="sel psel"><option>Cook Leo - Dec Content - Facebook&amp;Tiktok- (2026)</option></select>
+          <span class="tag t-ok">AI จับคู่ตรง</span><span class="chip">แบรนด์ COOK LEO</span><span class="chip">PM ยู้</span>
+          <div class="qtline none new-mark">ยังไม่ผูกใบเสนอราคา — งานในการ์ดนี้ไม่นับโควตา <button class="lk">เลือกใบเสนอราคา</button></div>
+        </div><button class="del">ลบ Project</button></div>
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="คลิปรีวิวเมนูใหม่"></div>
+          <div class="tctl"><select class="sel"><option>Video</option></select><input class="sel" type="date" value="2026-12-18"><div class="seg"><button class="fu">งานติดตาม</button><button class="pd on">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+        <div class="cfoot"><button class="add">+ เพิ่มงาน</button></div>
+      </div>
+
+      <!-- card 3: no project -->
+      <div class="pcard">
+        <div class="chead"><div class="pline">
+          <span class="plabel">Project</span><select class="sel psel"><option>ไม่ผูก Project (งานติดตามภายใน)</option></select>
+          <span class="plabel">แบรนด์</span><select class="sel"><option>ไม่ระบุแบรนด์</option></select>
+          <div class="aiheard plain">งานในการ์ดนี้เข้า Task Hub เป็นงานติดตาม ไม่ผูก Project · งานผลิตต้องอยู่ในการ์ดที่มี Project</div>
+        </div><button class="del">ลบ Project</button></div>
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="นัดประชุมสรุปแคมเปญ ม.ค."><div class="hint"><label class="cv off"><input type="checkbox" disabled> ให้ลูกค้าเห็น <small>(เลือกแบรนด์ก่อน)</small></label></div></div>
+          <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" type="date"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+        <div class="cfoot"><button class="add">+ เพิ่มงาน</button></div>
+      </div>
+      <button class="lk">+ เพิ่ม Project</button>
+    </div>
+    <div class="foot stick"><button class="lk">← แก้ข้อมูลที่ใส่</button>
+      <div class="go-wrap"><span class="sum">เลือก <b>7 งาน</b> · งานติดตาม 2 → Task Hub · <span class="new-mark">โน้ตในงานเดิม 1</span> · งานผลิต 3 → Capacity Board</span>
+        <button class="btn btn-primary go">สร้างงาน 6 รายการ + โน้ต 1</button></div></div>
+  </div>
+
+  <div class="ai" data-v="d" hidden>
+    <div class="done"><div class="ok">✓</div><h3>สร้างแล้ว 6 รายการ · เพิ่มโน้ต 1</h3><span class="muted">งานติดตาม 2 → Task Hub · งานผลิต 3 → Capacity Board (รอ assign)</span></div>
+    <div class="res">
+      <div><span class="tag t-pd">งานผลิต</span><span>โพสต์ปีใหม่ ×3 <span class="muted">→ Lumi — Dec Campaign · QT L1 เหลือ 1</span></span></div>
+      <div><span class="tag t-pd">งานผลิต</span><span>Story ปีใหม่ ×2 <span class="muted">→ Lumi — Dec Campaign · </span><span class="tag t-oos">เกินโควตา 1</span></span></div>
+      <div><span class="tag t-fu">Task Hub</span><span>ส่งใบเสนอราคา Q1 ให้ Lumi <span class="muted">· ลูกค้าเห็น</span></span></div>
+      <div class="new-mark"><span class="tag t-dup">โน้ต</span><span>HUB-142 ขอรูปสินค้าใหม่ Lumi <span class="muted">· เพิ่มโน้ตจากประชุมแล้ว</span></span></div>
+      <div><span class="tag t-pd">งานผลิต</span><span>คลิปรีวิวเมนูใหม่ <span class="muted">→ Cook Leo - Dec Content (ไม่นับโควตา)</span></span></div>
+      <div><span class="tag t-fu">Task Hub</span><span>นัดประชุมสรุปแคมเปญ ม.ค.</span></div>
+    </div>
+    <div class="foot"><span></span><div class="go-wrap"><button class="btn">ใส่งานต่อ</button><button class="btn btn-primary go">เสร็จ</button></div></div>
+  </div>
+</div>
+</div>
+<script>
+(function () {
+  var b = document.querySelectorAll('.mk-bar button');
+  b.forEach(function (x) { x.onclick = function () {
+    b.forEach(function (y) { y.classList.toggle('on', y === x); });
+    document.querySelectorAll('[data-v]').forEach(function (v) { v.hidden = v.getAttribute('data-v') !== x.dataset.s; });
+  }; });
+})();
+</script>
+</body>
+</html>
