@@ -128,9 +128,22 @@ test('normalize matches a project name even when the AI drops the emoji or spaci
   const { ctx } = load();
   const c = Object.assign({}, CTX, { projects: [{ id: 'bi-1', name: '🤖 Bot Inbox — รอจัด Project (ชัย)' }] });
   const r = ctx.meetingNormalize_({ projects: [{ project_name: 'Bot Inbox — รอจัด Project (ชัย)', match_status: 'uncertain', sub_tasks: [{ name: 'X', work_type: 'General' }] }] }, c);
-  assert.strictEqual(r.projects[0].project_id, 'bi-1');
-  assert.strictEqual(r.projects[0].match_status, 'exact');
-  assert.strictEqual(r.projects[0].project_name, '🤖 Bot Inbox — รอจัด Project (ชัย)');
+  // Bot Inbox is never an AI match: the PM chooses it by hand
+  assert.strictEqual(r.projects[0].project_id, '');
+  assert.strictEqual(r.projects[0].match_status, 'uncertain');
+  const c2 = Object.assign({}, CTX, { projects: [{ id: 'p-9', name: '🍰 Neil\'s Bake Shoppe - Packaging (2026)' }] });
+  const r2 = ctx.meetingNormalize_({ projects: [{ project_name: "Neil's Bake Shoppe - Packaging (2026)", match_status: 'exact', sub_tasks: [{ name: 'X', work_type: 'General' }] }] }, c2);
+  assert.strictEqual(r2.projects[0].project_id, 'p-9');
+  assert.strictEqual(r2.projects[0].match_status, 'exact');
+  assert.strictEqual(r2.projects[0].project_name, '🍰 Neil\'s Bake Shoppe - Packaging (2026)');
+});
+
+test('AI prompt hides Bot Inbox projects and says making images/posts/clips is production work', () => {
+  const { ctx } = load();
+  const p = ctx.meetingBuildSystemPrompt_(Object.assign({}, CTX, { projects: [{ id: 'bi', name: '🤖 Bot Inbox — รอจัด Project (ยู้)' }, { id: 'p-1', name: 'AIS - Q4' }] }));
+  assert.ok(p.includes('AIS - Q4'));
+  assert.ok(!p.includes('(ID: bi)'));
+  assert.ok(p.includes('ทำภาพ') && p.includes('ห้ามใส่ General'));
 });
 
 test('getNotionProjects paginates and sends the Done/Archived filter', () => {
