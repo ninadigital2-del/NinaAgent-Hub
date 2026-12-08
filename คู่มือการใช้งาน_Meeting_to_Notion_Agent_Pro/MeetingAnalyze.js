@@ -203,7 +203,9 @@ function meetingSaveTranscript_(title, meetingDate, text) {
  *   { project_id, project_name, brand, owner, serviceTypeId, contactIds[], scopeItemIds[],
  *     deadline, lead_status, _projSyncId,
  *     sub_tasks:[{ name, work_type, target, owner_hint, due_date, status, notion_page_id, _syncId }] }
- * A project without project_id is created with the Capacity Board's createNotionProject_().
+ * A project without project_id is created with the Capacity Board's createNotionProject_(),
+ * unless no_project is true: then its follow-ups go to Task Hub without a Project (Brand
+ * optional) and production work is refused, because production must sit under a Project (D-040).
  * Follow-up work (MeetingFollowUp.js) goes to Task Hub as the signed-in person (session);
  * production work goes to the Production Tasks DB as before.
  */
@@ -225,8 +227,9 @@ function meetingCreate_(payload, createdById, session) {
     const brandIds = {};
 
     payload.forEach(function(proj) {
-      let projectId = proj.project_id || '';
-      if (!projectId) {
+      const noProject = proj.no_project === true && !proj.project_id;
+      let projectId = noProject ? '' : (proj.project_id || '');
+      if (!projectId && !noProject) {
         if (!proj.owner) { result.errors.push('โปรเจกต์ [' + proj.project_name + ']: ยังไม่ได้เลือก PM Owner'); return; }
         const created = createNotionProject_(proj.project_name || 'Untitled Project', proj.brand, proj.owner,
           proj.scopeItemIds || [], proj.serviceTypeId || '', proj.contactIds || [], key);
@@ -251,10 +254,14 @@ function meetingCreate_(payload, createdById, session) {
           result.warnings.push('"' + sub.name + '" อยู่ใน Task Hub แล้ว — แก้ไขต่อในหน้า Task Hub');
           return;
         }
+        if (noProject && (sub.notion_page_id || meetingTargetOf_(sub) !== 'taskhub')) {
+          result.errors.push(sub.name + ': งานผลิตต้องเลือก Project — สลับเป็นงานติดตาม หรือเลือก Project ให้การ์ดนี้');
+          return;
+        }
         if (!sub.notion_page_id && meetingTargetOf_(sub) === 'taskhub') {
           if (!(proj.brand in brandIds)) brandIds[proj.brand] = meetingBrandIdByName_(proj.brand);
           const fu = meetingCreateFollowUp_(sub, {
-            session: session, createdById: creator, projectId: projectId, projectName: proj.project_name || '', brandId: brandIds[proj.brand],
+            session: session, createdById: creator, projectId: projectId, projectName: noProject ? '' : (proj.project_name || ''), brandId: brandIds[proj.brand],
             meetingTitle: String(meeting.title || '').trim().slice(0, 200), meetingDate: meetingValidDate_(meeting.date), sourceRef: sourceRef,
           });
           if (!fu.ok) { result.errors.push(sub.name + ' (Task Hub): ' + fu.error); return; }

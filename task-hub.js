@@ -751,6 +751,12 @@
     var brandDd = el('dd', { text: t.brandId ? (brandName(t.brandId) || '…') : '—' });
     if (t.brandId && !brandName(t.brandId)) loadBrands().then(function () { brandDd.textContent = brandName(t.brandId) || '—'; }, function () { brandDd.textContent = '—'; });
     kv.appendChild(el('dt', { text: 'แบรนด์' })); kv.appendChild(brandDd);
+    if (t.projectId) {
+      // Project name from the open-projects list; a closed project still gets the Notion link.
+      var projLink = el('a', { href: notionUrl(t.projectId), target: '_blank', rel: 'noopener noreferrer', text: projectName(t.projectId) || 'เปิดใน Notion' });
+      if (!projectName(t.projectId)) loadProjects().then(function () { var n = projectName(t.projectId); if (n) projLink.textContent = n; }, function () {});
+      kv.appendChild(el('dt', { text: 'Project' })); kv.appendChild(el('dd', {}, [projLink, document.createTextNode(' ↗')]));
+    }
     kv.appendChild(el('dt', { text: 'ลูกค้าเห็น' }));
     kv.appendChild(el('dd', { class: t.clientVisible ? 'cv-yes' : '', text: t.clientVisible ? 'ใช่ — แสดงในลิงก์ Content Planner ของแบรนด์' : 'ไม่' }));
     [['ผู้รับผิดชอบ', t.ownerName || '—'], ['มอบหมายโดย', t.assignedByName || '—'], ['สร้างโดย', t.createdByName || '—'],
@@ -925,6 +931,24 @@
     }
     return state.brandsP;
   }
+  function loadProjects() {
+    state.lookups = state.lookups || {};
+    if (state.lookups.projects) return Promise.resolve(state.lookups.projects);
+    if (!state.projectsP) {
+      state.projectsP = api('lookup', { type: 'projects' }).then(function (r) {
+        state.projectsP = null;
+        if (!r.ok) throw r.error;
+        state.lookups.projects = r.data.items;
+        return r.data.items;
+      });
+    }
+    return state.projectsP;
+  }
+  function projectName(id) {
+    var p = ((state.lookups && state.lookups.projects) || []).filter(function (x) { return x.id === id; })[0];
+    return p ? p.name : '';
+  }
+  function notionUrl(id) { return 'https://www.notion.so/' + String(id).replace(/-/g, ''); }
   function brandName(id) {
     var b = ((state.lookups && state.lookups.brands) || []).filter(function (x) { return x.id === id; })[0];
     return b ? b.name : '';
