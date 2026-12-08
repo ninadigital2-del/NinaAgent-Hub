@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capture Tab v2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="../../../task-hub.css">
+<style>
+/* Mockup-only switcher (not part of the design) */
+.mk-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: #0f172a; color: #fff; display: flex; gap: 6px; align-items: center; padding: 6px 12px; font-size: 13px; flex-wrap: wrap; }
+.mk-bar button { font: inherit; font-size: 12px; background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.mk-bar button.on { background: #6366f1; }
+body { padding-top: 40px; }
+
+:root { --pd: #a21caf; --pd-bg: #fdf4ff; --line-2: #f1f5f9; }
+.cap { width: min(760px, 100%); padding: 22px 24px 20px; gap: 14px; border-radius: 16px; box-shadow: 0 20px 50px rgba(15, 23, 42, .18); transition: width .2s; }
+.cap.wide { width: min(1080px, 100%); }
+.cap-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cap-head h2 { font-size: 18px; font-weight: 600; margin: 0; }
+.x { border: 0; background: none; color: var(--text-2); cursor: pointer; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; }
+.x:hover { background: var(--bg); color: var(--text); }
+.seg2 { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; align-self: flex-start; }
+.seg2 button { font: inherit; font-size: 13px; border: 0; background: none; color: var(--text-2); padding: 6px 14px; border-radius: 7px; cursor: pointer; }
+.seg2 button.on { background: #fff; color: var(--text); font-weight: 500; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+.muted { color: var(--muted); font-size: 12px; }
+.go { display: inline-flex; gap: 8px; align-items: center; padding: 9px 18px; border-radius: 10px; font-weight: 500; }
+.go:disabled { background: #c7d2fe; border-color: #c7d2fe; cursor: not-allowed; }
+.lk { font: inherit; font-size: 13px; border: 0; background: none; color: var(--text-2); cursor: pointer; padding: 6px 4px; border-radius: 6px; display: inline-flex; gap: 4px; align-items: center; }
+.lk:hover, .lk.pri { color: var(--primary); }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+svg.i { width: 16px; height: 16px; flex: none; }
+
+/* 1 composer (approved 2026-12-07, emoji removed) */
+.composer { border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.composer:focus-within { border-color: #a5b4fc; box-shadow: 0 0 0 4px #eef2ff; }
+.composer textarea { display: block; width: 100%; border: 0; outline: 0; resize: none; min-height: 140px; padding: 16px 16px 8px; font: inherit; font-size: 15px; line-height: 1.6; background: transparent; box-shadow: none; }
+.files { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 14px 4px; }
+.file { display: inline-flex; gap: 6px; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12px; color: var(--text-2); }
+.file b { color: var(--text); font-weight: 500; }
+.file .rm { border: 0; background: none; color: var(--text-2); cursor: pointer; font: inherit; font-size: 12px; padding: 0 2px; }
+.file .rm:hover { color: var(--red); }
+.tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px 10px; flex-wrap: wrap; }
+.tools .l { display: flex; gap: 2px; }
+.ib { font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.ib:hover { background: var(--bg); color: var(--text); }
+.ib.rec { color: var(--red); }
+.ctx { display: flex; gap: 8px; flex-wrap: wrap; }
+.pillsel { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; height: 36px; white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 0 0 0 12px; font-size: 13px; color: var(--text-2); background: #fff; }
+.pillsel .k { color: var(--muted); }
+.pillsel select, .pillsel input { width: auto; min-width: 0; box-shadow: none; font: inherit; font-size: 13px; color: var(--text); border: 0; outline: 0; background-color: transparent; min-height: 0; height: 34px; padding: 0 32px 0 0; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+.pillsel input { background-image: none; padding-right: 14px; cursor: text; }
+.pillsel input[type=date] { cursor: pointer; }
+
+/* 2 reading */
+.reading { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: 28px 8px 8px; }
+.orb { width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #a5b4fc, #4f46e5); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(.88); opacity: .75; } }
+.reading h3 { margin: 0; font-size: 16px; font-weight: 500; }
+.checks { display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 14px; }
+.checks .d { color: var(--text-2); } .checks .d::before { content: '✓'; color: var(--green); font-weight: 700; margin-right: 10px; }
+.checks .n::before { content: '●'; color: var(--primary); margin-right: 10px; }
+.checks .w { color: var(--muted); } .checks .w::before { content: '○'; margin-right: 10px; }
+
+/* 3 review = the Meeting Agent review page in use since 2026-12-08 (D-054) */
+.sumline { font-size: 14px; color: var(--text-2); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.sumline b { color: var(--text); }
+.tag { border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.t-fu { background: var(--blue-bg); color: var(--primary); }
+.t-pd { background: var(--pd-bg); color: var(--pd); }
+.t-dup, .t-warn { background: var(--amber-bg); color: var(--amber); }
+.t-oos { background: var(--red-bg); color: var(--red); }
+.t-ok { background: var(--green-bg); color: var(--green); }
+.cards { display: flex; flex-direction: column; gap: 12px; }
+.pcard { cursor: default; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.pcard.warn { border-color: #fcd34d; }
+.chead { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: flex-start; }
+.pline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.plabel { font-size: 12px; color: var(--muted); }
+select.sel { appearance: none; -webkit-appearance: none; border: 1px solid var(--line); border-radius: 8px; background-color: #fff; min-height: 34px; height: 34px; padding: 4px 32px 4px 10px; font: inherit; font-size: 13px; width: auto; box-shadow: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; cursor: pointer; }
+input.sel { border: 1px solid var(--line); border-radius: 8px; min-height: 34px; height: 34px; padding: 4px 10px; font: inherit; font-size: 13px; width: 140px; box-shadow: none; }
+.psel { width: 320px; font-weight: 500; }
+.pcard.warn .psel { border-color: #f59e0b; background-color: var(--amber-bg); }
+.chip { font-size: 12px; color: var(--text-2); background: var(--line-2); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.aiheard { font-size: 12px; color: var(--amber); width: 100%; }
+.qtline { width: 100%; font-size: 12px; color: var(--text-2); display: flex; gap: 6px; align-items: center; }
+
+.trow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 8px 14px; border-bottom: 1px solid var(--line-2); }
+.trow > input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin-top: 8px; accent-color: var(--primary); }
+.trow.off .tmain, .trow.off .tctl { opacity: .5; }
+.tname { font: inherit; font-weight: 500; border: 1px solid transparent; border-radius: 6px; padding: 4px 8px; width: 100%; background: transparent; box-shadow: none; min-height: 0; }
+.tname:hover { border-color: var(--line); }
+.hint { font-size: 12px; color: var(--muted); padding-left: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.hint svg { width: 12px; height: 12px; }
+.tctl { display: flex; gap: 8px; align-items: center; }
+.tctl select.sel { width: 172px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+.seg button { font: inherit; border: none; background: #fff; padding: 5px 10px; font-size: 12px; cursor: pointer; color: var(--text-2); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on.fu { background: var(--blue-bg); color: var(--primary); font-weight: 500; }
+.seg button.on.pd { background: var(--pd-bg); color: var(--pd); font-weight: 500; }
+.del { font: inherit; border: 0; background: none; font-size: 12px; color: var(--text-2); padding: 5px 8px; border-radius: 6px; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.del:hover { background: var(--red-bg); color: var(--red); }
+.del svg { width: 14px; height: 14px; }
+.note { grid-column: 2 / -1; border-radius: 8px; padding: 6px 10px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.note.dup { background: var(--amber-bg); color: var(--amber); }
+.note.oos { background: var(--red-bg); color: var(--red); }
+.mini-seg { display: inline-flex; border: 1px solid #fde68a; border-radius: 7px; overflow: hidden; background: #fff; }
+.mini-seg button { font: inherit; font-size: 12px; border: 0; background: none; padding: 4px 10px; color: var(--amber); cursor: pointer; }
+.mini-seg button.on { background: var(--amber); color: #fff; }
+.newproj { display: grid; grid-template-columns: 2fr 1fr 1fr 1.4fr; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fafaff; }
+.newproj label { font-size: 12px; color: var(--text-2); display: flex; flex-direction: column; gap: 3px; }
+.newproj input, .newproj select.sel { width: 100%; }
+.sopbar { margin: 8px 14px 4px; border: 1px dashed #bbf7d0; background: #f0fdf4; color: var(--green); border-radius: 10px; padding: 8px 12px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cfoot { padding: 4px 14px 8px; }
+.add { font: inherit; border: 0; background: none; font-size: 12px; color: var(--text-2); padding: 5px 8px; border-radius: 6px; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.add:hover { background: var(--blue-bg); color: var(--primary); }
+.add svg { width: 14px; height: 14px; }
+.stick { position: sticky; bottom: -20px; background: var(--card); padding: 12px 0 0; border-top: 1px solid var(--line); }
+.stick .sum { font-size: 13px; color: var(--text-2); }
+.stick .sum b { color: var(--text); }
+
+/* 4 done */
+.done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 18px 0 4px; }
+.done .ok { width: 56px; height: 56px; border-radius: 50%; background: var(--green-bg); color: var(--green); font-size: 28px; display: grid; place-items: center; }
+.done h3 { margin: 6px 0 0; font-size: 18px; font-weight: 600; }
+.res { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.res div { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; flex-wrap: wrap; }
+.res div:last-child { border-bottom: 0; }
+.res a { color: var(--primary); text-decoration: none; font-weight: 500; }
+
+@media (max-width: 900px) {
+  .trow { grid-template-columns: 22px minmax(0, 1fr); }
+  .tctl { grid-column: 2; flex-wrap: wrap; }
+  .psel { width: 100%; }
+  .newproj { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="mk-bar">MOCKUP v2 ·
+  <button data-s="1" class="on">1 ใส่งาน</button><button data-s="2">2 AI กำลังอ่าน</button><button data-s="3">3 ตรวจ: ข้อมูลยังไม่ครบ</button><button data-s="3b">3 ตรวจ: ครบแล้ว กดสร้างได้</button><button data-s="4">4 เสร็จ</button>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">GEM <span>Task Hub</span></div>
+    <div class="topbar-right"><button class="btn btn-primary">+ New Task</button></div>
+  </header>
+</div>
+
+<div class="modal">
+  <div class="modal-card cap" id="cap">
+    <div class="cap-head"><h2>บันทึกงานใหม่</h2><button class="x">ปิด</button></div>
+    <div class="seg2"><button>พิมพ์เอง</button><button class="on">ให้ AI อ่าน</button></div>
+
+    <!-- 1 INPUT -->
+    <section data-v="1" style="display:flex;flex-direction:column;gap:14px">
+      <div class="composer">
+        <textarea>คุณเมย์ (แบรนด์ Lumi) แจ้งในประชุม:
+- ขอโพสต์ปีใหม่ 3 ชิ้น + Story 2 ชิ้น ส่งภายใน 20 ธ.ค.
+- ให้ส่งใบเสนอราคา Q1 ภายในศุกร์นี้
+- ตามเรื่องรูปสินค้าใหม่จากลูกค้า</textarea>
+        <div class="files">
+          <span class="file"><b>brief-lumi.png</b> 1.2 MB <button class="rm">ลบ</button></span>
+          <span class="file"><b>ประชุม 5 ธ.ค..m4a</b> 6.8 MB <button class="rm">ลบ</button></span>
+          <span class="file"><b>ประชุมเต็ม.m4a</b> 41 MB · Drive <button class="rm">ลบ</button></span>
+        </div>
+        <div class="tools">
+          <div class="l">
+            <button class="ib"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 01-8.5-8.5l9.2-9.2a4 4 0 015.7 5.7l-9.2 9.2a2 2 0 01-2.8-2.8l8.5-8.5"/></svg>แนบไฟล์</button>
+            <button class="ib rec"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0M12 17v5"/></svg>อัดเสียง</button>
+            <button class="ib"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></svg>ลิงก์ Drive</button>
+          </div>
+          <span class="muted">รูป · ลายมือ · PDF · Word · เสียง · แชท LINE</span>
+        </div>
+      </div>
+      <div class="ctx">
+        <label class="pillsel"><span class="k">ชื่อประชุม</span><input placeholder="ไม่บังคับ" value="Lumi รายเดือน ธ.ค." size="16"></label>
+        <label class="pillsel"><span class="k">วันที่ประชุม</span><input type="date" value="2026-12-05"></label>
+        <label class="pillsel"><span class="k">แบรนด์</span><select><option>ให้ AI หาเอง</option><option>Lumi</option></select></label>
+      </div>
+      <div class="foot">
+        <span class="muted">AI ทำร่างให้ตรวจก่อนเสมอ · งานติดตามที่ไม่รู้เจ้าของ = คุณ</span>
+        <button class="btn btn-primary go">ให้ AI อ่าน</button>
+      </div>
+    </section>
+
+    <!-- 2 READING -->
+    <section data-v="2" hidden>
+      <div class="reading">
+        <div class="orb"></div>
+        <h3>AI กำลังอ่าน 3 ไฟล์และข้อความ…</h3>
+        <div class="checks">
+          <div class="d">อ่านรูปและข้อความ</div>
+          <div class="n">ถอดเสียงประชุม (41 MB) — ประมาณ 1–2 นาที</div>
+          <div class="w">แยกงาน + จับคู่ Project / QT</div>
+          <div class="w">ตรวจงานซ้ำ</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 REVIEW -->
+    <section data-v="3" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="sumline">AI พบ <b>7 งาน</b> · <span class="tag t-fu">งานติดตาม 3 → Task Hub</span><span class="tag t-pd">งานผลิต 3 → Capacity Board</span><span class="tag t-dup">อาจซ้ำ 1</span><span class="tag t-oos">นอก Scope 1</span><span class="tag t-warn need-only">ใส่ PM ของ Project ใหม่</span></div>
+
+      <div class="cards">
+        <!-- card: matched project -->
+        <div class="pcard">
+          <div class="chead">
+            <div class="pline">
+              <span class="plabel">Project</span>
+              <select class="sel psel"><option>Lumi — Dec Campaign</option><option>+ สร้าง Project ใหม่</option><option>ไม่ผูก Project (งานติดตามภายใน)</option></select>
+              <span class="tag t-ok">AI จับคู่ตรง</span><span class="chip">แบรนด์ Lumi</span><span class="chip">PM ชัย</span>
+              <div class="qtline">ใบเสนอราคา <b>QT2026120007</b> · Lumi Dec Campaign <button class="lk pri">เปลี่ยน</button></div>
+            </div>
+            <button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ Project</button>
+          </div>
+          <div class="trow"><input type="checkbox" checked>
+            <div class="tmain"><input class="tname" value="โพสต์ปีใหม่ ×3 (Feed)"><div class="hint"><span class="tag t-ok">QT L1 · เหลือ 4 → 1</span></div></div>
+            <div class="tctl"><select class="sel"><option>Content</option></select><input class="sel" value="20/12/2026"><div class="seg"><button class="fu">งานติดตาม</button><button class="pd on">งานผลิต</button></div><button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ</button></div>
+          </div>
+          <div class="trow"><input type="checkbox" checked>
+            <div class="tmain"><input class="tname" value="Story ปีใหม่ ×2"><div class="hint"><span class="tag t-oos">QT L1 · เกิน 1</span></div></div>
+            <div class="tctl"><select class="sel"><option>Content</option></select><input class="sel" value="20/12/2026"><div class="seg"><button class="fu">งานติดตาม</button><button class="pd on">งานผลิต</button></div><button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ</button></div>
+            <div class="note oos"><span>นอก Scope 1 ชิ้น — สร้างได้ แต่ควรแจ้งลูกค้าหรือเสนอราคาเพิ่ม</span><button class="lk" style="color:inherit">เปลี่ยนบรรทัด QT</button></div>
+          </div>
+          <div class="trow"><input type="checkbox" checked>
+            <div class="tmain"><input class="tname" value="ส่งใบเสนอราคา Q1 ให้ Lumi"><div class="hint"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="7" r="3"/><path d="M4 17c1-3 3.5-4.5 6-4.5s5 1.5 6 4.5"/></svg>คนที่พูดถึง: PM</div></div>
+            <div class="tctl"><select class="sel"><option>Project Management</option></select><input class="sel" value="11/12/2026"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ</button></div>
+          </div>
+          <div class="trow"><input type="checkbox" checked>
+            <div class="tmain"><input class="tname" value="ตามรูปสินค้าใหม่จากลูกค้า Lumi"></div>
+            <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" value="09/12/2026"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ</button></div>
+            <div class="note dup"><span>คล้ายงานที่มีอยู่ <b>HUB-142</b> “ขอรูปสินค้าใหม่ Lumi” · พี่นุ่น</span><span class="mini-seg"><button class="on">เพิ่มเป็นโน้ตในงานเดิม</button><button>สร้างใหม่</button><button>ข้าม</button></span></div>
+          </div>
+          <div class="cfoot"><button class="add"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>เพิ่มงาน</button></div>
+        </div>
+
+        <!-- card: new project -->
+        <div class="pcard">
+          <div class="chead">
+            <div class="pline">
+              <span class="plabel">Project</span>
+              <select class="sel psel"><option>+ สร้าง Project ใหม่</option></select>
+              <span class="tag t-fu">Project ใหม่</span>
+            </div>
+            <button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ Project</button>
+          </div>
+          <div class="newproj">
+            <label>ชื่อ Project ใหม่ *<input class="sel" value="Lumi — Product Launch"></label>
+            <label>แบรนด์ *<select class="sel"><option>Lumi</option></select></label>
+            <label>PM *<select class="sel" id="pmSel"><option>— เลือก PM —</option><option>PM - ชัย</option></select></label>
+            <label>บรรทัด QT<select class="sel"><option>L2 · Design Packaging (AI แนะนำ)</option></select></label>
+          </div>
+          <div class="trow"><input type="checkbox" checked>
+            <div class="tmain"><input class="tname" value="รีทัชรูปสินค้าใหม่ ×8"></div>
+            <div class="tctl"><select class="sel"><option>Graphic / Artwork</option></select><input class="sel" placeholder="dd/mm/yyyy"><div class="seg"><button class="fu">งานติดตาม</button><button class="pd on">งานผลิต</button></div><button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ</button></div>
+          </div>
+          <div class="sopbar"><span>AI แนะนำ 2 ขั้นตอนตาม SOP ของ Project ใหม่ (ไม่ติ๊กให้)</span><button class="lk pri">ดู</button></div>
+          <div class="cfoot"><button class="add"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>เพิ่มงาน</button></div>
+        </div>
+
+        <!-- card: no project -->
+        <div class="pcard">
+          <div class="chead">
+            <div class="pline">
+              <span class="plabel">Project</span>
+              <select class="sel psel"><option>ไม่ผูก Project (งานติดตามภายใน)</option></select>
+              <span class="plabel">แบรนด์</span><select class="sel"><option>ไม่ระบุแบรนด์</option></select>
+              <div class="aiheard" style="color:var(--text-2)">งานในการ์ดนี้เข้า Task Hub เป็นงานติดตาม ไม่ผูก Project</div>
+            </div>
+            <button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ Project</button>
+          </div>
+          <div class="trow off"><input type="checkbox">
+            <div class="tmain"><input class="tname" value="นัดประชุมสรุปแคมเปญ ม.ค."><div class="hint">AI ไม่แน่ใจว่าเป็นงาน — ไม่ติ๊กให้</div></div>
+            <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" placeholder="dd/mm/yyyy"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>ลบ</button></div>
+          </div>
+          <div class="cfoot"><button class="add"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>เพิ่มงาน</button></div>
+        </div>
+        <button class="lk" style="align-self:flex-start"><svg class="i" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>เพิ่ม Project</button>
+      </div>
+
+      <div class="foot stick">
+        <button class="lk">← แก้ข้อมูลที่ใส่</button>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+          <span class="sum">เลือก <b>6 งาน</b> · งานติดตาม 2 → Task Hub · โน้ตในงานเดิม 1 · งานผลิต 3 → Capacity Board</span>
+          <button class="btn btn-primary go" id="goBtn" disabled>ใส่ชื่อ / แบรนด์ / PM ของ Project ใหม่</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 DONE -->
+    <section data-v="4" hidden style="display:flex;flex-direction:column;gap:16px">
+      <div class="done"><div class="ok">✓</div><h3>สร้างแล้ว 6 รายการ</h3><span class="muted">เก็บเสียงและไฟล์ไว้ใน Drive แล้ว</span></div>
+      <div class="res">
+        <div><span class="tag t-fu">Task Hub</span><a href="#">HUB-151</a> ส่งใบเสนอราคา Q1 ให้ Lumi</div>
+        <div><span class="tag t-fu">Task Hub</span><a href="#">HUB-142</a> เพิ่มโน้ตแล้ว · ตามรูปสินค้าใหม่</div>
+        <div><span class="tag t-pd">งานผลิต</span>โพสต์ ×3 · Story ×2 → Lumi — Dec Campaign · รอ assign</div>
+        <div><span class="tag t-pd">งานผลิต</span>รีทัช ×8 → Lumi — Product Launch (ใหม่) · รอ assign</div>
+      </div>
+      <div class="foot"><button class="lk pri">เปิดคิวรอ assign ↗</button><div style="display:flex;gap:8px"><button class="btn">ใส่งานต่อ</button><button class="btn btn-primary go">เสร็จ</button></div></div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  var btns = document.querySelectorAll('.mk-bar button');
+  function show(s) {
+    btns.forEach(function (b) { b.classList.toggle('on', b.dataset.s === s); });
+    var v = s === '3b' ? '3' : s;
+    document.querySelectorAll('[data-v]').forEach(function (x) { x.hidden = x.getAttribute('data-v') !== v; });
+    document.getElementById('cap').classList.toggle('wide', v === '3');
+    var ready = s === '3b', go = document.getElementById('goBtn');
+    document.getElementById('pmSel').selectedIndex = ready ? 1 : 0;
+    go.disabled = !ready;
+    go.textContent = ready ? 'สร้างงาน 6 รายการ' : 'ใส่ชื่อ / แบรนด์ / PM ของ Project ใหม่';
+    document.querySelectorAll('.need-only').forEach(function (e) { e.hidden = ready; });
+  }
+  btns.forEach(function (b) { b.onclick = function () { show(b.dataset.s); }; });
+  show('1');
+})();
+</script>
+</body>
+</html>

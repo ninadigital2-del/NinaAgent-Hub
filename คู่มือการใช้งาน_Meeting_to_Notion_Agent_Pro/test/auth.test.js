@@ -50,6 +50,7 @@ function load(opts) {
       createHtmlOutput: h => { const o = { html: h, setTitle: () => o, addMetaTag: () => o, setXFrameOptionsMode: () => o, setSandboxMode: () => o }; return o; },
       XFrameOptionsMode: { ALLOWALL: 'ALLOWALL' }, SandboxMode: { IFRAME: 'IFRAME' },
     },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => { const o = { text: t, setMimeType: m => { o.mime = m; return o; } }; return o; } },
   };
   vm.createContext(ctx);
   SERVER_FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
@@ -70,10 +71,10 @@ const authCode = fn => { try { fn(); return 'NO ERROR'; } catch (e) { return (St
 
 console.log('Meeting Agent — login (SEC-4)');
 
-test('only doGet and the Auth.js endpoints can be called from outside (no "_")', () => {
+test('only doGet, doPost and the Auth.js endpoints can be called from outside (no "_")', () => {
   const pub = [];
   SERVER_FILES.forEach(f => topLevelFunctions(fs.readFileSync(path.join(DIR, f), 'utf8')).forEach(n => { if (!n.endsWith('_')) pub.push(n); }));
-  assert.deepStrictEqual(pub.sort(), ['doGet'].concat(ENDPOINTS).sort());
+  assert.deepStrictEqual(pub.sort(), ['doGet', 'doPost'].concat(ENDPOINTS).sort());
 });
 
 test('every endpoint refuses no session, a junk session and an unknown session — before doing any work', () => {
@@ -156,6 +157,40 @@ test('login script still goes in when Apps Script drops the MA_AUTH comment', ()
   const idx = fs.readFileSync(path.join(DIR, 'Index.html'), 'utf8').replace('<!--MA_AUTH-->', '');
   assert.ok(ctx.maWithAuthClient_(idx, '<div id="ma-gate"></div>').includes('<div id="ma-gate"></div>'));
   assert.throws(() => ctx.maWithAuthClient_('<p>no body</p>', 'x'));
+});
+
+const post = (ctx, body) => JSON.parse(ctx.doPost(body === undefined ? {} : { postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text);
+
+test('doPost (Task Hub tab): every action checks the login first; codes match Task Hub', () => {
+  const { ctx, impl } = load();
+  ['whoami', 'bootstrap', 'brandOptions', 'uploadFile', 'convertDriveFile', 'analyze', 'create'].forEach(a => {
+    assert.strictEqual(post(ctx, { action: a }).error.code, 'UNAUTHENTICATED', a + ' no session');
+    assert.strictEqual(post(ctx, { action: a, session: 'x'.repeat(48) }).error.code, 'UNAUTHENTICATED', a + ' unknown');
+    assert.strictEqual(post(ctx, { action: a, session: DESIGNER }).error.code, 'FORBIDDEN', a + ' no tick');
+  });
+  assert.strictEqual(impl.length, 0);
+  assert.strictEqual(post(load({ hubDown: true }).ctx, { action: 'bootstrap', session: PM }).error.retryable, true);
+});
+
+test('doPost passes data through; creator still from the login; bad input is refused', () => {
+  const { ctx, impl } = load();
+  assert.deepStrictEqual(post(ctx, { action: 'whoami', session: PM }), { ok: true, data: { nickname: 'ยู้' } });
+  post(ctx, { action: 'uploadFile', session: PM, data: { name: 'a.m4a', mime: 'audio/mp4', base64: 'QUJD' } });
+  post(ctx, { action: 'create', session: PM, data: { payload: { projects: [] }, createdBy: 'someone-else' } });
+  assert.strictEqual(JSON.stringify(impl[0].args), JSON.stringify(['a.m4a', 'audio/mp4', 'QUJD']));
+  assert.strictEqual(JSON.stringify(impl[1].args), JSON.stringify([{ projects: [] }, M1, PM]));
+  assert.strictEqual(post(ctx).error.code, 'BAD_REQUEST');
+  assert.strictEqual(post(ctx, 'not json').error.code, 'BAD_REQUEST');
+  assert.strictEqual(post(ctx, { action: 'meetingCreate_', session: PM }).error.code, 'UNKNOWN_ACTION');
+  assert.strictEqual(post(ctx, { action: 'constructor', session: PM }).error.code, 'UNKNOWN_ACTION');
+});
+
+test('doPost hides unexpected errors behind a plain sentence', () => {
+  const { ctx } = load();
+  ctx.meetingAnalyze_ = () => { throw new Error('internal detail SHOULD-NOT-LEAK'); };
+  const r = post(ctx, { action: 'analyze', session: PM, data: { input: {} } });
+  assert.strictEqual(r.error.code, 'INTERNAL');
+  assert.ok(!JSON.stringify(r).includes('SHOULD-NOT-LEAK'));
 });
 
 console.log('');
