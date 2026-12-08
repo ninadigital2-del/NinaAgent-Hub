@@ -1325,7 +1325,9 @@ function handleCreateTask_(body) {
 // นำเข้า Content Calendar จากรูป (Gemini -> Notion Project + Tasks)
 // ============================================================
 const CALENDAR_IMPORT_MODEL = 'gemini-3.1-flash-lite';
-const CALENDAR_IMPORT_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+// โมเดลสำรอง ใช้เมื่อตัวหลักไม่ว่าง — gemini-2.5-flash-lite ถูกปิดสำหรับผู้ใช้ใหม่แล้ว
+// (Gemini แนะนำ gemini-3.5-flash-lite แทน)
+const CALENDAR_IMPORT_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 const CALENDAR_IMPORT_MAX_RETRIES = 3;
 const CALENDAR_IMPORT_MAX_BYTES = 8 * 1024 * 1024;
 const CALENDAR_IMPORT_MAX_TASKS = 50;
@@ -1438,7 +1440,8 @@ function analyzeCalendarImage_(input) {
     for (let modelIndex = 0; modelIndex < models.length; modelIndex++) {
       geminiResult = callGeminiCalendarModelWithRetry_(models[modelIndex], payload, apiKey);
       if (geminiResult.ok) break;
-      lastFailure = geminiResult;
+      // โมเดลสำรองใช้ไม่ได้ (เช่น ถูกปิด) → แจ้งสาเหตุจากตัวหลักแทน ซึ่งเป็นเหตุจริงที่ต้องสลับ
+      if (!(lastFailure && modelIndex > 0 && geminiResult.statusCode === 404)) lastFailure = geminiResult;
       // API key หรือ request ผิด การสลับโมเดลจะไม่ช่วย
       if (!geminiResult.allowModelFallback) break;
     }
