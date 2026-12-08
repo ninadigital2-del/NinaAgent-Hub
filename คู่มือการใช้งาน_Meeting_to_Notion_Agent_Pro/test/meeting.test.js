@@ -124,6 +124,15 @@ test('normalize never drops tasks: no project name / top-level tasks go under a 
   assert.strictEqual(ctx.meetingNormalize_({ projects: [{ project_name: '' }] }, CTX).projects.length, 0);
 });
 
+test('normalize matches a project name even when the AI drops the emoji or spacing', () => {
+  const { ctx } = load();
+  const c = Object.assign({}, CTX, { projects: [{ id: 'bi-1', name: '🤖 Bot Inbox — รอจัด Project (ชัย)' }] });
+  const r = ctx.meetingNormalize_({ projects: [{ project_name: 'Bot Inbox — รอจัด Project (ชัย)', match_status: 'uncertain', sub_tasks: [{ name: 'X', work_type: 'General' }] }] }, c);
+  assert.strictEqual(r.projects[0].project_id, 'bi-1');
+  assert.strictEqual(r.projects[0].match_status, 'exact');
+  assert.strictEqual(r.projects[0].project_name, '🤖 Bot Inbox — รอจัด Project (ชัย)');
+});
+
 test('getNotionProjects paginates and sends the Done/Archived filter', () => {
   let page = 0;
   const { ctx, calls } = load(() => {
