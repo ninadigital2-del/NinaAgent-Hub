@@ -868,10 +868,19 @@
     Array.prototype.forEach.call($('capMode').children, function (b) { b.classList.toggle('on', b.getAttribute('data-mode') === (ai ? 'ai' : 'form')); });
     if (ai) THCapture.show(); else if (window.THCapture) THCapture.hide();
   }
+  // D-048: "+ New Task" opens ให้ AI อ่าน by default and remembers each person's last tab.
+  function lastCaptureMode() {
+    try { return localStorage.getItem('th_capMode') === 'form' ? 'form' : 'ai'; } catch (e) { return state.capMode || 'ai'; }
+  }
+  function rememberCaptureMode(m) {
+    state.capMode = m;
+    try { localStorage.setItem('th_capMode', m); } catch (e) { /* private mode: keep in memory */ }
+  }
 
   function openCapture(prefill) {
     if ($('capMode')) $('capMode').hidden = !(window.THCapture && THCapture.available());
-    setCaptureMode('form');
+    // A deep link from the Content Planner (?new=1&brand=…) fills the typed form, so open that.
+    var fromLink = !!(prefill && typeof prefill.brand === 'string');
     var f = $('captureForm');
     f.reset();
     f.priority.value = 'Normal'; // reset() would fall back to the first option (Low)
@@ -880,7 +889,8 @@
     $('captureMsg').textContent = '';
     $('captureModal').hidden = false;
     ensureLookups();
-    f.subject.focus();
+    setCaptureMode(fromLink ? 'form' : lastCaptureMode());
+    if (!$('captureForm').hidden) f.subject.focus();
   }
   // "ให้ลูกค้าเห็น" only works with a brand: the Content Planner shows tasks per brand.
   function syncClientVisible() {
@@ -1051,7 +1061,7 @@
     $('captureCancel').addEventListener('click', closeCapture);
     // Guarded: a cached older task-hub.html has no AI tab elements; the page must still work.
     if ($('capClose')) $('capClose').addEventListener('click', closeCapture);
-    if ($('capMode')) $('capMode').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) setCaptureMode(b.getAttribute('data-mode')); });
+    if ($('capMode')) $('capMode').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) { rememberCaptureMode(b.getAttribute('data-mode')); setCaptureMode(b.getAttribute('data-mode')); } });
     if (window.THCapture && $('aiPane')) THCapture.init({
       session: function () { return store.get('session'); },
       me: function () { return state.me; },

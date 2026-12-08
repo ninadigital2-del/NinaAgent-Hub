@@ -6,7 +6,7 @@
 ## 1. สรุปสำหรับผู้บริหาร
 - **Phase ปัจจุบัน:** Phase 1 — Capture · Task Hub ใช้งานจริงแล้ว (acceptance ค้าง 6 ข้อ)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
-- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (PR #116, re-paste แล้ว 2026-12-08) → แท็บจริง (โค้ด + E2E เสร็จ รอทดสอบจริง) → ตรวจซ้ำ + QT/โควตาในแท็บ (D-057 · ใช้งานจริงแล้ว 2026-12-08 (PR #122) · Deliverable นับจาก Task Count → อัดเสียง → ใช้คู่ขนาน 2 สัปดาห์ · S-1 `gem-edge` รอ B-3
+- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (PR #116, re-paste แล้ว 2026-12-08) → แท็บจริง (โค้ด + E2E เสร็จ รอทดสอบจริง) → ตรวจซ้ำ + QT/โควตาในแท็บ (D-057 · ใช้งานจริงแล้ว 2026-12-08 (PR #122) · Deliverable นับจาก Task Count → ~~อัดเสียง~~ (ตัดออก D-058 — แนบไฟล์เสียงแทน) → D-048 (+ New Task เปิด "ให้ AI อ่าน" ก่อน + จำแท็บล่าสุด · โค้ด + E2E เสร็จ 2026-12-08 รอ merge) → ใช้คู่ขนาน 2 สัปดาห์ · SOP: ยังไม่ให้ AI แนะนำงานจาก SOP (0 ตัว Active) — COO ปรับ SOP Event & Roadshow / Influencer & KOL ในแชทแยก · S-1 `gem-edge` รอ B-3
 - **ติดอะไร:** COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4 อย่างเป็นทางการ) + เช็ก PM Task Status Board · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — **re-paste แล้ว 2026-12-07 (S-0 ✅ ทดสอบผ่าน)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
@@ -34,7 +34,7 @@
 | Login ที่ sidebar ของ Hub (`hub-auth.js`) — login ครั้งเดียวใช้ได้ทุกเครื่องมือ · ตรวจ login ซ้ำทุกครั้งที่เปิด Hub | โค้ด + E2E เสร็จ 2026-12-07 — ไม่ต้อง re-paste | — |
 | Task Hub acceptance บนระบบจริง (#2, #3, #15, #21, #32, #34) | รอทดสอบ | B-1 |
 | CR-1 เฟส 1: แยกงานติดตาม → Task Hub ในหลังบ้าน Meeting Agent (`MeetingFollowUp.js`) — General / Operation / Project Management สร้างใน Task Hub ด้วยบัญชีคนกด (Task Type = Follow-up, ผู้รับผิดชอบเริ่มต้น = คนกด, ผูก Project/Brand, ลิงก์โฟลเดอร์ transcript) · งานผลิตยังเข้า Production Tasks | ใช้งานจริงแล้ว (งานเข้า Task Hub ได้) · 2026-12-08 หน้าตรวจใหม่: เลือก Project ทุกการ์ด, สลับงานติดตาม/งานผลิตรายแถว, ปุ่ม "สร้างงาน N รายการ", font Prompt, ตัวเลือก "ไม่ผูก Project" สำหรับงานติดตาม (แบรนด์ไม่บังคับ) · Task Hub แสดงแถว Project · รอ re-paste `Index.html` + `CapacityStandards.js` + `MeetingAnalyze.js` | — |
-| CR-1 เฟส 2–5: ตรวจซ้ำ + QT/โควตา · SOP · แท็บใน Task Hub + อัดเสียง · pilot 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent | ~6.5 วัน | เฟส 5 ต้องมี B-5 (Gemini key ผูกบิล) |
+| CR-1 เฟส 2–5: ตรวจซ้ำ + QT/โควตา · SOP · แท็บใน Task Hub (อัดเสียงตัดออก D-058 — แนบไฟล์เสียงแทน) · pilot 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent | ~6.5 วัน | เฟส 5 ต้องมี B-5 (Gemini key ผูกบิล) |
 
 ## 4. Not Started ⬜
 | รายการ | เริ่มได้เมื่อ |
