@@ -109,6 +109,21 @@ test('normalize: exact by real name, claimed-exact-but-missing downgrades, white
   assert.deepStrictEqual(JSON.parse(JSON.stringify(r.stats)), { tasks: 2, matched: 1, uncertain: 1, new: 0 });
 });
 
+test('normalize never drops tasks: no project name / top-level tasks go under a placeholder the PM must match', () => {
+  const { ctx } = load(() => ({}));
+  const a = ctx.meetingNormalize_({ projects: [{ project_name: '', sub_tasks: [{ name: 'ทำโพสต์', work_type: 'Content' }] }] }, CTX);
+  assert.strictEqual(a.stats.tasks, 1);
+  assert.strictEqual(a.projects[0].match_status, 'uncertain');
+  assert.strictEqual(a.projects[0].project_id, '');
+  assert.ok(a.projects[0].project_name.includes('ยังไม่ระบุ'));
+  const b = ctx.meetingNormalize_({ projects: [], sub_tasks: [{ name: 'ส่ง QT', work_type: 'General' }] }, CTX);
+  assert.strictEqual(b.stats.tasks, 1);
+  const c = ctx.meetingNormalize_({ projects: [{ name: 'AIS - Q4 Campaign', tasks: [{ name: 'X', work_type: 'Video' }] }] }, CTX);
+  assert.strictEqual(c.projects[0].project_id, 'p-1');
+  assert.strictEqual(c.stats.tasks, 1);
+  assert.strictEqual(ctx.meetingNormalize_({ projects: [{ project_name: '' }] }, CTX).projects.length, 0);
+});
+
 test('getNotionProjects paginates and sends the Done/Archived filter', () => {
   let page = 0;
   const { ctx, calls } = load(() => {
