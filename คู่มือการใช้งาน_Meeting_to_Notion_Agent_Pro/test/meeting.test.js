@@ -237,6 +237,28 @@ test('follow-up work types go to Task Hub as the signed-in person; production st
   assert.strictEqual(r.taskIds.t1, 'prod-page');
 });
 
+test('no_project card: follow-ups go to Task Hub with no Project (Brand optional); production refused; no project created', () => {
+  const { ctx, calls } = load(hubHandler());
+  const r = ctx.meetingCreate_({ meeting: { title: 'ประชุมภายใน' }, projects: [
+    { no_project: true, project_id: '', project_name: 'ไม่ผูก', brand: 'AIS', sub_tasks: [
+      { name: 'ตามรูปสินค้า AIS', work_type: 'General', _syncId: 'a' },
+      { name: 'ทำโพสต์', work_type: 'Content', _syncId: 'b' }] },
+    { no_project: true, project_id: '', brand: '', sub_tasks: [{ name: 'นัดทีม', work_type: 'General', _syncId: 'c' }] }] }, ME, SESSION);
+  assert.strictEqual(r.followUpCount, 2);
+  assert.strictEqual(r.productionCount, 0);
+  assert.strictEqual(r.errors.length, 1);
+  assert.ok(r.errors[0].includes('ทำโพสต์') && r.errors[0].includes('Project'));
+  assert.strictEqual(prodCalls(calls).length, 0);
+  assert.ok(!calls.some(c => c.body && c.body.parent && c.body.parent.database_id === '2e69dccd181d81fabee1e65a00e86e72'), 'no project page created');
+  const hub = hubCalls(calls).map(c => c.body.data);
+  const a = hub.find(d => d.subject === 'ตามรูปสินค้า AIS'), c = hub.find(d => d.subject === 'นัดทีม');
+  assert.strictEqual(a.projectId, undefined);
+  assert.strictEqual(a.brandId, 'b-ais');
+  assert.strictEqual(c.projectId, undefined);
+  assert.strictEqual(c.brandId, undefined);
+  assert.ok(!a.context.includes('Project:'));
+});
+
 test('the page can switch a row: target overrides the work type both ways', () => {
   const { ctx, calls } = load(hubHandler());
   const r = ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [

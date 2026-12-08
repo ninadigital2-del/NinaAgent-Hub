@@ -284,6 +284,7 @@ let state = {
 // Work types that go to Task Hub as follow-ups unless the row is switched (same list as MeetingFollowUp.js).
 const FOLLOW_UP_TYPES = ['General', 'Operation', 'Project Management'];
 const NEW_PROJECT = '__new';
+const NO_PROJECT = '__none';   // follow-ups only, straight into Task Hub without a Project
 
 const IC = {
   plus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>',
@@ -559,7 +560,11 @@ function pickProject(i, value) {
   const proj = state.tasks[i];
   if (!proj) return;
   proj._picked = true;
-  if (value === NEW_PROJECT) {
+  if (value === NO_PROJECT) {
+    proj.match_status = 'none';
+    proj.project_id = '';
+    proj.brand = proj.brand && state.brands.some(b => b.name === proj.brand) ? proj.brand : '';
+  } else if (value === NEW_PROJECT) {
     proj.match_status = 'new';
     proj.project_id = '';
     proj.project_name = proj._aiName || '';
@@ -664,16 +669,17 @@ function handleUndo() {
 
 // ---------- counts + the create button ----------
 function selection() {
-  let n = 0, fu = 0, pd = 0, needProject = 0, newIncomplete = 0, emptyName = 0, sent = 0;
+  let n = 0, fu = 0, pd = 0, needProject = 0, newIncomplete = 0, emptyName = 0, sent = 0, pdNoProject = 0;
   state.tasks.forEach(p => {
     const picked = (p.sub_tasks || []).filter(s => s.checked && !isTaskHubDone(s));
     sent += (p.sub_tasks || []).filter(s => s.synced).length;
     picked.forEach(s => { n++; if (effectiveTarget(s) === 'taskhub' && !s.notion_page_id) fu++; else pd++; if (!String(s.name || '').trim()) emptyName++; });
     if (!picked.length) return;
+    if (p.match_status === 'none') { pdNoProject += picked.filter(s => effectiveTarget(s) !== 'taskhub' || s.notion_page_id).length; return; }
     if (p.match_status === 'uncertain' || (!p.project_id && p.match_status !== 'new')) needProject++;
     else if (!p.project_id && (!String(p.project_name || '').trim() || !p.brand || !p.owner)) newIncomplete++;
   });
-  return { n, fu, pd, needProject, newIncomplete, emptyName, sent };
+  return { n, fu, pd, needProject, newIncomplete, emptyName, sent, pdNoProject };
 }
 
 function updateSummary() {
@@ -691,6 +697,7 @@ function updateSummary() {
   let label, ok = false;
   if (!s.n) label = state.phase === 'done' ? 'สร้างครบแล้ว' : 'เลือกงานอย่างน้อย 1 รายการ';
   else if (s.needProject) label = 'เลือก Project ก่อน';
+  else if (s.pdNoProject) label = 'งานผลิตต้องเลือก Project';
   else if (s.newIncomplete) label = 'ใส่ชื่อ / Brand / PM ของ Project ใหม่';
   else if (s.emptyName) label = 'ใส่ชื่องานให้ครบ';
   else { label = (state.phase === 'partial' ? 'ส่งที่ค้าง ' : 'สร้างงาน ') + s.n + ' รายการ'; ok = true; }
@@ -709,7 +716,7 @@ function updateSummary() {
 // ---------- Step 3: create ----------
 function showSuccess() {
   const s = selection();
-  if (!s.n || s.needProject || s.newIncomplete || s.emptyName) { updateSummary(); return; }
+  if (!s.n || s.needProject || s.pdNoProject || s.newIncomplete || s.emptyName) { updateSummary(); return; }
   executeSync();
 }
 
@@ -735,6 +742,7 @@ async function executeSync() {
     payload.push({
       _projSyncId: proj._projSyncId,
       project_id: proj.project_id || '',
+      no_project: proj.match_status === 'none' && !proj.project_id,
       project_name: String(proj.project_name || '').trim() || 'Untitled Project',
       brand: proj.brand || '',
       owner: proj.owner || '',
@@ -841,20 +849,24 @@ function newProjectFormHTML(proj, i) {
 
 // ---------- render ----------
 function projectHeadHTML(proj, i) {
-  const isNew = proj.match_status === 'new';
-  const value = isNew ? NEW_PROJECT : (proj.match_status === 'uncertain' ? '' : (proj.project_id || ''));
-  const locked = (proj.sub_tasks || []).some(s => s.synced) && !!proj.project_id;
+  const isNew = proj.match_status === 'new', isNone = proj.match_status === 'none';
+  const value = isNew ? NEW_PROJECT : isNone ? NO_PROJECT : (proj.match_status === 'uncertain' ? '' : (proj.project_id || ''));
+  const locked = (proj.sub_tasks || []).some(s => s.synced) && (!!proj.project_id || proj.match_status === 'none');
   let opts = value ? '' : '<option value="" selected>— เลือก Project —</option>';
   opts += state.notionProjects.map(p => `<option value="${esc(p.id)}" ${p.id === value ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-  if (value && !isNew && !state.notionProjects.some(p => p.id === value)) opts = `<option value="${esc(value)}" selected>${esc(proj.project_name)}</option>` + opts;
+  if (value && !isNew && !isNone && !state.notionProjects.some(p => p.id === value)) opts = `<option value="${esc(value)}" selected>${esc(proj.project_name)}</option>` + opts;
   opts += `<option value="${NEW_PROJECT}" ${isNew ? 'selected' : ''}>+ สร้าง Project ใหม่</option>`;
+  opts += `<option value="${NO_PROJECT}" ${isNone ? 'selected' : ''}>ไม่ผูก Project (งานติดตามภายใน)</option>`;
 
   let badge = '';
   if (proj.match_status === 'uncertain') badge = '<span class="tag t-warn">AI ไม่แน่ใจ — เลือกให้ตรง</span>';
   else if (isNew) badge = '<span class="tag t-fu">Project ใหม่</span>';
   else if (!proj._picked && proj._aiMatch === 'exact') badge = '<span class="tag t-ok">AI จับคู่ตรง</span>';
 
-  const chips = isNew ? '' :
+  const brandPick = `<option value="">ไม่ระบุแบรนด์</option>` + state.brands.map(b => `<option value="${esc(b.name)}" ${b.name === proj.brand ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+  const chips = isNew ? '' : isNone ?
+    `<span class="plabel" style="margin-left:4px">แบรนด์</span><select class="sel" onchange="setProjField(${i}, 'brand', this.value)" ${locked ? 'disabled' : ''}>${brandPick}</select>
+     <div class="aiheard" style="color:var(--text-2)">งานในการ์ดนี้เข้า Task Hub เป็นงานติดตาม ไม่ผูก Project · งานผลิตต้องย้ายไปการ์ดที่มี Project</div>` :
     `<span class="chip">แบรนด์ ${esc(proj.brand || '—')}</span>` + (proj.project_id ? `<span class="chip">PM ${esc(String(proj.owner || '—').replace(/^PM\s*-\s*/, ''))}</span>` : '');
   const heard = proj.match_status === 'uncertain' && proj._aiName ? `<div class="aiheard">AI ได้ยินว่า “${esc(proj._aiName)}” — ถ้าไม่มีในรายการ เลือก “+ สร้าง Project ใหม่”</div>` : '';
 
@@ -1004,7 +1016,7 @@ function render() {
       const out = { success: true, count: 0, productionCount: 0, followUpCount: 0, errors: [], warnings: [], successfulSyncIds: [], updatedProjects: {}, taskIds: {} };
       payload.forEach(p => {
         let pid = p.project_id;
-        if (!pid) {
+        if (!pid && !p.no_project) {
           if (!p.owner) { out.errors.push('โปรเจกต์ [' + p.project_name + ']: ยังไม่ได้เลือก PM Owner'); return; }
           pid = 'mock-new-' + Math.random().toString(36).slice(2, 8);
           if (p._projSyncId) out.updatedProjects[p._projSyncId] = pid;
@@ -1013,6 +1025,7 @@ function render() {
           if (q.get('mockfail') === '1' && createCalls === 1 && out.count === 0 && i === 0 && out.errors.length === 0) { out.errors.push(t.name + ': (mock) Notion ปฏิเสธข้อมูล'); return; }
           if (String(t.notion_page_id || '').indexOf('th:') === 0) { out.warnings.push('"' + t.name + '" อยู่ใน Task Hub แล้ว — แก้ไขต่อในหน้า Task Hub'); return; }
           const follow = !t.notion_page_id && (t.target ? t.target === 'taskhub' : FOLLOW.indexOf(t.work_type) !== -1);
+          if (p.no_project && !follow) { out.errors.push(t.name + ': งานผลิตต้องเลือก Project'); return; }
           out.count++;
           if (follow) out.followUpCount++; else out.productionCount++;
           if (t._syncId) { out.successfulSyncIds.push(t._syncId); out.taskIds[t._syncId] = (follow ? 'th:' : '') + 'mock-task-' + Math.random().toString(36).slice(2, 8); }
