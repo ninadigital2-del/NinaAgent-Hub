@@ -616,12 +616,16 @@ function handleEditTask_(body) {
     sheet.getRange(actualRow, 12).setValue(taskName || '');
     
     // 2. ค้นหาและอัปเดตใน Notion
+    // dueDate / workType ข้างบนเป็นของตาราง Graphic (วันลงตาราง, New AW ...) ห้ามเขียนลง
+    // Notion — Notion ได้แค่ชื่อ สถานะ และวันโพสต์ (postDate) เฉพาะเมื่อผู้ใช้แก้ช่องนั้น
     const pageId = findNotionPageId_(oldTaskName, oldJobNumber);
     if (pageId) {
-      updateNotionTaskDetails_(pageId, { taskName, dueDate, workType, status: body.status });
+      const details = { taskName: taskName, status: body.status };
+      if (body.postDate) details.dueDate = body.postDate;
+      updateNotionTaskDetails_(pageId, details);
     }
     
-    return { ok: true };
+    return { ok: true, notionUpdated: !!pageId };
   } catch (err) {
     return { ok: false, error: err.message };
   }
@@ -631,17 +635,16 @@ function updateNotionTaskDetails_(pageId, details) {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const cleanId = pageId.replace(/-/g, '');
   
-  const workTypes = String(details.workType || '').split(',').map(s => s.trim()).filter(Boolean);
-  const multiSelect = workTypes.map(name => ({ name }));
-  
   const properties = {
     'Name': {
       title: [{ text: { content: details.taskName } }]
-    },
-    'Work Type': {
-      multi_select: multiSelect
     }
   };
+  // แตะ Work Type เฉพาะเมื่อส่งมา (แก้จากงานรอ Assign) — แก้จากการ์ด Graphic จะไม่ส่ง
+  if (details.workType !== undefined) {
+    const workTypes = String(details.workType || '').split(',').map(s => s.trim()).filter(Boolean);
+    properties['Work Type'] = { multi_select: workTypes.map(name => ({ name })) };
+  }
   
   if (details.dueDate) {
     properties['Due Date'] = {
@@ -765,6 +768,19 @@ function handleDeleteTaskPermanently_(body) {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+}
+
+// ใช้ตอนเปิดหน้าแก้ไขจากการ์ด Graphic: หา Task ใน Notion จากชื่อ + Job No. ในตาราง
+// แล้วส่งวันโพสต์ (Due Date) กลับมาแสดง — ไม่เจอ = ชื่อในตารางไม่ตรงกับ Notion
+function getEditTaskDetails_(body) {
+  body = body || {};
+  const pageId = findNotionPageId_(String(body.taskName || ''), String(body.jobNumber || ''));
+  if (!pageId) return { ok: true, found: false };
+  const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const page = notionFetch_('pages/' + pageId.replace(/-/g, ''), 'GET', null, key);
+  if (!page || page.object === 'error') return { ok: false, error: (page && page.message) || 'อ่าน Notion ไม่สำเร็จ' };
+  const due = page.properties && page.properties['Due Date'] && page.properties['Due Date'].date;
+  return { ok: true, found: true, dueDate: (due && due.start) ? String(due.start).slice(0, 10) : '' };
 }
 
 function handleEditNotionTask_(body) {
@@ -1325,7 +1341,9 @@ function handleCreateTask_(body) {
 // นำเข้า Content Calendar จากรูป (Gemini -> Notion Project + Tasks)
 // ============================================================
 const CALENDAR_IMPORT_MODEL = 'gemini-3.1-flash-lite';
-const CALENDAR_IMPORT_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+// โมเดลสำรอง ใช้เมื่อตัวหลักไม่ว่าง — gemini-2.5-flash-lite ถูกปิดสำหรับผู้ใช้ใหม่แล้ว
+// (Gemini แนะนำ gemini-3.5-flash-lite แทน)
+const CALENDAR_IMPORT_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 const CALENDAR_IMPORT_MAX_RETRIES = 3;
 const CALENDAR_IMPORT_MAX_BYTES = 8 * 1024 * 1024;
 const CALENDAR_IMPORT_MAX_TASKS = 50;
@@ -1438,7 +1456,8 @@ function analyzeCalendarImage_(input) {
     for (let modelIndex = 0; modelIndex < models.length; modelIndex++) {
       geminiResult = callGeminiCalendarModelWithRetry_(models[modelIndex], payload, apiKey);
       if (geminiResult.ok) break;
-      lastFailure = geminiResult;
+      // โมเดลสำรองใช้ไม่ได้ (เช่น ถูกปิด) → แจ้งสาเหตุจากตัวหลักแทน ซึ่งเป็นเหตุจริงที่ต้องสลับ
+      if (!(lastFailure && modelIndex > 0 && geminiResult.statusCode === 404)) lastFailure = geminiResult;
       // API key หรือ request ผิด การสลับโมเดลจะไม่ช่วย
       if (!geminiResult.allowModelFallback) break;
     }
@@ -2197,6 +2216,18 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
 .calendar-confidence.low{background:#FAEEDA;color:#854F0B}
 .calendar-remove{border:0;background:transparent;color:#A32D2D;cursor:pointer;font-size:16px;padding:3px}
 .cal-sec{margin-top:16px}
+.ed-ctx{font-size:12px;color:#777;background:#f5f4f0;border-radius:6px;padding:7px 10px;margin-bottom:12px}
+.ed-dest{display:inline-block;font-size:10.5px;font-weight:600;border-radius:4px;padding:1px 6px;margin-left:6px;letter-spacing:0;text-transform:none;vertical-align:1px}
+.ed-dest.d-sheet{background:#EAF6EF;color:#1E7F52}.ed-dest.d-notion{background:#F1ECFD;color:#6A44C9}.ed-dest.d-both{background:#EBF4FD;color:#185FA5}
+.ed-hint{font-size:11.5px;color:#888;margin-top:4px}
+.ed-dates{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ed-dates.notion-only{grid-template-columns:1fr}
+.ed-loading{display:flex;align-items:center;gap:6px;font-size:12px;color:#888;padding:8px 10px;border:1px dashed #ddd;border-radius:6px}
+.ed-spin{width:12px;height:12px;border:2px solid #ddd;border-top-color:#378ADD;border-radius:50%;display:inline-block;animation:edspin .8s linear infinite}
+@keyframes edspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ed-spin{animation-duration:2.4s}}
+.ed-warn{font-size:12px;color:#854F0B;background:#FFF8EA;border:1px solid #F0C36D;border-radius:6px;padding:8px 10px;margin-bottom:10px}
+@media(max-width:520px){.ed-dates{grid-template-columns:1fr}}
 .cal-sec-t{font-size:11px;font-weight:600;color:#888;letter-spacing:.05em;text-transform:uppercase;margin-bottom:8px}
 .cal-sticky-top{position:sticky;top:-24px;background:#fff;z-index:3;padding:24px 0 10px;margin-top:-24px}
 .cal-sticky-bottom{position:sticky;bottom:-24px;background:#fff;z-index:3;padding:10px 0 24px;margin-bottom:-24px;border-top:1px solid #eee;flex-wrap:wrap}
@@ -2252,6 +2283,9 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
         <span style="display:flex; align-items:center; gap:8px;">
           <select id="pm-filter" onchange="setPmFilter(this.value)" title="กรองงานตาม PM" style="max-width:150px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:12px;">
             <option value="">PM ทั้งหมด</option>
+          </select>
+          <select id="brand-filter" onchange="setBrandFilter(this.value)" title="กรองงานตามแบรนด์" style="max-width:150px;background:#fff;color:#555;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:12px;">
+            <option value="">แบรนด์ทั้งหมด</option>
           </select>
           <button id="btn-open-create" onclick="openCreateModal()" style="background:#22A06B; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px;"><i class="ti ti-plus"></i> สร้าง Task</button>
           <button id="btn-open-calendar-import" onclick="openCalendarImportModal()" style="background:#378ADD; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:4px;"><i class="ti ti-photo-plus"></i> สร้างงานจากรูปปฏิทิน</button>
@@ -2457,29 +2491,41 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
     <input type="hidden" id="edit-old-task-name">
     <input type="hidden" id="edit-old-job-number">
     
+    <div id="edit-ctx" class="ed-ctx"></div>
     <div class="modal-form-group">
-      <label for="edit-task-name">ชื่อชิ้นงาน</label>
+      <label for="edit-task-name">ชื่อชิ้นงาน <span class="ed-dest" data-dest="both"></span></label>
       <input type="text" id="edit-task-name">
     </div>
     <div class="modal-form-group">
-      <label>แบรนด์</label>
+      <label>สถานะงาน (Status) <span class="ed-dest" data-dest="both"></span></label>
+      <input type="hidden" id="edit-status">
+      <div id="chip-status-container" class="chip-group"></div>
+    </div>
+    <div class="modal-form-group" id="edit-brand-group">
+      <label>แบรนด์ <span class="ed-dest d-sheet">ตาราง Graphic เท่านั้น</span></label>
       <input type="hidden" id="edit-brand">
       <div id="chip-brand-container" class="chip-group"></div>
     </div>
     <div class="modal-form-group">
-      <label>ประเภทงาน</label>
+      <label><span id="edit-work-type-label">ประเภทงาน</span> <span class="ed-dest" id="edit-work-type-dest"></span></label>
       <input type="hidden" id="edit-work-type">
       <div id="chip-work-type-container" class="chip-group"></div>
+      <div class="ed-hint" id="edit-work-type-hint"></div>
     </div>
-    <div class="modal-form-group">
-      <label>สถานะงาน (Status)</label>
-      <input type="hidden" id="edit-status">
-      <div id="chip-status-container" class="chip-group"></div>
+    <div class="ed-dates">
+      <div class="modal-form-group" id="edit-sched-group">
+        <label for="edit-due-date">วันลงตาราง Graphic <span class="ed-dest d-sheet">ตาราง Graphic เท่านั้น</span></label>
+        <input type="date" id="edit-due-date">
+        <div class="ed-hint">ชื่อวันในตารางคำนวณให้อัตโนมัติ</div>
+      </div>
+      <div class="modal-form-group">
+        <label for="edit-post-date">วันโพสต์ (Due Date) <span class="ed-dest d-notion">Notion</span></label>
+        <div class="ed-loading" id="edit-post-loading"><span class="ed-spin"></span> กำลังโหลดจาก Notion...</div>
+        <input type="date" id="edit-post-date">
+        <div class="ed-hint" id="edit-post-hint"></div>
+      </div>
     </div>
-    <div class="modal-form-group">
-      <label for="edit-due-date">วันที่ส่งงาน</label>
-      <input type="date" id="edit-due-date">
-    </div>
+    <div class="ed-warn" id="edit-notion-warn" style="display:none">⚠️ ไม่พบงานนี้ใน Notion (ชื่อในตารางไม่ตรงกับ Notion) — บันทึกเฉพาะในตาราง Graphic</div>
     
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="closeEditModal()">ยกเลิก</button>
@@ -2919,22 +2965,64 @@ function setPmFilter(value) {
   renderTasks();
 }
 
+// ชื่อแบรนด์ของงาน (ใช้ทั้งตัวกรองและการแบ่งกลุ่มในรายการ ให้ตรงกัน)
+function taskBrandName_(task) {
+  const mapping = (state.settings && state.settings.brandMapping) || {};
+  const raw = task.brandCode || '';
+  return raw ? (mapping[raw] || raw) : '(ไม่ระบุแบรนด์)';
+}
+
+// ตัวเลือกแบรนด์มาจากงานที่ผ่านตัวกรอง PM อยู่ พร้อมจำนวนงาน
+// แบรนด์ที่เลือกไว้ไม่มีงานเหลือแล้ว (เช่น หลัง Auto refresh) → กลับไปแบรนด์ทั้งหมด
+function syncBrandFilterOptions_(pmTasks) {
+  const select = document.getElementById('brand-filter');
+  if (!select) return;
+  const counts = {};
+  pmTasks.forEach(function(task) {
+    const b = taskBrandName_(task);
+    counts[b] = (counts[b] || 0) + 1;
+  });
+  const names = Object.keys(counts).sort();
+  if (state.brandFilter && !counts[state.brandFilter]) state.brandFilter = '';
+  select.innerHTML = '';
+  const allOption = document.createElement('option');
+  allOption.value = '';
+  allOption.textContent = 'แบรนด์ทั้งหมด';
+  select.appendChild(allOption);
+  names.forEach(function(name) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name + ' (' + counts[name] + ')';
+    select.appendChild(option);
+  });
+  select.value = state.brandFilter || '';
+}
+
+function setBrandFilter(value) {
+  state.brandFilter = value || '';
+  renderTasks();
+}
+
 function renderTasks() {
   const el = document.getElementById('task-panel');
   syncPmFilterOptions_();
-  const visibleTasks = state.tasks.filter(function(task) {
+  const pmTasks = state.tasks.filter(function(task) {
     const pmNames = getTaskPmNames_(task);
     if (!state.pmFilter) return true;
     if (state.pmFilter === '__NO_PM__') return pmNames.length === 0;
     return pmNames.indexOf(state.pmFilter) >= 0;
   });
-  document.getElementById('task-count').textContent = state.pmFilter
+  syncBrandFilterOptions_(pmTasks);
+  const visibleTasks = state.brandFilter
+    ? pmTasks.filter(function(task) { return taskBrandName_(task) === state.brandFilter; })
+    : pmTasks;
+  document.getElementById('task-count').textContent = (state.pmFilter || state.brandFilter)
     ? visibleTasks.length + '/' + state.tasks.length + ' งาน'
     : state.tasks.length + ' งาน';
   el.innerHTML = '';
   if (!visibleTasks.length) {
     el.innerHTML = '<div class="empty"><i class="ti ti-circle-check" style="font-size:28px;display:block;margin:0 auto 8px;color:#639922"></i>'
-      + (state.pmFilter ? 'ไม่มีงานรอ assign สำหรับ PM ที่เลือก' : 'ไม่มีงานรอ assign') + '</div>';
+      + ((state.pmFilter || state.brandFilter) ? 'ไม่มีงานรอ assign ตามตัวกรองที่เลือก' : 'ไม่มีงานรอ assign') + '</div>';
     return;
   }
 
@@ -4175,25 +4263,102 @@ function parseToIsoDate(dStr) {
   return '';
 }
 
+// ประเภทงานในตาราง Graphic (dropdown ของทีม Graphic — ไม่ใช่ Work Type ของ Notion)
+var EDIT_SHEET_WORK_TYPES = ['Adapt', 'New AW', 'Edit AW', 'New VDO', 'Edit VDO', 'New Retouch', 'Edit Retouch', 'Art Direction', 'Meeting', 'Brief Guideline'];
+
+function renderEditWorkTypeChips_(list, allowAdd) {
+  var container = document.getElementById('chip-work-type-container');
+  var html = '<div class="chip" data-val="" onclick="selectChip(this, \\'edit-work-type\\')">-- ไม่ระบุ --</div>';
+  list.forEach(function(item) {
+    html += '<div class="chip" data-val="' + esc(item) + '" onclick="selectChip(this, \\'edit-work-type\\')">' + esc(item) + '</div>';
+  });
+  if (allowAdd) html += '<div class="chip chip-add" onclick="handleAddNewChip(\\'workType\\')">➕ เพิ่มรายการใหม่...</div>';
+  container.innerHTML = html;
+  syncChipsState('edit-work-type', 'chip-work-type-container');
+}
+
+// mode 'sheet' = เปิดจากการ์ด Graphic (งานอยู่ในตารางแล้ว), 'notion' = งานรอ Assign (มีแค่ใน Notion)
+function setEditMode_(mode, workType) {
+  var sheet = mode === 'sheet';
+  state.editMode = mode;
+  document.querySelectorAll('#edit-modal .ed-dest[data-dest="both"]').forEach(function(el) {
+    el.textContent = sheet ? 'ตาราง Graphic + Notion' : 'Notion';
+    el.className = 'ed-dest ' + (sheet ? 'd-both' : 'd-notion');
+  });
+  document.getElementById('edit-brand-group').style.display = sheet ? '' : 'none';
+  document.getElementById('edit-sched-group').style.display = sheet ? '' : 'none';
+  document.querySelector('#edit-modal .ed-dates').classList.toggle('notion-only', !sheet);
+  document.getElementById('edit-work-type-label').textContent = sheet ? 'ประเภทงานในตาราง Graphic' : 'Work Type';
+  var dest = document.getElementById('edit-work-type-dest');
+  dest.textContent = sheet ? 'ตาราง Graphic เท่านั้น' : 'Notion';
+  dest.className = 'ed-dest ' + (sheet ? 'd-sheet' : 'd-notion');
+  document.getElementById('edit-work-type-hint').textContent = sheet ? 'ไม่เปลี่ยน Work Type ใน Notion' : '';
+  document.getElementById('edit-work-type').value = workType || '';
+  if (sheet) {
+    var list = EDIT_SHEET_WORK_TYPES.slice();
+    if (workType && list.indexOf(workType) < 0) list.push(workType);
+    renderEditWorkTypeChips_(list, false);
+  } else {
+    renderEditWorkTypeChips_((state.settings && state.settings.workTypes) || [], true);
+  }
+  document.getElementById('edit-notion-warn').style.display = 'none';
+}
+
+function setEditPostDate_(state_, value) {
+  var loading = document.getElementById('edit-post-loading');
+  var input = document.getElementById('edit-post-date');
+  var hint = document.getElementById('edit-post-hint');
+  loading.style.display = state_ === 'loading' ? 'flex' : 'none';
+  input.style.display = state_ === 'loading' || state_ === 'missing' ? 'none' : '';
+  input.value = value || '';
+  input.setAttribute('data-original', value || '');
+  input.disabled = state_ === 'missing';
+  hint.textContent = state_ === 'ready' && state.editMode === 'sheet' ? 'บันทึกลง Notion เฉพาะเมื่อแก้ช่องนี้'
+    : (state_ === 'missing' ? 'ไม่พบใน Notion' : '');
+}
+
 function openEditModal(assignee, rowIndex, name, brand, workType, rawDate, jobNumber, status) {
   document.getElementById('edit-assignee').value = assignee;
   document.getElementById('edit-row-index').value = rowIndex;
   document.getElementById('edit-old-task-name').value = name;
   document.getElementById('edit-old-job-number').value = jobNumber || '';
-  
+  document.getElementById('edit-ctx').textContent = assignee + (brand ? ' · ' + brand : '') + (jobNumber ? ' · Job ' + jobNumber : '');
+
   document.getElementById('edit-task-name').value = name;
-  
   document.getElementById('edit-brand').value = brand || '';
   syncChipsState('edit-brand', 'chip-brand-container');
-  
-  document.getElementById('edit-work-type').value = workType || '';
-  syncChipsState('edit-work-type', 'chip-work-type-container');
-  
-  document.getElementById('edit-status').value = status || 'Not started';
+  setEditMode_('sheet', workType);
+  document.getElementById('edit-status').value = status === 'Not Start' ? 'Not started' : (status || 'Not started');
   syncChipsState('edit-status', 'chip-status-container');
-  
+
   document.getElementById('edit-due-date').value = parseToIsoDate(rawDate);
-  
+  setEditPostDate_('loading', '');
+  state.editNotionFound = null;
+  var openedFor = name + '|' + (jobNumber || '');
+  state.editOpenedFor = openedFor;
+  cbRun()
+    .withSuccessHandler(function(res) {
+      if (state.editOpenedFor !== openedFor) return; // ปิด/เปิดงานอื่นไปแล้ว
+      if (res && res.ok && res.found) {
+        state.editNotionFound = true;
+        setEditPostDate_('ready', res.dueDate || '');
+      } else if (res && res.ok) {
+        state.editNotionFound = false;
+        setEditPostDate_('missing', '');
+        document.getElementById('edit-notion-warn').style.display = 'block';
+      } else {
+        state.editNotionFound = null;
+        setEditPostDate_('missing', '');
+        document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';
+      }
+    })
+    .withFailureHandler(function() {
+      if (state.editOpenedFor !== openedFor) return;
+      setEditPostDate_('missing', '');
+      document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';
+    })
+    .getEditTaskDetails({ taskName: name, jobNumber: jobNumber || '' });
+
   document.getElementById('edit-modal').classList.add('show');
 }
 
@@ -4211,7 +4376,12 @@ function saveEditTask() {
   const brand = document.getElementById('edit-brand').value;
   const workType = document.getElementById('edit-work-type').value;
   const status = document.getElementById('edit-status').value;
-  const dueDate = document.getElementById('edit-due-date').value;
+  // การ์ด Graphic: dueDate = วันลงตาราง (ชีท) · งานรอ Assign: dueDate = วันโพสต์ (Notion)
+  const postInput = document.getElementById('edit-post-date');
+  const dueDate = assignee ? document.getElementById('edit-due-date').value : postInput.value;
+  // ส่งวันโพสต์ไป Notion เฉพาะเมื่อผู้ใช้แก้ช่องนี้จริง
+  const postDate = (assignee && state.editNotionFound && postInput.value && postInput.value !== postInput.getAttribute('data-original'))
+    ? postInput.value : '';
   
   if (!taskName) {
     showToast('กรุณากรอกชื่อชิ้นงาน');
@@ -4220,7 +4390,7 @@ function saveEditTask() {
   
   const btn = document.getElementById('btn-save-edit');
   btn.disabled = true;
-  btn.textContent = 'กำลังบันทึก...';
+  btn.innerHTML = '<span class="ed-spin" style="border-top-color:#fff;vertical-align:-2px"></span> กำลังบันทึก...';
   
   if (!assignee) {
     cbRun()
@@ -4266,7 +4436,7 @@ function saveEditTask() {
       btn.disabled = false;
       btn.textContent = 'บันทึก';
       if (res.ok) {
-        showToast('แก้ไขข้อมูลงานสำเร็จ!');
+        showToast(res.notionUpdated === false ? 'บันทึกในตาราง Graphic แล้ว (ไม่พบงานใน Notion)' : 'บันทึกแล้วทั้งตาราง Graphic และ Notion');
         closeEditModal();
         cbRun()
           .withSuccessHandler(function(allData) {
@@ -4297,6 +4467,7 @@ function saveEditTask() {
       brand: brand,
       workType: workType,
       dueDate: dueDate,
+      postDate: postDate,
       status: status
     });
 }
@@ -4380,19 +4551,16 @@ function openUnassignedEditModal(taskId, name, brand, workType, rawDate, status)
   document.getElementById('edit-row-index').value = '';
   document.getElementById('edit-old-task-name').value = taskId;
   document.getElementById('edit-old-job-number').value = '';
-  
+  document.getElementById('edit-ctx').textContent = 'งานรอ Assign' + (brand ? ' · ' + brand : '') + ' · ยังไม่มี Graphic';
+  state.editOpenedFor = 'notion|' + taskId;
+
   document.getElementById('edit-task-name').value = name;
   document.getElementById('edit-brand').value = brand || '';
-  syncChipsState('edit-brand', 'chip-brand-container');
-  
-  document.getElementById('edit-work-type').value = workType || '';
-  syncChipsState('edit-work-type', 'chip-work-type-container');
-  
+  setEditMode_('notion', workType);
   document.getElementById('edit-status').value = status || 'Not started';
   syncChipsState('edit-status', 'chip-status-container');
-  
-  document.getElementById('edit-due-date').value = parseToIsoDate(rawDate);
-  
+  setEditPostDate_('ready', parseToIsoDate(rawDate));
+
   document.getElementById('edit-modal').classList.add('show');
 }
 
