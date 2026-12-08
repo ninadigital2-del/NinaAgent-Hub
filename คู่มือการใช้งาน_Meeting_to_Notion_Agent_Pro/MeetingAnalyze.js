@@ -66,8 +66,12 @@ function meetingBrandOptions_(brandId) {
   }
 }
 
+function meetingIsBotInbox_(name) { return /bot\s*inbox/i.test(String(name || '')); }
+
 function meetingBuildSystemPrompt_(ctx) {
-  const projectsCtx = ctx.projects.map(function(p) { return '- ' + p.name + ' (ID: ' + p.id + ')'; }).join('\n');
+  // Bot Inbox projects are a PM's parking spot, not a real match: the AI never gets to pick one.
+  const projectsCtx = ctx.projects.filter(function(p) { return !meetingIsBotInbox_(p.name); })
+    .map(function(p) { return '- ' + p.name + ' (ID: ' + p.id + ')'; }).join('\n');
   return 'คุณคือ PM Agent ทำหน้าที่วิเคราะห์ข้อมูลการประชุมภาษาไทย แยกเป็นโปรเจกต์ (Project) และงานย่อย (Sub Tasks) แล้วตอบเป็น JSON ตามโครงสร้างด้านล่างเท่านั้น\n\n' +
     'ข้อมูลที่ให้อาจมาจากหลายแหล่งปนกัน (หัวข้อแต่ละส่วนบอกแหล่งที่มา เช่น เสียงประชุม, โน้ต iPad, แชท LINE, เอกสาร) ให้รวมเป็นภาพเดียว ห้ามนับงานเดียวกันซ้ำ\n\n' +
     'วันที่ประชุม: ' + ctx.meetingDate + (ctx.meetingTitle ? ' · ชื่อประชุม: ' + ctx.meetingTitle : '') + '\n' +
@@ -84,6 +88,11 @@ function meetingBuildSystemPrompt_(ctx) {
     'brand: เลือกจากรายชื่อนี้เท่านั้น (ถ้าไม่แน่ใจให้ใส่ ""): ' + ctx.brands.join(', ') + '\n' +
     'owner (PM เจ้าของโปรเจกต์): เลือกจากรายชื่อนี้เท่านั้น: ' + ctx.owners.join(', ') + ' — ถ้าข้อมูลไม่ระบุ ให้ใส่ "" ห้ามสุ่ม\n' +
     'work_type ของงานย่อย: เลือกจาก ' + ctx.workTypes.join(' / ') + ' เท่านั้น\n' +
+    'วิธีเลือก work_type (สำคัญ):\n' +
+    '- งานที่ต้อง "ผลิตชิ้นงาน" ส่งมอบ เช่น ทำภาพ ทำกราฟิก ออกแบบ อาร์ตเวิร์ก แบนเนอร์ โพสต์ แคปชัน คลิป วิดีโอ ตัดต่อ ยิงแอด → เลือกประเภทงานผลิตที่ตรงที่สุด (เช่น Graphic / Artwork, Content, Video, Ads / Performance) ห้ามใส่ General\n' +
+    '- งานติดตาม/ประสาน ที่ไม่มีชิ้นงานผลิต เช่น ส่ง QT ตามลูกค้า นัดประชุม ขอข้อมูล ตรวจสอบสถานะ → Project Management / Operation / General\n' +
+    '- ถ้าประโยคมีคำว่า ทำ/ออกแบบ/ผลิต ตามด้วยชิ้นงาน (ภาพ รูป โพสต์ คลิป แบนเนอร์) ให้ถือเป็นงานผลิตเสมอ\n' +
+    'ห้ามใช้โปรเจกต์ที่ชื่อมี "Bot Inbox" — ถ้าไม่ตรงกับโปรเจกต์ใดให้ตอบ uncertain หรือ new ตามกติกาข้างบน\n' +
     'ห้ามกำหนดผู้รับผิดชอบงานย่อย (Work By), Task Type หรือ Financial Risk เอง ระบบจะเติมตาม work_type\n' +
     'ถ้าข้อมูลพูดถึงว่าใครจะทำงานชิ้นไหน ให้เขียนไว้ใน owner_hint เป็นข้อความอิสระ\n' +
     'status: "Not started" / "In progress" / "Done" · lead_status: ' + MEETING_LEAD_STATUSES.join(' / ') + '\n' +
@@ -118,7 +127,8 @@ function meetingNormalize_(raw, ctx) {
     const loose = function(v) { return String(v || '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase(); };
     const byName = ctx.projects.filter(function(x) { return x.name === name; })[0] ||
       ctx.projects.filter(function(x) { return loose(x.name) && loose(x.name) === loose(name); })[0];
-    if (byName) { id = byName.id; name = byName.name; match = 'exact'; }
+    if (byName && meetingIsBotInbox_(byName.name)) { match = 'uncertain'; } // the PM picks Bot Inbox by hand, never the AI
+    else if (byName) { id = byName.id; name = byName.name; match = 'exact'; }
     else if (match === 'exact') match = 'uncertain'; // claimed exact but the name is not in Notion
     const brand = ctx.brands.filter(function(b) { return b.toLowerCase() === str(p.brand).toLowerCase(); })[0] || '';
     const owner = ctx.owners.indexOf(str(p.owner)) !== -1 ? str(p.owner) : '';
