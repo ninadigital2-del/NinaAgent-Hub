@@ -460,7 +460,7 @@ test('quota: reads the Project\'s QT lines and the formula values (Retainer = th
   assert.deepStrictEqual(Array.from(r.scopeItemIds), [L1, L2]);
   const a = r.lines[0], b = r.lines[1];
   assert.strictEqual(JSON.stringify([a.itemType, a.qtNo, a.lineNo, a.monthTarget, a.monthPlanned, a.totalUsed]), JSON.stringify(['Retainer', 'QT2026120007', '1', 10, 8, null]));
-  assert.strictEqual(JSON.stringify([b.itemType, b.totalTarget, b.totalUsed, b.projectCount]), JSON.stringify(['Deliverable', 6, 2, 2]));
+  assert.strictEqual(JSON.stringify([b.itemType, b.totalTarget, b.totalUsed, b.projectCount]), JSON.stringify(['Deliverable', 6, 4, 2]));
   // formula values via the page-property endpoint (a page object can be wrong past 25 relations)
   assert.ok(calls.some(c => /pages\/2{8}-.*\/properties\/mp$/.test(c.url)));
 });
