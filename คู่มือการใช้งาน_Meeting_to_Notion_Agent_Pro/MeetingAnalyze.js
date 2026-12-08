@@ -32,14 +32,14 @@ function meetingValidDate_(s) {
 }
 
 /** Everything the page needs from Notion before it can analyze or let the PM pick. */
-function meetingBootstrap() {
+function meetingBootstrap_() {
   try {
     meetingNotionKey_();
-    const projects = getNotionProjects();
+    const projects = getNotionProjects_();
     if (!projects.length) return { ok: false, error: 'ดึงรายชื่อ Project จาก Notion ไม่สำเร็จ (ได้ 0 รายการ) — ตรวจ NOTION_API_KEY และสิทธิ์ของ integration' };
-    const brands = getNotionBrands();
+    const brands = getNotionBrands_();
     if (!brands.ok) return { ok: false, error: 'ดึงรายชื่อ Brand จาก Notion ไม่สำเร็จ' };
-    const owners = getProjectOwnerOptions();
+    const owners = getProjectOwnerOptions_();
     if (!owners.length) return { ok: false, error: 'ไม่พบ PM ที่ Active ใน GEM Team Member' };
     return {
       ok: true,
@@ -47,7 +47,7 @@ function meetingBootstrap() {
       projects: projects,
       brands: brands.brands.map(function(b) { return { id: b.id, name: b.name }; }),
       owners: owners,
-      serviceTypes: getServiceTypeOptions(),
+      serviceTypes: getServiceTypeOptions_(),
       workTypes: Object.keys(WORK_TYPE_DEFAULTS_),
     };
   } catch (err) {
@@ -56,9 +56,9 @@ function meetingBootstrap() {
 }
 
 /** Contacts + open Scope Items for a Brand, for the "new project" fields. */
-function meetingBrandOptions(brandId) {
+function meetingBrandOptions_(brandId) {
   try {
-    return { ok: true, contacts: getContactsForBrand(brandId), scopeItems: getScopeItemsForBrand(brandId) };
+    return { ok: true, contacts: getContactsForBrand_(brandId), scopeItems: getScopeItemsForBrand_(brandId) };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   }
@@ -135,7 +135,7 @@ function meetingNormalize_(raw, ctx) {
 }
 
 /** Step [3]. input = { text, meetingDate, title }. */
-function meetingAnalyze(input) {
+function meetingAnalyze_(input) {
   try {
     input = input || {};
     const text = String(input.text || '').trim();
@@ -143,7 +143,7 @@ function meetingAnalyze(input) {
     if (text.length > MEETING_MAX_TEXT_CHARS) return { ok: false, error: 'ข้อความยาวเกินไป (' + text.length + ' ตัวอักษร) กรุณาตัดบางส่วนออก' };
     const meetingDate = meetingValidDate_(input.meetingDate) || meetingToday_();
 
-    const boot = meetingBootstrap();
+    const boot = meetingBootstrap_();
     if (!boot.ok) return boot;
     const ctx = {
       projects: boot.projects, brands: boot.brands.map(function(b) { return b.name; }),
@@ -181,9 +181,14 @@ function meetingSaveTranscript_(title, meetingDate, text) {
  * Step [5]. payload = array of projects as the page shows them:
  *   { project_id, project_name, brand, owner, serviceTypeId, contactIds[], scopeItemIds[],
  *     deadline, lead_status, _projSyncId, sub_tasks:[{ name, work_type, due_date, status, notion_page_id, _syncId }] }
- * A project without project_id is created with the Capacity Board's createNotionProject().
+ * A project without project_id is created with the Capacity Board's createNotionProject_().
  */
-function meetingCreate(payload) {
+// "Created By (Hub)" = who pressed create (GEM Team Member relation). The
+// Notion "Created by" column is always the integration bot.
+const MEETING_CREATED_BY_PROP = 'Created By (Hub)';
+
+function meetingCreate_(payload, createdById) {
+  const creator = /^[0-9a-f-]{32,36}$/i.test(String(createdById || '')) ? String(createdById) : '';
   const result = { success: true, count: 0, errors: [], warnings: [], successfulSyncIds: [], updatedProjects: {}, taskIds: {} };
   try {
     if (typeof payload === 'string') payload = JSON.parse(payload);
@@ -194,19 +199,19 @@ function meetingCreate(payload) {
       let projectId = proj.project_id || '';
       if (!projectId) {
         if (!proj.owner) { result.errors.push('โปรเจกต์ [' + proj.project_name + ']: ยังไม่ได้เลือก PM Owner'); return; }
-        const created = createNotionProject(proj.project_name || 'Untitled Project', proj.brand, proj.owner,
+        const created = createNotionProject_(proj.project_name || 'Untitled Project', proj.brand, proj.owner,
           proj.scopeItemIds || [], proj.serviceTypeId || '', proj.contactIds || [], key);
         if (!created.ok) { result.errors.push('โปรเจกต์ [' + proj.project_name + ']: ' + created.error); return; }
         projectId = created.id;
         if (proj._projSyncId) result.updatedProjects[proj._projSyncId] = projectId;
-        if (proj.brand && !(getNotionBrands().brands || []).some(function(b) { return b.name === proj.brand; })) {
+        if (proj.brand && !(getNotionBrands_().brands || []).some(function(b) { return b.name === proj.brand; })) {
           result.warnings.push('ไม่พบ Brand "' + proj.brand + '" ใน Notion — Project ถูกสร้างโดยไม่ผูก Brand');
         }
         const extra = {};
         if (proj.deadline) extra['Deadline'] = { date: { start: proj.deadline } };
         if (proj.lead_status && proj.lead_status !== '-') extra['Lead Status'] = { status: { name: proj.lead_status } };
         if (Object.keys(extra).length) {
-          const r = notionFetch('pages/' + projectId, 'PATCH', { properties: extra }, key);
+          const r = notionFetch_('pages/' + projectId, 'PATCH', { properties: extra }, key);
           if (!r || r.object === 'error') result.warnings.push('ตั้ง Deadline/Lead Status ของ [' + proj.project_name + '] ไม่สำเร็จ: ' + ((r && r.message) || 'Notion API error'));
         }
         Utilities.sleep(300);
@@ -222,9 +227,18 @@ function meetingCreate(payload) {
         if (sub.due_date) properties['Due Date'] = { date: { start: sub.due_date } };
         applyWorkTypeDefaults_(properties, sub.work_type, projectId, key);
 
-        const res = sub.notion_page_id
-          ? notionFetch('pages/' + sub.notion_page_id, 'PATCH', { properties: properties }, key)
-          : notionFetch('pages', 'POST', { parent: { database_id: '2e69dccd181d81df8919fbacf921c7d5' }, properties: properties }, key);
+        let res;
+        if (sub.notion_page_id) {
+          res = notionFetch_('pages/' + sub.notion_page_id, 'PATCH', { properties: properties }, key);
+        } else {
+          if (creator) properties[MEETING_CREATED_BY_PROP] = { relation: [{ id: creator }] };
+          res = notionFetch_('pages', 'POST', { parent: { database_id: '2e69dccd181d81df8919fbacf921c7d5' }, properties: properties }, key);
+          // The column was renamed/removed: never fail the task for it.
+          if (creator && (!res || res.object === 'error')) {
+            delete properties[MEETING_CREATED_BY_PROP];
+            res = notionFetch_('pages', 'POST', { parent: { database_id: '2e69dccd181d81df8919fbacf921c7d5' }, properties: properties }, key);
+          }
+        }
         if (!res || res.object === 'error') {
           result.errors.push(sub.name + ': ' + ((res && res.message) || 'Notion API error'));
         } else {

@@ -1,7 +1,7 @@
 # Content Planner — Backend Setup (Phase 2)
 
 Google Apps Script backend for the Content Planner. Do these steps from the
-`nina.digital2@gmail.com` account (the agreed owner account).
+company owner account (the agreed owner account; ask the COO which one).
 
 ## 1. Create the Apps Script project
 
@@ -101,7 +101,7 @@ already created before the Thai description text was added, run
 
 Each PM subscribes once (for anyone NOT in `OWNER_EMAIL_MAP` below — see
 guest-invite instead for the PMs who are):
-1. Ask the owner account (`nina.digital2@gmail.com`) to share the calendar:
+1. Ask the company owner account to share the calendar:
    Google Calendar → find "NinaAgent Hub - Content Planner" under "My
    calendars" → ⋮ → Settings and sharing → "Share with specific people" →
    add each PM's Google account (View permission is enough).
@@ -279,6 +279,28 @@ always succeeds regardless. An item made directly in Content Planner (no
 Content Planner's own sheet, same as before.
 
 No Script Property to configure — reuses `NOTION_TOKEN` from step 3.
+
+## 11. Team login + tasks from GEM Task Hub
+
+The team side of the planner now uses the **GEM Task Hub login**. Same site, so logging in once in Task Hub covers both pages. The backend checks every team request with Task Hub (`whoami`) and caches a valid check for 5 minutes. For now only the Task Hub pilot list can use the team side. Client links (§8) are unchanged and need no login.
+
+The "งานค้าง" panel now shows tasks from Task Hub; Task Hub is the single source:
+- **Team view:** every task of the brand.
+- **Client link:** only tasks ticked **"ให้ลูกค้าเห็น"** in Task Hub, with subject, status and due date only. Clients can't tick them off.
+- **"+ เพิ่ม":** opens the Task Hub new-task form with the brand already picked.
+- **Old follow-ups:** open ones still show to the team under "รายการเดิม" with a "ย้ายไป Task Hub →" button. Tick one off once it has been moved.
+
+One-time setup (in order):
+1. Re-paste and deploy GEM Task Hub first (it needs `brandTasks` / `whoami`).
+2. In this project, set Script Property `TASK_HUB_API_URL` to the Task Hub `/exec` URL.
+3. Run `setupTaskHubLink()`. It creates this project's Task Hub key, stores it as `TASK_HUB_AGENT_KEY`, and logs **only its SHA-256 hash**.
+4. In the Task Hub editor, run `registerContentPlannerKeyHash('<member id of the owner>', '<hash>')`. The key itself never leaves this project.
+5. Run `setupCapacityBoardKey()`. In the Capacity Board project, create Script Property `CONTENT_PLANNER_SERVICE_KEY` and paste the value of `PLANNER_SERVICE_KEY` from this project into it. Copy it between the two Script Properties pages directly, never through chat or email. The Capacity Board's `bulkCreate` uses this key instead of a login.
+6. Deploy this project (Manage deployments → Edit → New version), then re-paste and deploy the Capacity Board.
+
+Error codes the page may show: `AUTH_REQUIRED` (not logged in), `AUTH_INVALID` (login expired or not on the pilot list), `AUTH_NOT_CONFIGURED` (`TASK_HUB_API_URL` missing), `AUTH_UNAVAILABLE` (Task Hub unreachable; try again), `TASKS_NOT_CONFIGURED` (step 3–4 not done).
+
+Note: the old open admin `GET ?action=list|owners|brands|followups` now answers `AUTH_REQUIRED`. Anything that read it without a login must switch to POST with a session.
 
 ## Notes
 

@@ -1,0 +1,20 @@
+# Files published to GitHub Pages (the Hub website).
+# The repo is public, but ONLY these files go on the website. Docs, Apps Script
+# source, mockups and data never do. A new page or asset must be added here on
+# purpose; scripts/check-site-files.mjs fails the deploy if a published page
+# links to a local file that is missing from this list.
+.nojekyll
+index.html
+app.js
+hub-auth.js
+style.css
+task-hub.html
+task-hub.css
+task-hub.js
+user-admin.html
+user-admin.css
+user-admin.js
+content-planner.html
+content-planner-manual.html
+content-performance.html
+content-creator.html

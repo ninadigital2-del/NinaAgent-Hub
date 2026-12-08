@@ -1,0 +1,1041 @@
+// GEM Task Hub — frontend (no framework). Talks only to the Task Hub API.
+// Rules: render with textContent only; credentials in POST body only;
+// never show "saved" until the API returns ok with a Task ID.
+(function () {
+  'use strict';
+
+  // Fill in after deploying each GAS web app (see GEM_Task_Hub_API/SETUP.md).
+  var API_URLS = {
+    staging: '',
+    production: 'https://script.google.com/macros/s/AKfycbyOMGwYwEv8q91yG2ElQCjbr0P0725h65IejsmT98v-xLXEr7asBi6mK7_i8BGIqVnr/exec'
+  };
+  var ENV = new URLSearchParams(location.search).get('env') === 'staging' ? 'staging' : 'production';
+  var API_URL = API_URLS[ENV];
+  // Test-only override, honoured on localhost ONLY. Never in production:
+  // pointing the page at another API would hand it Google sign-in tokens.
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    API_URL = new URLSearchParams(location.search).get('api') || API_URL;
+  }
+
+  var FLAG_LABELS = {
+    overdue: 'เลยกำหนด', dueToday: 'ครบวันนี้', followUpDue: 'ถึงวันติดตาม', stale: 'ไม่มีความคืบหน้า',
+    unassigned: 'ยังไม่มีเจ้าของ', staleInbox: 'Inbox ค้าง', acknowledgementPending: 'รอรับทราบ',
+    unacknowledged: 'ยังไม่รับทราบเกินกำหนด', missingNextAction: 'ไม่มี Next Action', missingFollowUp: 'Waiting ไม่ครบ',
+    invalidClosure: 'ปิดงานไม่มีผลลัพธ์', editedOutsideHub: 'ถูกแก้ใน Notion', possibleDuplicate: 'อาจซ้ำ'
+  };
+  var HOT_FLAGS = ['overdue', 'unacknowledged', 'staleInbox', 'invalidClosure', 'missingFollowUp'];
+  var CARDS = [
+    ['open', 'งานเปิดอยู่', ''], ['overdue', 'เลยกำหนด', 'alert'], ['dueToday', 'ครบวันนี้', 'warn'],
+    ['waiting', 'รออยู่', ''], ['followUpDue', 'ถึงวันติดตาม', 'warn'], ['stale', 'ไม่มีความคืบหน้า', 'warn'],
+    ['inbox', 'Inbox', ''], ['staleInbox', 'Inbox ค้าง', 'alert'], ['unassigned', 'ยังไม่มีเจ้าของ', 'warn'],
+    ['acknowledgementPending', 'รอรับทราบ', 'warn'], ['unacknowledged', 'ไม่รับทราบเกินกำหนด', 'alert'],
+    ['missingNextAction', 'ไม่มี Next Action', 'warn'], ['missingFollowUp', 'Waiting ไม่ครบ', 'alert'],
+    ['invalidClosure', 'ปิดไม่มีผลลัพธ์', 'alert'], ['editedOutsideHub', 'แก้ใน Notion', 'warn']
+  ];
+  // Attention → Responsibility → Delegation → Organization → History. Filters per view unchanged.
+  var TABS = [['attention', 'ต้องจัดการ'], ['my', 'งานของฉัน'], ['delegated', 'ที่ฉันมอบหมาย'], ['inbox', 'Inbox'],
+    ['waiting', 'รอติดตาม'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
+  var STATUSES = ['Inbox', 'Open', 'In Progress', 'Waiting', 'Done', 'Cancelled'];
+  var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
+  var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
+
+  var INSIGHTS_TAB = ['insights', '📊 ภาพรวมทีม'];
+  var DOW = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+  // xf = extra list filters set by clicking a day or a number in ภาพรวมทีม (xfLabel says what they are).
+  var state = { me: null, view: 'my', card: null, xf: null, xfLabel: '', members: [], board: null, current: null, insights: null };
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- small DOM helpers (textContent only) ----------
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'class') n.className = attrs[k];
+      else if (k === 'text') n.textContent = attrs[k];
+      else if (k.indexOf('on') === 0) n.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== undefined && attrs[k] !== null && attrs[k] !== false) n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c !== null && c !== undefined) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+  function opt(value, label) { return el('option', { value: value, text: label }); }
+
+  function toast(msg, isErr, action) {
+    var t = clear($('toast'));
+    t.className = 'toast' + (isErr ? ' err' : '');
+    t.appendChild(el('span', { text: msg }));
+    if (action) t.appendChild(el('button', { class: 'btn', text: action.label, onclick: function () { t.hidden = true; action.fn(); } }));
+    t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.hidden = true; }, action ? 12000 : 5000);
+  }
+
+  function fmtDate(v) {
+    if (!v) return '—';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    var d = new Date(v);
+    return isNaN(d) ? v : d.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = new Uint8Array(16); crypto.getRandomValues(b);
+    return Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('');
+  }
+
+  // ---------- session ----------
+  // The login (session + me) is kept in localStorage so every tab — and the
+  // Content Planner on the same site — shares it until it expires on the
+  // server (4 h idle / 12 h max) or someone signs out. Everything else stays
+  // per tab in sessionStorage.
+  var SHARED_KEYS = ['session', 'me'];
+  function bucket(k) {
+    try { return SHARED_KEYS.indexOf(k) !== -1 ? localStorage : sessionStorage; } catch (e) { return null; }
+  }
+  var store = {
+    get: function (k) { try { return JSON.parse(bucket(k).getItem('th_' + k)); } catch (e) { return null; } },
+    set: function (k, v) { try { bucket(k).setItem('th_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
+    del: function (k) { try { bucket(k).removeItem('th_' + k); } catch (e) { /* ignore */ } }
+  };
+
+  // ---------- API ----------
+  // Every request moves the top progress bar, so users always see that
+  // something is happening (UI rule: any press must show activity).
+  var inflight = 0;
+  function netBusy(delta) {
+    inflight = Math.max(0, inflight + delta);
+    var bar = $('netbar');
+    if (bar) bar.classList.toggle('on', inflight > 0);
+    document.body.setAttribute('aria-busy', inflight > 0 ? 'true' : 'false');
+  }
+
+  // Button feedback: spinner + label + disabled until done. Returns restore().
+  function busy(btn, label) {
+    if (!btn) return function () {};
+    var orig = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add('is-busy');
+    if (label) btn.textContent = label;
+    return function () { btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = orig; };
+  }
+
+  // opts.quiet: background check — no top bar (it would flash every minute).
+  function api(action, data, extra, opts) {
+    var quiet = !!(opts && opts.quiet);
+    if (!quiet) netBusy(1);
+    var body = Object.assign({ action: action, data: data || {} }, extra || {});
+    var s = store.get('session');
+    if (s && action !== 'login' && action !== 'loginStart') body.session = s;
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 45000);
+    return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body),
+      signal: ctrl ? ctrl.signal : undefined, credentials: 'omit', redirect: 'follow' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อไม่ได้ — ยังไม่แน่ใจว่าบันทึกหรือยัง', retryable: true } }; })
+      .then(function (res) {
+        clearTimeout(timer);
+        if (!quiet) netBusy(-1);
+        if (!res.ok && res.error && res.error.code === 'UNAUTHENTICATED' && action !== 'login') { signedOut(res.error.message); }
+        return res;
+      });
+  }
+
+  // ---------- writes with recovery queue ----------
+  function pendingList() { return store.get('pending') || []; }
+  function savePending(list) { store.set('pending', list); renderPending(); }
+
+  function write(action, data, label) {
+    var item = { requestId: uuid(), action: action, data: data, label: label, at: Date.now() };
+    savePending(pendingList().concat([item]));
+    return send(item);
+  }
+
+  function send(item) {
+    return api(item.action, item.data, { requestId: item.requestId }).then(function (res) {
+      if (res.ok || (res.error && !res.error.retryable)) savePending(pendingList().filter(function (p) { return p.requestId !== item.requestId; }));
+      if (res.ok) {
+        var w = res.warnings || [];
+        if (w.some(function (x) { return x.indexOf('POSSIBLE_DUPLICATE') === 0; })) toast('บันทึกแล้ว ' + res.data.task.taskId + ' — มีงานชื่อคล้ายกันอยู่ ' + w.filter(function (x) { return x.indexOf('POSSIBLE_DUPLICATE') === 0; }).map(function (x) { return x.split(':')[1]; }).join(', '));
+        else if (w.indexOf('NOTE_NOT_COUNTED_AS_PROGRESS') !== -1) toast('บันทึกแล้ว — note นี้ซ้ำหรือสั้นเกินไป จึงไม่นับเป็นความคืบหน้า');
+        else toast('บันทึกแล้ว ' + (res.data.task && res.data.task.taskId || ''));
+      } else if (res.error.retryable) {
+        toast(res.error.message, true, { label: 'ลองใหม่', fn: function () { send(item).then(afterWrite); } });
+      } else {
+        toast(res.error.message, true);
+      }
+      return res;
+    });
+  }
+
+  function renderPending() {
+    var list = pendingList();
+    var bar = clear($('pendingBar'));
+    bar.hidden = !list.length || !state.me;
+    if (!list.length) return;
+    bar.appendChild(el('strong', { text: 'มี ' + list.length + ' รายการรอยืนยันการบันทึก:' }));
+    list.forEach(function (p) {
+      bar.appendChild(el('span', { text: p.label }));
+      bar.appendChild(el('button', { class: 'btn', text: 'ลองใหม่', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังลอง...'); send(p).then(function (r) { done(); afterWrite(r); }); } }));
+      bar.appendChild(el('button', { class: 'btn btn-ghost', text: 'ทิ้ง', onclick: function () {
+        if (confirm('ทิ้งรายการนี้? ถ้าระบบบันทึกไปแล้ว งานจะยังอยู่ใน Task Hub')) savePending(pendingList().filter(function (x) { return x.requestId !== p.requestId; }));
+      } }));
+    });
+  }
+
+  // After refresh: ask the server what happened to each pending write.
+  function reconcilePending() {
+    var list = pendingList();
+    return Promise.all(list.map(function (p) {
+      return api('getRequestStatus', { requestId: p.requestId, action: p.action }).then(function (r) {
+        if (r.ok && r.data.state === 'SUCCEEDED') {
+          savePending(pendingList().filter(function (x) { return x.requestId !== p.requestId; }));
+          toast('ยืนยันแล้ว: ' + p.label + (r.data.taskId ? ' (' + r.data.taskId + ')' : ''));
+        }
+      });
+    })).then(renderPending);
+  }
+
+  function afterWrite(res) {
+    if (res && res.ok) { loadBoard(); loadList(); if (state.current && res.data.task) openTask(res.data.task.taskId); }
+    return res;
+  }
+
+  // ---------- auth ----------
+  function showLogin(msg) {
+    $('mainView').hidden = true; $('userArea').hidden = true; $('loginView').hidden = false;
+    $('loginMsg').textContent = msg || '';
+    renderPending();
+    api('loginStart').then(function (r) {
+      if (!r.ok) { $('loginMsg').textContent = r.error.message; return; }
+      waitForGis(function () {
+        google.accounts.id.initialize({ client_id: r.data.clientId, nonce: r.data.nonce, callback: onCredential,
+          ux_mode: 'popup', auto_select: false, itp_support: true, use_fedcm_for_prompt: true });
+        google.accounts.id.renderButton(clear($('gsiButton')), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'th' });
+      });
+    });
+  }
+
+  function waitForGis(cb, tries) {
+    if (window.google && google.accounts && google.accounts.id) return cb();
+    if ((tries || 0) > 50) { $('loginMsg').textContent = 'โหลด Google Sign-In ไม่สำเร็จ'; return; }
+    setTimeout(function () { waitForGis(cb, (tries || 0) + 1); }, 200);
+  }
+
+  function onCredential(resp) {
+    $('loginMsg').textContent = '';
+    $('loginMsg').appendChild(el('span', { class: 'spinner' }));
+    $('loginMsg').appendChild(document.createTextNode(' กำลังเข้าสู่ระบบ...'));
+    api('login', { idToken: resp.credential }).then(function (r) {
+      if (!r.ok) { showLogin(r.error.message); return; }
+      store.set('session', r.data.session);
+      store.set('me', r.data.me);
+      start();
+    });
+  }
+
+  function signedOut(msg) {
+    $('logoutBtn').disabled = false; $('logoutBtn').classList.remove('is-busy'); $('logoutBtn').textContent = 'ออกจากระบบ';
+    store.del('session'); store.del('me'); store.del('view'); state.me = null;
+    showLogin(msg);
+  }
+
+  function logout() {
+    busy($('logoutBtn'), 'กำลังออก...');
+    api('logout').then(function () {
+      if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+      store.del('pending');
+      signedOut('ออกจากระบบแล้ว');
+    });
+  }
+
+  // ---------- board ----------
+  function loadBoard() {
+    return api('getBoard').then(function (r) {
+      $('boardError').hidden = true;
+      if (!r.ok) {
+        state.board = null;
+        clear($('cards'));
+        $('upcomingWrap').hidden = true;
+        state.boardAt = null; renderBoardTime();
+        $('boardError').textContent = 'โหลด Morning Board ไม่สำเร็จ: ' + r.error.message + ' (ไม่แสดงตัวเลขเก่า)';
+        $('boardError').hidden = false;
+        return;
+      }
+      state.board = r.data;
+      if (r.data.version) state.version = r.data.version;
+      state.boardAt = Date.parse(r.data.generatedAt) || Date.now();
+      renderBoardTime();
+      renderBanners(r.data.banners || []);
+      renderCards();
+      renderTabs();
+      loadMyNewCount();
+      renderUpcoming();
+    });
+  }
+
+  // Big cards = things to act on this morning. Context counts (open / waiting /
+  // inbox) sit on one small summary line above them.
+  var ACTION_CARDS = ['overdue', 'dueToday', 'followUpDue', 'stale'];
+  var TRIAGE_CARDS = ['staleInbox'];
+  var SUMMARY = [['open', 'เปิดอยู่'], ['waiting', 'รออยู่'], ['inbox', 'Inbox']];
+  function pickCard(key) { if (key === 'inbox' || key === 'staleInbox') markInboxSeen(); state.card = key; state.xf = null; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
+
+  function renderCards() {
+    var cards = clear($('cards'));
+    var sum = clear($('summaryLine'));
+    var data = state.board;
+    if (!data) return;
+    SUMMARY.forEach(function (x, i) {
+      if (x[0] === 'inbox' && !data.canTriage) return;
+      if (i) sum.appendChild(el('span', { class: 'sum-sep', text: '·' }));
+      sum.appendChild(el('button', { class: 'sum-item' + (state.card === x[0] ? ' active' : ''), type: 'button', onclick: function () { pickCard(x[0]); } },
+        [el('span', { text: x[1] + ' ' }), el('b', { text: String(data.cards[x[0]] || 0) }),
+          x[0] === 'inbox' && inboxBadge() ? el('span', { class: 'badge', title: 'งานใหม่ที่ยังไม่ได้เปิดดู', text: 'ใหม่ ' + inboxBadge() }) : null]));
+    });
+    // "No owner" outside Inbox only happens when an owner was removed in Notion: show it then.
+    var strayUnassigned = (data.cards.unassigned || 0) - (data.cards.inbox || 0);
+    CARDS.forEach(function (c) {
+      var key = c[0], n = data.cards[key] || 0;
+      if (key === 'open' || key === 'waiting' || key === 'inbox') return;
+      if (key === 'unassigned') n = Math.max(0, strayUnassigned);
+      var alwaysShow = ACTION_CARDS.indexOf(key) !== -1 || (data.canTriage && TRIAGE_CARDS.indexOf(key) !== -1);
+      if (!n && !alwaysShow) return;
+      cards.appendChild(el('button', { class: 'card ' + (n ? c[2] : 'zero') + (state.card === key ? ' active' : ''), type: 'button',
+        onclick: function () { pickCard(key); } },
+        [el('span', { class: 'n', text: String(n) }), el('span', { class: 'l', text: c[1] })]));
+    });
+    // Always one row, however many cards show; more than 8 → compact type.
+    cards.classList.toggle('many', cards.children.length > 8);
+    cardFade();
+  }
+
+  // Phone/tablet: the row scrolls sideways; a soft fade on the right says "more →".
+  function cardFade() {
+    var c = $('cards');
+    var more = c.scrollWidth - c.clientWidth - c.scrollLeft > 4;
+    c.classList.toggle('fade-right', more);
+  }
+
+  function loadBoardHighlight() {
+    $('clearCard').hidden = !state.card && !state.xf;
+    $('clearCard').textContent = state.xf && state.xfLabel ? 'ล้างตัวกรอง: ' + state.xfLabel : 'ล้างตัวกรองการ์ด';
+    renderCards();
+    renderUpcoming();
+  }
+
+  function renderBanners(list) {
+    var area = clear($('bannerArea'));
+    if (!list.length) return;
+    var box = el('div', { class: 'banner' }, [el('strong', { text: '⚠ สถานะระบบ (เห็นเฉพาะผู้ดูแล):' })]);
+    list.forEach(function (b) { box.appendChild(el('span', { text: b })); });
+    area.appendChild(box);
+  }
+
+  // "อัปเดต 08:42 (5 นาทีที่แล้ว)" — ticks every minute, orange after 30 minutes.
+  function renderBoardTime() {
+    var box = $('boardTime');
+    if (!state.boardAt) { box.textContent = ''; box.classList.remove('old'); return; }
+    var mins = Math.max(0, Math.floor((Date.now() - state.boardAt) / 60000));
+    var d = new Date(state.boardAt);
+    var hhmm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    box.textContent = 'อัปเดต ' + hhmm + ' (' + (mins ? mins + ' นาทีที่แล้ว' : 'เมื่อสักครู่') + ')';
+    box.classList.toggle('old', mins > 30);
+  }
+
+  // ---------- 7 days ahead ----------
+  function upcomingMode() {
+    var u = state.board && state.board.upcoming;
+    if (!u || !u.days[0].team) return 'mine';
+    try { return localStorage.getItem('th_upMode') === 'team' ? 'team' : 'mine'; } catch (e) { return state.upMode || 'mine'; }
+  }
+  function setUpcomingMode(m) {
+    state.upMode = m;
+    try { localStorage.setItem('th_upMode', m); } catch (e) { /* private mode: keep in memory */ }
+    if (state.xf && state.xf.onDate) pickDay(state.xf.onDate); else renderUpcoming();
+  }
+  function dayLabel(date) {
+    var d = new Date(date + 'T00:00:00Z');
+    return DOW[d.getUTCDay()] + ' ' + d.getUTCDate();
+  }
+
+  function renderUpcoming() {
+    var wrap = $('upcomingWrap'), u = state.board && state.board.upcoming;
+    wrap.hidden = !(u && u.days && u.days.length);   // old Apps Script: no strip, nothing breaks
+    if (wrap.hidden) return;
+    var mode = upcomingMode(), canTeam = !!u.days[0].team;
+    var tog = clear($('upToggle'));
+    tog.hidden = !canTeam;
+    if (canTeam) [['mine', 'ของฉัน'], ['team', 'ทั้งทีม']].forEach(function (x) {
+      tog.appendChild(el('button', { type: 'button', class: 'seg-btn' + (mode === x[0] ? ' on' : ''), 'aria-pressed': String(mode === x[0]), text: x[1],
+        onclick: function () { setUpcomingMode(x[0]); } }));
+    });
+    var strip = clear($('upStrip'));
+    u.days.forEach(function (d, i) {
+      var b = mode === 'team' ? d.team : d.mine;
+      var who = mode === 'team' && b.busiest && b.busiest.total >= u.threshold ? b.busiest : null;
+      var busy = mode === 'team' ? !!who : b.total >= u.threshold;
+      var dow = new Date(d.date + 'T00:00:00Z').getUTCDay();
+      var cls = 'day' + (i === 0 ? ' today' : '') + (dow === 0 || dow === 6 ? ' weekend' : '') + (busy ? ' busy' : '') +
+        (b.total ? '' : ' empty') + (state.xf && state.xf.onDate === d.date ? ' active' : '');
+      var tip = busy ? (who ? (who.name || 'มีคน') + ' ' + who.total + ' งาน' : 'คุณมี ' + b.total + ' งาน') : '';
+      strip.appendChild(el('button', { type: 'button', class: cls, title: tip, onclick: function () { pickDay(d.date); } }, [
+        el('span', { class: 'd', text: (i === 0 ? 'วันนี้ · ' : '') + dayLabel(d.date) }),
+        el('span', { class: 'n', text: String(b.total) }),
+        el('span', { class: 's', text: 'ครบ ' + b.due + ' · ติดตาม ' + b.followUp }),
+        busy ? el('span', { class: 'w', text: '⚠ ' + tip }) : null
+      ]));
+    });
+  }
+
+  function pickDay(date) {
+    var team = upcomingMode() === 'team';
+    state.card = null; state.view = team ? 'all' : 'my';
+    state.xf = { onDate: date }; state.xfLabel = dayLabel(date) + (team ? ' (ทั้งทีม)' : '');
+    renderTabs(); loadBoardHighlight(); loadList();
+  }
+
+  // ---------- ภาพรวมทีม (CEO/COO) ----------
+  // Every number jumps back to the task list with a matching filter.
+  function goList(o) {
+    state.view = o.view || 'all'; state.card = o.card || null;
+    state.xf = o.xf || null; state.xfLabel = o.label || '';
+    $('searchInput').value = ''; $('fStatus').value = ''; $('fPriority').value = '';
+    $('fOwner').value = o.ownerId || '';
+    renderTabs(); loadBoardHighlight(); loadList();
+    window.scrollTo(0, 0);
+  }
+
+  function loadInsights(fresh, btn) {
+    var box = clear($('insightsView'));
+    var done = busy(btn, 'กำลังโหลด...');
+    if (!btn) box.appendChild(el('p', { class: 'muted' }, [el('span', { class: 'spinner' }), ' กำลังโหลดภาพรวมทีม...']));
+    return api('getInsights', fresh ? { fresh: true } : {}).then(function (r) {
+      done();
+      if (state.view !== INSIGHTS_TAB[0]) return;
+      if (!r.ok) {   // never show old numbers
+        state.insights = null;
+        clear(box).appendChild(el('div', { class: 'error-box' }, [
+          el('span', { text: 'โหลดภาพรวมทีมไม่สำเร็จ: ' + r.error.message + ' ' }),
+          el('button', { class: 'btn', type: 'button', text: 'ลองใหม่', onclick: function (e) { loadInsights(true, e.currentTarget); } })]));
+        return;
+      }
+      state.insights = r.data;
+      renderInsights(r.data);
+    });
+  }
+
+  function num(v, o, cls) {
+    return el('button', { type: 'button', class: 'num' + (cls ? ' ' + cls : '') + (v ? '' : ' zero'), text: String(v), onclick: function () { goList(o); } });
+  }
+  function pctText(v) { return v === null || v === undefined ? '–' : v + '%'; }
+  function shortDate(d) { return Number(d.slice(8, 10)) + '/' + Number(d.slice(5, 7)); }
+
+  function bars(values, weeks, fmt) {
+    var max = Math.max.apply(null, values.map(function (v) { return v || 0; }).concat([1]));
+    return el('div', { class: 'bars' }, values.map(function (v, i) {
+      return el('div', { class: 'bar-col' + (i === values.length - 1 ? ' now' : '') }, [
+        el('span', { class: 'bv', text: v === null ? '–' : fmt(v) }),
+        el('div', { class: 'bar-track' }, [el('div', { class: 'bar', style: 'height:' + (v === null ? 0 : Math.max(4, Math.round(v / max * 100))) + '%' })]),
+        el('span', { class: 'bl', text: i === values.length - 1 ? 'สัปดาห์นี้' : shortDate(weeks[i]) })]);
+    }));
+  }
+
+  function tile(title, big, bigCls, sub, kids, onclick) {
+    return el('div', { class: 'tile' }, [
+      el('h4', { text: title }),
+      el('button', { type: 'button', class: 'tile-big ' + (bigCls || ''), text: big, onclick: onclick }),
+      sub ? el('p', { class: 'muted', text: sub }) : null].concat(kids || []));
+  }
+
+  function renderInsights(o) {
+    var box = clear($('insightsView'));
+    var sc = o.scorecard, w = o.weeks, ot = sc.onTime[3], ack = sc.ackHours[3], hy = sc.hygiene;
+    var refresh = el('button', { class: 'btn btn-refresh', type: 'button', onclick: function (e) { loadInsights(true, e.currentTarget); } },
+      [el('span', { class: 'ico', 'aria-hidden': 'true', text: '⟳' }), ' รีเฟรช']);
+    box.appendChild(el('div', { class: 'section-head' }, [el('h2', { text: 'ภาพรวมทีม' }), refresh,
+      el('span', { class: 'board-time', text: 'ข้อมูล ณ ' + fmtDate(o.generatedAt) })]));
+    box.appendChild(el('p', { class: 'muted ins-note', text: 'ใช้วัดระบบและกระจายงาน ไม่ใช่จัดอันดับคน · สัปดาห์เริ่มวันจันทร์' }));
+
+    // 1) keeping promises
+    box.appendChild(el('h3', { text: 'ทีมรักษาคำสัญญาได้ดีแค่ไหน' }));
+    var onTimeVals = sc.onTime.map(function (x) { return x.pct; });
+    var ackVals = sc.ackHours.map(function (x) { return x.hours; });
+    var hyRow = function (label, v, card) {
+      return el('button', { type: 'button', class: 'hy-row', onclick: function () { goList({ card: card }); } },
+        [el('span', { text: label }), el('b', { class: v !== null && v < 80 ? 'warn' : '', text: pctText(v) })]);
+    };
+    box.appendChild(el('div', { class: 'tiles' }, [
+      tile('ปิดงานตรงเวลา', pctText(ot.pct), ot.pct !== null && ot.pct < 80 ? 'warn' : 'good',
+        ot.total ? ot.onTime + ' จาก ' + ot.total + ' งานที่มี Due Date (สัปดาห์นี้)' : 'สัปดาห์นี้ยังไม่มีงานที่มี Due Date ปิด',
+        [bars(onTimeVals, w, function (v) { return v + '%'; })], function () { goList({ view: 'completed' }); }),
+      tile('เวลาเฉลี่ยจนกดรับทราบ', ack.hours === null ? '–' : ack.hours + ' ชม.', ack.hours !== null && ack.hours > 24 ? 'warn' : '',
+        ack.n ? 'จาก ' + ack.n + ' งานที่มอบให้คนอื่น (สัปดาห์นี้)' : 'สัปดาห์นี้ยังไม่มีงานที่ถูกรับทราบ',
+        [bars(ackVals, w, function (v) { return v + 'ช'; })], function () { goList({ card: 'acknowledgementPending' }); }),
+      tile('งานข้อมูลครบ', pctText(hy.overall), hy.overall !== null && hy.overall < 80 ? 'warn' : 'good', 'ค่าเฉลี่ยของ 4 ข้อ', [
+        el('div', { class: 'hy' }, [hyRow('มีเจ้าของ', hy.owner, 'unassigned'), hyRow('มี Next Action', hy.nextAction, 'missingNextAction'),
+          hyRow('Waiting มีวันติดตาม', hy.followUp, 'missingFollowUp'), hyRow('ปิดพร้อมผลลัพธ์ (28 วัน)', hy.outcome, 'invalidClosure')])],
+        function () { goList({ view: 'attention' }); }),
+      tile('เลยกำหนดแต่ไม่มีคนขยับ', String(sc.overdueNoAttention), sc.overdueNoAttention ? 'bad' : 'good',
+        'ไม่มีความคืบหน้าเกิน 2 วันทำการ · เป้าหมาย 0', null, function () { goList({ card: 'overdue' }); })
+    ]));
+
+    // 2) workload per person
+    box.appendChild(el('h3', { text: 'ภาระงานรายคน' }));
+    var maxOpen = Math.max.apply(null, o.people.map(function (r) { return r.open; }).concat([1]));
+    var today = state.board && state.board.upcoming ? state.board.upcoming.days[0].date : null;
+    var in7 = state.board && state.board.upcoming ? state.board.upcoming.days[6].date : null;
+    var ptbl = el('table', { class: 'table ins-table' });
+    ptbl.appendChild(el('thead', {}, [el('tr', {}, ['คน', 'งานเปิด', 'ครบใน 7 วัน', 'เลยกำหนด', 'รอรับทราบ', 'ไม่คืบหน้า', 'ปิดตรงเวลา (4 สัปดาห์)']
+      .map(function (h) { return el('th', { text: h }); }))]));
+    var pb = el('tbody');
+    o.people.forEach(function (r) {
+      var who = { ownerId: r.memberId };
+      pb.appendChild(el('tr', { class: r.busy ? 'busy' : '' }, [
+        el('td', {}, [el('div', { class: 'who' }, [el('span', { text: r.name }),
+          el('span', { class: 'load', title: r.busy ? 'มีวันที่งาน ' + r.busiestDay + ' ชิ้นใน 7 วันข้างหน้า' : '' },
+            [el('i', { style: 'width:' + Math.round(r.open / maxOpen * 100) + '%' })]),
+          r.busy ? el('span', { class: 'busy-tag', text: '⚠ วันละ ' + r.busiestDay + ' งาน' }) : null])]),
+        el('td', {}, [num(r.open, Object.assign({ card: 'open', label: r.name + ' · งานเปิด' }, who))]),
+        el('td', {}, [num(r.dueIn7, Object.assign({ card: 'open', xf: today ? { dueFrom: today, dueBefore: in7 } : null, label: r.name + ' · ครบใน 7 วัน' }, who))]),
+        el('td', {}, [num(r.overdue, Object.assign({ card: 'overdue' }, who), r.overdue ? 'hot' : '')]),
+        el('td', {}, [num(r.ackPending, Object.assign({ card: 'acknowledgementPending' }, who), r.ackPending ? 'warn' : '')]),
+        el('td', {}, [num(r.stale, Object.assign({ card: 'stale' }, who), r.stale ? 'warn' : '')]),
+        el('td', {}, [el('button', { type: 'button', class: 'num', text: pctText(r.onTime4w), onclick: function () { goList(Object.assign({ view: 'completed' }, who)); } })])
+      ]));
+    });
+    ptbl.appendChild(pb);
+    box.appendChild(el('div', { class: 'table-scroll' }, [ptbl]));
+    box.appendChild(el('p', { class: 'muted', text: 'แถบหลังชื่อ = งานเปิดเทียบคนที่มากที่สุด · สีแดง = มีวันที่งาน ≥ 3 ชิ้นใน 7 วันข้างหน้า' }));
+
+    // 3) clients to watch
+    box.appendChild(el('h3', { text: 'ลูกค้าที่ต้องจับตา' }));
+    if (!o.brands.length) {
+      box.appendChild(el('p', { class: 'muted ok-line', text: '✓ ไม่มีลูกค้าที่มีความเสี่ยงตอนนี้' }));
+    } else {
+      var btbl = el('table', { class: 'table ins-table' });
+      btbl.appendChild(el('thead', {}, [el('tr', {}, ['Brand', 'ความเสี่ยง', 'งานเปิด', 'เลยกำหนด', 'ถึงวันติดตาม', 'ครบใน 7 วัน', 'ค้างนานสุด']
+        .map(function (h) { return el('th', { text: h }); }))]));
+      var bb = el('tbody');
+      o.brands.forEach(function (b) {
+        var nm = b.name || 'Brand';
+        var xf = function (extra) { return Object.assign({ brandId: b.brandId }, extra || {}); };
+        bb.appendChild(el('tr', {}, [
+          el('td', { text: nm }),
+          el('td', {}, [el('span', { class: 'risk ' + b.risk, text: b.risk === 'high' ? 'สูง' : 'กลาง' })]),
+          el('td', {}, [num(b.open, { card: 'open', xf: xf(), label: nm })]),
+          el('td', {}, [num(b.overdue, { card: 'overdue', xf: xf(), label: nm }, b.overdue ? 'hot' : '')]),
+          el('td', {}, [num(b.followUpDue, { card: 'followUpDue', xf: xf(), label: nm }, b.followUpDue ? 'warn' : '')]),
+          el('td', {}, [num(b.dueIn7, { card: 'open', xf: xf(today ? { dueFrom: today, dueBefore: in7 } : null), label: nm + ' · ครบใน 7 วัน' })]),
+          el('td', {}, [num(b.oldestDays + ' วัน', { xf: xf(), label: nm }, b.oldestDays > 14 ? 'warn' : '')])
+        ]));
+      });
+      btbl.appendChild(bb);
+      box.appendChild(el('div', { class: 'table-scroll' }, [btbl]));
+    }
+  }
+
+  // ---------- Inbox badge (notification style) ----------
+  // Old Apps Script without inboxNew: fall back to the total, as before.
+  function inboxBadge() {
+    var b = state.board;
+    if (!b || !b.canTriage) return 0;
+    return typeof b.inboxNew === 'number' ? b.inboxNew : (b.cards.inbox || 0);
+  }
+  function markInboxSeen() {
+    if (!state.board || !state.board.canTriage || !inboxBadge()) return;
+    state.board.inboxNew = 0;          // clear right away; the server keeps it cleared
+    renderTabs(); renderCards();
+    api('markInboxSeen', {}, null, { quiet: true });
+  }
+
+  // ---------- auto update ----------
+  // Every minute while the page is visible, ask whether anything changed
+  // (one cache read on the server). If so, reload board + list in place.
+  // Never while a task or the capture form is open: then right after it closes.
+  var POLL_MS = 60000;
+  function formOpen() { return !$('drawer').hidden || !$('captureModal').hidden; }
+  function checkForChanges() {
+    if (!state.me || !state.version || document.hidden || state.polling === false) return;
+    api('getVersion', {}, null, { quiet: true }).then(function (r) {
+      if (!r.ok) { if (r.error && r.error.code === 'VALIDATION') state.polling = false; return; } // old Apps Script
+      if (r.data.version === state.version) return;
+      state.version = r.data.version;
+      if (formOpen()) { state.stale = true; return; }
+      autoRefresh();
+    });
+  }
+  function autoRefresh() {
+    state.stale = false;
+    var before = state.board ? (state.board.cards.inbox || 0) : null;
+    var y = window.scrollY;
+    loadBoard().then(function () {
+      var after = state.board ? (state.board.cards.inbox || 0) : null;
+      if (before !== null && after > before && state.board.canTriage) toast('มีงานใหม่เข้า Inbox ' + (after - before) + ' งาน');
+      if (state.view === 'inbox' && !state.card) markInboxSeen();   // already looking at it
+    });
+    var p = loadList();
+    if (p && p.then) p.then(function () { window.scrollTo(0, y); });
+  }
+  function afterFormClosed() { if (state.stale) autoRefresh(); }
+
+  // ---------- list ----------
+  // Tab badges (counts are tasks, never flags; the server applies who may see what):
+  //  ต้องจัดการ = tasks in that tab · งานของฉัน = handed to me, not acknowledged yet.
+  function loadMyNewCount() {
+    api('listTasks', { view: 'my', card: 'acknowledgementPending', pageSize: 1 }, null, { quiet: true }).then(function (r) {
+      if (!r.ok) return;
+      state.myNew = r.data.total || 0;
+      renderTabs();
+    });
+    api('listTasks', { view: 'attention', pageSize: 1 }, null, { quiet: true }).then(function (r) {
+      if (!r.ok) return;
+      state.attentionCount = r.data.total || 0;
+      renderTabs();
+    });
+  }
+
+  // ---------- which tab opens ----------
+  // CEO/COO start on ต้องจัดการ, everyone else on งานของฉัน. A tab the person
+  // picks is remembered for this browser tab, so a refresh keeps it.
+  function defaultView() {
+    var roles = (state.me && state.me.roles) || [];
+    return roles.indexOf('CEO') !== -1 || roles.indexOf('COO') !== -1 ? 'attention' : 'my';
+  }
+  function canInsights() {
+    if (state.board) return !!state.board.canInsights;
+    return ((state.me && state.me.permissions) || []).indexOf('summary.team') !== -1;
+  }
+  function initialView() {
+    var v = store.get('view');
+    if (v === INSIGHTS_TAB[0] && canInsights()) return v;
+    return TABS.some(function (t) { return t[0] === v; }) ? v : defaultView();
+  }
+  function chooseView(v) {
+    state.view = v; state.card = null; state.xf = null; $('searchInput').value = '';
+    store.set('view', v);
+    if (v === 'inbox') markInboxSeen();
+    renderTabs(); loadBoardHighlight(); loadList();
+  }
+
+  function renderTabs() {
+    var tabs = clear($('tabs'));
+    TABS.forEach(function (t) {
+      // Red badges: ต้องจัดการ = tasks needing action · Inbox = new tasks not seen yet (clears on open)
+      // · งานของฉัน = handed to me, not acknowledged yet.
+      var n = t[0] === 'attention' ? (state.attentionCount || 0) : t[0] === 'inbox' ? inboxBadge() : t[0] === 'my' ? (state.myNew || 0) : 0;
+      tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
+        onclick: function () { chooseView(t[0]); } },
+        [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
+    });
+    // ภาพรวมทีม is a management view, not a list filter: its own button on the right.
+    if (canInsights()) {
+      tabs.appendChild(el('button', { class: 'tab tab-insights' + (state.view === INSIGHTS_TAB[0] ? ' active' : ''), type: 'button',
+        onclick: function () { chooseView(INSIGHTS_TAB[0]); } }, [el('span', { text: INSIGHTS_TAB[1] })]));
+    }
+  }
+
+  function filters() {
+    var f = {};
+    if ($('fStatus').value) f.status = $('fStatus').value;
+    if ($('fPriority').value) f.priority = $('fPriority').value;
+    if ($('fOwner').value) f.ownerId = $('fOwner').value;
+    if (state.xf) Object.keys(state.xf).forEach(function (k) { f[k] = state.xf[k]; });
+    return f;
+  }
+
+  function loadList() {
+    // ภาพรวมทีม replaces the board, filters and list.
+    var ins = state.view === INSIGHTS_TAB[0];
+    ['boardSection', 'filtersBar', 'listInfo', 'taskList'].forEach(function (id) { $(id).hidden = ins; });
+    $('insightsView').hidden = !ins;
+    if (ins) return loadInsights(false);
+    var q = $('searchInput').value.trim();
+    var list = clear($('taskList'));
+    clear($('listInfo')).appendChild(el('span', { class: 'spinner' }));
+    $('listInfo').appendChild(document.createTextNode(' กำลังโหลด...'));
+    list.classList.add('is-loading');
+    var p = q.length >= 2 ? api('searchTasks', { q: q }) : api('listTasks', { view: state.view, card: state.card, filters: filters(), pageSize: 100 });
+    return p.then(function (r) {
+      list.classList.remove('is-loading');
+      if (!r.ok) { $('listInfo').textContent = 'โหลดรายการไม่สำเร็จ: ' + r.error.message; return; }
+      var tasks = r.data.tasks;
+      $('listInfo').textContent = tasks.length ? ((r.data.total || tasks.length) + ' รายการ') : 'ไม่มีงานในมุมมองนี้';
+      tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
+    });
+  }
+
+  function flagChips(flags) {
+    return (flags || []).filter(function (f) { return FLAG_LABELS[f] && f !== 'unassigned'; /* the row already says ยังไม่มีเจ้าของ */ }).map(function (f) {
+      return el('span', { class: 'flag' + (HOT_FLAGS.indexOf(f) !== -1 ? ' hot' : ''), text: (HOT_FLAGS.indexOf(f) !== -1 ? '⚠ ' : '') + FLAG_LABELS[f] });
+    });
+  }
+
+  // ---------- Thai dates (Asia/Bangkok) ----------
+  var TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  function bkkDay(v) {            // 'YYYY-MM-DD' of a date or datetime, Bangkok calendar
+    if (!v) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    var ms = Date.parse(v);
+    return isNaN(ms) ? '' : new Date(ms + 7 * 3600000).toISOString().slice(0, 10);
+  }
+  function bkkTime(v) { var ms = Date.parse(v); return isNaN(ms) ? '' : new Date(ms + 7 * 3600000).toISOString().slice(11, 16); }
+  function thaiDate(day, withYear) {
+    if (!day) return '';
+    var y = Number(day.slice(0, 4)), m = Number(day.slice(5, 7)), d = Number(day.slice(8, 10));
+    return d + ' ' + TH_MONTHS[m - 1] + (withYear ? ' ' + (y + 543) : '');
+  }
+  function daysBetween(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+
+  // Right side of a row: Due (main) + when it was created and how long ago (quiet).
+  function rowDates(t) {
+    var due = bkkDay(t.dueDate);
+    var made = bkkDay(t.createdAt), today = bkkDay(new Date().toISOString());
+    var closed = t.status === 'Done' || t.status === 'Cancelled';
+    var age = made ? daysBetween(made, today) : null;
+    var madeText = !made ? '' : age === 0 ? 'สร้างวันนี้ ' + bkkTime(t.createdAt)
+      : 'สร้าง ' + thaiDate(made, made.slice(0, 4) !== today.slice(0, 4)) + (closed ? '' : ' · ' + age + ' วัน');
+    return el('span', { class: 'right' }, [
+      el('span', { class: 'due' + (due ? '' : ' none'), text: due ? 'Due ' + thaiDate(due, true) : 'ไม่มี Due' }),
+      madeText ? el('span', { class: 'made', title: t.createdAt ? 'สร้างเมื่อ ' + thaiDate(made, true) + ' ' + bkkTime(t.createdAt) : '', text: madeText }) : null]);
+  }
+
+  function taskRow(t) {
+    return el('button', { class: 'task', type: 'button', onclick: function () { openTask(t.taskId); } }, [
+      el('span', { class: 'subj', text: t.subject }),
+      rowDates(t),
+      el('span', { class: 'meta' }, [el('span', { class: 'task-id', text: t.taskId }), el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
+        el('span', { text: t.ownerName ? '👤 ' + t.ownerName : 'ยังไม่มีเจ้าของ' })].concat(flagChips(t.flags)))
+    ]);
+  }
+
+  // ---------- drawer ----------
+  function openTask(taskId) {
+    $('drawer').hidden = false; $('drawerShade').hidden = false;
+    $('dTaskId').textContent = taskId;
+    var body = clear($('drawerBody'));
+    body.appendChild(el('p', { class: 'muted' }, [el('span', { class: 'spinner' }), ' กำลังโหลด...']));
+    api('getTask', { taskId: taskId }).then(function (r) {
+      clear(body);
+      if (!r.ok) { body.appendChild(el('div', { class: 'error-box', text: r.error.message })); return; }
+      state.current = r.data.task;
+      renderDrawer(r.data.task);
+    });
+  }
+
+  // Unsaved edits in the drawer: the drawer's fields are snapshotted the
+  // first time the person focuses one (after any async filling is done), and
+  // compared again on close. A save re-renders the drawer, which clears it.
+  function drawerFields() {
+    return Array.prototype.map.call($('drawerBody').querySelectorAll('input, select, textarea'), function (f) {
+      return f.type === 'checkbox' || f.type === 'radio' ? String(f.checked) : f.value;
+    }).join('\u0001');
+  }
+  function drawerDirty() { return state.drawerSnap != null && drawerFields() !== state.drawerSnap; }
+  // ✕ / Esc: ask before throwing away edits. Clicking outside never closes.
+  function requestCloseDrawer() {
+    if ($('drawer').hidden) return;
+    if (drawerDirty() && !confirm('มีการแก้ไขที่ยังไม่ได้บันทึก — ปิดและทิ้งการแก้ไขไหม?')) return;
+    closeDrawer();
+  }
+  function closeDrawer() { state.drawerSnap = null; var was = !$('drawer').hidden; $('drawer').hidden = true; $('drawerShade').hidden = true; state.current = null; if (was) afterFormClosed(); }
+
+  function memberName(id) { var m = state.members.filter(function (x) { return x.id === id; })[0]; return m ? m.name : '—'; }
+
+  function renderDrawer(t) {
+    state.drawerSnap = null;
+    var body = clear($('drawerBody'));
+    body.appendChild(el('h2', { text: t.subject }));
+    body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status })].concat(flagChips(t.flags))));
+    if (t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(el('div', { class: 'banner', text: 'งานนี้ถูกแก้ใน Notion โดย ' + (t.editedBy || 'ไม่ทราบ') + ' — ตรวจแล้วกด "ยืนยันการตรวจ" ด้านล่าง' }));
+    var kv = el('dl', { class: 'kv' });
+    var brandDd = el('dd', { text: t.brandId ? (brandName(t.brandId) || '…') : '—' });
+    if (t.brandId && !brandName(t.brandId)) loadBrands().then(function () { brandDd.textContent = brandName(t.brandId) || '—'; }, function () { brandDd.textContent = '—'; });
+    kv.appendChild(el('dt', { text: 'แบรนด์' })); kv.appendChild(brandDd);
+    kv.appendChild(el('dt', { text: 'ลูกค้าเห็น' }));
+    kv.appendChild(el('dd', { class: t.clientVisible ? 'cv-yes' : '', text: t.clientVisible ? 'ใช่ — แสดงในลิงก์ Content Planner ของแบรนด์' : 'ไม่' }));
+    [['ผู้รับผิดชอบ', t.ownerName || '—'], ['มอบหมายโดย', t.assignedByName || '—'], ['สร้างโดย', t.createdByName || '—'],
+      ['สร้างเมื่อ', t.createdAt ? thaiDate(bkkDay(t.createdAt), true) + ' ' + bkkTime(t.createdAt) : '—'],
+      ['Next Action', t.nextAction || '—'], ['Due Date', fmtDate(t.dueDate)], ['Follow-up', fmtDate(t.followUpDate)],
+      ['รออะไร', t.waitingFor || '—'], ['Priority', t.priority], ['Task Type', t.taskType || '—'], ['รายละเอียด', t.context || '—'],
+      ['รับทราบเมื่อ', fmtDate(t.acknowledgedAt)], ['ความคืบหน้าล่าสุด', fmtDate(t.lastProgressAt)], ['ผลลัพธ์ / เหตุผล', t.completionNote || '—']
+    ].forEach(function (x) { kv.appendChild(el('dt', { text: x[0] })); kv.appendChild(el('dd', { text: x[1] })); });
+    body.appendChild(kv);
+    if (t.url) body.appendChild(el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', text: 'เปิดใน Notion (อ่านอย่างเดียว)' }));
+
+    var closed = t.status === 'Done' || t.status === 'Cancelled';
+    var v = t.version, id = t.taskId;
+    if (t.can.acknowledge) body.appendChild(group('รับทราบงาน', [el('button', { class: 'btn btn-primary', text: 'รับทราบ', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังบันทึก...'); write('acknowledgeTask', { taskId: id }, 'รับทราบ ' + id).then(function (r) { done(); afterWrite(r); }); } })]));
+    if (t.can.write && !closed) {
+      body.appendChild(formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
+        'บันทึก', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; return ['updateProgress', data]; }));
+      body.appendChild(formGroup('รอสิ่งอื่น (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม', t.followUpDate], ['note', 'input', 'note (ไม่บังคับ)']],
+        'ตั้งเป็น Waiting', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, note: d.note || undefined, expectedVersion: v }]; }));
+      body.appendChild(assignGroup(t));
+      body.appendChild(brandGroup(t));
+      body.appendChild(formGroup('เปลี่ยนวัน', [['dueDate', 'date', 'Due Date', t.dueDate && t.dueDate.slice(0, 10)], ['reason', 'input', 'เหตุผล (ไม่บังคับ)']],
+        'เปลี่ยน Due Date', function (d) { return ['changeDueDate', { taskId: id, date: d.dueDate || null, reason: d.reason || undefined, expectedVersion: v }]; }));
+      body.appendChild(formGroup('แก้รายละเอียด', [['subject', 'input', 'หัวข้อ', t.subject], ['nextAction', 'input', 'Next Action', t.nextAction], ['context', 'textarea', 'รายละเอียด', t.context]],
+        'บันทึกการแก้', function (d) { return ['updateTask', { taskId: id, subject: d.subject, nextAction: d.nextAction, context: d.context, expectedVersion: v }]; }));
+      body.appendChild(formGroup('ปิดงาน', [['completionNote', 'textarea', 'ผลลัพธ์ของงาน (บังคับ)']],
+        'ปิดงาน (Done)', function (d) { return ['completeTask', { taskId: id, completionNote: d.completionNote, expectedVersion: v }]; }));
+      body.appendChild(formGroup('ยกเลิกงาน', [['reason', 'textarea', 'เหตุผลที่ยกเลิก (บังคับ)']],
+        'ยกเลิกงาน', function (d) { return ['cancelTask', { taskId: id, reason: d.reason, expectedVersion: v }]; }, true));
+    }
+    if (t.can.write && closed) body.appendChild(formGroup('เปิดงานใหม่', [['reason', 'textarea', 'เหตุผลที่เปิดใหม่']],
+      'เปิดงานใหม่', function (d) { return ['reopenTask', { taskId: id, reason: d.reason, expectedVersion: v }]; }));
+    if (t.can.write && t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(formGroup('ยืนยันการตรวจการแก้ใน Notion', [['note', 'input', 'ตรวจแล้ว เห็นว่า…']],
+      'ยืนยันการตรวจ', function (d) { return ['updateTask', { taskId: id, markReviewed: true, note: d.note, expectedVersion: v }]; }));
+
+    var notes = el('div', { class: 'notes' }, [el('h4', { text: 'บันทึกความคืบหน้า' })]);
+    (t.progressNotes || []).slice().reverse().forEach(function (n) { notes.appendChild(el('p', { text: n })); });
+    if (!(t.progressNotes || []).length) notes.appendChild(el('p', { text: 'ยังไม่มี' }));
+    body.appendChild(notes);
+  }
+
+  function group(title, kids) { return el('div', { class: 'action-group' }, [el('h4', { text: title })].concat(kids)); }
+
+  function formGroup(title, fields, btnLabel, build, danger) {
+    var inputs = {};
+    var kids = fields.map(function (f) {
+      var inp = f[1] === 'textarea' ? el('textarea', { rows: 2, placeholder: f[2], maxlength: 2000 }) : el('input', { type: f[1] === 'date' ? 'date' : 'text', placeholder: f[2], maxlength: 2000 });
+      if (f[3]) inp.value = f[3];
+      inputs[f[0]] = inp;
+      return f[1] === 'date' ? el('label', { text: f[2] }, [inp]) : inp;
+    });
+    var btn = el('button', { class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), type: 'button', text: btnLabel });
+    btn.addEventListener('click', function () {
+      var d = {}; Object.keys(inputs).forEach(function (k) { d[k] = inputs[k].value.trim(); });
+      var call = build(d);
+      var done = busy(btn, 'กำลังบันทึก...');
+      write(call[0], call[1], btnLabel + ' ' + state.current.taskId).then(function (r) { done(); afterWrite(r); });
+    });
+    return group(title, kids.concat([btn]));
+  }
+
+  // Brand + "ให้ลูกค้าเห็น" (the checkbox works only once a brand is picked).
+  function brandGroup(t) {
+    var sel = el('select', {}, [opt('', 'กำลังโหลด...')]);
+    sel.disabled = true;
+    var cb = el('input', { type: 'checkbox' });
+    var lab = el('label', { class: 'client-visible' }, [el('span', { class: 'cv-box' }, [cb, el('span', { class: 'cv-text', text: 'ให้ลูกค้าเห็น' }),
+      el('small', { class: 'cv-hint', text: '(เลือกแบรนด์ก่อน)' })])]);
+    function sync() { var on = !!sel.value; cb.disabled = !on; if (!on) cb.checked = false; lab.classList.toggle('is-disabled', !on); }
+    cb.checked = !!t.clientVisible;
+    sel.addEventListener('change', sync);
+    loadBrands().then(function (items) {
+      clear(sel).appendChild(opt('', '— ไม่ระบุ —'));
+      items.forEach(function (i) { sel.appendChild(opt(i.id, i.name)); });
+      sel.value = t.brandId || ''; sel.disabled = false; sync();
+    }, function () { clear(sel).appendChild(opt('', 'โหลดรายการไม่สำเร็จ')); });
+    sync();
+    var btn = el('button', { class: 'btn btn-primary', type: 'button', text: 'บันทึกแบรนด์' });
+    btn.addEventListener('click', function () {
+      if (sel.disabled) return;
+      var data = { taskId: t.taskId, expectedVersion: t.version, clientVisible: !!(sel.value && cb.checked) };
+      if ((sel.value || null) !== (t.brandId || null)) data.brandId = sel.value || '';
+      var done = busy(btn, 'กำลังบันทึก...');
+      write('updateTask', data, 'บันทึกแบรนด์ ' + t.taskId).then(function (r) { done(); afterWrite(r); });
+    });
+    return group('แบรนด์ / การแสดงให้ลูกค้า', [el('div', { class: 'row brand-row' }, [el('label', { text: 'แบรนด์' }, [sel]), lab]), btn]);
+  }
+
+  function assignGroup(t) {
+    var sel = el('select', {}, [opt('', '— เลือกผู้รับผิดชอบ —')].concat(state.members.map(function (m) { return opt(m.id, m.name); })));
+    if (t.ownerId) sel.value = t.ownerId;
+    var btn = el('button', { class: 'btn btn-primary', type: 'button', text: 'มอบหมาย' });
+    btn.addEventListener('click', function () {
+      if (!sel.value) { sel.focus(); return; }
+      var done = busy(btn, 'กำลังมอบหมาย...');
+      write('assignTask', { taskId: t.taskId, ownerId: sel.value, expectedVersion: t.version }, 'มอบหมาย ' + t.taskId + ' ให้ ' + memberName(sel.value))
+        .then(function (r) { done(); afterWrite(r); });
+    });
+    return group('มอบหมาย / เปลี่ยนผู้รับผิดชอบ', [sel, btn]);
+  }
+
+  // ---------- quick capture ----------
+  function openCapture(prefill) {
+    var f = $('captureForm');
+    f.reset();
+    f.priority.value = 'Normal'; // reset() would fall back to the first option (Low)
+    state.prefillBrand = (prefill && prefill.brand) || '';
+    syncClientVisible();
+    $('captureMsg').textContent = '';
+    $('captureModal').hidden = false;
+    ensureLookups();
+    f.subject.focus();
+  }
+  // "ให้ลูกค้าเห็น" only works with a brand: the Content Planner shows tasks per brand.
+  function syncClientVisible() {
+    var f = $('captureForm'), on = !!f.brandId.value;
+    f.clientVisible.disabled = !on;
+    if (!on) f.clientVisible.checked = false;
+    $('cvLabel').classList.toggle('is-disabled', !on);
+  }
+  function closeCapture() { var was = !$('captureModal').hidden; $('captureModal').hidden = true; if (was) afterFormClosed(); }
+
+  function submitCapture(ev) {
+    ev.preventDefault();
+    var f = $('captureForm');
+    var subject = f.subject.value.trim();
+    if (!subject) { $('captureMsg').textContent = 'ต้องระบุหัวข้องาน'; f.subject.focus(); return; }
+    var data = { subject: subject };
+    ['ownerId', 'dueDate', 'followUpDate', 'context', 'nextAction', 'priority', 'taskType', 'brandId', 'sourceRef'].forEach(function (k) {
+      var v = f[k].value.trim(); if (v) data[k] = v;
+    });
+    if (data.priority === 'Normal') delete data.priority;
+    if (data.brandId && f.clientVisible.checked) data.clientVisible = true;
+    var done = busy($('captureSubmit'), 'กำลังบันทึก...');
+    $('captureMsg').textContent = '';
+    write('createTask', data, 'งานใหม่: ' + subject.slice(0, 40)).then(function (r) {
+      done();
+      if (r.ok) { closeCapture(); afterWrite(r); }
+      else $('captureMsg').textContent = r.error.message + (r.error.retryable ? ' — ดูแถบ "รอยืนยัน" ด้านบนเพื่อลองใหม่ (ไม่สร้างซ้ำ)' : '');
+    });
+  }
+
+  // Brand: ready-to-pick dropdown with the full list, loaded once per page
+  // (same as the Capacity Board create-task form). Company is filled in by the
+  // server from the brand; Project is not asked for.
+  var LOOKUP_FIELDS = { brands: 'brandId' };
+  function fillLookup(type, items) {
+    var sel = $('captureForm')[LOOKUP_FIELDS[type]];
+    var keep = sel.value;
+    clear(sel).appendChild(opt('', '— ไม่ระบุ —'));
+    items.forEach(function (i) { sel.appendChild(opt(i.id, i.name)); });
+    sel.disabled = false;
+    if (keep) sel.value = keep;
+    if (type === 'brands' && state.prefillBrand) {
+      var want = String(state.prefillBrand).trim().toLowerCase();
+      var hit = items.filter(function (i) { return i.id === state.prefillBrand || i.name.trim().toLowerCase() === want; })[0];
+      if (hit) sel.value = hit.id;
+      state.prefillBrand = '';
+    }
+    if (type === 'brands') syncClientVisible();
+  }
+  function loadBrands() {
+    state.lookups = state.lookups || {};
+    if (state.lookups.brands) return Promise.resolve(state.lookups.brands);
+    if (!state.brandsP) {
+      state.brandsP = api('lookup', { type: 'brands' }).then(function (r) {
+        state.brandsP = null;
+        if (!r.ok) throw r.error;
+        state.lookups.brands = r.data.items;
+        return r.data.items;
+      });
+    }
+    return state.brandsP;
+  }
+  function brandName(id) {
+    var b = ((state.lookups && state.lookups.brands) || []).filter(function (x) { return x.id === id; })[0];
+    return b ? b.name : '';
+  }
+  function ensureLookups() {
+    state.lookups = state.lookups || {};
+    Object.keys(LOOKUP_FIELDS).forEach(function (type) {
+      if (state.lookups[type]) { fillLookup(type, state.lookups[type]); return; }
+      var sel = $('captureForm')[LOOKUP_FIELDS[type]];
+      clear(sel).appendChild(opt('', 'กำลังโหลด...'));
+      sel.disabled = true;
+      loadBrands().then(function (items) { fillLookup(type, items); }, function () {
+        clear(sel).appendChild(opt('', 'โหลดรายการไม่สำเร็จ — เปิดฟอร์มใหม่เพื่อลองอีกครั้ง')); sel.disabled = false;
+      });
+    });
+  }
+  // ---------- boot ----------
+  function fillStatic() {
+    STATUSES.forEach(function (s) { $('fStatus').appendChild(opt(s, s)); });
+    PRIORITIES.forEach(function (p) { $('fPriority').appendChild(opt(p, p)); $('captureForm').priority.appendChild(opt(p, p)); });
+    $('captureForm').priority.value = 'Normal';
+    TASK_TYPES.forEach(function (t) { $('captureForm').taskType.appendChild(opt(t, t)); });
+  }
+
+  function loadMembers() {
+    return api('lookup', { type: 'members' }).then(function (r) {
+      if (!r.ok) return;
+      state.members = r.data.items;
+      var own = $('captureForm').ownerId, fo = $('fOwner');
+      state.members.forEach(function (m) { own.appendChild(opt(m.id, m.name)); fo.appendChild(opt(m.id, m.name)); });
+    });
+  }
+
+  // Logged in, but the admin has not ticked Task Hub for this person
+  // (me.tools comes from the central access list; old logins have none).
+  function noAccess(me) {
+    return !!me && !me.isAdmin && Array.isArray(me.tools) && me.tools.indexOf('taskhub') === -1;
+  }
+
+  function showNoAccess() {
+    $('mainView').hidden = true; $('userArea').hidden = false; $('loginView').hidden = false;
+    $('meName').textContent = state.me ? state.me.nickname : '';
+    clear($('gsiButton'));
+    $('loginMsg').textContent = 'บัญชีนี้ยังไม่มีสิทธิ์ใช้ Task Hub — ติดต่อผู้ดูแลระบบให้ติ๊กสิทธิ์ที่หน้า "จัดการผู้ใช้"';
+  }
+
+  function start() {
+    state.me = store.get('me');
+    if (noAccess(state.me)) { showNoAccess(); return; }
+    $('loginView').hidden = true; $('mainView').hidden = false; $('userArea').hidden = false;
+    $('meName').textContent = state.me ? state.me.nickname : '';
+    state.view = initialView();
+    renderTabs();
+    loadMembers();
+    reconcilePending().then(function () { loadBoard(); loadList(); });
+    handleDeepLink();
+  }
+
+  // task-hub.html?new=1&brand=<name|id> opens the new-task form with the brand
+  // picked (used by the Content Planner's "+ เพิ่ม"); ?task=<Task ID> opens a task.
+  function handleDeepLink() {
+    var q = new URLSearchParams(location.search);
+    var task = q.get('task'), isNew = q.get('new') === '1', brand = q.get('brand') || '', subject = (q.get('subject') || '').slice(0, 500);
+    if (!task && !isNew) return;
+    ['task', 'new', 'brand', 'subject'].forEach(function (k) { q.delete(k); });
+    var rest = q.toString();
+    try { history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (e) { /* ignore */ }
+    if (isNew) { openCapture({ brand: brand }); if (subject) $('captureForm').subject.value = subject; }
+    else if (/^[A-Za-z0-9-]{1,40}$/.test(task)) openTask(task);
+  }
+
+  // Report height to the Hub (mobile auto-height protocol used by other tools).
+  function reportHeight() {
+    if (window.parent === window) return;
+    window.parent.postMessage({ ninaHubResize: true, height: document.documentElement.scrollHeight }, '*');
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    $('envBadge').hidden = ENV !== 'staging';
+    if (!API_URL) { $('loginView').hidden = false; $('loginMsg').textContent = 'ยังไม่ได้ตั้งค่า API URL สำหรับ ' + ENV + ' (ดู GEM_Task_Hub_API/SETUP.md)'; return; }
+    fillStatic();
+    $('logoutBtn').addEventListener('click', logout);
+    $('newTaskBtn').addEventListener('click', openCapture);
+    $('captureCancel').addEventListener('click', closeCapture);
+    $('captureForm').addEventListener('submit', submitCapture);
+    $('drawerClose').addEventListener('click', requestCloseDrawer);
+    // pointerdown too: Safari doesn't focus a checkbox/select when it's clicked.
+    ['focusin', 'pointerdown'].forEach(function (ev) {
+      $('drawerBody').addEventListener(ev, function () { if (state.drawerSnap == null && state.current) state.drawerSnap = drawerFields(); }, true);
+    });
+    $('refreshBtn').addEventListener('click', function () {
+      var done = busy($('refreshBtn'), 'กำลังโหลด...');
+      Promise.all([loadBoard(), loadList()]).then(done, done);
+    });
+    $('clearCard').addEventListener('click', function () { state.card = null; state.xf = null; state.view = store.get('view') || defaultView(); $('fOwner').value = ''; renderTabs(); loadBoardHighlight(); loadList(); });
+    setInterval(renderBoardTime, 60000);
+    setInterval(checkForChanges, POLL_MS);
+    $('cards').addEventListener('scroll', cardFade, { passive: true });
+    window.addEventListener('resize', cardFade);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
+    ['fStatus', 'fPriority', 'fOwner'].forEach(function (id) { $(id).addEventListener('change', loadList); });
+    var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeCapture(); requestCloseDrawer(); } });
+    if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.body);
+    $('captureForm').brandId.addEventListener('change', syncClientVisible);
+    // Another tab signed in or out: follow it.
+    window.addEventListener('storage', function (e) {
+      if (e.key !== 'th_session') return;
+      if (!e.newValue && state.me) signedOut('ออกจากระบบแล้ว (จากอีกแท็บ)');
+      else if (e.newValue && !state.me && !$('loginView').hidden) start();
+    });
+    if (store.get('session')) start(); else showLogin();
+  });
+})();

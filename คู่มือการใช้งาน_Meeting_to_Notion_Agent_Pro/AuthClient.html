@@ -1,0 +1,125 @@
+<!-- ============================================================
+     AuthClient — Meeting Agent login (SEC-4). Code.js doGet inserts it
+     at the MA_AUTH marker of Index.html. Gets the GEM Task Hub login
+     from NinaAgent Hub; runGoogleScript() in Index.html sends it as the
+     first argument of every server call (see Auth.js).
+     Note: no double slash inside a script string (Apps Script cuts the
+     line there), so URLs are written https:\/\/...
+     ============================================================ -->
+<style>
+#ma-gate{position:fixed;inset:0;z-index:99999;background:rgba(248,250,252,.97);display:flex;align-items:center;justify-content:center;padding:16px;font-family:'IBM Plex Sans Thai',system-ui,sans-serif}
+#ma-gate[hidden]{display:none}
+#ma-gate .ma-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.08);max-width:420px;width:100%;padding:24px;text-align:center;color:#0f172a}
+#ma-gate h2{font-size:17px;font-weight:600;margin:10px 0 6px}
+#ma-gate p{font-size:14px;color:#475569;line-height:1.6;margin:0 0 16px}
+#ma-gate .ma-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#ma-gate .ma-actions[hidden]{display:none}
+#ma-gate button,#ma-gate a{font:inherit;font-size:14px;border-radius:8px;padding:9px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:transform .08s}
+#ma-gate button{background:#4f46e5;color:#fff;border:0}
+#ma-gate a{background:#fff;color:#4f46e5;border:1px solid #c7d2fe}
+#ma-gate button:active,#ma-gate a:active{transform:scale(.97)}
+#ma-gate button:disabled{opacity:.7;cursor:default}
+.ma-spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:maspin .7s linear infinite;vertical-align:middle}
+#ma-gate .ma-big{width:28px;height:28px;color:#4f46e5;border-width:3px}
+@keyframes maspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ma-spin{animation-duration:2s}#ma-gate button:active,#ma-gate a:active{transform:none}}
+</style>
+<div id="ma-gate" role="dialog" aria-live="polite">
+  <div class="ma-card">
+    <div id="ma-gate-icon"><span class="ma-spin ma-big"></span></div>
+    <h2 id="ma-gate-title">กำลังตรวจสอบการเข้าสู่ระบบ...</h2>
+    <p id="ma-gate-text">กรุณารอสักครู่</p>
+    <div class="ma-actions" id="ma-gate-actions" hidden>
+      <button type="button" id="ma-gate-retry">ลองใหม่</button>
+      <a id="ma-gate-login" target="_blank" rel="noopener" href="https://ninadigital2-del.github.io/NinaAgent-Hub/">เปิด NinaAgent Hub</a>
+    </div>
+  </div>
+</div>
+<script>
+var MA_HUB_ORIGIN = 'https:\/\/ninadigital2-del.github.io';
+var MA_SESSION = null;
+var MA_READY = null;
+
+var MA_GATE_TEXT = {
+  AUTH_NO_HUB: ['กรุณาเปิดผ่าน NinaAgent Hub', 'หน้านี้ใช้การเข้าสู่ระบบของ NinaAgent Hub — เปิดจากเมนู Meeting Agent ใน Hub หลังเข้าสู่ระบบแล้ว'],
+  AUTH_REQUIRED: ['กรุณาเข้าสู่ระบบก่อน', 'เข้าสู่ระบบที่กล่องด้านบนของเมนู NinaAgent Hub แล้วกด "ลองใหม่"'],
+  AUTH_INVALID: ['ต้องเข้าสู่ระบบใหม่', 'การเข้าสู่ระบบหมดอายุ หรือบัญชีนี้ยังไม่มีสิทธิ์ใช้งาน — เข้าสู่ระบบใหม่ใน NinaAgent Hub แล้วกด "ลองใหม่"'],
+  AUTH_NO_ACCESS: ['บัญชีนี้ยังไม่มีสิทธิ์ใช้ Meeting Agent', 'ให้ผู้ดูแลระบบติ๊กสิทธิ์ Meeting Agent ที่หน้า "จัดการผู้ใช้" (ค่าเริ่มต้น: PM / COO / CEO) แล้วกด "ลองใหม่" ภายใน 5 นาที'],
+  AUTH_UNAVAILABLE: ['ตรวจสอบการเข้าสู่ระบบไม่ได้ชั่วคราว', 'กรุณากด "ลองใหม่" อีกครั้ง'],
+  AUTH_NOT_CONFIGURED: ['ระบบยังตั้งค่าไม่ครบ', 'ผู้ดูแลต้องใส่ TASK_HUB_API_URL ใน Script Properties ของ Meeting Agent']
+};
+
+function maAuthCode(err) {
+  var m = String((err && err.message) || err || '').match(/AUTH_[A-Z_]+/);
+  return m ? m[0] : '';
+}
+
+function maShowGate(code) {
+  var t = MA_GATE_TEXT[code] || MA_GATE_TEXT.AUTH_UNAVAILABLE;
+  document.getElementById('ma-gate-icon').innerHTML = '<span style="font-size:28px">🔒</span>';
+  document.getElementById('ma-gate-title').textContent = t[0];
+  document.getElementById('ma-gate-text').textContent = t[1];
+  document.getElementById('ma-gate-actions').hidden = false;
+  var btn = document.getElementById('ma-gate-retry');
+  btn.disabled = false; btn.textContent = 'ลองใหม่';
+  document.getElementById('ma-gate').hidden = false;
+}
+
+function maHideGate() { document.getElementById('ma-gate').hidden = true; }
+
+// Ask NinaAgent Hub for the login: the Hub page around us (iframe) or the
+// Hub tab that opened us (mobile). Only the Hub's origin can answer.
+function maAskHub(done) {
+  var finished = false;
+  function finish(s) {
+    if (finished) return;
+    finished = true;
+    window.removeEventListener('message', onMsg);
+    done(s);
+  }
+  function onMsg(ev) {
+    if (ev.origin !== MA_HUB_ORIGIN || !ev.data || !('cbSession' in ev.data)) return;
+    finish(typeof ev.data.cbSession === 'string' ? ev.data.cbSession : '');
+  }
+  window.addEventListener('message', onMsg);
+  var targets = [];
+  try { if (window.top && window.top !== window) targets.push(window.top); } catch (e) {}
+  try { if (window.top && window.top.opener) targets.push(window.top.opener); } catch (e) {}
+  targets.forEach(function (w) { try { w.postMessage({ cbSessionRequest: true }, MA_HUB_ORIGIN); } catch (e) {} });
+  setTimeout(function () { finish(null); }, 4000);
+}
+
+// Check the login, then hide the gate and run onReady (once).
+function maStart(onReady) {
+  if (onReady) MA_READY = onReady;
+  maAskHub(function (session) {
+    if (session === null) return maShowGate('AUTH_NO_HUB');
+    if (!session) return maShowGate('AUTH_REQUIRED');
+    MA_SESSION = session;
+    google.script.run
+      .withSuccessHandler(function () {
+        // Who is signed in is shown in the Hub sidebar; nothing extra here.
+        maHideGate();
+        var r = MA_READY; MA_READY = null;
+        if (r) r();
+      })
+      .withFailureHandler(function (err) { MA_SESSION = null; maShowGate(maAuthCode(err) || 'AUTH_UNAVAILABLE'); })
+      .maWhoami(session);
+  });
+}
+
+// Called by runGoogleScript when the server refuses the login mid-use.
+function maOnAuthError(err) {
+  var code = maAuthCode(err);
+  if (code) maShowGate(code);
+  return code;
+}
+
+document.getElementById('ma-gate-retry').addEventListener('click', function () {
+  var btn = this;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="ma-spin"></span> กำลังตรวจสอบ...';
+  MA_SESSION = null;
+  maStart();
+});
+</script>

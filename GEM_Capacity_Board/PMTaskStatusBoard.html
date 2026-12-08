@@ -264,6 +264,7 @@
 </style>
 </head>
 <body>
+<!--CB_AUTH-->
 <div class="wrap">
 
   <div class="topbar">
@@ -555,7 +556,7 @@
     const applyBtn = document.getElementById('applyBtn');
     applyBtn.disabled = true;
     applyBtn.textContent = 'กำลังอัปเดต...';
-    google.script.run
+    cbRun()
       .withSuccessHandler(res => {
         applyBtn.disabled = false;
         applyBtn.textContent = 'เปลี่ยนสถานะ';
@@ -584,7 +585,7 @@
   }
 
   function loadTasks(){
-    google.script.run
+    cbRun()
       .withSuccessHandler(res => {
         const dot = document.getElementById('sourceDot');
         dot.classList.remove('is-loading');
@@ -605,7 +606,7 @@
       .getTasksForStatusBoard();
   }
 
-  loadTasks();
+  cbStart(loadTasks); // waits for the Task Hub login (AuthClient.html)
 
   // Report real content height to a parent window (e.g. NinaAgent Hub's
   // embedding iframe) so it can size itself to fit instead of clipping this

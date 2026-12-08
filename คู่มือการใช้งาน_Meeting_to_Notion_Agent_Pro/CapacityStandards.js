@@ -16,7 +16,7 @@
 // ให้สร้างผ่านบอร์ดนี้ เลยตัดออกจาก dropdown
 const SERVICE_TYPE_BRAND_MANAGEMENT_ID = '2f09dccd-181d-8059-b2a6-cfa7b4a18b1e';
 
-function getNotionProjects() {
+function getNotionProjects_() {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const dbId = '2e69dccd181d81fabee1e65a00e86e72'; // Projects DB
   const filter = {
@@ -32,7 +32,7 @@ function getNotionProjects() {
   do {
     const payload = { page_size: 100, filter: filter };
     if (cursor) payload.start_cursor = cursor;
-    const res = notionFetch(`databases/${dbId}/query`, 'POST', payload, key);
+    const res = notionFetch_(`databases/${dbId}/query`, 'POST', payload, key);
     if (!res || !res.results) break;
     allResults = allResults.concat(res.results);
     cursor = res.has_more ? res.next_cursor : null;
@@ -63,7 +63,7 @@ function getActivePmTeamMembers_(key) {
       ]
     }
   };
-  const res = notionFetch(`databases/${GEM_TEAM_MEMBER_DB_ID}/query`, 'POST', payload, key);
+  const res = notionFetch_(`databases/${GEM_TEAM_MEMBER_DB_ID}/query`, 'POST', payload, key);
   if (!res || !res.results) return [];
   return res.results.map(function(p) {
     const nickname = (p.properties['ชื่อเล่น']?.rich_text || []).map(function(t) { return t.plain_text; }).join('').trim();
@@ -76,7 +76,7 @@ function getActivePmTeamMembers_(key) {
   }).filter(function(m) { return m.ownerName; });
 }
 
-function getProjectOwnerOptions() {
+function getProjectOwnerOptions_() {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   return getActivePmTeamMembers_(key).map(function(m) { return m.ownerName; }).sort((a, b) => a.localeCompare(b, 'th'));
 }
@@ -93,7 +93,7 @@ function getOrCreateBotInboxProjectId_(pmOwnerName, key) {
   if (member.botInboxProjectId) return { ok: true, id: member.botInboxProjectId };
 
   const nickname = pmOwnerName.replace(/^PM - /, '');
-  const created = notionFetch('pages', 'POST', {
+  const created = notionFetch_('pages', 'POST', {
     parent: { database_id: '2e69dccd181d81fabee1e65a00e86e72' }, // Projects DB
     properties: {
       'Project Name': { title: [{ text: { content: '🤖 Bot Inbox — รอจัด Project (' + nickname + ')' } }] },
@@ -104,7 +104,7 @@ function getOrCreateBotInboxProjectId_(pmOwnerName, key) {
     return { ok: false, error: 'สร้าง Bot Inbox Project ให้ ' + pmOwnerName + ' ไม่สำเร็จ: ' + ((created && created.message) || 'Notion API error') };
   }
 
-  notionFetch(`pages/${member.pageId}`, 'PATCH', {
+  notionFetch_(`pages/${member.pageId}`, 'PATCH', {
     properties: { 'Bot Inbox Project': { relation: [{ id: created.id }] } }
   }, key);
 
@@ -114,11 +114,11 @@ function getOrCreateBotInboxProjectId_(pmOwnerName, key) {
 // ผู้ติดต่อ (Contacts) ของแบรนด์ — ให้ PM เลือกเองว่าจะผูกใครเข้า Project ใหม่
 // แทนการ copy ทุกคนมาอัตโนมัติเหมือนก่อน (Brand ที่มี Contact หลายคนจะรกถ้า
 // เอามาหมด)
-function getContactsForBrand(brandId) {
+function getContactsForBrand_(brandId) {
   if (!brandId) return [];
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const dbId = '2e69dccd181d810bb092e486e4d9c7db'; // Contacts DB (database page id, not data source id)
-  const res = notionFetch(`databases/${dbId}/query`, 'POST', {
+  const res = notionFetch_(`databases/${dbId}/query`, 'POST', {
     filter: { property: 'Brand', relation: { contains: brandId } }
   }, key);
   if (!res || !res.results) return [];
@@ -136,7 +136,7 @@ function getContactsForBrand(brandId) {
 // ============================================================
 const SCOPE_BASELINE_DB_ID = '0e9b74ddce4747078198a3a9d9228459';
 
-function getScopeItemsForBrand(brandId) {
+function getScopeItemsForBrand_(brandId) {
   if (!brandId) return [];
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const filter = {
@@ -151,7 +151,7 @@ function getScopeItemsForBrand(brandId) {
   do {
     const payload = { page_size: 100, filter: filter };
     if (cursor) payload.start_cursor = cursor;
-    const res = notionFetch(`databases/${SCOPE_BASELINE_DB_ID}/query`, 'POST', payload, key);
+    const res = notionFetch_(`databases/${SCOPE_BASELINE_DB_ID}/query`, 'POST', payload, key);
     if (!res || !res.results) break;
     allResults = allResults.concat(res.results);
     cursor = res.has_more ? res.next_cursor : null;
@@ -206,10 +206,10 @@ function getScopeItemsForBrand(brandId) {
 // มา (เช่น flow สร้าง Project จากรูปปฏิทินที่ยังไม่มี UI ให้เลือก)
 const SERVICE_TYPE_CONTENT_GRAPHIC_ID = '2e89dccd181d80f59747e0c36a461402';
 
-function getServiceTypeOptions() {
+function getServiceTypeOptions_() {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const dbId = '2e89dccd181d8024a6edf9ead857546c'; // Service Type DB (database page id, not data source id)
-  const res = notionFetch(`databases/${dbId}/query`, 'POST', { page_size: 100 }, key);
+  const res = notionFetch_(`databases/${dbId}/query`, 'POST', { page_size: 100 }, key);
   if (!res || !res.results) return [];
   return res.results
     .map(function(p) { return { id: p.id, name: p.properties['Name']?.title?.[0]?.plain_text || '' }; })
@@ -217,7 +217,7 @@ function getServiceTypeOptions() {
     .sort(function(a, b) { return a.name.localeCompare(b, 'th'); });
 }
 
-function createNotionProject(name, brandName, ownerName, scopeItemIds, serviceTypeId, contactIds, key) {
+function createNotionProject_(name, brandName, ownerName, scopeItemIds, serviceTypeId, contactIds, key) {
   const payload = {
     parent: { type: 'data_source_id', data_source_id: '2e69dccd-181d-81d0-83af-000b1fd9260b' },
     template: { type: 'default' },
@@ -231,7 +231,7 @@ function createNotionProject(name, brandName, ownerName, scopeItemIds, serviceTy
     payload.properties['Scope Item'] = { relation: scopeItemIds.map(function(id) { return { id: id }; }) };
   }
   if (brandName) {
-    const brands = getNotionBrands();
+    const brands = getNotionBrands_();
     if (brands.ok) {
       const match = brands.brands.find(b => b.name === brandName);
       if (match) {
@@ -249,7 +249,7 @@ function createNotionProject(name, brandName, ownerName, scopeItemIds, serviceTy
     }
   }
   // parent.type=data_source_id + template ต้องใช้ Notion-Version 2025-09-03 เฉพาะ call นี้
-  const res = notionFetch('pages', 'POST', payload, key, '2025-09-03');
+  const res = notionFetch_('pages', 'POST', payload, key, '2025-09-03');
   if (!res || res.object === 'error') return { ok: false, error: (res && res.message) || 'Notion API error' };
   return { ok: true, id: res.id };
 }
@@ -279,7 +279,7 @@ function applyWorkTypeDefaults_(properties, workType, projectId, key) {
   if (workByNames === 'project') {
     workByNames = [];
     if (projectId) {
-      const proj = notionFetch(`pages/${projectId}`, 'GET', null, key);
+      const proj = notionFetch_(`pages/${projectId}`, 'GET', null, key);
       const owners = proj?.properties?.['Owner']?.multi_select || [];
       workByNames = owners.map(function(o) { return o.name; });
     }
@@ -289,13 +289,13 @@ function applyWorkTypeDefaults_(properties, workType, projectId, key) {
   properties['Financial Risk'] = { select: { name: rule.financialRisk } };
 }
 
-function getNotionBrands() {
+function getNotionBrands_() {
   const props = PropertiesService.getScriptProperties();
   const key   = props.getProperty('NOTION_API_KEY');
   // ID ของ Database Brands
   const dbId  = '2eb9dccd181d808fb888cdf883503df6';
 
-  const res = notionFetch(`databases/${dbId}/query`, 'POST', {
+  const res = notionFetch_(`databases/${dbId}/query`, 'POST', {
     filter: { property: 'Active = Yes', checkbox: { equals: true } },
     sorts: [{ property: 'Name', direction: 'ascending' }],
     page_size: 100
@@ -315,7 +315,7 @@ function getNotionBrands() {
 
 // ---------- NOTION HELPER ----------
 
-function notionFetch(endpoint, method, payload, key, version) {
+function notionFetch_(endpoint, method, payload, key, version) {
   const options = {
     method,
     headers: {

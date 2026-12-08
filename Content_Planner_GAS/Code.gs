@@ -146,16 +146,17 @@ function doGet(e) {
         return jsonResponse({ success: true, theme: getClientTheme_(clientBrand) });
       }
       if (action === 'followups') return jsonResponse({ success: true, followUps: listFollowUps(clientBrand) });
+      // Task Hub tasks marked "ให้ลูกค้าเห็น" for this brand only -- Task Hub
+      // itself strips every internal field for a clientOnly request.
+      if (action === 'tasks') return jsonResponse(Object.assign({ success: true }, plannerTasks_(clientBrand, true)));
       // Deliberately no 'owners'/'brands' for client links -- those would
       // hand back every other brand's name, which is exactly what a
       // brand-scoped link must not leak.
       return jsonResponse({ success: false, error: 'Action not allowed for client link: ' + action });
     }
-    if (action === 'list') return jsonResponse({ success: true, items: listContent() });
-    if (action === 'followups') return jsonResponse({ success: true, followUps: listFollowUps(null) });
-    if (action === 'owners') return jsonResponse({ success: true, owners: listOwners() });
-    if (action === 'brands') return jsonResponse({ success: true, brands: listBrands(), linkRequiredBrands: getLinkRequiredBrands() });
-    return jsonResponse({ success: false, error: 'Unknown action: ' + action });
+    // Team reads are POST-only and need the Task Hub login (see "Team access"):
+    // the bare /exec URL alone no longer returns anything.
+    return jsonResponse({ success: false, error: 'AUTH_REQUIRED' });
   } catch (err) {
     return jsonResponse({ success: false, error: String(err) });
   }
@@ -179,6 +180,13 @@ function doPost(e) {
       if (action === 'toggleFollowUp') return jsonResponse({ success: true, followUp: clientToggleFollowUp_(clientBrand, body.id, !!body.done) });
       return jsonResponse({ success: false, error: 'Action not allowed for client link: ' + action });
     }
+
+    // ---- Team (not a client link): needs the Task Hub login, or for the
+    // Capacity Board's bulkCreate only, the shared service key.
+    const auth = teamAuth_(body.session, body.serviceKey, action);
+    if (!auth.ok) return jsonResponse({ success: false, error: auth.error });
+    const read = teamRead_(action, body);
+    if (read) return jsonResponse(read);
 
     if (action === 'create') return jsonResponse({ success: true, item: createContent(body.data) });
     if (action === 'update') return jsonResponse({ success: true, item: updateContent(body.id, body.data) });
@@ -618,6 +626,113 @@ function adminRevokeClientLink_(brand) {
   versions[brand] = (versions[brand] || 1) + 1;
   setClientLinkVersions_(versions);
   return signClientLink_(brand);
+}
+
+// ---------- Team access (Task Hub login) ----------
+// Every team request carries the person's GEM Task Hub session (the planner
+// page reads it from the same site's login). We ask Task Hub who it belongs
+// to and cache a yes for 5 minutes. Only people Task Hub lets in (Active +
+// pilot list) can use the team side. Client share links are unaffected.
+//
+// Script Properties:
+//   TASK_HUB_API_URL     -- the Task Hub /exec URL
+//   TASK_HUB_AGENT_KEY   -- written by setupTaskHubLink(); never shown
+//   PLANNER_SERVICE_KEY  -- written by setupCapacityBoardKey(); the Capacity
+//                           Board sends it for bulkCreate (its import)
+const TEAM_AUTH_CACHE_SEC = 300;
+const TEAM_READS = ['list', 'owners', 'brands', 'followups', 'tasks'];
+
+function sha256Hex_(s) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8);
+  return bytes.map(b => ('0' + (b & 0xFF).toString(16)).slice(-2)).join('');
+}
+
+function callTaskHub_(action, data, cred) {
+  const url = PropertiesService.getScriptProperties().getProperty('TASK_HUB_API_URL');
+  if (!url) return { ok: false, error: { code: 'NOT_CONFIGURED' } };
+  try {
+    const res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify(Object.assign({ action: action, data: data || {} }, cred)),
+      muteHttpExceptions: true,
+      followRedirects: true,
+    });
+    return JSON.parse(res.getContentText());
+  } catch (e) {
+    Logger.log('Task Hub call failed: ' + e);
+    return { ok: false, error: { code: 'UNAVAILABLE' } };
+  }
+}
+
+function teamAuth_(session, serviceKey, action) {
+  const props = PropertiesService.getScriptProperties();
+  if (serviceKey) {
+    const want = props.getProperty('PLANNER_SERVICE_KEY');
+    if (want && action === 'bulkCreate' && constantTimeEquals_(String(serviceKey), want)) return { ok: true, via: 'service' };
+    return { ok: false, error: 'AUTH_INVALID' };
+  }
+  if (!session || typeof session !== 'string' || session.length > 200) return { ok: false, error: 'AUTH_REQUIRED' };
+  if (!props.getProperty('TASK_HUB_API_URL')) return { ok: false, error: 'AUTH_NOT_CONFIGURED' };
+  const cache = CacheService.getScriptCache();
+  const key = 'team:' + sha256Hex_(session);
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const res = callTaskHub_('whoami', {}, { session: session });
+  if (res && res.ok && res.data && res.data.me) {
+    const me = res.data.me;
+    // Hub per-page access: needs the "planner" tick (admins always; an older
+    // Task Hub without a tools list = no limit).
+    const allowed = me.isAdmin === true || !Array.isArray(me.tools) || me.tools.indexOf('planner') !== -1;
+    const out = allowed ? { ok: true, via: 'session', nickname: me.nickname || '' } : { ok: false, error: 'AUTH_NO_ACCESS' };
+    cache.put(key, JSON.stringify(out), TEAM_AUTH_CACHE_SEC);
+    return out;
+  }
+  const code = res && res.error && res.error.code;
+  return { ok: false, error: code === 'UNAUTHENTICATED' || code === 'FORBIDDEN' ? 'AUTH_INVALID' : 'AUTH_UNAVAILABLE' };
+}
+
+function teamRead_(action, body) {
+  if (TEAM_READS.indexOf(action) === -1) return null;
+  if (action === 'list') return { success: true, items: listContent() };
+  if (action === 'owners') return { success: true, owners: listOwners() };
+  if (action === 'brands') return { success: true, brands: listBrands(), linkRequiredBrands: getLinkRequiredBrands() };
+  if (action === 'followups') return { success: true, followUps: listFollowUps(null) };
+  return Object.assign({ success: true }, plannerTasks_(String(body.brand || ''), false));
+}
+
+// Tasks of a brand (or of every brand when brand is '') from GEM Task Hub.
+function plannerTasks_(brand, clientOnly) {
+  const key = PropertiesService.getScriptProperties().getProperty('TASK_HUB_AGENT_KEY');
+  if (!key) throw new Error('TASKS_NOT_CONFIGURED');
+  const data = brand ? { brand: brand, clientOnly: !!clientOnly } : { allBrands: true };
+  const res = callTaskHub_('brandTasks', data, { agentKey: key });
+  if (!res || !res.ok) throw new Error('TASKS_UNAVAILABLE');
+  return { tasks: res.data.tasks || [], brandFound: res.data.brandFound !== false };
+}
+
+/**
+ * Run once from the Apps Script editor. Makes this project's own Task Hub
+ * key, keeps it in Script Properties (TASK_HUB_AGENT_KEY) and logs only its
+ * SHA-256 hash. Give that hash to Task Hub's registerContentPlannerKeyHash.
+ */
+function setupTaskHubLink() {
+  const key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('TASK_HUB_AGENT_KEY', key);
+  const hash = sha256Hex_(key);
+  Logger.log('ใช้ค่านี้ใน Task Hub → registerContentPlannerKeyHash: ' + hash);
+  return hash;
+}
+
+/**
+ * Run once from the Apps Script editor. Makes PLANNER_SERVICE_KEY; copy its
+ * value from Project Settings → Script Properties into the Capacity Board's
+ * Script Property CONTENT_PLANNER_SERVICE_KEY (never into chat or a file).
+ */
+function setupCapacityBoardKey() {
+  const key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('PLANNER_SERVICE_KEY', key);
+  return 'สร้าง PLANNER_SERVICE_KEY แล้ว — คัดลอกค่าจาก Script Properties ไปวางใน Capacity Board';
 }
 
 // ---------- Client brand theming ----------

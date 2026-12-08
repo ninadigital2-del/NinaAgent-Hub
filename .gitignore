@@ -5,12 +5,14 @@ credentials*.json
 token*.json
 node_modules/
 
-# Agent instruction files — local only.
-# Repo is PUBLIC and .github/workflows/deploy.yml publishes path '.' to GitHub Pages
-# (with .nojekyll, so even dotfiles are served). These contain deployment IDs and
-# open security issues; committing them publishes an attacker roadmap.
+# Agent instruction files — local only (they may hold deployment IDs and open
+# security issues). Exception: CLAUDE.md is committed on purpose and holds ONLY
+# working rules (no secrets, IDs, emails or open issues) — see its header.
+# GitHub Pages now publishes only the files in site-files.txt (not the whole repo).
 AGENTS.md
-CLAUDE.md
 GEMINI.md
 .agents/
 .claude/
+
+# Pages build output (scripts/check-site-files.mjs --build)
+_site/

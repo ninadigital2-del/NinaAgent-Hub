@@ -1,0 +1,785 @@
+// ============================================================
+// TaskService — every Task Hub action. Reads filter by the caller's
+// permissions AFTER loading shared raw data (ADR-012). Writes go through
+// runWrite(): lock -> idempotency ledger -> authorize -> validate ->
+// Notion -> ledger outcome -> redacted logs (ADR-011).
+// ============================================================
+
+var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
+var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
+var ATTENTION_FLAGS = ['overdue', 'followUpDue', 'stale', 'unassigned', 'staleInbox', 'acknowledgementPending', 'unacknowledged',
+  'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate'];
+// Fields safe to copy into the Activity log (no free text).
+var SAFE_LOG_FIELDS = ['status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType',
+  'brandId', 'companyId', 'projectId', 'acknowledgedAt', 'clientVisible'];
+// Same lists and filters as the Capacity Board create-task form.
+var SERVICE_TYPE_BRAND_MANAGEMENT_ID = '2f09dccd-181d-8059-b2a6-cfa7b4a18b1e';
+var LOOKUP_DBS = {
+  brands: { prop: 'BRANDS_DB_ID', fallback: '2eb9dccd181d808fb888cdf883503df6', title: 'Name',
+    filter: { property: 'Active = Yes', checkbox: { equals: true } } },
+  companies: { prop: 'COMPANIES_DB_ID', fallback: '2e69dccd181d813d9513f95aefbe5e04', title: 'Name', filter: null },
+  projects: { prop: 'PROJECTS_DB_ID', fallback: '2e69dccd181d81fabee1e65a00e86e72', title: 'Project Name',
+    filter: { and: [
+      { property: 'Status', status: { does_not_equal: 'Done' } },
+      { property: 'Status', status: { does_not_equal: 'Archived' } },
+      { property: 'Service Type', relation: { does_not_contain: SERVICE_TYPE_BRAND_MANAGEMENT_ID } }
+    ] } }
+};
+
+var NEED_BRAND = 'ต้องเลือกแบรนด์ก่อน จึงจะให้ลูกค้าเห็นงานนี้ได้';
+
+var TaskService = (function () {
+  var W = NotionRepo.W;
+
+  // The brand's company when it belongs to exactly one, else null.
+  function companyOfBrand(brandId) {
+    var b = NotionRepo.getPageRaw(brandId);
+    var cos = b.ok ? ((b.json.properties && b.json.properties['Companies'] && b.json.properties['Companies'].relation) || []) : [];
+    return cos.length === 1 ? cos[0].id : null;
+  }
+
+  function cfg() { return Config.load(); }
+  function nowIso() { return new Date().toISOString(); }
+  function blank(s) { return !s || !String(s).trim(); }
+  function isId(s) { return typeof s === 'string' && /^[0-9a-f-]{32,36}$/i.test(s); }
+
+  // ---------- shared raw working set (never a per-user response) ----------
+
+  function rowsVersion() { return CacheService.getScriptCache().get('rows:ver') || '0'; }
+  function bumpVersion() { CacheService.getScriptCache().put('rows:ver', String(Date.now()) + Math.random().toString(36).slice(2, 6), 21600); }
+
+  function workingSet() {
+    var c = CacheService.getScriptCache();
+    var key = 'rows:' + rowsVersion();
+    var hit = c.get(key);
+    if (hit) return JSON.parse(hit);
+    var rows = NotionRepo.queryWorkingSet();
+    var s = JSON.stringify(rows);
+    if (s.length < 95000) c.put(key, s, cfg().ROWS_CACHE_SEC);
+    return rows;
+  }
+
+  function memberNames() {
+    var map = {};
+    try { Principal.listActiveMembers().forEach(function (m) { map[m.id] = m.nickname; }); } catch (e) { /* names optional */ }
+    return map;
+  }
+
+  function view(t, p, now, names) {
+    var flags = Rules.computeFlags(t, now, cfg());
+    return {
+      taskId: t.taskId, pageId: t.pageId, url: t.url, subject: t.subject, status: t.status,
+      ownerId: t.ownerId, ownerName: names[t.ownerId] || '', createdById: t.createdById, createdByName: names[t.createdById] || '',
+      assignedById: t.assignedById, assignedByName: names[t.assignedById] || '',
+      createdAt: t.createdAt, assignedAt: t.assignedAt, acknowledgedAt: t.acknowledgedAt, lastProgressAt: t.lastProgressAt,
+      taskType: t.taskType, priority: t.priority, companyId: t.companyId, brandId: t.brandId, projectId: t.projectId,
+      relatedTaskIds: t.relatedTaskIds, context: t.context, nextAction: t.nextAction, dueDate: t.dueDate,
+      followUpDate: t.followUpDate, waitingFor: t.waitingFor, completionNote: t.completionNote,
+      source: t.source, sourceRef: t.sourceRef, clientVisible: !!t.clientVisible, version: t.version, flags: flags,
+      editedBy: flags.indexOf('editedOutsideHub') !== -1 ? (names[t.lastEditedById] || 'Notion') : '',
+      can: { write: Permissions.canWrite(p, t), acknowledge: Permissions.canAcknowledge(p, t) && Rules.acknowledgementPending(t) }
+    };
+  }
+
+  function markDuplicates(tasks) {
+    var seen = {};
+    tasks.forEach(function (t) {
+      if (t.requestId) { if (seen[t.requestId]) { t.possibleDuplicate = true; seen[t.requestId].possibleDuplicate = true; } else seen[t.requestId] = t; }
+    });
+    return tasks;
+  }
+
+  // ---------- reads ----------
+
+  function getBoard(p) {
+    var now = Date.now();
+    var tasks = markDuplicates(workingSet()).filter(function (t) { return Permissions.canSeeTask(p, t); });
+    var sum = Rules.summarize(tasks, now, cfg());
+    var names = memberNames();
+    var team = [];
+    Object.keys(sum.byOwner).forEach(function (ownerId) {
+      if (Permissions.has(p, 'summary.team') || ownerId === p.memberId) team.push({ ownerId: ownerId, ownerName: names[ownerId] || '', counts: sum.byOwner[ownerId] });
+    });
+    team.sort(function (a, b) { return (b.counts.overdue - a.counts.overdue) || (b.counts.open - a.counts.open); });
+    var canTeam = Permissions.has(p, 'task.read.all');
+    return { cards: sum.cards, team: team, generatedAt: new Date(now).toISOString(),
+      canTriage: Permissions.has(p, 'inbox.triage'), canInsights: Permissions.has(p, 'summary.team'),
+      inboxNew: Permissions.has(p, 'inbox.triage') ? inboxNew(tasks, p) : 0, version: rowsVersion(),
+      upcoming: Insights.upcoming(tasks, now, cfg(), p.memberId, canTeam, names),
+      banners: p.isAdmin ? Jobs.healthBanners() : [] };
+  }
+
+  // ---------- Inbox "unread" badge + change check ----------
+  // The badge counts Inbox tasks this person has not seen yet: opening the
+  // Inbox tab stores the Inbox task ids it showed (per person, on the server,
+  // so phone and computer agree). Never set = every Inbox task is new.
+  function seenKey(p) { return 'INBOX_SEEN:' + p.memberId; }
+  function seenIds(p) {
+    try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(seenKey(p)) || 'null'); } catch (e) { return null; }
+  }
+  function inboxTasks(p) {
+    return workingSet().filter(function (t) { return t.status === STATUS.INBOX && Permissions.canSeeTask(p, t); });
+  }
+  function inboxNew(tasks, p) {
+    var seen = seenIds(p) || [];
+    return tasks.filter(function (t) { return t.status === STATUS.INBOX && seen.indexOf(t.pageId) === -1; }).length;
+  }
+  function markInboxSeen(p) {
+    if (!Permissions.has(p, 'inbox.triage')) throw apiError('FORBIDDEN', 'not allowed');
+    var ids = inboxTasks(p).map(function (t) { return t.pageId; }).slice(0, 200); // property value limit
+    PropertiesService.getScriptProperties().setProperty(seenKey(p), JSON.stringify(ids));
+    return { seen: ids.length };
+  }
+  // Cheap poll for the page: one cache read, no Notion call. Changes whenever
+  // the Hub (web, Hermes, Shortcuts) writes a task.
+  function getVersion() { return { version: rowsVersion() }; }
+
+  // CEO/COO "ภาพรวมทีม": working set + tasks closed in the last 4 weeks.
+  function getInsights(p, d) {
+    if (!Permissions.has(p, 'summary.team')) throw apiError('FORBIDDEN', 'ไม่มีสิทธิ์ดูภาพรวมทีม');
+    var c = CacheService.getScriptCache();
+    var key = 'insights:' + rowsVersion() + ':' + p.memberId;
+    if (d.fresh) {
+      var throttle = 'insights:fresh:' + p.memberId;
+      if (!c.get(throttle)) { c.remove(key); c.put(throttle, '1', 30); }
+    }
+    var hit = c.get(key);
+    if (hit) return JSON.parse(hit);
+    var now = Date.now();
+    var since = Rules.addDays(Insights.weekStart(Rules.localDate(now, cfg())), -21);
+    var byId = {};
+    markDuplicates(workingSet()).forEach(function (t) { byId[t.pageId] = t; });
+    NotionRepo.queryClosedSince(since, new Date(now - 35 * 86400000).toISOString()).forEach(function (t) { byId[t.pageId] = t; });
+    var tasks = Object.keys(byId).map(function (k) { return byId[k]; }).filter(function (t) { return Permissions.canSeeTask(p, t); });
+    var pilotOpen = !Config.list('PILOT_MEMBER_IDS').length;
+    var members = Principal.listActiveMembers().filter(function (m) { return pilotOpen || Principal.inPilot(m.id); })
+      .map(function (m) { return { id: m.id, name: m.nickname }; });
+    var brandNames = {};
+    try { lookup(p, { type: 'brands' }).items.forEach(function (b) { brandNames[b.id] = b.name; }); } catch (e) { /* names optional */ }
+    var out = Insights.overview(tasks, now, cfg(), members, brandNames);
+    out.generatedAt = new Date(now).toISOString();
+    var s = JSON.stringify(out);
+    if (s.length < 95000) c.put(key, s, cfg().INSIGHTS_CACHE_SEC);
+    return out;
+  }
+
+  function inView(t, v, p, flags) {
+    var closed = Rules.isClosed(t);
+    switch (v) {
+      case 'all': return true;
+      case 'my': return !closed && t.ownerId === p.memberId;
+      case 'delegated': return !closed && t.assignedById === p.memberId && !!t.ownerId && t.ownerId !== p.memberId;
+      case 'attention': return flags.some(function (f) { return ATTENTION_FLAGS.indexOf(f) !== -1; });
+      case 'inbox': return t.status === STATUS.INBOX;
+      case 'waiting': return !closed && (t.status === STATUS.WAITING || flags.indexOf('followUpDue') !== -1);
+      case 'completed': return closed;
+      default: throw apiError('VALIDATION', 'unknown view');
+    }
+  }
+
+  function inCard(t, card, flags) {
+    if (!card) return true;
+    if (card === 'open') return Rules.isActive(t);
+    if (card === 'inbox') return t.status === STATUS.INBOX;
+    if (card === 'waiting') return t.status === STATUS.WAITING;
+    return flags.indexOf(card) !== -1;
+  }
+
+  function passFilters(t, f) {
+    if (!f) return true;
+    if (f.ownerId && t.ownerId !== f.ownerId) return false;
+    if (f.createdById && t.createdById !== f.createdById) return false;
+    if (f.status && t.status !== f.status) return false;
+    if (f.brandId && t.brandId !== f.brandId) return false;
+    if (f.companyId && t.companyId !== f.companyId) return false;
+    if (f.priority && t.priority !== f.priority) return false;
+    if (f.taskType && t.taskType !== f.taskType) return false;
+    if (f.dueBefore && (!t.dueDate || t.dueDate.slice(0, 10) > f.dueBefore)) return false;
+    if (f.dueFrom && (!t.dueDate || t.dueDate.slice(0, 10) < f.dueFrom)) return false;
+    if (f.onDate) {
+      if (Rules.isClosed(t)) return false;
+      var c = cfg();
+      if (Insights.dayOf(t.dueDate, c) !== f.onDate && Insights.dayOf(t.followUpDate, c) !== f.onDate) return false;
+    }
+    return true;
+  }
+
+  function sortTasks(a, b) {
+    var ao = a.flags.indexOf('overdue') !== -1 ? 0 : 1, bo = b.flags.indexOf('overdue') !== -1 ? 0 : 1;
+    if (ao !== bo) return ao - bo;
+    var ad = a.dueDate || '9999', bd = b.dueDate || '9999';
+    if (ad !== bd) return ad < bd ? -1 : 1;
+    return (a.createdAt || '') < (b.createdAt || '') ? -1 : 1;
+  }
+
+  function listTasks(p, d) {
+    var now = Date.now();
+    var names = memberNames();
+    var v = d.view || 'my';
+    var out = markDuplicates(workingSet())
+      .filter(function (t) { return Permissions.canSeeTask(p, t); })
+      .map(function (t) { return { t: t, flags: Rules.computeFlags(t, now, cfg()) }; })
+      .filter(function (x) { return inView(x.t, v, p, x.flags) && inCard(x.t, d.card, x.flags) && passFilters(x.t, d.filters); })
+      .map(function (x) { return view(x.t, p, now, names); })
+      .sort(sortTasks);
+    var offset = Math.max(0, parseInt(d.cursor || '0', 10) || 0);
+    var size = Math.min(100, Math.max(1, parseInt(d.pageSize || '50', 10) || 50));
+    return { tasks: out.slice(offset, offset + size), total: out.length, nextCursor: offset + size < out.length ? String(offset + size) : null };
+  }
+
+  function searchTasks(p, d) {
+    var q = String(d.q || '').trim();
+    if (q.length < 2) throw apiError('VALIDATION', 'พิมพ์คำค้นอย่างน้อย 2 ตัวอักษร');
+    var now = Date.now();
+    var names = memberNames();
+    var found = {};
+    if (/^(?:[A-Za-z][A-Za-z0-9]*-)?\d+$/.test(q)) {
+      var t = NotionRepo.getTask(q);
+      if (t) found[t.pageId] = t;
+    }
+    NotionRepo.searchBySubject(q).forEach(function (t) { found[t.pageId] = t; });
+    var nq = Rules.normalizeText(q);
+    workingSet().forEach(function (t) {
+      if (Rules.normalizeText(t.context + ' ' + t.nextAction + ' ' + t.waitingFor).indexOf(nq) !== -1) found[t.pageId] = t;
+    });
+    var out = Object.keys(found).map(function (k) { return found[k]; })
+      .filter(function (t) { return Permissions.canSeeTask(p, t); })
+      .map(function (t) { return view(t, p, now, names); }).sort(sortTasks).slice(0, 30);
+    return { tasks: out };
+  }
+
+  function loadVisible(p, ref) {
+    if (!ref) throw apiError('VALIDATION', 'ต้องระบุ taskId');
+    var t = NotionRepo.getTask(ref);
+    if (!t) throw apiError('NOT_FOUND', 'ไม่พบงานนี้');
+    Permissions.assertSee(p, t);
+    return t;
+  }
+
+  function progressNotes(pageId, limit) {
+    var notes = [];
+    var cursor = null;
+    for (var guard = 0; guard < 10; guard++) {
+      var res = NotionRepo.read('blocks/' + pageId + '/children?page_size=100' + (cursor ? '&start_cursor=' + cursor : ''), 'get');
+      if (!res.ok) break;
+      (res.json.results || []).forEach(function (b) {
+        if (b.type === 'paragraph') notes.push((b.paragraph.rich_text || []).map(function (x) { return x.plain_text || (x.text && x.text.content) || ''; }).join(''));
+      });
+      if (!res.json.has_more) break;
+      cursor = res.json.next_cursor;
+    }
+    return limit ? notes.slice(-limit) : notes;
+  }
+
+  function noteBody(line) {
+    var parts = String(line || '').split(' · ');
+    return parts.length >= 3 ? parts.slice(2).join(' · ') : line;
+  }
+
+  function getTask(p, d) {
+    var t = loadVisible(p, d.taskId);
+    var v = view(t, p, Date.now(), memberNames());
+    v.progressNotes = progressNotes(t.pageId, 20);
+    return { task: v };
+  }
+
+  // Full lists (cached 10 min) so the UI can show ready-to-pick dropdowns
+  // like the Capacity Board; optional q narrows by title.
+  function lookup(p, d) {
+    var type = d.type;
+    var q = String(d.q || '').trim().slice(0, 50);
+    if (type === 'members') return { items: Principal.listActiveMembers().map(function (m) { return { id: m.id, name: m.nickname, roles: m.roles }; }) };
+    var spec = LOOKUP_DBS[type];
+    if (!spec) throw apiError('VALIDATION', 'unknown lookup type');
+    var cache = CacheService.getScriptCache();
+    var key = 'lookup:' + type;
+    if (!q) { var hit = cache.get(key); if (hit) return { items: JSON.parse(hit) }; }
+    var filters = [];
+    if (spec.filter) filters.push(spec.filter);
+    if (q) filters.push({ property: spec.title, title: { contains: q } });
+    var query = filters.length ? { filter: filters.length === 1 ? filters[0] : { and: filters } } : {};
+    var items = NotionRepo.queryAll(Config.prop(spec.prop) || spec.fallback, query).map(function (pg) {
+      var pr = pg.properties || {};
+      var item = { id: pg.id, name: ((pr[spec.title] && pr[spec.title].title) || []).map(function (x) { return x.plain_text; }).join('').trim() };
+      if (type === 'brands') item.companyIds = ((pr['Companies'] && pr['Companies'].relation) || []).map(function (r) { return r.id; });
+      if (type === 'projects') item.brandIds = ((pr['Brand'] && pr['Brand'].relation) || []).map(function (r) { return r.id; });
+      return item;
+    }).filter(function (i) { return i.name; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'th'); });
+    if (!q) { var str = JSON.stringify(items); if (str.length < 95000) cache.put(key, str, 600); }
+    return { items: items };
+  }
+
+  // ---------- Content Planner feed ----------
+  // Tasks of one brand for the Content Planner (agent key only). The planner
+  // passes clientOnly for a client share link: then only tasks marked
+  // Client Visible come back, with no internal fields at all.
+  var CLIENT_DONE_DAYS = 14;
+  function brandTasks(p, d) {
+    if (p.via !== 'agent') throw apiError('FORBIDDEN', 'not allowed');
+    var name = String(d.brand || '').trim().toLowerCase(), clientOnly = !!d.clientOnly;
+    var all = !name && d.allBrands === true && !clientOnly; // team view with no brand filter
+    if (!name && !all) throw apiError('VALIDATION', 'brand required');
+    var brands = lookup(p, { type: 'brands' }).items, brandNames = {};
+    brands.forEach(function (b) { brandNames[b.id] = b.name; });
+    var ids = all ? Object.keys(brandNames) : brands.filter(function (b) { return b.name.trim().toLowerCase() === name; })
+      .map(function (b) { return b.id; });
+    if (!ids.length) return { brandFound: false, tasks: [] };
+    var now = Date.now(), names = memberNames();
+    var since = new Date(now - CLIENT_DONE_DAYS * 86400000).toISOString();
+    var tasks = workingSet().filter(function (t) {
+      if (ids.indexOf(t.brandId) === -1) return false;
+      if (Rules.isClosed(t) && String(t.closedAt || t.lastEditedTime || '') < since) return false;
+      if (clientOnly) return t.clientVisible && t.status !== STATUS.CANCELLED;
+      return true;
+    }).map(function (t) {
+      if (clientOnly) return { taskId: t.taskId, subject: t.subject, status: t.status, dueDate: t.dueDate, closedAt: t.closedAt };
+      return { taskId: t.taskId, subject: t.subject, status: t.status, brand: brandNames[t.brandId] || '', dueDate: t.dueDate, followUpDate: t.followUpDate,
+        waitingFor: t.waitingFor, ownerName: names[t.ownerId] || '', clientVisible: !!t.clientVisible,
+        createdAt: t.createdAt, closedAt: t.closedAt, flags: Rules.computeFlags(t, now, cfg()) };
+    });
+    return { brandFound: true, tasks: tasks };
+  }
+
+  function getRequestStatus(p, d) {
+    if (!Idempotency.validRequestId(d.requestId) || !d.action) throw apiError('VALIDATION', 'requestId/action required');
+    var rec = Idempotency.lookup(Idempotency.keyFor(p.memberId, d.action, d.requestId));
+    if (!rec) return { state: 'UNKNOWN' };
+    return { state: rec.state, taskId: rec.taskId || '' };
+  }
+
+  // ---------- write pipeline ----------
+
+  function lineFor(p, text) {
+    var local = new Date(Date.now() + cfg().TZ_OFFSET_MINUTES * 60000).toISOString().replace('T', ' ').slice(0, 16);
+    return local + ' · ' + p.nickname + ' · ' + String(text).replace(/\s+/g, ' ').trim();
+  }
+
+  function safe(t) {
+    var o = {};
+    SAFE_LOG_FIELDS.forEach(function (k) { o[k] = t ? t[k] : ''; });
+    return o;
+  }
+
+  function diffFields(before, after) {
+    var keys = ['subject', 'status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType', 'brandId',
+      'companyId', 'projectId', 'context', 'nextAction', 'waitingFor', 'completionNote', 'acknowledgedAt', 'lastProgressAt', 'sourceRef', 'clientVisible'];
+    return keys.filter(function (k) { return JSON.stringify((before || {})[k]) !== JSON.stringify((after || {})[k]); });
+  }
+
+  // On a retry of a request whose earlier attempt may have written (ledger
+  // PENDING/UNCERTAIN) a version change made by the Hub after the request
+  // began is most likely our own write, so the check is skipped.
+  function checkVersion(t, d, required, rec) {
+    if (!required) return;
+    if (rec && rec._retry && Rules.ms(t.lastHubWrite) !== null && Rules.ms(t.lastHubWrite) >= Rules.ms(rec.createdAt)) return;
+    if (!d.expectedVersion) throw apiError('VALIDATION', 'ต้องส่ง expectedVersion');
+    if (Rules.ms(d.expectedVersion) !== Rules.ms(t.version)) throw apiError('CONFLICT', 'งานนี้ถูกแก้ไขไปแล้ว กรุณาโหลดใหม่');
+  }
+
+  function assertMember(id) {
+    if (!isId(id)) throw apiError('VALIDATION', 'ผู้รับผิดชอบไม่ถูกต้อง');
+    var m = Principal.getMember(id);
+    if (!m || !m.active) throw apiError('VALIDATION', 'ผู้รับผิดชอบต้องเป็นสมาชิก GEM ที่ใช้งานอยู่');
+    return m;
+  }
+
+  function assertDate(v, label) {
+    if (v !== undefined && !Rules.validDate(v)) throw apiError('VALIDATION', label + ' ไม่ถูกต้อง');
+  }
+
+  function maybePromote(status, ownerId, dueDate, nextAction) {
+    if (status !== STATUS.INBOX) return status;
+    return Rules.initialStatus({ ownerId: ownerId, dueDate: dueDate, nextAction: nextAction });
+  }
+
+  // Apply a property patch; handles ambiguity by reading back and
+  // comparing the intended values (PATCH is idempotent for properties).
+  function applyPatch(t, props, intended) {
+    props[P.LAST_HUB_WRITE] = W.date(nowIso());
+    var res = NotionRepo.updateTask(t.pageId, props);
+    if (res.ok) return res.task;
+    if (res.ambiguous) {
+      var after = NotionRepo.getTaskByPageId(t.pageId);
+      if (after && matchesIntended(after, intended)) return after;
+      throw apiError('UPSTREAM_UNCERTAIN', 'ไม่แน่ใจว่าบันทึกสำเร็จหรือไม่ กรุณากดลองใหม่', true);
+    }
+    if (res.status === 400) throw apiError('VALIDATION', 'Notion ปฏิเสธข้อมูล');
+    throw apiError('UPSTREAM', 'บันทึกลง Notion ไม่สำเร็จ', true);
+  }
+
+  function matchesIntended(t, intended) {
+    return Object.keys(intended || {}).every(function (k) {
+      var a = t[k], b = intended[k];
+      if (k.match(/At$|Date$/) && a && b) return String(a).slice(0, 16) === String(b).slice(0, 16);
+      return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+    });
+  }
+
+  function appendNote(t, p, text) {
+    var res = NotionRepo.request('blocks/' + t.pageId + '/children', 'patch', { children: [{ object: 'block', type: 'paragraph',
+      paragraph: { rich_text: [{ type: 'text', text: { content: lineFor(p, text).slice(0, 2000) } }] } }] });
+    if (res.ok) return;
+    if (res.ambiguous) throw apiError('UPSTREAM_UNCERTAIN', 'ไม่แน่ใจว่าบันทึกสำเร็จหรือไม่ กรุณากดลองใหม่', true);
+    throw apiError('UPSTREAM', 'บันทึกความคืบหน้าไม่สำเร็จ', true);
+  }
+
+  function runWrite(p, req, handler) {
+    var d = req.data;
+    if (!Idempotency.validRequestId(req.requestId)) throw apiError('VALIDATION', 'requestId ไม่ถูกต้อง');
+    var lock = LockService.getScriptLock();
+    try { lock.waitLock(cfg().LOCK_WAIT_MS); } catch (e) { throw apiError('BUSY', 'ระบบกำลังทำงานอื่นอยู่ กรุณาลองใหม่', true); }
+    try {
+      var key = Idempotency.keyFor(p.memberId, req.action, req.requestId);
+      var ph = Idempotency.payloadHash(d);
+      var rec = Idempotency.lookup(key);
+      if (rec) {
+        if (rec.payloadHash !== ph) throw apiError('IDEMPOTENCY_MISMATCH', 'requestId นี้ถูกใช้กับข้อมูลอื่นแล้ว');
+        if (rec.state === LEDGER.SUCCEEDED) return replay(p, rec);
+        if (rec.state === LEDGER.FAILED_FINAL) {
+          var r = rec.response || {};
+          throw apiError(r.code || 'VALIDATION', r.message || 'คำขอนี้ไม่สำเร็จ');
+        }
+        rec._retry = true;
+        if (handler.recover) {
+          var recovered = handler.recover(p, d, rec);
+          if (recovered) return finish(p, req, rec, recovered, null, []);
+        }
+      } else {
+        rec = Idempotency.begin(p.memberId, req.action, req.requestId, d);
+      }
+      var result;
+      try {
+        result = handler.execute(p, d, rec);
+      } catch (e) {
+        if (e.code === 'UPSTREAM_UNCERTAIN') Idempotency.save(rec, { state: LEDGER.UNCERTAIN });
+        else if (e.isApiError && !e.retryable) Idempotency.save(rec, { state: LEDGER.FAILED_FINAL, response: { code: e.code, message: e.message } });
+        throw e;
+      }
+      return finish(p, req, rec, result.task, result.before, result.warnings || []);
+    } finally {
+      try { lock.releaseLock(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function finish(p, req, rec, task, before, warnings) {
+    Idempotency.save(rec, { state: LEDGER.SUCCEEDED, pageId: task.pageId, taskId: task.taskId,
+      response: { taskId: task.taskId, pageId: task.pageId, version: task.version, status: task.status } });
+    bumpVersion();
+    var logged = Logs.activity(task.taskId, task.pageId, p.memberId + (p.via === 'agent' ? ' (agent ' + p.agentId + ')' : ''), req.action,
+      diffFields(before, task), safe(before), safe(task));
+    if (req.action === 'createTask') {
+      logged = Logs.intake({ source: p.via === 'agent' ? (p.source || 'Hermes') : 'Hub', requestKey: rec.key.slice(0, 12), actorId: p.memberId,
+        payloadHash: rec.payloadHash.slice(0, 12), payloadBytes: req.rawBytes || 0, fieldCount: Object.keys(req.data).length,
+        status: 'created', taskId: task.taskId, errorCode: '' }) && logged;
+    }
+    if (!logged) {
+      warnings = warnings.concat(['LOG_DEFERRED']);
+      Idempotency.save(rec, { logState: 'MISSING' });
+    } else {
+      Idempotency.save(rec, { logState: 'OK' });
+    }
+    return { task: view(task, p, Date.now(), memberNames()), warnings: warnings };
+  }
+
+  function replay(p, rec) {
+    var t = rec.pageId ? NotionRepo.getTaskByPageId(rec.pageId) : null;
+    if (!t) return { task: rec.response, warnings: ['REPLAYED'] };
+    return { task: view(t, p, Date.now(), memberNames()), warnings: ['REPLAYED'] };
+  }
+
+  // ---------- write handlers ----------
+
+  function buildCreate(p, d, rec) {
+    var subject = String(d.subject || '').trim();
+    if (!subject) throw apiError('VALIDATION', 'ต้องระบุหัวข้องาน (Subject)');
+    if (subject.length > 500) throw apiError('VALIDATION', 'หัวข้องานยาวเกิน 500 ตัวอักษร');
+    if (d.ownerId) assertMember(d.ownerId);
+    assertDate(d.dueDate, 'Due Date');
+    assertDate(d.followUpDate, 'Follow-up Date');
+    if (d.priority && PRIORITIES.indexOf(d.priority) === -1) throw apiError('VALIDATION', 'Priority ไม่ถูกต้อง');
+    if (d.taskType && TASK_TYPES.indexOf(d.taskType) === -1) throw apiError('VALIDATION', 'Task Type ไม่ถูกต้อง');
+    ['brandId', 'companyId', 'projectId'].forEach(function (k) { if (d[k] && !isId(d[k])) throw apiError('VALIDATION', k + ' ไม่ถูกต้อง'); });
+    var companyId = d.companyId || (d.brandId ? companyOfBrand(d.brandId) : null);
+    var now = nowIso();
+    var status = Rules.initialStatus(d);
+    var props = {};
+    props[P.SUBJECT] = W.title(subject);
+    props[P.STATUS] = W.status(status);
+    props[P.CREATED_BY] = W.rel(p.memberId);
+    props[P.PRIORITY] = W.select(d.priority || 'Normal');
+    props[P.SOURCE] = W.select(p.via === 'agent' ? (p.source || 'Hermes') : 'Hub');
+    props[P.REQUEST_ID] = W.text(rec.key);
+    props[P.LAST_HUB_WRITE] = W.date(now);
+    if (d.ownerId) {
+      props[P.OWNER] = W.rel(d.ownerId);
+      props[P.ASSIGNED_BY] = W.rel(p.memberId);
+      props[P.ASSIGNED_AT] = W.date(now);
+      if (d.ownerId === p.memberId) props[P.ACK_AT] = W.date(now);
+    }
+    if (d.taskType) props[P.TASK_TYPE] = W.select(d.taskType);
+    if (companyId) props[P.COMPANY] = W.rel(companyId);
+    if (d.brandId) props[P.BRAND] = W.rel(d.brandId);
+    if (d.projectId) props[P.PROJECT] = W.rel(d.projectId);
+    if (!blank(d.context)) props[P.CONTEXT] = W.text(d.context);
+    if (!blank(d.nextAction)) props[P.NEXT_ACTION] = W.text(d.nextAction);
+    if (d.dueDate) props[P.DUE] = W.date(d.dueDate);
+    if (d.followUpDate) props[P.FOLLOW_UP] = W.date(d.followUpDate);
+    if (d.sourceRef) props[P.SOURCE_REF] = W.url(String(d.sourceRef).slice(0, 2000));
+    if (d.clientVisible) {
+      if (!d.brandId) throw apiError('VALIDATION', NEED_BRAND);
+      props[P.CLIENT_VISIBLE] = W.check(true);
+    }
+    return props;
+  }
+
+  function duplicateWarnings(d) {
+    var n = Rules.normalizeText(d.subject);
+    return workingSet().filter(function (t) {
+      return !Rules.isClosed(t) && Rules.normalizeText(t.subject) === n && (t.brandId || null) === (d.brandId || null);
+    }).map(function (t) { return 'POSSIBLE_DUPLICATE:' + t.taskId; });
+  }
+
+  // Ambiguous create: look the page up by Request ID before any retry.
+  function findCreated(rec) {
+    var waits = [0, 2000, 4000];
+    for (var i = 0; i < waits.length; i++) {
+      if (waits[i]) Utilities.sleep(waits[i]);
+      var found = NotionRepo.findByRequestId(rec.key);
+      if (found.length) return found[0];
+    }
+    return null;
+  }
+
+  var createTask = {
+    recover: function (p, d, rec) { return findCreated(rec); },
+    execute: function (p, d, rec) {
+      var props = buildCreate(p, d, rec);
+      var warnings = duplicateWarnings(d);
+      var res = NotionRepo.createTask(props);
+      if (res.ok) return { task: res.task, before: null, warnings: warnings };
+      if (res.ambiguous) {
+        var found = findCreated(rec);
+        if (found) return { task: found, before: null, warnings: warnings };
+        throw apiError('UPSTREAM_UNCERTAIN', 'ไม่แน่ใจว่าสร้างงานสำเร็จหรือไม่ กรุณากดลองใหม่ (ระบบจะไม่สร้างซ้ำ)', true);
+      }
+      if (res.status === 400) throw apiError('VALIDATION', 'Notion ปฏิเสธข้อมูล');
+      throw apiError('UPSTREAM', 'สร้างงานใน Notion ไม่สำเร็จ', true);
+    }
+  };
+
+  // Generic recover for updates: the ledger says PENDING/UNCERTAIN, so the
+  // handler simply runs again; applyPatch/version logic keeps it safe.
+  function updateHandler(fn) {
+    return { execute: function (p, d, rec) { var t = loadVisible(p, d.taskId); return fn(p, d, t, rec); } };
+  }
+
+  var updateTask = updateHandler(function (p, d, t, rec) {
+    Permissions.assertWrite(p, t);
+    checkVersion(t, d, true, rec);
+    var props = {}, intended = {};
+    if (d.subject !== undefined) {
+      if (blank(d.subject)) throw apiError('VALIDATION', 'ต้องระบุหัวข้องาน');
+      props[P.SUBJECT] = W.title(String(d.subject).trim()); intended.subject = String(d.subject).trim();
+    }
+    if (d.context !== undefined) { props[P.CONTEXT] = W.text(d.context); intended.context = d.context || ''; }
+    if (d.nextAction !== undefined) { props[P.NEXT_ACTION] = W.text(d.nextAction); intended.nextAction = d.nextAction || ''; }
+    if (d.priority !== undefined) {
+      if (PRIORITIES.indexOf(d.priority) === -1) throw apiError('VALIDATION', 'Priority ไม่ถูกต้อง');
+      props[P.PRIORITY] = W.select(d.priority); intended.priority = d.priority;
+    }
+    if (d.taskType !== undefined) {
+      if (d.taskType && TASK_TYPES.indexOf(d.taskType) === -1) throw apiError('VALIDATION', 'Task Type ไม่ถูกต้อง');
+      props[P.TASK_TYPE] = W.select(d.taskType || null); intended.taskType = d.taskType || null;
+    }
+    // Changing the brand without naming a company re-derives Company from the
+    // new brand, so the two never disagree (cleared when it has 0 or 2+ companies).
+    if (d.brandId !== undefined && d.companyId === undefined) {
+      if (d.brandId && !isId(d.brandId)) throw apiError('VALIDATION', 'brandId ไม่ถูกต้อง');
+      d = Object.assign({}, d, { companyId: d.brandId ? companyOfBrand(d.brandId) : null });
+    }
+    [['brandId', P.BRAND], ['companyId', P.COMPANY], ['projectId', P.PROJECT]].forEach(function (x) {
+      if (d[x[0]] !== undefined) {
+        if (d[x[0]] && !isId(d[x[0]])) throw apiError('VALIDATION', x[0] + ' ไม่ถูกต้อง');
+        props[x[1]] = W.rel(d[x[0]] || null); intended[x[0]] = d[x[0]] || null;
+      }
+    });
+    if (d.relatedTaskIds !== undefined) {
+      if (!Array.isArray(d.relatedTaskIds) || !d.relatedTaskIds.every(isId)) throw apiError('VALIDATION', 'relatedTaskIds ไม่ถูกต้อง');
+      props[P.TASKS] = W.rels(d.relatedTaskIds);
+    }
+    if (d.sourceRef !== undefined) props[P.SOURCE_REF] = W.url(d.sourceRef);
+    // Client Visible needs a brand: the Content Planner shows tasks per brand.
+    // Clearing the brand also hides the task from the client.
+    var brandAfter = d.brandId !== undefined ? (d.brandId || null) : t.brandId;
+    if (d.clientVisible !== undefined || (!brandAfter && t.clientVisible)) {
+      var visible = d.clientVisible !== undefined ? !!d.clientVisible : false;
+      if (visible && !brandAfter) throw apiError('VALIDATION', NEED_BRAND);
+      props[P.CLIENT_VISIBLE] = W.check(visible); intended.clientVisible = visible;
+    }
+    // "Reviewed" clears editedOutsideHub (new Last Hub Write) — needs a note.
+    if (d.markReviewed) {
+      if (blank(d.note)) throw apiError('VALIDATION', 'ต้องระบุบันทึกการตรวจ');
+      appendNote(t, p, 'ตรวจการแก้ใน Notion แล้ว: ' + d.note);
+    }
+    var nextAction = d.nextAction !== undefined ? d.nextAction : t.nextAction;
+    var promoted = maybePromote(t.status, t.ownerId, t.dueDate, nextAction);
+    if (promoted !== t.status) { props[P.STATUS] = W.status(promoted); intended.status = promoted; }
+    if (!Object.keys(props).length && !d.markReviewed) throw apiError('VALIDATION', 'ไม่มีข้อมูลที่ต้องแก้');
+    // Editing Next Action alone is NOT progress (ADR-009 Rev 2).
+    return { task: applyPatch(t, props, intended), before: t };
+  });
+
+  var assignTask = updateHandler(function (p, d, t, rec) {
+    if (Rules.isClosed(t)) throw apiError('VALIDATION', 'งานปิดแล้ว ต้องเปิดใหม่ก่อน');
+    if (!Permissions.canAssign(p, t, d.ownerId)) throw apiError('FORBIDDEN', 'ไม่มีสิทธิ์มอบหมายงานนี้');
+    checkVersion(t, d, true, rec);
+    assertMember(d.ownerId);
+    var now = nowIso();
+    var props = {}, intended = { ownerId: d.ownerId, assignedById: p.memberId };
+    props[P.OWNER] = W.rel(d.ownerId);
+    props[P.ASSIGNED_BY] = W.rel(p.memberId);
+    props[P.ASSIGNED_AT] = W.date(now);
+    props[P.ACK_AT] = W.date(d.ownerId === p.memberId ? now : null); // reassign restarts acknowledgement
+    var promoted = maybePromote(t.status, d.ownerId, t.dueDate, t.nextAction);
+    if (promoted !== t.status) { props[P.STATUS] = W.status(promoted); intended.status = promoted; }
+    return { task: applyPatch(t, props, intended), before: t };
+  });
+
+  var acknowledgeTask = updateHandler(function (p, d, t, rec) {
+    if (!Permissions.canAcknowledge(p, t)) throw apiError('FORBIDDEN', 'เฉพาะผู้รับผิดชอบงานเท่านั้นที่กดรับทราบได้');
+    if (Rules.isClosed(t)) throw apiError('VALIDATION', 'งานปิดแล้ว');
+    if (t.acknowledgedAt) return { task: t, before: t, warnings: ['ALREADY_ACKNOWLEDGED'] };
+    var now = nowIso();
+    var props = {};
+    props[P.ACK_AT] = W.date(now);
+    props[P.LAST_PROGRESS] = W.date(now); // first ack after assignment counts as progress
+    return { task: applyPatch(t, props, { ownerId: t.ownerId }), before: t };
+  });
+
+  function previousNote(t) {
+    var notes = progressNotes(t.pageId);
+    return notes.length ? noteBody(notes[notes.length - 1]) : '';
+  }
+
+  var updateProgress = updateHandler(function (p, d, t, rec) {
+    Permissions.assertWrite(p, t);
+    if (Rules.isClosed(t)) throw apiError('VALIDATION', 'งานปิดแล้ว');
+    var note = String(d.note || '').trim();
+    if (note.replace(/\s/g, '').length < cfg().PROGRESS_NOTE_MIN_CHARS) throw apiError('VALIDATION', 'บันทึกความคืบหน้าสั้นเกินไป (อย่างน้อย ' + cfg().PROGRESS_NOTE_MIN_CHARS + ' ตัวอักษร)');
+    if (d.status && [STATUS.OPEN, STATUS.IN_PROGRESS].indexOf(d.status) === -1) throw apiError('VALIDATION', 'สถานะที่เลือกได้คือ Open หรือ In Progress');
+    var counts = Rules.isMeaningfulNote(note, previousNote(t), cfg());
+    appendNote(t, p, note);
+    var props = {}, intended = {};
+    if (counts) { props[P.LAST_PROGRESS] = W.date(nowIso()); }
+    if (d.nextAction !== undefined) { props[P.NEXT_ACTION] = W.text(d.nextAction); intended.nextAction = d.nextAction || ''; }
+    var status = d.status || (t.status === STATUS.WAITING ? STATUS.WAITING : t.status);
+    status = maybePromote(status, t.ownerId, t.dueDate, d.nextAction !== undefined ? d.nextAction : t.nextAction);
+    if (status !== t.status) { props[P.STATUS] = W.status(status); intended.status = status; }
+    return { task: applyPatch(t, props, intended), before: t, warnings: counts ? [] : ['NOTE_NOT_COUNTED_AS_PROGRESS'] };
+  });
+
+  var setWaiting = updateHandler(function (p, d, t, rec) {
+    Permissions.assertWrite(p, t);
+    if (Rules.isClosed(t)) throw apiError('VALIDATION', 'งานปิดแล้ว');
+    checkVersion(t, d, true, rec);
+    var errs = Rules.validateWaiting(d.waitingFor, d.followUpDate);
+    if (errs.length) throw apiError('VALIDATION', errs.join(' · '));
+    assertDate(d.followUpDate, 'Follow-up Date');
+    var props = {}, intended = { status: STATUS.WAITING, waitingFor: String(d.waitingFor).trim() };
+    props[P.STATUS] = W.status(STATUS.WAITING);
+    props[P.WAITING_FOR] = W.text(String(d.waitingFor).trim());
+    props[P.FOLLOW_UP] = W.date(d.followUpDate);
+    var warnings = [];
+    if (!blank(d.note)) {
+      var counts = Rules.isMeaningfulNote(d.note, previousNote(t), cfg());
+      appendNote(t, p, d.note);
+      if (counts) props[P.LAST_PROGRESS] = W.date(nowIso()); else warnings.push('NOTE_NOT_COUNTED_AS_PROGRESS');
+    }
+    return { task: applyPatch(t, props, intended), before: t, warnings: warnings };
+  });
+
+  function dateChange(prop, field, label) {
+    return updateHandler(function (p, d, t, rec) {
+      Permissions.assertWrite(p, t);
+      if (Rules.isClosed(t)) throw apiError('VALIDATION', 'งานปิดแล้ว');
+      checkVersion(t, d, true, rec);
+      var v = d.date || null;
+      assertDate(v, label);
+      if (field === 'followUpDate' && !v && t.status === STATUS.WAITING) throw apiError('VALIDATION', 'งานที่รออยู่ต้องมีวันติดตาม');
+      var props = {}, intended = {};
+      props[prop] = W.date(v); intended[field] = v;
+      if (!blank(d.reason)) appendNote(t, p, label + ' → ' + (v || 'ไม่กำหนด') + ': ' + d.reason); // not progress
+      var promoted = field === 'dueDate' ? maybePromote(t.status, t.ownerId, v, t.nextAction) : t.status;
+      if (promoted !== t.status) { props[P.STATUS] = W.status(promoted); intended.status = promoted; }
+      return { task: applyPatch(t, props, intended), before: t };
+    });
+  }
+
+  function closeHandler(target, field) {
+    return updateHandler(function (p, d, t, rec) {
+      Permissions.assertWrite(p, t);
+      if (Rules.isClosed(t)) throw apiError('VALIDATION', 'งานปิดแล้ว');
+      checkVersion(t, d, !!d.expectedVersion, rec);
+      var note = d[field];
+      var errs = Rules.validateClosure(note);
+      if (errs.length) throw apiError('VALIDATION', errs[0]);
+      var props = {}, intended = { status: target, completionNote: String(note).trim() };
+      props[P.STATUS] = W.status(target);
+      props[P.COMPLETION] = W.text(String(note).trim());
+      props[P.CLOSED_AT] = W.date(nowIso());
+      return { task: applyPatch(t, props, intended), before: t };
+    });
+  }
+
+  var reopenTask = updateHandler(function (p, d, t, rec) {
+    Permissions.assertWrite(p, t);
+    if (!Rules.isClosed(t)) throw apiError('VALIDATION', 'งานยังไม่ได้ปิด');
+    checkVersion(t, d, true, rec);
+    if (String(d.reason || '').replace(/\s/g, '').length < cfg().PROGRESS_NOTE_MIN_CHARS) throw apiError('VALIDATION', 'ต้องระบุเหตุผลที่เปิดงานใหม่');
+    appendNote(t, p, 'เปิดงานใหม่: ' + d.reason);
+    var status = t.ownerId ? STATUS.OPEN : STATUS.INBOX;
+    var props = {}, intended = { status: status };
+    props[P.STATUS] = W.status(status);
+    props[P.LAST_PROGRESS] = W.date(nowIso());
+    props[P.CLOSED_AT] = W.date(null);
+    return { task: applyPatch(t, props, intended), before: t };
+  });
+
+  var WRITES = {
+    createTask: createTask,
+    updateTask: updateTask,
+    assignTask: assignTask,
+    acknowledgeTask: acknowledgeTask,
+    updateProgress: updateProgress,
+    setWaiting: setWaiting,
+    changeDueDate: dateChange(P.DUE, 'dueDate', 'Due Date'),
+    changeFollowUpDate: dateChange(P.FOLLOW_UP, 'followUpDate', 'Follow-up Date'),
+    completeTask: closeHandler(STATUS.DONE, 'completionNote'),
+    cancelTask: closeHandler(STATUS.CANCELLED, 'reason'),
+    reopenTask: reopenTask
+  };
+
+  var READS = {
+    getBoard: function (p) { return getBoard(p); },
+    getInsights: getInsights,
+    getVersion: function () { return getVersion(); },
+    markInboxSeen: function (p) { return markInboxSeen(p); },
+    listTasks: listTasks,
+    searchTasks: searchTasks,
+    getTask: getTask,
+    lookup: lookup,
+    getRequestStatus: getRequestStatus,
+    brandTasks: brandTasks,
+    whoami: function (p) { if (p.via !== 'session') throw apiError('FORBIDDEN', 'not allowed'); return { me: Auth.publicMe(p) }; }
+  };
+
+  function handle(p, req) {
+    if (READS[req.action]) return READS[req.action](p, req.data);
+    if (WRITES[req.action]) return runWrite(p, req, WRITES[req.action]);
+    throw apiError('VALIDATION', 'unknown action');
+  }
+
+  return { handle: handle, isKnown: function (a) { return !!(READS[a] || WRITES[a]); },
+    workingSet: workingSet, bumpVersion: bumpVersion, markDuplicates: markDuplicates, progressNotes: progressNotes };
+})();

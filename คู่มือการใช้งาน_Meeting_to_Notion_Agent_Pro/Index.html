@@ -247,6 +247,7 @@
 </style>
 </head>
 <body>
+<!--MA_AUTH-->
 
 <div class="topbar">
   <div class="topbar-logo">
@@ -392,12 +393,20 @@ let state = {
 
 let deleteConfig = { type: null, tIndex: null, sIndex: null };
 
+// Every server call carries the Hub login first (Auth.js). Mock mode has no login.
 function runGoogleScript(serverFunctionName, ...args) {
   return new Promise((resolve, reject) => {
+    const mock = window.__maMock === true;
+    if (!mock && (typeof MA_SESSION === 'undefined' || !MA_SESSION)) {
+      const err = new Error('AUTH_REQUIRED: กรุณาเข้าสู่ระบบก่อน');
+      if (typeof maOnAuthError === 'function') maOnAuthError(err);
+      reject(err);
+      return;
+    }
     google.script.run
       .withSuccessHandler(resolve)
-      .withFailureHandler(reject)
-      [serverFunctionName](...args);
+      .withFailureHandler(err => { if (typeof maOnAuthError === 'function') maOnAuthError(err); reject(err); })
+      [serverFunctionName](...(mock ? args : [MA_SESSION].concat(args)));
   });
 }
 
@@ -1180,6 +1189,9 @@ function render() {
   const q = new URLSearchParams(location.search);
   const forced = q.get('mock') === '1';
   if (!forced && typeof google !== 'undefined' && google.script) return;
+  window.__maMock = true;
+  const gate = document.getElementById('ma-gate');
+  if (gate) gate.hidden = true;
 
   const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const BOOT = {
@@ -1284,6 +1296,11 @@ function render() {
 })();
 
 initMeetingForm();
+// Real web app: check the Hub login first (AuthClient.html). Mock: no login.
+if (!window.__maMock) {
+  if (typeof maStart === 'function') maStart();
+  else document.body.insertAdjacentHTML('afterbegin', '<div style="position:fixed;inset:0;z-index:99999;background:#fff;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;font-family:sans-serif;color:#b91c1c">ระบบเข้าสู่ระบบ (AuthClient) ไม่ถูกโหลด — ผู้ดูแลต้อง re-paste Code.js และ AuthClient.html แล้ว Deploy เวอร์ชันใหม่</div>');
+}
 </script>
 
 </body>

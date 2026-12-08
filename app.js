@@ -81,6 +81,7 @@ function showDashboard(element, skipHash = false) {
     if (element) element.classList.add('active');
 
     // Show dashboard, hide iframe
+    showToolBar(null);
     const iframeViewEl = document.getElementById('iframe-view');
     document.getElementById('dashboard-view').style.display = 'block';
     iframeViewEl.style.display = 'none';
@@ -112,8 +113,136 @@ function showDashboard(element, skipHash = false) {
 // open as a real new tab on phones (matching how Dashboard/native pages
 // already scroll perfectly) while staying embedded in-frame on desktop,
 // where it feels like part of the same page as every other tool.
+// ---------- Tool bar: refresh only the open tool ----------
+// Tools with their own refresh button (and auto-update) don't get a second one.
+const TOOLS_WITH_OWN_REFRESH = ['GEM Task Hub'];
+let currentToolUrl = '';
+
+function showToolBar(toolName, url) {
+    const bar = document.getElementById('tool-bar');
+    if (!bar) return;
+    currentToolUrl = url || '';
+    bar.style.display = toolName ? 'flex' : 'none';
+    document.getElementById('tool-bar-name').textContent = toolName || '';
+    document.getElementById('toolRefreshBtn').style.display = toolName && TOOLS_WITH_OWN_REFRESH.indexOf(toolName) === -1 ? '' : 'none';
+    setToolRefreshBusy(false);
+}
+
+function setToolRefreshBusy(on) {
+    const btn = document.getElementById('toolRefreshBtn');
+    if (!btn) return;
+    btn.disabled = on;
+    btn.classList.toggle('is-busy', on);
+    btn.querySelector('i').className = on ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-rotate-right';
+    btn.querySelector('span').textContent = on ? 'กำลังโหลด...' : 'รีเฟรช';
+}
+
+function refreshCurrentTool() {
+    const frame = document.getElementById('tool-frame');
+    if (!frame || !currentToolUrl) return;
+    setToolRefreshBusy(true);
+    document.getElementById('iframe-loader').style.display = 'flex';
+    const token = (refreshCurrentTool.token = (refreshCurrentTool.token || 0) + 1);
+    const done = () => {
+        if (token !== refreshCurrentTool.token) return;   // a newer refresh owns the button
+        refreshCurrentTool.token++;
+        setToolRefreshBusy(false); document.getElementById('iframe-loader').style.display = 'none';
+    };
+    setTimeout(done, 30000); // never leave the button stuck
+    let sameOrigin = false;
+    try { sameOrigin = !!frame.contentWindow.location.href; } catch (e) { sameOrigin = false; }
+    if (sameOrigin) {
+        frame.addEventListener('load', done, { once: true });
+        frame.contentWindow.location.reload();          // keeps the tool's own URL state
+    } else {
+        frame.addEventListener('load', done, { once: true });
+        frame.src = currentToolUrl;                      // cross-origin (Apps Script): setting src always reloads
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('toolRefreshBtn');
+    if (btn) btn.addEventListener('click', refreshCurrentTool);
+});
+
+// ---------- Task Hub login for GAS tools (S-0) ----------
+// The Capacity Board / PM Task Status Board run on Google's domain and
+// cannot read the Task Hub login stored on this site. They ask this page
+// for it with postMessage; we answer only a frame that sits inside the
+// tool iframe we opened, or inside a tab we opened for it on mobile.
+const SESSION_TOOL_URLS = [
+    'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec', // Capacity Board
+    'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec' // Meeting Agent
+];
+const sessionToolTabs = [];
+function isSessionTool(url) {
+    return SESSION_TOOL_URLS.some(u => String(url || '') === u || String(url || '').indexOf(u + '?') === 0);
+}
+window.addEventListener('message', (e) => {
+    if (!e.data || e.data.cbSessionRequest !== true || !e.source) return;
+    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    const frame = document.getElementById('tool-frame');
+    let trusted = false;
+    try {
+        // Apps Script nests the tool 1-2 frames deep inside Google's page.
+        let w = e.source;
+        for (let i = 0; i < 4 && w && !trusted; i++) {
+            if (frame && w === frame.contentWindow && isSessionTool(frame.src)) trusted = true;
+            const up = w.parent;
+            if (up === w) break;
+            w = up;
+        }
+        if (sessionToolTabs.some(t => t && !t.closed && e.source.top === t)) trusted = true;
+    } catch (err) { trusted = false; }
+    if (!trusted) return;
+    let session = null;
+    try { session = JSON.parse(localStorage.getItem('th_session')); } catch (err) { session = null; }
+    e.source.postMessage({ cbSession: typeof session === 'string' ? session : '' }, e.origin);
+});
+
+// ---------- admin menu ----------
+// "จัดการผู้ใช้" appears only when the Task Hub login (same site, so we can
+// read it) is a system admin. This only hides the menu; the Task Hub API
+// refuses admin actions for everyone else.
+function syncAdminMenu() {
+    const group = document.getElementById('nav-admin-group');
+    if (!group) return;
+    let me = null;
+    try { me = JSON.parse(localStorage.getItem('th_me')); } catch (err) { me = null; }
+    let session = null;
+    try { session = localStorage.getItem('th_session'); } catch (err) { session = null; }
+    group.classList.toggle('menu-hidden', !(session && me && me.isAdmin === true));
+    // Per-page access (จัดการผู้ใช้ → สิทธิ์เข้าหน้า): hide tools this person
+    // has no tick for. Not signed in, admin, or an old login without a tools
+    // list = show everything (the tools themselves still check on the server).
+    const limit = !!(session && me && me.isAdmin !== true && Array.isArray(me.tools));
+    document.querySelectorAll('[data-tool]').forEach((node) => {
+        node.classList.toggle('access-hidden', limit && me.tools.indexOf(node.getAttribute('data-tool')) === -1);
+    });
+}
+syncAdminMenu();
+window.addEventListener('storage', (e) => { if (e.key === 'th_me' || e.key === 'th_session' || e.key === null) syncAdminMenu(); });
+window.addEventListener('focus', syncAdminMenu);
+
+// Tools that only work with a Task Hub login. Task Hub itself is not listed:
+// it has its own sign-in screen.
+const LOGIN_TOOL_PAGES = ['user-admin.html'];
+function needsLogin(url) {
+    return isSessionTool(url) || LOGIN_TOOL_PAGES.indexOf(String(url || '').split('?')[0]) !== -1;
+}
+
 function openToolAdaptive(element, toolName, url) {
+    if (needsLogin(url) && window.hubAuth && !window.hubAuth.signedIn()) {
+        window.hubAuth.requireLogin('กรุณาเข้าสู่ระบบก่อนเปิด ' + toolName);
+        return;
+    }
     if (window.innerWidth <= 768) {
+        if (isSessionTool(url)) {
+            // Keep a handle (no 'noopener') so the tool can ask for the login.
+            const tab = window.open(url, '_blank');
+            if (tab) sessionToolTabs.push(tab);
+            return;
+        }
         window.open(url, '_blank', 'noopener');
         return;
     }
@@ -166,6 +295,7 @@ function loadToolInFrame(element, toolName, url, skipHash = false) {
 
     // Show iframe, hide dashboard
     document.getElementById('dashboard-view').style.display = 'none';
+    showToolBar(toolName, url);
     const iframeView = document.getElementById('iframe-view');
     iframeView.style.display = 'block';
 
@@ -275,7 +405,9 @@ function handleRouting() {
         const link = links[i];
         const onclickAttr = link.getAttribute('onclick');
         if (onclickAttr) {
-            const match = onclickAttr.match(/loadToolInFrame\(this,\s*'([^']+)',\s*'([^']+)'\)/);
+            // Both menu styles: loadToolInFrame(...) and openToolAdaptive(...) — a browser
+            // refresh must come back to the tool, not fall through to the Dashboard.
+            const match = onclickAttr.match(/(?:loadToolInFrame|openToolAdaptive)\(this,\s*'([^']+)',\s*'([^']+)'\)/);
             if (match) {
                 const toolName = match[1];
                 const url = match[2];

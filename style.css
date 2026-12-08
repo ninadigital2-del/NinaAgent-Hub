@@ -584,6 +584,8 @@ body.sidebar-collapsed .sidebar-footer {
 
 .mobile-only { display: none !important; }
 .desktop-only { display: flex !important; }
+.menu-hidden { display: none !important; }
+.access-hidden { display: none !important; }
 
 /* Responsive Design */
 @media (max-width: 1024px) {
@@ -727,4 +729,47 @@ body.sidebar-collapsed .sidebar-footer {
         border-radius: 0 !important;
         box-shadow: none !important;
     }
+}
+
+/* ---------- Tool bar above an open tool: name + refresh just the tool ---------- */
+.tool-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 8px; }
+.tool-bar-name { font-weight: 600; color: var(--text-primary); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-refresh-btn { font: inherit; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border-radius: 10px;
+  border: 2px solid var(--primary); background: #fff; color: var(--primary); font-weight: 600; cursor: pointer; flex: 0 0 auto;
+  transition: transform .08s ease, background-color .15s ease; }
+.tool-refresh-btn:hover:not(:disabled) { background: #eef2ff; }
+.tool-refresh-btn:active:not(:disabled) { transform: scale(.97); }
+.tool-refresh-btn:disabled { cursor: progress; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .tool-refresh-btn:active:not(:disabled) { transform: none; } }
+@media (max-width: 768px) { .tool-bar { padding: 8px 12px; } }
+
+/* ---------- Sidebar sign-in (hub-auth.js) ---------- */
+/* Account pinned at the bottom of the sidebar (outside the scrolling menu). */
+.sidebar-account { padding: 0.75rem 1rem; align-items: stretch; }
+.hub-account { display: flex; flex-direction: column; gap: 0.4rem; border-radius: 12px; }
+.hub-account:empty { display: none; }
+.hub-gsi { min-height: 44px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.8rem; color: var(--text-muted); overflow: hidden; }
+.hub-account-hint { font-size: 0.72rem; color: #94a3b8; text-align: center; }
+.hub-account-msg { font-size: 0.78rem; color: #b45309; text-align: center; }
+.hub-account-msg:empty { display: none; }
+.hub-account-row { display: flex; align-items: center; gap: 0.65rem; min-width: 0; padding: 0.35rem 0.25rem; }
+.hub-avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 0.95rem; }
+.hub-account-who { min-width: 0; flex: 1; }
+.hub-account-name { font-weight: 600; font-size: 0.9rem; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-account-role { font-size: 0.72rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub-logout { flex: none; width: 34px; height: 34px; border: 1px solid transparent; background: none; color: #94a3b8; border-radius: 8px; cursor: pointer; display: grid; place-items: center; font-size: 0.95rem; transition: transform .08s, background-color .15s, color .15s; }
+.hub-logout:hover { background: #f1f5f9; color: var(--primary); }
+.hub-logout:active:not(:disabled) { transform: scale(.97); }
+.hub-logout:disabled { cursor: progress; }
+.hub-account-btn { font: inherit; font-size: 0.8rem; background: #fff; border: 1px solid #e2e8f0; color: #475569; border-radius: 8px; padding: 0.3rem 0.75rem; cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; gap: 6px; }
+.hub-account-btn.is-busy::before, .hub-spinner { content: ''; display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: hub-spin .8s linear infinite; }
+.hub-account.nudge { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45); animation: hub-nudge .5s ease-in-out 2; }
+.hub-toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 300; transition: opacity .2s, transform .2s; font-size: 0.9rem; max-width: calc(100% - 32px); }
+.hub-toast.show { opacity: 1; transform: translate(-50%, 0); }
+@keyframes hub-spin { to { transform: rotate(360deg); } }
+@keyframes hub-nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .hub-account-btn.is-busy::before, .hub-spinner { animation-duration: 2s; }
+  .hub-account.nudge { animation: none; }
+  .hub-account-btn:active:not(:disabled), .hub-logout:active:not(:disabled) { transform: none; }
 }

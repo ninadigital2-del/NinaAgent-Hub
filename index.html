@@ -10,7 +10,7 @@
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
     <!-- Background Animation Elements -->
@@ -70,51 +70,62 @@
                     
                     <div class="nav-group">
                         <div class="nav-label">เครื่องมือ AI ของคุณ</div>
-                        
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="loadToolInFrame(this, 'Content Creator', 'content-creator.html')">
-                            <i class="fa-solid fa-wand-magic-sparkles" style="color: #a855f7;"></i> Content Creator
-                        </a>
-                        
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="loadToolInFrame(this, 'Brief AI Engine', 'https://script.google.com/macros/s/AKfycbzZpN9N3nltiC0zSyl96mwJ0e7TaWvGiOxeO0VSx4KLsz005k5k8bzOFEsOzNLTONv0PA/exec')">
-                            <i class="fa-solid fa-palette" style="color: #ec4899;"></i> Brief AI Engine
-                        </a>
-                        
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="loadToolInFrame(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
-                            <i class="fa-solid fa-briefcase" style="color: #3b82f6;"></i> Meeting Agent
-                        </a>
-                        
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec')">
-                            <i class="fa-solid fa-users-rectangle" style="color: #6366f1;"></i> GEM Capacity Board
-                        </a>
-                        
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="loadToolInFrame(this, 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec')">
-                            <i class="fa-solid fa-list-check" style="color: #3b82f6;"></i> GEM คิวงาน
-                        </a>
-                        
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="loadToolInFrame(this, 'Video to MP3 Converter', 'https://script.google.com/macros/s/AKfycbx1TiPblwAjS1xOsKi5-nVz5ka-6OqOx8Cbkdj9bZApqGV6ESSJ21MdyGsPR9gOOyeQhA/exec')">
-                            <i class="fa-solid fa-file-audio" style="color: #f97316;"></i> Video to MP3
+
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="taskhub" onclick="openToolAdaptive(this, 'GEM Task Hub', 'task-hub.html')">
+                            <i class="fa-solid fa-bucket" style="color: #4f46e5;"></i> Task Hub
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'Content Planner', 'content-planner.html')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="capacity" onclick="openToolAdaptive(this, 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec')">
+                            <i class="fa-solid fa-users-rectangle" style="color: #6366f1;"></i> GEM Capacity Board
+                        </a>
+
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="planner" onclick="openToolAdaptive(this, 'Content Planner', 'content-planner.html')">
                             <i class="fa-solid fa-calendar-check" style="color: #16a34a;"></i> Content Planner
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'Content Performance', 'content-performance.html')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="queue" onclick="loadToolInFrame(this, 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec')">
+                            <i class="fa-solid fa-list-check" style="color: #3b82f6;"></i> GEM คิวงาน
+                        </a>
+
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="meeting" onclick="openToolAdaptive(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
+                            <i class="fa-solid fa-briefcase" style="color: #3b82f6;"></i> Meeting Agent
+                        </a>
+
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="performance" onclick="openToolAdaptive(this, 'Content Performance', 'content-performance.html')">
                             <i class="fa-solid fa-chart-line" style="color: #4a3aa7;"></i> Content Performance
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="statusboard" onclick="openToolAdaptive(this, 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board')">
                             <i class="fa-solid fa-square-check" style="color: #0d9488;"></i> PM Task Status Board
+                        </a>
+
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-hidden" onclick="loadToolInFrame(this, 'Content Creator', 'content-creator.html')">
+                            <i class="fa-solid fa-wand-magic-sparkles" style="color: #a855f7;"></i> Content Creator
+                        </a>
+
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-hidden" onclick="loadToolInFrame(this, 'Brief AI Engine', 'https://script.google.com/macros/s/AKfycbzZpN9N3nltiC0zSyl96mwJ0e7TaWvGiOxeO0VSx4KLsz005k5k8bzOFEsOzNLTONv0PA/exec')">
+                            <i class="fa-solid fa-palette" style="color: #ec4899;"></i> Brief AI Engine
+                        </a>
+
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-hidden" onclick="loadToolInFrame(this, 'Video to MP3 Converter', 'https://script.google.com/macros/s/AKfycbx1TiPblwAjS1xOsKi5-nVz5ka-6OqOx8Cbkdj9bZApqGV6ESSJ21MdyGsPR9gOOyeQhA/exec')">
+                            <i class="fa-solid fa-file-audio" style="color: #f97316;"></i> Video to MP3
+                        </a>
+                    </div>
+
+                    <!-- Shown by app.js only when the Task Hub login is a system admin; the API enforces it. -->
+                    <div class="nav-group menu-hidden" id="nav-admin-group">
+                        <div class="nav-label">ผู้ดูแลระบบ</div>
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'จัดการผู้ใช้', 'user-admin.html')">
+                            <i class="fa-solid fa-user-shield" style="color: #475569;"></i> จัดการผู้ใช้
                         </a>
                     </div>
                 </nav>
             </div>
             
-            <div class="sidebar-footer">
-                <div class="time-widget" id="clock">
-                    --:--:--
-                </div>
-                <p>NinaAgent Hub © 2026</p>
+            <!-- Account, pinned at the bottom (does not scroll with the menu).
+                 Sign in / who is signed in (hub-auth.js). Same login as Task Hub. -->
+            <div class="sidebar-footer sidebar-account">
+                <div id="hub-account" class="hub-account" aria-live="polite"></div>
             </div>
         </aside>
 
@@ -134,74 +145,27 @@
                     </div>
                     
                     <div class="cards-container">
-                        <!-- Tool Card 1 -->
-                        <div class="glass-card tool-card">
+                        <!-- Tool Card 10: Task Hub -->
+                        <div class="glass-card tool-card" data-tool="taskhub">
                             <div class="card-top">
-                                <div class="card-icon gradient-purple">
-                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                <div class="card-icon" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
+                                    <i class="fa-solid fa-bucket"></i>
                                 </div>
                                 <div class="card-content">
-                                    <h3>Content Creator</h3>
-                                    <p>ผู้ช่วย AI เขียนแคปชั่นและกลยุทธ์คอนเทนต์บนโซเชียลมีเดีย</p>
-                                    <span class="badge badge-script">Google Apps Script</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[0], 'Content Creator', 'content-creator.html');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('1UIn3oi60DCi9UWO6LiSAdr7pKbQk2DzF', 'คู่มือ Content Creator')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Tool Card 2 -->
-                        <div class="glass-card tool-card">
-                            <div class="card-top">
-                                <div class="card-icon gradient-pink">
-                                    <i class="fa-solid fa-palette"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Brief AI Engine</h3>
-                                    <p>สร้างบรีฟงานออกแบบกราฟิกสุดสร้างสรรค์สำหรับทีมดีไซน์</p>
+                                    <h3>Task Hub</h3>
+                                    <p>รวมงานที่รับปากลูกค้าและงานติดตามทั้งหมด มีเจ้าของ มี Next Action เห็นงานค้างทุกเช้าบน Morning Board</p>
                                     <span class="badge badge-html">HTML / JS</span>
                                 </div>
                             </div>
                             <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[1], 'Brief AI Engine', 'https://script.google.com/macros/s/AKfycbzZpN9N3nltiC0zSyl96mwJ0e7TaWvGiOxeO0VSx4KLsz005k5k8bzOFEsOzNLTONv0PA/exec');" class="btn-primary">
+                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[0], 'GEM Task Hub', 'task-hub.html');" class="btn-primary">
                                     <i class="fa-solid fa-rocket"></i> เครื่องมือ
                                 </a>
-                                <button onclick="openManual('1_alPI1KEZL7fCBR7udN0AnBrh47wG9Ti', 'คู่มือ Brief AI Engine')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
                             </div>
                         </div>
 
-                        <!-- Tool Card 3 -->
-                        <div class="glass-card tool-card">
-                            <div class="card-top">
-                                <div class="card-icon gradient-blue">
-                                    <i class="fa-solid fa-briefcase"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Meeting → Notion Agent Pro</h3>
-                                    <p>ระบบบันทึกการประชุมและสรุปงานลงฐานข้อมูล Notion</p>
-                                    <span class="badge badge-api">API Integration</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[2], 'Meeting → Notion Agent Pro', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('1fqfTMs6xC_E-m8zcS3ZCMLOHfvmuWKr0', 'คู่มือ Meeting → Notion Agent Pro')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Tool Card 4 -->
-                        <div class="glass-card tool-card">
+                        <!-- Tool Card: GEM Graphic Capacity Board -->
+                        <div class="glass-card tool-card" data-tool="capacity">
                             <div class="card-top">
                                 <div class="card-icon gradient-purple">
                                     <i class="fa-solid fa-users-rectangle"></i>
@@ -213,7 +177,7 @@
                                 </div>
                             </div>
                             <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[3], 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec');" class="btn-primary">
+                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[1], 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec');" class="btn-primary">
                                     <i class="fa-solid fa-rocket"></i> เครื่องมือ
                                 </a>
                                 <button onclick="openManual('https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=manual', 'คู่มือ GEM Graphic Capacity Board')" class="btn-secondary">
@@ -222,49 +186,8 @@
                             </div>
                         </div>
 
-                        <!-- Tool Card 5 -->
-                        <div class="glass-card tool-card">
-                            <div class="card-top">
-                                <div class="card-icon gradient-blue">
-                                    <i class="fa-solid fa-list-check"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>GEM คิวงาน</h3>
-                                    <p>ระบบคิวงานรอรีวิว (Google Sheets) และการแจ้งเตือนอัตโนมัติ</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[4], 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec?action=manual', 'คู่มือ GEM คิวงาน')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Tool Card 6 -->
-                        <div class="glass-card tool-card">
-                            <div class="card-top">
-                                <div class="card-icon gradient-orange">
-                                    <i class="fa-solid fa-file-audio"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Video to MP3 Converter</h3>
-                                    <p>ระบบแปลงไฟล์วิดีโอเป็นเสียง MP3 (ประมวลผลบนเครื่อง 100% ปลอดภัย)</p>
-                                    <span class="badge badge-script" style="background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2);">Google Apps Script</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[5], 'Video to MP3 Converter', 'https://script.google.com/macros/s/AKfycbx1TiPblwAjS1xOsKi5-nVz5ka-6OqOx8Cbkdj9bZApqGV6ESSJ21MdyGsPR9gOOyeQhA/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                            </div>
-                        </div>
-
-                        <!-- Tool Card 7 -->
-                        <div class="glass-card tool-card">
+                        <!-- Tool Card: Content Planner -->
+                        <div class="glass-card tool-card" data-tool="planner">
                             <div class="card-top">
                                 <div class="card-icon" style="background: linear-gradient(135deg, #22c55e 0%, #15803d 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
                                     <i class="fa-solid fa-calendar-check"></i>
@@ -276,7 +199,7 @@
                                 </div>
                             </div>
                             <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[6], 'Content Planner', 'content-planner.html');" class="btn-primary">
+                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[2], 'Content Planner', 'content-planner.html');" class="btn-primary">
                                     <i class="fa-solid fa-rocket"></i> เครื่องมือ
                                 </a>
                                 <a href="content-planner-manual.html" target="_blank" class="btn-secondary">
@@ -285,8 +208,52 @@
                             </div>
                         </div>
 
-                        <!-- Tool Card 8 -->
-                        <div class="glass-card tool-card">
+                        <!-- Tool Card: GEM คิวงาน -->
+                        <div class="glass-card tool-card" data-tool="queue">
+                            <div class="card-top">
+                                <div class="card-icon gradient-blue">
+                                    <i class="fa-solid fa-list-check"></i>
+                                </div>
+                                <div class="card-content">
+                                    <h3>GEM คิวงาน</h3>
+                                    <p>ระบบคิวงานรอรีวิว (Google Sheets) และการแจ้งเตือนอัตโนมัติ</p>
+                                    <span class="badge badge-html">HTML / JS</span>
+                                </div>
+                            </div>
+                            <div class="card-actions">
+                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[3], 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec');" class="btn-primary">
+                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
+                                </a>
+                                <button onclick="openManual('https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec?action=manual', 'คู่มือ GEM คิวงาน')" class="btn-secondary">
+                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Tool Card: Meeting → Notion Agent Pro -->
+                        <div class="glass-card tool-card" data-tool="meeting">
+                            <div class="card-top">
+                                <div class="card-icon gradient-blue">
+                                    <i class="fa-solid fa-briefcase"></i>
+                                </div>
+                                <div class="card-content">
+                                    <h3>Meeting → Notion Agent Pro</h3>
+                                    <p>ระบบบันทึกการประชุมและสรุปงานลงฐานข้อมูล Notion</p>
+                                    <span class="badge badge-api">API Integration</span>
+                                </div>
+                            </div>
+                            <div class="card-actions">
+                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[4], 'Meeting → Notion Agent Pro', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec');" class="btn-primary">
+                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
+                                </a>
+                                <button onclick="openManual('1fqfTMs6xC_E-m8zcS3ZCMLOHfvmuWKr0', 'คู่มือ Meeting → Notion Agent Pro')" class="btn-secondary">
+                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Tool Card: Content Performance -->
+                        <div class="glass-card tool-card" data-tool="performance">
                             <div class="card-top">
                                 <div class="card-icon" style="background: linear-gradient(135deg, #6d5bd0 0%, #4a3aa7 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
                                     <i class="fa-solid fa-chart-line"></i>
@@ -298,14 +265,14 @@
                                 </div>
                             </div>
                             <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[7], 'Content Performance', 'content-performance.html');" class="btn-primary">
+                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[5], 'Content Performance', 'content-performance.html');" class="btn-primary">
                                     <i class="fa-solid fa-rocket"></i> เครื่องมือ
                                 </a>
                             </div>
                         </div>
 
-                        <!-- Tool Card 9 -->
-                        <div class="glass-card tool-card">
+                        <!-- Tool Card: PM Task Status Board -->
+                        <div class="glass-card tool-card" data-tool="statusboard">
                             <div class="card-top">
                                 <div class="card-icon" style="background: linear-gradient(135deg, #10b981 0%, #0d9488 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
                                     <i class="fa-solid fa-square-check"></i>
@@ -317,12 +284,85 @@
                                 </div>
                             </div>
                             <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[8], 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board');" class="btn-primary">
+                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelectorAll('.sidebar-tool-link')[6], 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board');" class="btn-primary">
                                     <i class="fa-solid fa-rocket"></i> เครื่องมือ
                                 </a>
                             </div>
                         </div>
+
+                        <!-- Tool Card: Content Creator -->
+                        <div class="glass-card tool-card menu-hidden">
+                            <div class="card-top">
+                                <div class="card-icon gradient-purple">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                </div>
+                                <div class="card-content">
+                                    <h3>Content Creator</h3>
+                                    <p>ผู้ช่วย AI เขียนแคปชั่นและกลยุทธ์คอนเทนต์บนโซเชียลมีเดีย</p>
+                                    <span class="badge badge-script">Google Apps Script</span>
+                                </div>
+                            </div>
+                            <div class="card-actions">
+                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[7], 'Content Creator', 'content-creator.html');" class="btn-primary">
+                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
+                                </a>
+                                <button onclick="openManual('1UIn3oi60DCi9UWO6LiSAdr7pKbQk2DzF', 'คู่มือ Content Creator')" class="btn-secondary">
+                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Tool Card: Brief AI Engine -->
+                        <div class="glass-card tool-card menu-hidden">
+                            <div class="card-top">
+                                <div class="card-icon gradient-pink">
+                                    <i class="fa-solid fa-palette"></i>
+                                </div>
+                                <div class="card-content">
+                                    <h3>Brief AI Engine</h3>
+                                    <p>สร้างบรีฟงานออกแบบกราฟิกสุดสร้างสรรค์สำหรับทีมดีไซน์</p>
+                                    <span class="badge badge-html">HTML / JS</span>
+                                </div>
+                            </div>
+                            <div class="card-actions">
+                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[8], 'Brief AI Engine', 'https://script.google.com/macros/s/AKfycbzZpN9N3nltiC0zSyl96mwJ0e7TaWvGiOxeO0VSx4KLsz005k5k8bzOFEsOzNLTONv0PA/exec');" class="btn-primary">
+                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
+                                </a>
+                                <button onclick="openManual('1_alPI1KEZL7fCBR7udN0AnBrh47wG9Ti', 'คู่มือ Brief AI Engine')" class="btn-secondary">
+                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Tool Card: Video to MP3 Converter -->
+                        <div class="glass-card tool-card menu-hidden">
+                            <div class="card-top">
+                                <div class="card-icon gradient-orange">
+                                    <i class="fa-solid fa-file-audio"></i>
+                                </div>
+                                <div class="card-content">
+                                    <h3>Video to MP3 Converter</h3>
+                                    <p>ระบบแปลงไฟล์วิดีโอเป็นเสียง MP3 (ประมวลผลบนเครื่อง 100% ปลอดภัย)</p>
+                                    <span class="badge badge-script" style="background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2);">Google Apps Script</span>
+                                </div>
+                            </div>
+                            <div class="card-actions">
+                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelectorAll('.sidebar-tool-link')[9], 'Video to MP3 Converter', 'https://script.google.com/macros/s/AKfycbx1TiPblwAjS1xOsKi5-nVz5ka-6OqOx8Cbkdj9bZApqGV6ESSJ21MdyGsPR9gOOyeQhA/exec');" class="btn-primary">
+                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
+                                </a>
+                            </div>
+                        </div>
+
+                        
                     </div>
+                </div>
+
+                <!-- Tool bar: name + refresh just this tool (menu stays put) -->
+                <div id="tool-bar" class="tool-bar" style="display: none;">
+                    <span id="tool-bar-name" class="tool-bar-name"></span>
+                    <button id="toolRefreshBtn" type="button" class="tool-refresh-btn" title="โหลดเครื่องมือนี้ใหม่ (เมนูไม่ต้องโหลดใหม่)">
+                        <i class="fa-solid fa-rotate-right"></i><span>รีเฟรช</span>
+                    </button>
                 </div>
 
                 <!-- Iframe View -->
@@ -361,7 +401,9 @@
     </div>
 
     <!-- JS -->
-    <script src="app.js?v=12"></script>
+    <script src="app.js?v=16"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="hub-auth.js?v=2"></script>
     <script>
         // Trigger page load log
         fetch('https://script.google.com/macros/s/AKfycby01Vt8mWPbziblEgfQb0sexWqrkEm9cIiFR810UVxCJF26SPXJDOkx11aT0Ezo4u9h/exec', {

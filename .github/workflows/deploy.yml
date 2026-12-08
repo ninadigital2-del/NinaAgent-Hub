@@ -28,10 +28,16 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      # Only the files in site-files.txt are published (docs, Apps Script
+      # source, mockups and data stay off the website). Fails if a published
+      # page links to a local file that is not listed.
+      - name: Build site from allowlist
+        run: node scripts/check-site-files.mjs --build
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: '_site'
 
       - name: Deploy to GitHub Pages
         id: deployment

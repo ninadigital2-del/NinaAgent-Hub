@@ -1,0 +1,550 @@
+'use strict';
+// Browser end-to-end: real task-hub.html/js in Chromium; every API call is
+// routed into the real GAS backend running in Node (Notion + Sheets faked).
+// Google Sign-In itself cannot run here, so tests start with a session.
+// Run: node GEM_Task_Hub_API/test/e2e.browser.js
+const path = require('path');
+const http = require('http');
+const fs = require('fs');
+const assert = require('assert');
+const { chromium, devices } = require('playwright');
+const { test, done } = require('./harness');
+const { IDS, setup } = require('./fixtures');
+
+const ROOT = path.join(__dirname, '..', '..');
+const SHOTS = process.env.SHOTS_DIR || '';
+const BRAND_DB = '2eb9dccd181d808fb888cdf883503df6';
+const AIS = 'aaaaaaaa-0000-0000-0000-0000000000a1', BK = 'aaaaaaaa-0000-0000-0000-0000000000b2';
+function addBrands(env) {
+  [[AIS, 'AIS'], [BK, 'BURGER KING']].forEach(([id, name]) => { env.notion.pages[id] = { id, parent: { database_id: BRAND_DB },
+    properties: { Name: { type: 'title', title: [{ plain_text: name }] }, 'Active = Yes': { checkbox: true }, Companies: { relation: [] } }, children: [] }; });
+}
+function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.parent.database_id === 'db-hub'); }
+
+function serve() {
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      const u = new URL(req.url, 'http://localhost');
+      let p = u.pathname === '/' ? '/task-hub.html' : u.pathname;
+      if (p === '/frame.html') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><body style="margin:0"><iframe id="f" src="/task-hub.html' + u.search + '" style="width:1200px;height:900px;border:0"></iframe>'); return; }
+      const f = path.join(ROOT, path.normalize(p));
+      if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+      const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] || 'text/plain';
+      res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
+      res.end(fs.readFileSync(f));
+    });
+    srv.listen(0, () => resolve(srv));
+  });
+}
+
+async function newPage(browser, env, memberId, opts) {
+  opts = opts || {};
+  const ctx = await browser.newContext(opts.device ? devices[opts.device] : { viewport: { width: 1280, height: 900 } });
+  const state = { apiDown: false, dropNextCreateResponse: false, delayMs: 0 };
+  await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+  await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await ctx.route('**/fake-api', async route => {
+    if (state.apiDown) return route.abort('failed');
+    if (state.delayMs) await new Promise(r => setTimeout(r, state.delayMs));
+    const body = JSON.parse(route.request().postData());
+    const out = env.call(body.action, body.data, { session: body.session, requestId: body.requestId });
+    if (state.dropNextCreateResponse && body.action === 'createTask') { state.dropNextCreateResponse = false; return route.abort('failed'); }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) });
+  });
+  const session = env.session(memberId);
+  // Same shape as the real login response (Auth.publicMe).
+  const role = memberId === IDS.coo ? 'COO' : memberId === IDS.ceo ? 'CEO' : 'PM';
+  const me = { memberId, nickname: memberId === IDS.coo ? 'COO' : memberId === IDS.ceo ? 'CEO' : 'ยู้', roles: [role],
+    permissions: role === 'PM' ? [] : ['task.read.all', 'summary.team'] };
+  if (!opts.noSession) await ctx.addInitScript(([s, m]) => { if (!sessionStorage.getItem('th_seeded')) { sessionStorage.setItem('th_seeded', '1'); localStorage.setItem('th_session', JSON.stringify(s)); localStorage.setItem('th_me', JSON.stringify(m)); } }, [session, me]);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error' && !/fonts|gsi|ERR_FAILED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  return { ctx, page, state, errors };
+}
+
+(async () => {
+  const srv = await serve();
+  const base = 'http://localhost:' + srv.address().port;
+  const browser = await chromium.launch();
+  const url = base + '/task-hub.html?env=staging&api=' + encodeURIComponent(base + '/fake-api');
+
+  console.log('E2E — desktop');
+  await test('board loads, quick capture with subject only creates an Inbox task', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.fill('input[name=subject]', 'ส่งราคาโฆษณา Q1 ให้คุณเอ');
+    if (SHOTS) { await page.click('details summary'); await page.waitForTimeout(800); await page.screenshot({ path: path.join(SHOTS, 'capture-form.png') }); await page.click('details summary'); }
+    await page.click('#captureSubmit');
+    await page.waitForSelector('#toast:not([hidden])');
+    assert.match(await page.textContent('#toast'), /บันทึกแล้ว HUBSTG-1/);
+    await page.click('.tab:has-text("Inbox")');
+    await page.waitForSelector('.task');
+    assert.match(await page.textContent('.task'), /ส่งราคาโฆษณา/);
+    const created = Object.values(env.notion.pages).find(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(created.properties['Priority'].select.name, 'Normal', 'default priority must be Normal');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desktop-board.png'), fullPage: true });
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('assign -> owner sees pending ack, acknowledges; manager has no ack button', async () => {
+    const env = setup();
+    const coo = await newPage(browser, env, IDS.coo);
+    await coo.page.goto(url);
+    await coo.page.waitForSelector('.card');
+    await coo.page.click('#newTaskBtn');
+    await coo.page.fill('input[name=subject]', 'ตาม Feedback Artwork AIS');
+    await coo.page.selectOption('select[name=ownerId]', IDS.pm);
+    await coo.page.fill('input[name=dueDate]', '2026-12-04');
+    await coo.page.click('#captureSubmit');
+    await coo.page.waitForSelector('#toast:not([hidden])');
+    await coo.page.click('.tab:has-text("ที่ฉันมอบหมาย")');
+    await coo.page.click('.task');
+    await coo.page.waitForSelector('.drawer-body h2');
+    assert.strictEqual(await coo.page.locator('.drawer-body button:has-text("รับทราบ")').count(), 0);
+    const pm = await newPage(browser, env, IDS.pm);
+    await pm.page.goto(url);
+    await pm.page.waitForSelector('.task');
+    assert.match(await pm.page.textContent('.task'), /รอรับทราบ/);
+    await pm.page.click('.task');
+    await pm.page.click('.drawer-body button:has-text("รับทราบ")');
+    await pm.page.waitForFunction(() => /บันทึกแล้ว/.test(document.getElementById('toast').textContent));
+    await coo.ctx.close(); await pm.ctx.close();
+  });
+
+  await test('close without outcome is refused with the server message', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    env.call('createTask', { subject: 'งานทดสอบปิด', ownerId: IDS.coo, nextAction: 'x' }, { session: env.session(IDS.coo), requestId: 'seed-0001' });
+    await page.goto(url);
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForSelector('.task');
+    await page.click('.task');
+    await page.click('button:has-text("ปิดงาน (Done)")');
+    await page.waitForSelector('#toast.err:not([hidden])');
+    assert.match(await page.textContent('#toast'), /ผลลัพธ์/);
+    await ctx.close();
+  });
+
+  await test('#31 network lost after create -> pending bar; refresh confirms without duplicate', async () => {
+    const env = setup();
+    const { page, state, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    state.dropNextCreateResponse = true;
+    await page.click('#newTaskBtn');
+    await page.fill('input[name=subject]', 'งานที่เน็ตหลุด');
+    await page.click('#captureSubmit');
+    await page.waitForSelector('#pendingBar:not([hidden])');
+    await page.waitForFunction(() => !/กำลังบันทึก/.test(document.getElementById('captureMsg').textContent));
+    assert.match(await page.textContent('#captureMsg'), /ไม่สร้างซ้ำ|ยังไม่แน่ใจ/);
+    await page.reload();
+    await page.waitForFunction(() => /ยืนยันแล้ว/.test(document.getElementById('toast').textContent));
+    assert.ok(await page.locator('#pendingBar').isHidden());
+    const pages = Object.values(env.notion.pages).filter(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(pages.length, 1);
+    await ctx.close();
+  });
+
+  await test('#13 API down -> board shows an error, never old numbers', async () => {
+    const env = setup();
+    const { page, state, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    state.apiDown = true;
+    await page.click('#refreshBtn');
+    await page.waitForSelector('#boardError:not([hidden])');
+    assert.strictEqual(await page.locator('.card').count(), 0);
+    await ctx.close();
+  });
+
+  await test('expired session returns to the login screen', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    env.clock.now += 13 * 3600000;
+    await page.goto(url);
+    await page.waitForSelector('#loginView:not([hidden])');
+    await ctx.close();
+  });
+
+  await test('#32 runs inside the Hub iframe (same origin)', async () => {
+    const env = setup();
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(base + '/frame.html?env=staging&api=' + encodeURIComponent(base + '/fake-api'));
+    const frame = page.frameLocator('#f');
+    await frame.locator('.card').first().waitFor();
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  console.log('E2E — Morning Board v2 & ภาพรวมทีม');
+  await test('7-day strip: clicking a day filters the list to that day; clear restores', async () => {
+    const env = setup();
+    const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'ส่งใบเสนอราคา', ownerId: IDS.coo, dueDate: '2026-12-04' });
+    coo('createTask', { subject: 'งานวันอื่น', ownerId: IDS.coo, dueDate: '2026-12-06' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('#upStrip .day');
+    assert.strictEqual(await page.locator('#upStrip .day').count(), 7);
+    assert.ok(await page.locator('#upToggle .seg-btn').count() === 2, 'COO gets the ของฉัน/ทั้งทีม toggle');
+    await page.locator('#upStrip .day').nth(2).click();
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 1);
+    assert.match(await page.locator('.task').textContent(), /ส่งใบเสนอราคา/);
+    assert.match(await page.locator('#clearCard').textContent(), /ล้างตัวกรอง/);
+    await page.click('#clearCard');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('refresh shows a spinner and cannot be pressed twice while loading', async () => {
+    const env = setup();
+    const { page, ctx, state } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    assert.match(await page.locator('#boardTime').textContent(), /อัปเดต \d\d:\d\d \(/);
+    state.delayMs = 3000;
+    await page.click('#refreshBtn');
+    await page.waitForSelector('#refreshBtn.is-busy:disabled');
+    assert.match(await page.locator('#refreshBtn').textContent(), /กำลังโหลด/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'refresh-busy.png') });
+    await page.waitForSelector('#refreshBtn:not(.is-busy):not(:disabled)', { timeout: 10000 });
+    await ctx.close();
+  });
+
+  await test('PM has no ภาพรวมทีม tab and no team toggle', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.pm);
+    await page.goto(url);
+    await page.waitForSelector('#upStrip .day');
+    assert.strictEqual(await page.locator('.tab:has-text("ภาพรวมทีม")').count(), 0);
+    assert.ok(await page.locator('#upToggle').isHidden());
+    await ctx.close();
+  });
+
+  await test('COO opens ภาพรวมทีม: board and list hidden; a number jumps to the filtered list', async () => {
+    const env = setup();
+    const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'งานของยู้', ownerId: IDS.pm, dueDate: '2026-12-04' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.click('.tab:has-text("ภาพรวมทีม")');
+    await page.waitForSelector('.tile');
+    assert.strictEqual(await page.locator('.tile').count(), 4);
+    assert.ok(await page.locator('#boardSection').isHidden());
+    assert.ok(await page.locator('#taskList').isHidden());
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'insights.png'), fullPage: true });
+    const row = page.locator('.ins-table tr', { hasText: 'ยู้' }).first();
+    await row.locator('.num').first().click();
+    await page.waitForSelector('#boardSection:not([hidden])');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 1);
+    assert.match(await page.locator('.task').textContent(), /งานของยู้/);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('Inbox badge clears when opened (stays cleared after reload) and comes back for a new task', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เข้า Inbox 1' }); coo('createTask', { subject: 'เข้า Inbox 2' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.clock.install();
+    await page.goto(url);
+    const badge = page.locator('.tab:has-text("Inbox") .badge');
+    await badge.waitFor();
+    assert.strictEqual(await badge.textContent(), '2');
+    await page.click('.tab:has-text("Inbox")');
+    await badge.waitFor({ state: 'detached' });
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.reload();
+    await page.waitForSelector('.card');
+    await page.waitForTimeout(300);
+    assert.strictEqual(await badge.count(), 0, 'seen on the server, not just in this browser');
+    // Someone else adds a task; within a minute the page updates by itself.
+    env.as(IDS.ceo)('createTask', { subject: 'งานใหม่จาก CEO' });
+    await page.clock.fastForward(61000);
+    await badge.waitFor({ timeout: 5000 });
+    assert.strictEqual(await badge.textContent(), '1');
+    await page.waitForFunction(() => /มีงานใหม่เข้า Inbox 1 งาน/.test(document.getElementById('toast').textContent));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('auto update waits while a task is open, then refreshes when it closes', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'งานเดิม', ownerId: IDS.coo });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.clock.install();
+    await page.goto(url);
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.click('.task');
+    await page.waitForSelector('.drawer-body h2');
+    coo('createTask', { subject: 'งานเพิ่ม', ownerId: IDS.coo });
+    await page.clock.fastForward(61000);
+    await page.waitForTimeout(500);
+    assert.strictEqual(await page.locator('.task').count(), 1, 'no refresh under an open task');
+    await page.click('#drawerClose');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2, null, { timeout: 5000 });
+    await ctx.close();
+  });
+
+  console.log('E2E — UX refinement V1.1');
+  await test('tabs in the new order; ภาพรวมทีม is a separate button at the right', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    const names = await page.$$eval('#tabs .tab:not(.tab-insights) > span:first-child', els => els.map(e => e.textContent));
+    assert.deepStrictEqual(names, ['ต้องจัดการ', 'งานของฉัน', 'ที่ฉันมอบหมาย', 'Inbox', 'รอติดตาม', 'ทั้งหมด', 'ปิดแล้ว (7 วัน)']);
+    const ins = page.locator('#tabs .tab-insights');
+    assert.strictEqual(await ins.count(), 1);
+    const [last, insBox] = await Promise.all([page.locator('#tabs .tab:has-text("ปิดแล้ว")').boundingBox(), ins.boundingBox()]);
+    assert.ok(insBox.x > last.x + last.width + 40, 'set apart on the right');
+    await ctx.close();
+  });
+
+  await test('default tab by role: COO and CEO open on ต้องจัดการ, PM on งานของฉัน', async () => {
+    const env = setup();
+    for (const [id, want] of [[IDS.coo, 'ต้องจัดการ'], [IDS.ceo, 'ต้องจัดการ'], [IDS.pm, 'งานของฉัน']]) {
+      const { page, ctx } = await newPage(browser, env, id);
+      await page.goto(url);
+      await page.waitForSelector('.tab.active');
+      assert.match(await page.locator('.tab.active').textContent(), new RegExp(want), 'role default for ' + id);
+      await ctx.close();
+    }
+  });
+
+  await test('the chosen tab survives a page refresh and the in-page refresh', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.click('.tab:has-text("ที่ฉันมอบหมาย")');
+    await page.click('#refreshBtn');
+    await page.waitForSelector('#refreshBtn:not(.is-busy)');
+    assert.match(await page.locator('.tab.active').textContent(), /ที่ฉันมอบหมาย/);
+    await page.reload();
+    await page.waitForSelector('.tab.active');
+    assert.match(await page.locator('.tab.active').textContent(), /ที่ฉันมอบหมาย/);
+    await ctx.close();
+  });
+
+  await test('ต้องจัดการ badge = number of tasks in that tab (a task with several flags counts once)', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'หลายปัญหา', ownerId: IDS.pm, dueDate: '2026-11-20' }); // overdue + no next action + ack pending
+    coo('createTask', { subject: 'ปกติ', ownerId: IDS.coo, nextAction: 'โทรหาลูกค้า', dueDate: '2026-12-20' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    const badge = page.locator('.tab:has-text("ต้องจัดการ") .badge');
+    await badge.waitFor();
+    await page.waitForFunction(() => /รายการ/.test(document.getElementById('listInfo').textContent));
+    const listed = await page.locator('.task').count();
+    assert.strictEqual(await badge.textContent(), String(listed));
+    assert.strictEqual(listed, 1);
+    await ctx.close();
+  });
+
+  await test('cards: always one row on desktop, however many show; no sideways page scroll', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    let board = await (async () => {
+      const { page, ctx } = await newPage(browser, env, IDS.coo);
+      await page.goto(url); await page.waitForSelector('.card');
+      const n = await page.locator('.card').count();
+      const tops = await page.$$eval('.card', els => [...new Set(els.map(e => e.getBoundingClientRect().top))]);
+      await ctx.close();
+      return { n, tops };
+    })();
+    assert.strictEqual(board.n, 5); assert.strictEqual(board.tops.length, 1);
+    // Conditional cards appear: ack pending, no next action, waiting incomplete, unacknowledged.
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.pm, dueDate: '2026-11-20' }).data.task;
+    coo('setWaiting', { taskId: t.taskId, waitingFor: 'ลูกค้า', followUpDate: '2026-12-10', expectedVersion: t.version });
+    env.clock.now += 5 * 86400000;
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url); await page.waitForSelector('.card');
+    const n = await page.locator('.card').count();
+    assert.ok(n >= 7, 'conditional cards shown: ' + n);
+    const tops = await page.$$eval('.card', els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().top)))]);
+    assert.strictEqual(tops.length, 1, 'one row');
+    const widths = await page.$$eval('.card', els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().width)))]);
+    assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, 'equal widths ' + widths);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'cards-one-row.png') });
+    await ctx.close();
+  });
+
+  await test('phone: cards stay one row that swipes; cards with work come first; page never scrolls sideways', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เลย', ownerId: IDS.coo, dueDate: '2026-11-20' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
+    await page.goto(url); await page.waitForSelector('.card');
+    const cards = await page.$$eval('.card', els => els.map(e => ({ top: Math.round(e.getBoundingClientRect().top), x: e.getBoundingClientRect().x, zero: e.classList.contains('zero') })));
+    assert.strictEqual(new Set(cards.map(c => c.top)).size, 1, 'one row');
+    const first = cards.slice().sort((a, b) => a.x - b.x)[0];
+    assert.strictEqual(first.zero, false, 'a card with work is first on the left');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    assert.ok(await page.evaluate(() => document.getElementById('cards').classList.contains('fade-right')), 'fade hints more cards');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'cards-phone.png') });
+    await ctx.close();
+  });
+
+  await test('rows show Due in Thai plus when the task was created; the task view shows สร้างเมื่อ', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'มีกำหนด', ownerId: IDS.coo, nextAction: 'x', dueDate: '2026-12-05' });
+    coo('createTask', { subject: 'ไม่มีกำหนด', ownerId: IDS.coo, nextAction: 'x' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    const rows = await page.$$eval('.task', els => els.map(e => ({ due: e.querySelector('.due').textContent, made: (e.querySelector('.made') || {}).textContent || '' })));
+    const withDue = rows.find(r => /Due/.test(r.due));
+    assert.strictEqual(withDue.due, 'Due 5 ธ.ค. 2569');
+    assert.ok(rows.some(r => r.due === 'ไม่มี Due'));
+    rows.forEach(r => assert.match(r.made, /^สร้าง/));
+    const heights = await page.$$eval('.task', els => els.map(e => Math.round(e.getBoundingClientRect().height)));
+    assert.ok(Math.max(...heights) <= 72, 'rows stay compact: ' + heights);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-created.png') });
+    await page.click('.task');
+    await page.waitForSelector('.drawer-body h2');
+    assert.match(await page.locator('.kv').textContent(), /สร้างเมื่อ\d+ [ก-๙.]+ 25\d\d \d\d:\d\d/);
+    await ctx.close();
+  });
+
+  console.log('E2E — brand & client visible');
+  await test('brand sits right under the subject; ให้ลูกค้าเห็น (dark) works only after a brand is picked', async () => {
+    const env = setup(); addBrands(env);
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.waitForFunction(() => document.querySelector('select[name=brandId]').options.length > 2);
+    const pos = await page.evaluate(() => ({ subject: document.querySelector('input[name=subject]').getBoundingClientRect().bottom,
+      brand: document.querySelector('select[name=brandId]').getBoundingClientRect().top,
+      owner: document.querySelector('select[name=ownerId]').getBoundingClientRect().top }));
+    assert.ok(pos.brand > pos.subject && pos.brand < pos.owner, 'brand must be right under the subject ' + JSON.stringify(pos));
+    assert.strictEqual(await page.isDisabled('input[name=clientVisible]'), true);
+    const look = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.cv-text')); return c.color + ' ' + c.fontWeight; });
+    assert.strictEqual(look, 'rgb(15, 23, 42) 700');
+    await page.fill('input[name=subject]', 'ส่งแบนเนอร์ชุดแรก');
+    if (SHOTS) await page.locator('#captureForm').screenshot({ path: path.join(SHOTS, 'capture-no-brand.png') });
+    await page.selectOption('select[name=brandId]', AIS);
+    assert.strictEqual(await page.isDisabled('input[name=clientVisible]'), false);
+    await page.check('input[name=clientVisible]');
+    if (SHOTS) await page.locator('#captureForm').screenshot({ path: path.join(SHOTS, 'capture-brand.png') });
+    await page.selectOption('select[name=brandId]', '');
+    assert.strictEqual(await page.isChecked('input[name=clientVisible]'), false, 'clearing the brand unticks it');
+    await page.selectOption('select[name=brandId]', AIS);
+    await page.check('input[name=clientVisible]');
+    await page.click('#captureSubmit');
+    await page.waitForSelector('#toast:not([hidden])');
+    const pg = hubPages(env)[0];
+    assert.strictEqual(pg.properties['Client Visible'].checkbox, true);
+    assert.strictEqual(pg.properties['Brand'].relation[0].id, AIS);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('task view shows the brand and lets you turn ให้ลูกค้าเห็น on', async () => {
+    const env = setup(); addBrands(env);
+    const t = env.as(IDS.coo)('createTask', { subject: 'ตามไฟล์', brandId: BK, ownerId: IDS.coo, nextAction: 'โทร' }).data.task;
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.drawer-body h2');
+    await page.waitForFunction(() => /BURGER KING/.test(document.querySelector('.kv').textContent));
+    const grp = page.locator('.action-group', { hasText: 'การแสดงให้ลูกค้า' });
+    await grp.locator('select:not([disabled])').waitFor();
+    await grp.locator('input[type=checkbox]').check();
+    if (SHOTS) await grp.screenshot({ path: path.join(SHOTS, 'drawer-brand.png') });
+    await grp.locator('button').click();
+    await page.waitForFunction(() => /ลูกค้าเห็นใช่/.test(document.querySelector('.kv').textContent));
+    assert.strictEqual(hubPages(env)[0].properties['Client Visible'].checkbox, true);
+    assert.ok(!/task=/.test(page.url()), 'deep link is removed from the address after use');
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('drawer: clicking outside never closes it; ✕/Esc asks first only when there are unsaved edits', async () => {
+    const env = setup(); addBrands(env);
+    const t = env.as(IDS.coo)('createTask', { subject: 'ห้ามหาย', brandId: BK, ownerId: IDS.coo, nextAction: 'โทร' }).data.task;
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.drawer-body h2');
+    await page.mouse.click(10, 300);                      // the dark area outside the drawer
+    assert.ok(await page.isVisible('#drawer'), 'outside click keeps the drawer open');
+    const field = page.locator('.drawer-body textarea, .drawer-body input[type=text]').first();
+    await field.fill('พิมพ์ค้างไว้');
+    let asked = 0;
+    page.once('dialog', d => { asked++; d.dismiss(); });
+    await page.click('#drawerClose');
+    assert.strictEqual(asked, 1, 'asks before discarding edits');
+    assert.ok(await page.isVisible('#drawer'), 'cancel keeps the drawer and the text');
+    assert.strictEqual(await field.inputValue(), 'พิมพ์ค้างไว้');
+    page.once('dialog', d => { asked++; d.accept(); });
+    await page.keyboard.press('Escape');
+    assert.strictEqual(asked, 2);
+    assert.ok(!(await page.isVisible('#drawer')), 'confirmed → closed');
+    // No edits → closes at once, no question.
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.drawer-body h2');
+    await page.locator('.drawer-body textarea, .drawer-body input[type=text]').first().click();
+    await page.click('#drawerClose');
+    assert.strictEqual(asked, 2, 'no question without edits');
+    assert.ok(!(await page.isVisible('#drawer')));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('?new=1&brand=AIS (from the Content Planner) opens the new-task form with AIS picked', async () => {
+    const env = setup(); addBrands(env);
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url + '&new=1&brand=' + encodeURIComponent('ais'));
+    await page.waitForSelector('#captureModal:not([hidden])');
+    await page.waitForFunction(id => document.querySelector('select[name=brandId]').value === id, AIS);
+    assert.strictEqual(await page.isDisabled('input[name=clientVisible]'), false);
+    assert.ok(!/new=1/.test(page.url()));
+    await ctx.close();
+  });
+
+  await test('login is remembered across tabs; signing out in one tab signs out the other', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    const tab2 = await ctx.newPage();
+    await tab2.goto(url);
+    await tab2.waitForSelector('.card');
+    assert.strictEqual(await tab2.isHidden('#loginView'), true, 'second tab must not ask to log in again');
+    await page.click('#logoutBtn');
+    await tab2.waitForSelector('#loginView:not([hidden])');
+    await ctx.close();
+  });
+
+  console.log('E2E — mobile');
+  await test('#32 mobile (iPhone) layout: capture + drawer usable, no horizontal scroll', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
+    await page.goto(url);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.fill('input[name=subject]', 'งานจากมือถือ');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mobile-capture.png') });
+    await page.click('#captureSubmit');
+    await page.waitForSelector('#toast:not([hidden])');
+    await page.click('.tab:has-text("Inbox")');
+    await page.click('.task');
+    await page.waitForSelector('.drawer-body h2');
+    const mob = Object.values(env.notion.pages).find(p => p.parent.database_id === 'db-hub');
+    assert.strictEqual(mob.properties['Priority'].select.name, 'Normal', 'reset() must not change default priority');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, 'horizontal overflow ' + overflow);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mobile-drawer.png') });
+    await ctx.close();
+  });
+
+  await browser.close();
+  srv.close();
+  done();
+})();
