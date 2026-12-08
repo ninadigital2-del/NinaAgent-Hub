@@ -141,7 +141,8 @@ async function newPage(browser, env, memberId, opts) {
     await page.fill('input[name=subject]', 'งานที่เน็ตหลุด');
     await page.click('#captureSubmit');
     await page.waitForSelector('#pendingBar:not([hidden])');
-    await page.waitForFunction(() => !/กำลังบันทึก/.test(document.getElementById('captureMsg').textContent));
+    // The message is empty while saving; wait for the failure text itself (was a race).
+    await page.waitForFunction(() => document.getElementById('captureMsg').textContent.trim() !== '');
     assert.match(await page.textContent('#captureMsg'), /ไม่สร้างซ้ำ|ยังไม่แน่ใจ/);
     await page.reload();
     await page.waitForFunction(() => /ยืนยันแล้ว/.test(document.getElementById('toast').textContent));
@@ -218,13 +219,13 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
-  await test('PM has no ภาพรวมทีม tab and no team toggle', async () => {
+  await test('PM sees ภาพรวมทีม and the team toggle (D-052: PM reads the whole team)', async () => {
     const env = setup();
     const { page, ctx } = await newPage(browser, env, IDS.pm);
     await page.goto(url);
     await page.waitForSelector('#upStrip .day');
-    assert.strictEqual(await page.locator('.tab:has-text("ภาพรวมทีม")').count(), 0);
-    assert.ok(await page.locator('#upToggle').isHidden());
+    assert.strictEqual(await page.locator('.tab:has-text("ภาพรวมทีม")').count(), 1);
+    assert.ok(await page.locator('#upToggle').isVisible());
     await ctx.close();
   });
 
