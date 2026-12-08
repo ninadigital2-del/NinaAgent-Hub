@@ -862,6 +862,7 @@
   // "+ New Task" has two modes: พิมพ์เอง (this form) and ให้ AI อ่าน (task-hub-capture.js,
   // shown only to people with the Meeting Agent tick).
   function setCaptureMode(mode) {
+    if (!$('capMode')) return; // an older task-hub.html still in the browser cache
     var ai = mode === 'ai' && !!window.THCapture && THCapture.available();
     $('captureForm').hidden = ai; $('aiPane').hidden = !ai;
     Array.prototype.forEach.call($('capMode').children, function (b) { b.classList.toggle('on', b.getAttribute('data-mode') === (ai ? 'ai' : 'form')); });
@@ -869,7 +870,7 @@
   }
 
   function openCapture(prefill) {
-    $('capMode').hidden = !(window.THCapture && THCapture.available());
+    if ($('capMode')) $('capMode').hidden = !(window.THCapture && THCapture.available());
     setCaptureMode('form');
     var f = $('captureForm');
     f.reset();
@@ -1048,9 +1049,10 @@
     $('logoutBtn').addEventListener('click', logout);
     $('newTaskBtn').addEventListener('click', openCapture);
     $('captureCancel').addEventListener('click', closeCapture);
-    $('capClose').addEventListener('click', closeCapture);
-    $('capMode').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) setCaptureMode(b.getAttribute('data-mode')); });
-    if (window.THCapture) THCapture.init({
+    // Guarded: a cached older task-hub.html has no AI tab elements; the page must still work.
+    if ($('capClose')) $('capClose').addEventListener('click', closeCapture);
+    if ($('capMode')) $('capMode').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) setCaptureMode(b.getAttribute('data-mode')); });
+    if (window.THCapture && $('aiPane')) THCapture.init({
       session: function () { return store.get('session'); },
       me: function () { return state.me; },
       toast: toast, busy: busy, netBusy: netBusy,
