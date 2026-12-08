@@ -293,11 +293,13 @@
     var isNew = p.match_status === 'new', isNone = p.match_status === 'none';
     var value = isNew ? NEW_PROJECT : isNone ? NO_PROJECT : (p.match_status === 'uncertain' ? '' : (p.project_id || ''));
     var locked = (p.sub_tasks || []).some(function (s) { return s.synced; }) && (!!p.project_id || isNone);
+    // The two special choices sit at the top (COO 2026-12-08): no scrolling past every project to reach them.
     var opts = value ? '' : '<option value="" selected>— เลือก Project —</option>';
-    opts += optionList(S.boot.projects, value, id, nm);
-    if (value && !isNew && !isNone && !S.boot.projects.some(function (x) { return x.id === value; })) opts = '<option value="' + esc(value) + '" selected>' + esc(p.project_name) + '</option>' + opts;
     opts += '<option value="' + NEW_PROJECT + '"' + (isNew ? ' selected' : '') + '>+ สร้าง Project ใหม่</option>';
     opts += '<option value="' + NO_PROJECT + '"' + (isNone ? ' selected' : '') + '>ไม่ผูก Project (งานติดตามภายใน)</option>';
+    var list = optionList(S.boot.projects, value, id, nm);
+    if (value && !isNew && !isNone && !S.boot.projects.some(function (x) { return x.id === value; })) list = '<option value="' + esc(value) + '" selected>' + esc(p.project_name) + '</option>' + list;
+    opts += '<optgroup label="Project ที่มีอยู่">' + list + '</optgroup>';
     var badge = p.match_status === 'uncertain' ? '<span class="tag t-warn">AI ไม่แน่ใจ — เลือกให้ตรง</span>' :
       isNew ? '<span class="tag t-fu">Project ใหม่</span>' :
       (!p._picked && p._aiMatch === 'exact') ? '<span class="tag t-ok">AI จับคู่ตรง</span>' : '';

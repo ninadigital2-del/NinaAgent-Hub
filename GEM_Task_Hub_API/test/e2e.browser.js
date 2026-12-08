@@ -604,6 +604,8 @@ async function newPage(browser, env, memberId, opts) {
     await page.waitForSelector('.ai .pcard');
     assert.strictEqual(await page.locator('.ai .pcard').count(), 3);
     assert.strictEqual(await page.textContent('#aiCreate'), 'เลือก Project ก่อน');
+    const firstOpts = await page.$$eval('.ai .pcard >> nth=1 >> .psel option', o => o.slice(0, 3).map(x => x.value));
+    assert.deepStrictEqual(firstOpts, ['', '__new', '__none'], 'new / no project are at the top of the list');
     assert.ok(await page.isDisabled('#aiCreate'));
     // the AI-less card is "ไม่ผูก Project"; the uncertain one becomes a new project
     await page.selectOption('.ai .pcard >> nth=1 >> .psel', '__new');
