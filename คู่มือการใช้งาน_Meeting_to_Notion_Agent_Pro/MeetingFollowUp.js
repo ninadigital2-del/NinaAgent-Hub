@@ -56,7 +56,7 @@ function meetingTaskHubCall_(action, session, requestId, data) {
 
 /**
  * Creates one follow-up task in Task Hub.
- * ctx = { session, createdById, projectId, brandId, meetingTitle, meetingDate, sourceRef }
+ * ctx = { session, createdById, projectId, projectName, brandId, meetingTitle, meetingDate, sourceRef }
  * Owner = the person who pressed create (they can reassign in Task Hub).
  * @return {{ok:boolean, id?:string, taskId?:string, warning?:string, error?:string}}
  */
@@ -72,8 +72,22 @@ function meetingCreateFollowUp_(sub, ctx) {
   if (ctx.brandId) data.brandId = ctx.brandId;
   if (ctx.sourceRef) data.sourceRef = ctx.sourceRef;
 
-  const res = meetingTaskHubCall_('createTask', ctx.session,
-    meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name), data);
+  const requestId = meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name);
+  let res = meetingTaskHubCall_('createTask', ctx.session, requestId, data);
+  let linkWarning = '';
+  // Task Hub's own page never links projects, so the Project/Brand relation is
+  // the newest part: if Notion refuses the task, create it without the links
+  // (project name kept in Context) rather than losing it. Own requestId, so a
+  // retry of the same row replays this task instead of making another one.
+  const code = res && res.error && res.error.code;
+  if ((!res || !res.ok) && (code === 'UPSTREAM' || code === 'VALIDATION') && (data.projectId || data.brandId)) {
+    console.log(JSON.stringify({ tool: 'meeting', action: 'followUpRetryWithoutLinks', code: code }));
+    const plain = Object.assign({}, data);
+    delete plain.projectId; delete plain.brandId;
+    if (ctx.projectName) plain.context = data.context + '\nProject: ' + ctx.projectName;
+    res = meetingTaskHubCall_('createTask', ctx.session, requestId.slice(0, 40) + '-nolink', plain);
+    if (res && res.ok) linkWarning = 'งาน "' + sub.name + '" เข้า Task Hub แล้ว แต่ผูก Project/Brand ไม่ได้ — ใส่ชื่อ Project ไว้ในรายละเอียดงานแทน';
+  }
   if (!res || !res.ok) {
     const msg = (res && res.error && res.error.message) || 'Task Hub ไม่ตอบกลับ';
     // Visible in Apps Script -> Executions (code + message only, never the meeting text).
@@ -82,11 +96,12 @@ function meetingCreateFollowUp_(sub, ctx) {
   }
   const task = (res.data && res.data.task) || {};
   const dup = (res.warnings || []).filter(function(w) { return String(w).indexOf('POSSIBLE_DUPLICATE:') === 0; });
+  const dupWarning = dup.length ? 'งาน "' + sub.name + '" อาจซ้ำกับงานที่มีอยู่ใน Task Hub (' + dup.map(function(w) { return w.split(':')[1]; }).join(', ') + ')' : '';
   return {
     ok: true,
     id: MEETING_TASKHUB_ID_PREFIX + (task.pageId || ''),
     taskId: task.taskId || '',
-    warning: dup.length ? 'งาน "' + sub.name + '" อาจซ้ำกับงานที่มีอยู่ใน Task Hub (' + dup.map(function(w) { return w.split(':')[1]; }).join(', ') + ')' : '',
+    warning: [linkWarning, dupWarning].filter(Boolean).join(' · '),
   };
 }
 

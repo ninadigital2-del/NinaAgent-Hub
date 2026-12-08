@@ -292,6 +292,29 @@ test('a new project is created first and its follow-ups link to it', () => {
   assert.strictEqual(hubCalls(calls)[0].body.data.projectId, 'prod-page');
 });
 
+test('Notion refuses the Project/Brand link -> task still created without links, project name in Context, warning shown', () => {
+  let n = 0;
+  const { ctx, calls } = load(hubHandler(body => (++n === 1
+    ? { ok: false, error: { code: 'UPSTREAM', message: 'สร้างงานใน Notion ไม่สำเร็จ' } }
+    : { ok: true, data: { task: { taskId: 'HUB-8', pageId: 'pg8' } }, warnings: [] })));
+  const r = ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'Bot Inbox', brand: 'AIS', sub_tasks: [{ name: 'ส่ง QT', work_type: 'General', _syncId: 'q' }] }] }, ME, SESSION);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r.errors)), []);
+  assert.strictEqual(r.followUpCount, 1);
+  const hub = hubCalls(calls);
+  assert.strictEqual(hub.length, 2);
+  assert.ok(!('projectId' in hub[1].body.data) && !('brandId' in hub[1].body.data));
+  assert.ok(hub[1].body.data.context.includes('Project: Bot Inbox'));
+  assert.ok(/-nolink$/.test(hub[1].body.requestId) && hub[1].body.requestId.length <= 64);
+  assert.ok(r.warnings.some(w => w.includes('ผูก Project')));
+  assert.strictEqual(r.taskIds.q, 'th:pg8');
+});
+
+test('a refusal that has nothing to do with links (no access) is not retried', () => {
+  const { ctx, calls } = load(hubHandler(() => ({ ok: false, error: { code: 'FORBIDDEN', message: 'ไม่มีสิทธิ์' } })));
+  ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [{ name: 'A', work_type: 'General', _syncId: 'a' }] }] }, ME, SESSION);
+  assert.strictEqual(hubCalls(calls).length, 1);
+});
+
 test('meetingGeminiGenerate_ refuses a truncated or blocked answer, returns a complete one', () => {
   const reply = reason => ({ candidates: [{ content: { parts: [{ text: 'ข้อความ' }] }, finishReason: reason }] });
   assert.strictEqual(load(() => reply('STOP')).ctx.meetingGeminiGenerate_([{ text: 'x' }], {}, 'k'), 'ข้อความ');
