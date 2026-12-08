@@ -148,6 +148,7 @@ function getProjectOwnerOptions(session) { cbPrincipal_(session); return getProj
 function getContactsForBrand(session, brandId) { cbPrincipal_(session); return getContactsForBrand_(brandId); }
 function getScopeItemsForBrand(session, brandId) { cbPrincipal_(session); return getScopeItemsForBrand_(brandId); }
 function getServiceTypeOptions(session) { cbPrincipal_(session); return getServiceTypeOptions_(); }
+function getEditTaskDetails(session, body) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return getEditTaskDetails_(body); }
 function getTasksForStatusBoard(session) { cbRequireTool_(cbPrincipal_(session), 'statusboard'); return getTasksForStatusBoard_(); }
 
 // Day-to-day work (any active Task Hub user). Changes are logged (ActivityLog.js).
