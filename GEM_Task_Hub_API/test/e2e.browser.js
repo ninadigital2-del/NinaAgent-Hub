@@ -39,7 +39,7 @@ function serve() {
 
 async function newPage(browser, env, memberId, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext(opts.device ? devices[opts.device] : { viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext(opts.device ? devices[opts.device] : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   const state = { apiDown: false, dropNextCreateResponse: false, delayMs: 0 };
   await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
@@ -728,6 +728,61 @@ async function newPage(browser, env, memberId, opts) {
     await page.click('#newTaskBtn');
     assert.ok(await page.isHidden('#capMode'));
     assert.ok(await page.isVisible('#captureForm'));
+    await ctx.close();
+  });
+
+  await test('AI tab: move a row to a new Project, follow-up linked to the brand only, create part now and keep the rest', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    const analyze = { ok: true, meetingDate: '2026-12-05', boot: MA_BOOT, projects: [
+      { project_name: 'Lumi — Dec Campaign', project_id: 'p-lumi', match_status: 'exact', brand: 'Lumi', owner: 'PM - ชัย', sub_tasks: [
+        { name: 'โพสต์ปีใหม่ ×3 (Feed)', work_type: 'Content', owner_hint: '', due_date: '2026-12-20' },
+        { name: 'วิดีโอทีเซอร์ Event ม.ค.', work_type: 'Video', owner_hint: '', due_date: '2027-01-10' },
+        { name: 'ตามบิลค้างเดือน ต.ค.', work_type: 'General', owner_hint: 'บัญชี', due_date: '' }] },
+      { project_name: 'AIS - Q4 Campaign', project_id: 'p-ais', match_status: 'exact', brand: 'AIS', owner: 'PM - ยู้', sub_tasks: [
+        { name: 'แบนเนอร์ 12.12', work_type: 'Graphic / Artwork', owner_hint: '', due_date: '2026-12-10' }] }] };
+    const calls = await fakeMeeting(ctx, { analyze });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.fill('#aiText', 'ประชุม Lumi + AIS');
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .pcard');
+    // B: move the Event row out of the Lumi card into a new Project card
+    await page.selectOption('.ai .pcard >> nth=0 >> .trow >> nth=1 >> select.mv', 'new');
+    assert.strictEqual(await page.locator('.ai .pcard').count(), 3);
+    assert.strictEqual(await page.locator('.ai .pcard >> nth=0 >> .trow').count(), 2);
+    assert.strictEqual(await page.inputValue('.ai .pcard >> nth=1 >> .tname'), 'วิดีโอทีเซอร์ Event ม.ค.');
+    assert.strictEqual(await page.inputValue('.ai .pcard >> nth=1 >> select[data-f=brand]'), 'Lumi', 'new card keeps the brand');
+    assert.strictEqual(await page.inputValue('.ai .pcard >> nth=1 >> .psel'), '__new');
+    // C: the bill follow-up keeps the brand but not the Project
+    await page.uncheck('.ai .pcard >> nth=0 >> [data-act=link]');
+    assert.match(await page.textContent('.ai .pcard >> nth=0 >> .lnk'), /ผูกแค่แบรนด์ Lumi/);
+    // A: leave the Event card for later
+    await page.uncheck('.ai .pcard >> nth=1 >> .trow input[data-act=check]');
+    assert.strictEqual(await page.textContent('#aiCreate'), 'สร้างงาน 3 รายการ');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'abc-1-review.png'), fullPage: true });
+    await page.click('#aiCreate');
+    await page.waitForFunction(() => /ยังไม่สร้าง 1/.test(document.getElementById('aiSumline').textContent));
+    assert.strictEqual(await page.locator('.ai .done').count(), 0, 'stays on the review page');
+    const projects = calls.find(c => c.action === 'create').data.payload.projects;
+    const brandOnly = projects.find(x => x.no_project);
+    assert.strictEqual(brandOnly.brand, 'Lumi');
+    assert.deepStrictEqual(brandOnly.sub_tasks.map(t => t.name), ['ตามบิลค้างเดือน ต.ค.']);
+    assert.deepStrictEqual(projects.find(x => x.project_id === 'p-lumi').sub_tasks.map(t => t.name), ['โพสต์ปีใหม่ ×3 (Feed)']);
+    assert.ok(!projects.some(x => x.sub_tasks.some(t => /Event/.test(t.name))), 'the Event row was not sent');
+    assert.strictEqual(await page.locator('.ai .tag.t-ok', { hasText: 'สร้างใน Capacity Board แล้ว' }).count(), 2);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'abc-2-after-part.png'), fullPage: true });
+    // closing now asks first; deleting a card that still has work asks first
+    let asked = 0;
+    page.once('dialog', d => { asked++; d.dismiss(); });
+    await page.click('#capClose');
+    assert.ok(await page.isVisible('#captureModal'), 'kept open after ยกเลิก');
+    page.once('dialog', d => { asked++; d.dismiss(); });
+    await page.click('.ai .pcard >> nth=1 >> [data-act=delproj]');
+    assert.strictEqual(await page.locator('.ai .pcard').count(), 3, 'card kept after ยกเลิก');
+    assert.strictEqual(asked, 2);
+    assert.deepStrictEqual(errors, []);
     await ctx.close();
   });
 

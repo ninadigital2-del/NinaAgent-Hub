@@ -446,3 +446,9 @@ tr.busy .load i { background: var(--red); }
 .ai .mini-seg button:active:not(:disabled) { transform: scale(.97); }
 .ai .trow.merged .tname { color: var(--text-2); }
 @media (prefers-reduced-motion: reduce) { .ai .mini-seg button:active { transform: none; } }
+
+/* Capture review: move a row to another card · follow-up linked to brand only (COO 2026-12-09) */
+.ai .tctl select.sel.mv { width: 108px; color: var(--text-2); font-size: 12px; }
+.ai .hint .lnk { display: inline-flex; align-items: center; gap: 4px; }
+.ai .hint .lnk input { width: 14px; height: 14px; min-height: 0; margin: 0; accent-color: var(--primary); }
+.ai .hint .lnk small { color: var(--amber); }
