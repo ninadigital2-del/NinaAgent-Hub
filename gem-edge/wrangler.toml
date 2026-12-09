@@ -1,0 +1,27 @@
+# gem-edge — Web Push sender (D-059 / D-060 / D-061).
+# Deployed only by .github/workflows/gem-edge.yml (main or manual run).
+# database_id and TASK_HUB_URL are filled in by the workflow at deploy time;
+# secrets (VAPID_PRIVATE_JWK, EDGE_NOTIFY_KEY, SESSION_PEPPER) live only in
+# Cloudflare Secrets.
+name = "gem-edge"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+HUB_ORIGIN = "https://ninadigital2-del.github.io"
+VAPID_SUBJECT = "https://ninadigital2-del.github.io/NinaAgent-Hub/"
+TASK_HUB_URL = "__TASK_HUB_URL__"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gem-edge"
+database_id = "__D1_ID__"
+migrations_dir = "migrations"
+
+[triggers]
+# every 2 min: new assignments + retries · 01:30 UTC Mon–Fri = 08:30 Bangkok digest
+crons = ["*/2 * * * *", "30 1 * * 1-5"]
+
+[observability]
+enabled = true

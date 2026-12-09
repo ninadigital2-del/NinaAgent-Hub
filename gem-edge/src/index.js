@@ -1,0 +1,336 @@
+// gem-edge — Web Push for GEM Hub (D-060 / D-061, Master Design §3 & §6).
+//
+// Browser routes (POST, JSON, Task Hub session in the body, Hub origin only):
+//   /push/me           my devices + switches
+//   /push/subscribe    add this device
+//   /push/unsubscribe  remove one of my devices
+//   /push/prefs        switches: assigned / digest
+//   /push/test         send a test to my own devices
+// Public: GET /health, GET /push/config (VAPID public key).
+// No route lets a browser notify anyone but themselves.
+//
+// Cron: every 2 min — new assignments (Task Hub notifyFeed) + retries.
+//       01:30 UTC Mon–Fri (08:30 Bangkok) — morning digest (dueDigest).
+//
+// Secrets (Cloudflare Secrets only): VAPID_PRIVATE_JWK, EDGE_NOTIFY_KEY, SESSION_PEPPER.
+// Vars: HUB_ORIGIN, VAPID_SUBJECT, TASK_HUB_URL (set by the deploy workflow).
+
+import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
+import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, digestMessage, TEST_MESSAGE } from './messages.js';
+
+const AUTH_TTL_MS = 5 * 60000;
+const LEASE_MS = 90000;
+const OVERLAP_MS = 10 * 60000;
+const MAX_AGE_MS = 2 * 3600000;     // an assignment older than this is not pushed "now"
+const RETRY_MIN = [1, 5, 30];       // minutes after attempt 1, 2, 3
+const SEND_BUDGET = 40;             // pushes per run (Workers subrequest limit is 50)
+const MAX_DEVICES = 10;
+const KEEP_MS = 30 * 86400000;
+const DIGEST_CRON = '30 1 * * 1-5';
+
+// ---------------------------------------------------------------- helpers
+
+async function sha256(s) {
+  return b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+}
+
+function cors(env) {
+  return { 'Access-Control-Allow-Origin': env.HUB_ORIGIN, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600', Vary: 'Origin' };
+}
+
+function json(env, status, obj) {
+  return new Response(JSON.stringify(obj), { status, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store' }, cors(env)) });
+}
+
+class HttpError extends Error { constructor(status, code, msg) { super(msg); this.status = status; this.code = code; } }
+
+async function taskHub(env, deps, body) {
+  const res = await deps.fetch(env.TASK_HUB_URL, { method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  let out;
+  try { out = await res.json(); } catch (e) { throw new HttpError(502, 'UPSTREAM', 'Task Hub ตอบกลับไม่ถูกต้อง'); }
+  return out;
+}
+
+async function prefsFor(db, memberId) {
+  const r = await db.prepare('SELECT assigned, digest, last_test_at FROM prefs WHERE member_id = ?').bind(memberId).first();
+  return { assigned: r ? !!r.assigned : true, digest: r ? !!r.digest : true, lastTestAt: r ? r.last_test_at : null };
+}
+
+async function logRun(db, job, now, ok, detail) {
+  await db.prepare('INSERT INTO job_runs (job, started_at, ok, detail) VALUES (?, ?, ?, ?)')
+    .bind(job, now, ok ? 1 : 0, String(detail || '').slice(0, 500)).run();
+}
+
+// ---------------------------------------------------------------- auth
+
+// Who is calling: the Task Hub session, checked with whoami (cached 5 min by
+// a peppered hash — the session itself is never stored).
+async function authenticate(env, deps, session) {
+  if (typeof session !== 'string' || session.length < 32 || session.length > 128) throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
+  const now = deps.now();
+  const hash = await sha256(env.SESSION_PEPPER + ':' + session);
+  const hit = await env.DB.prepare('SELECT member_id FROM auth_cache WHERE hash = ? AND exp > ?').bind(hash, now).first();
+  if (hit) return hit.member_id;
+  const r = await taskHub(env, deps, { action: 'whoami', session });
+  if (!r.ok) {
+    if (r.error && r.error.code === 'UNAUTHENTICATED') throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบใหม่');
+    throw new HttpError(403, 'FORBIDDEN', (r.error && r.error.message) || 'ไม่มีสิทธิ์');
+  }
+  const me = r.data && r.data.me;
+  if (!me || !me.memberId) throw new HttpError(502, 'UPSTREAM', 'Task Hub ตอบกลับไม่ถูกต้อง');
+  if (!me.isAdmin && (me.tools || []).indexOf('taskhub') === -1) throw new HttpError(403, 'FORBIDDEN', 'บัญชีนี้ไม่มีสิทธิ์ใช้ Task Hub');
+  await env.DB.prepare('INSERT OR REPLACE INTO auth_cache (hash, member_id, exp) VALUES (?, ?, ?)').bind(hash, me.memberId, now + AUTH_TTL_MS).run();
+  return me.memberId;
+}
+
+// ---------------------------------------------------------------- sending
+
+// Sends one event to every device of a member and records each delivery.
+async function deliver(env, deps, ctx, eventKey, memberId, msg, attemptsBefore) {
+  const devices = (await env.DB.prepare('SELECT id, endpoint, p256dh, auth FROM devices WHERE member_id = ?').bind(memberId).all()).results || [];
+  let sent = 0;
+  for (const d of devices) {
+    const now = deps.now();
+    const attempts = (attemptsBefore && attemptsBefore[d.id]) || 0;
+    if (attemptsBefore && !(d.id in attemptsBefore)) continue; // retry pass: only the devices that failed
+    if (ctx.budget <= 0) {
+      await env.DB.prepare(`INSERT INTO deliveries (event_key, device_id, status, attempts, next_at, updated_at) VALUES (?, ?, 'retry', ?, ?, ?)
+        ON CONFLICT(event_key, device_id) DO UPDATE SET next_at = excluded.next_at, updated_at = excluded.updated_at`)
+        .bind(eventKey, d.id, attempts, now, now).run();
+      continue;
+    }
+    ctx.budget--;
+    const code = await sendPush(d, msg, { vapid: ctx.vapid, subject: env.VAPID_SUBJECT, fetchFn: deps.fetch, nowSec: Math.floor(now / 1000) });
+    const n = attempts + 1;
+    let status = 'failed', nextAt = null;
+    if (code >= 200 && code < 300) { status = 'sent'; sent++; }
+    else if (code === 404 || code === 410) status = 'gone';
+    else if ((code === 0 || code === 429 || code >= 500) && n <= RETRY_MIN.length) { status = 'retry'; nextAt = now + RETRY_MIN[n - 1] * 60000; }
+    await env.DB.prepare(`INSERT INTO deliveries (event_key, device_id, status, attempts, next_at, last_code, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(event_key, device_id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts, next_at = excluded.next_at,
+      last_code = excluded.last_code, updated_at = excluded.updated_at`).bind(eventKey, d.id, status, n, nextAt, code, now).run();
+    if (status === 'sent') await env.DB.prepare('UPDATE devices SET last_ok_at = ? WHERE id = ?').bind(now, d.id).run();
+    if (status === 'gone') await env.DB.prepare('DELETE FROM devices WHERE id = ?').bind(d.id).run(); // unsubscribed / expired
+    if (status === 'failed') ctx.failed++;
+  }
+  return sent;
+}
+
+// ---------------------------------------------------------------- feed (every 2 min)
+
+async function takeLease(env, now) {
+  const r = await env.DB.prepare('UPDATE feed_state SET lease_until = ? WHERE id = 1 AND lease_until < ?').bind(now + LEASE_MS, now).run();
+  return r.meta && r.meta.changes === 1;
+}
+
+// Pulls new assignments. In digest mode every unseen one is folded into the
+// morning digest instead of pushed (it is from the quiet hours).
+async function pullFeed(env, deps, ctx, since, digestMode) {
+  const r = await taskHub(env, deps, { action: 'notifyFeed', agentKey: env.EDGE_NOTIFY_KEY, data: { since } });
+  if (!r.ok) throw new Error('notifyFeed: ' + ((r.error && r.error.code) || 'failed'));
+  let pushed = 0;
+  for (const ev of r.data.events || []) {
+    const now = deps.now();
+    const prefs = await prefsFor(env.DB, ev.memberId);
+    let status;
+    if (!prefs.assigned) status = 'skipped';
+    else if (digestMode || isQuiet(now)) status = 'deferred';
+    else if (now - Date.parse(ev.at) > MAX_AGE_MS) status = 'expired';
+    else status = 'sent';
+    const ins = await env.DB.prepare('INSERT OR IGNORE INTO events (event_key, member_id, kind, task_id, by_name, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(ev.key, ev.memberId, 'assigned', ev.taskId || null, String(ev.byName || '').slice(0, 40), status, now).run();
+    if (!ins.meta || ins.meta.changes !== 1) continue; // already handled
+    if (status === 'sent') pushed += await deliver(env, deps, ctx, ev.key, ev.memberId, assignedMessage(ev), null);
+  }
+  return { now: r.data.now, pushed, seen: (r.data.events || []).length };
+}
+
+async function retryDue(env, deps, ctx) {
+  const now = deps.now();
+  const rows = (await env.DB.prepare(`SELECT d.event_key, d.device_id, d.attempts, e.member_id, e.kind, e.task_id, e.by_name, e.body
+    FROM deliveries d JOIN events e ON e.event_key = d.event_key WHERE d.status = 'retry' AND d.next_at <= ? ORDER BY d.next_at LIMIT 20`).bind(now).all()).results || [];
+  const byEvent = {};
+  rows.forEach(r => { (byEvent[r.event_key] = byEvent[r.event_key] || { r, att: {} }).att[r.device_id] = r.attempts; });
+  for (const k of Object.keys(byEvent)) {
+    const { r, att } = byEvent[k];
+    const msg = r.kind === 'digest' ? { title: '☀️ งานวันนี้ของคุณ', body: r.body || '', url: 'task-hub.html', tag: 'digest' }
+      : assignedRetryMessage(r.task_id, r.by_name);
+    await deliver(env, deps, ctx, k, r.member_id, msg, att);
+  }
+  return rows.length;
+}
+
+async function prune(env, now) {
+  const old = now - KEEP_MS;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM auth_cache WHERE exp < ?').bind(now),
+    env.DB.prepare('DELETE FROM job_runs WHERE started_at < ?').bind(old),
+    env.DB.prepare("DELETE FROM events WHERE created_at < ? AND status != 'deferred'").bind(old),
+    env.DB.prepare('DELETE FROM deliveries WHERE updated_at < ?').bind(old)
+  ]);
+}
+
+async function runFeed(env, deps) {
+  const now = deps.now();
+  if (!(await takeLease(env, now))) return { skipped: 'lease' };
+  const ctx = { vapid: await loadVapid(env.VAPID_PRIVATE_JWK), budget: SEND_BUDGET, failed: 0 };
+  try {
+    const st = await env.DB.prepare('SELECT cursor FROM feed_state WHERE id = 1').first();
+    const since = new Date((st && st.cursor ? Date.parse(st.cursor) : now) - OVERLAP_MS).toISOString();
+    const out = await pullFeed(env, deps, ctx, since, false);
+    out.retried = await retryDue(env, deps, ctx);
+    await env.DB.prepare('UPDATE feed_state SET cursor = ?, last_ok_at = ? WHERE id = 1').bind(out.now, now).run();
+    if (new Date(now).getUTCMinutes() < 2) await prune(env, now); // hourly
+    await logRun(env.DB, 'feed', now, true, JSON.stringify(out));
+    return out;
+  } catch (e) {
+    await logRun(env.DB, 'feed', now, false, e.message);
+    throw e;
+  } finally {
+    await env.DB.prepare('UPDATE feed_state SET lease_until = 0 WHERE id = 1').run();
+  }
+}
+
+// ---------------------------------------------------------------- morning digest (08:30 Mon–Fri)
+
+async function runDigest(env, deps) {
+  let now = deps.now();
+  for (let i = 0; i < 20 && !(await takeLease(env, now)); i++) { await deps.sleep(5000); now = deps.now(); }
+  const ctx = { vapid: await loadVapid(env.VAPID_PRIVATE_JWK), budget: SEND_BUDGET, failed: 0 };
+  try {
+    // Catch anything assigned overnight/weekend (and any poll that was missed).
+    await pullFeed(env, deps, ctx, new Date(now - 86400000).toISOString(), true);
+    const r = await taskHub(env, deps, { action: 'dueDigest', agentKey: env.EDGE_NOTIFY_KEY, data: {} });
+    if (!r.ok) throw new Error('dueDigest: ' + ((r.error && r.error.code) || 'failed'));
+    const counts = {};
+    (r.data.members || []).forEach(m => { counts[m.memberId] = Object.assign({}, m); });
+    const deferred = (await env.DB.prepare("SELECT member_id, COUNT(*) AS n FROM events WHERE status = 'deferred' GROUP BY member_id").all()).results || [];
+    deferred.forEach(d => { (counts[d.member_id] = counts[d.member_id] || { memberId: d.member_id }).newTasks = d.n; });
+    const date = bangkok(now).date;
+    let sent = 0;
+    for (const memberId of Object.keys(counts)) {
+      const prefs = await prefsFor(env.DB, memberId);
+      const msg = digestMessage(counts[memberId]);
+      if (!prefs.digest || !msg) continue;
+      const key = 'digest:' + memberId + ':' + date;
+      const ins = await env.DB.prepare("INSERT OR IGNORE INTO events (event_key, member_id, kind, body, status, created_at) VALUES (?, ?, 'digest', ?, 'sent', ?)")
+        .bind(key, memberId, msg.body, now).run();
+      if (ins.meta && ins.meta.changes === 1) sent += await deliver(env, deps, ctx, key, memberId, msg, null);
+    }
+    await env.DB.prepare("UPDATE events SET status = 'digested' WHERE status = 'deferred'").run();
+    await logRun(env.DB, 'digest', now, true, JSON.stringify({ people: Object.keys(counts).length, sent }));
+    return { sent };
+  } catch (e) {
+    await logRun(env.DB, 'digest', now, false, e.message);
+    throw e;
+  } finally {
+    await env.DB.prepare('UPDATE feed_state SET lease_until = 0 WHERE id = 1').run();
+  }
+}
+
+export async function runCron(cron, env, deps) {
+  if (!env.VAPID_PRIVATE_JWK || !env.EDGE_NOTIFY_KEY || !env.TASK_HUB_URL) return { skipped: 'not configured' };
+  return cron === DIGEST_CRON ? runDigest(env, deps) : runFeed(env, deps);
+}
+
+// ---------------------------------------------------------------- browser routes
+
+function deviceLabel(ua) {
+  ua = String(ua || '');
+  const os = /iPhone|iPad/.test(ua) ? (/iPad/.test(ua) ? 'iPad' : 'iPhone') : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'อุปกรณ์';
+  const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return br ? os + ' · ' + br : os;
+}
+
+const ROUTES = {
+  async '/push/me'(env, deps, memberId, body) {
+    const rows = (await env.DB.prepare('SELECT id, endpoint, label, created_at, last_ok_at FROM devices WHERE member_id = ? ORDER BY created_at')
+      .bind(memberId).all()).results || [];
+    const p = await prefsFor(env.DB, memberId);
+    return { devices: rows.map(r => ({ id: r.id, label: r.label, createdAt: r.created_at, lastOkAt: r.last_ok_at, current: r.endpoint === body.endpoint })),
+      prefs: { assigned: p.assigned, digest: p.digest } };
+  },
+
+  async '/push/subscribe'(env, deps, memberId, body, req) {
+    const s = body.subscription || {};
+    const keys = s.keys || {};
+    if (!allowedEndpoint(s.endpoint) || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string' ||
+        keys.p256dh.length > 120 || keys.auth.length > 40) throw new HttpError(400, 'VALIDATION', 'ข้อมูลการสมัครรับแจ้งเตือนไม่ถูกต้อง');
+    const now = deps.now();
+    const id = b64u(crypto.getRandomValues(new Uint8Array(12)));
+    await env.DB.prepare(`INSERT INTO devices (id, member_id, endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(endpoint) DO UPDATE SET member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label`)
+      .bind(id, memberId, s.endpoint, keys.p256dh, keys.auth, deviceLabel(req.headers.get('User-Agent')), now).run();
+    const all = (await env.DB.prepare('SELECT id FROM devices WHERE member_id = ? ORDER BY created_at DESC').bind(memberId).all()).results || [];
+    for (const extra of all.slice(MAX_DEVICES)) await env.DB.prepare('DELETE FROM devices WHERE id = ?').bind(extra.id).run();
+    return ROUTES['/push/me'](env, deps, memberId, { endpoint: s.endpoint });
+  },
+
+  async '/push/unsubscribe'(env, deps, memberId, body) {
+    if (body.id) await env.DB.prepare('DELETE FROM devices WHERE id = ? AND member_id = ?').bind(String(body.id), memberId).run();
+    else if (body.endpoint) await env.DB.prepare('DELETE FROM devices WHERE endpoint = ? AND member_id = ?').bind(String(body.endpoint), memberId).run();
+    else throw new HttpError(400, 'VALIDATION', 'ไม่ระบุอุปกรณ์');
+    return ROUTES['/push/me'](env, deps, memberId, body);
+  },
+
+  async '/push/prefs'(env, deps, memberId, body) {
+    const p = await prefsFor(env.DB, memberId);
+    const assigned = typeof body.assigned === 'boolean' ? body.assigned : p.assigned;
+    const digest = typeof body.digest === 'boolean' ? body.digest : p.digest;
+    await env.DB.prepare(`INSERT INTO prefs (member_id, assigned, digest, updated_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(member_id) DO UPDATE SET assigned = excluded.assigned, digest = excluded.digest, updated_at = excluded.updated_at`)
+      .bind(memberId, assigned ? 1 : 0, digest ? 1 : 0, deps.now()).run();
+    return { prefs: { assigned, digest } };
+  },
+
+  async '/push/test'(env, deps, memberId) {
+    const now = deps.now();
+    const p = await prefsFor(env.DB, memberId);
+    if (p.lastTestAt && now - p.lastTestAt < 30000) throw new HttpError(429, 'RATE_LIMITED', 'เพิ่งส่งทดสอบไป รอสักครู่แล้วลองใหม่');
+    await env.DB.prepare(`INSERT INTO prefs (member_id, last_test_at) VALUES (?, ?) ON CONFLICT(member_id) DO UPDATE SET last_test_at = excluded.last_test_at`)
+      .bind(memberId, now).run();
+    const ctx = { vapid: await loadVapid(env.VAPID_PRIVATE_JWK), budget: MAX_DEVICES, failed: 0 };
+    const sent = await deliver(env, deps, ctx, 'test:' + memberId + ':' + now, memberId, TEST_MESSAGE, null);
+    return { sent, failed: ctx.failed };
+  }
+};
+
+export async function handleFetch(req, env, deps) {
+  const url = new URL(req.url);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env) });
+  try {
+    if (req.method === 'GET' && url.pathname === '/health') {
+      const st = await env.DB.prepare('SELECT last_ok_at FROM feed_state WHERE id = 1').first();
+      return json(env, 200, { ok: true, feedLastOkAt: st ? st.last_ok_at : null });
+    }
+    if (req.method === 'GET' && url.pathname === '/push/config') {
+      if (!env.VAPID_PRIVATE_JWK) throw new HttpError(503, 'NOT_READY', 'ระบบแจ้งเตือนยังไม่พร้อม');
+      return json(env, 200, { ok: true, data: { publicKey: (await loadVapid(env.VAPID_PRIVATE_JWK)).publicKey } });
+    }
+    const route = ROUTES[url.pathname];
+    if (!route || req.method !== 'POST') throw new HttpError(404, 'NOT_FOUND', 'not found');
+    const origin = req.headers.get('Origin');
+    if (origin && origin !== env.HUB_ORIGIN) throw new HttpError(403, 'FORBIDDEN', 'เว็บนี้เรียกระบบแจ้งเตือนไม่ได้');
+    const raw = await req.text();
+    if (raw.length > 8192) throw new HttpError(413, 'VALIDATION', 'request too large');
+    let body;
+    try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'VALIDATION', 'invalid JSON'); }
+    if (!body || typeof body !== 'object') throw new HttpError(400, 'VALIDATION', 'invalid JSON');
+    const memberId = await authenticate(env, deps, body.session);
+    return json(env, 200, { ok: true, data: await route(env, deps, memberId, body, req) });
+  } catch (e) {
+    if (e instanceof HttpError) return json(env, e.status, { ok: false, error: { code: e.code, message: e.message } });
+    console.error('gem-edge error: ' + (e && e.message));
+    return json(env, 500, { ok: false, error: { code: 'INTERNAL', message: 'เกิดข้อผิดพลาดภายในระบบ' } });
+  }
+}
+
+const liveDeps = { fetch: (u, i) => fetch(u, i), now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)) };
+
+export default {
+  fetch: (req, env) => handleFetch(req, env, liveDeps),
+  scheduled: (event, env, ctx) => { ctx.waitUntil(runCron(event.cron, env, liveDeps)); }
+};

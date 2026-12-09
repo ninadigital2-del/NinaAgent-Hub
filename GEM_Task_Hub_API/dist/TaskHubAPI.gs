@@ -1916,6 +1916,79 @@ var TaskService = (function () {
     return { brandFound: true, tasks: tasks };
   }
 
+  // ---------- Web Push feed for gem-edge (D-060 / D-061) ----------
+  // Read-only, for the `edge-notify` agent key only. The Worker keeps no task
+  // text: it asks here at send time and puts the subject only in the
+  // encrypted push payload.
+  var FEED_MAX = 100;
+  function edgeOnly(p) {
+    if (p.via !== 'agent' || p.agentId !== 'edge-notify') throw apiError('FORBIDDEN', 'not allowed');
+  }
+  // Who may get a notification: Active, in the pilot, has the Task Hub tick.
+  function eligibleFn() {
+    var memo = {};
+    return function (memberId) {
+      if (!memberId) return null;
+      if (!(memberId in memo)) {
+        try { var r = Principal.resolve(memberId); memo[memberId] = Access.can(r, 'taskhub') ? r : null; } catch (e) { memo[memberId] = null; }
+      }
+      return memo[memberId];
+    };
+  }
+  function markEdgePoll(now) {
+    var props = PropertiesService.getScriptProperties();
+    var last = Number(props.getProperty('EDGE_LAST_POLL') || 0);
+    if (now - last > 300000) props.setProperty('EDGE_LAST_POLL', String(now)); // throttle writes
+  }
+
+  // Tasks someone ELSE assigned to a person since `since` (max 24h back).
+  function notifyFeed(p, d) {
+    edgeOnly(p);
+    var now = Date.now();
+    var since = Date.parse(d && d.since);
+    if (isNaN(since)) throw apiError('VALIDATION', 'since required');
+    since = Math.max(since, now - 86400000);
+    markEdgePoll(now);
+    var names = memberNames(), eligible = eligibleFn();
+    var events = workingSet().filter(function (t) {
+      var at = Date.parse(t.assignedAt || '');
+      return !Rules.isClosed(t) && t.ownerId && t.assignedById && t.ownerId !== t.assignedById &&
+        !isNaN(at) && at > since && at <= now && eligible(t.ownerId);
+    }).sort(function (a, b) { return Date.parse(a.assignedAt) - Date.parse(b.assignedAt); }).slice(0, FEED_MAX)
+      .map(function (t) {
+        return { key: 'assigned:' + t.pageId + ':' + t.ownerId + ':' + t.assignedAt, type: 'task.assigned',
+          memberId: t.ownerId, taskId: t.taskId, subject: String(t.subject || '').slice(0, 120),
+          byName: names[t.assignedById] || '', dueDate: t.dueDate || null, at: t.assignedAt };
+      });
+    return { events: events, now: new Date(now).toISOString() };
+  }
+
+  // Morning digest counts per person (own open tasks). People with nothing
+  // are left out, so the Worker sends nothing to them.
+  function dueDigest(p) {
+    edgeOnly(p);
+    var now = Date.now(), c = cfg();
+    markEdgePoll(now);
+    var today = Rules.localDate(now, c), tomorrow = Rules.addDays(today, 1);
+    var open = workingSet().filter(function (t) { return !Rules.isClosed(t); });
+    var eligible = eligibleFn(), out = [];
+    Principal.listActiveMembers().forEach(function (m) {
+      var r = eligible(m.id);
+      if (!r) return;
+      var n = { memberId: m.id, overdue: 0, today: 0, tomorrow: 0, inbox: 0 };
+      open.forEach(function (t) {
+        if (t.ownerId === m.id && t.status !== STATUS.INBOX && t.dueDate) {
+          if (Rules.isOverdue(t.dueDate, now, c)) n.overdue++;
+          else if (Rules.isDueToday(t.dueDate, now, c)) n.today++;
+          else if ((/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate) ? t.dueDate : Rules.localDate(t.dueDate, c)) === tomorrow) n.tomorrow++;
+        }
+        if (t.status === STATUS.INBOX && Permissions.has(r, 'inbox.triage') && Permissions.canSeeTask(r, t)) n.inbox++;
+      });
+      if (n.overdue || n.today || n.tomorrow || n.inbox) out.push(n);
+    });
+    return { date: today, members: out };
+  }
+
   // "ให้ AI อ่าน" tab (D-056): for each follow-up the AI found, the most similar
   // OPEN task this person can see — so they can add a note to it instead of
   // making a second task. Same brand, or either side without a brand.
@@ -2384,6 +2457,8 @@ var TaskService = (function () {
     lookup: lookup,
     getRequestStatus: getRequestStatus,
     brandTasks: brandTasks,
+    notifyFeed: notifyFeed,
+    dueDigest: function (p) { return dueDigest(p); },
     similarTasks: similarTasks,
     whoami: function (p) { if (p.via !== 'session') throw apiError('FORBIDDEN', 'not allowed'); return { me: Auth.publicMe(p) }; }
   };
@@ -2863,12 +2938,20 @@ var Jobs = (function () {
     });
     var q = JSON.parse(props().getProperty('LOG_QUEUE') || '[]');
     if (q.length) b.push('มี log รอเขียน ' + q.length + ' รายการ (Ops sheet อาจมีปัญหา)');
+    if (edgeStale()) b.push('ระบบแจ้งเตือนมือถือ (gem-edge) ไม่ได้ดึงข้อมูลเกิน 15 นาที');
     return b;
+  }
+
+  // gem-edge polls notifyFeed every 2 min (D-060). Silent until the first
+  // poll ever, so nothing alerts before the Worker is deployed.
+  function edgeStale() {
+    var last = Number(props().getProperty('EDGE_LAST_POLL') || 0);
+    return last > 0 && Date.now() - last > 15 * 60000;
   }
 
   function health() {
     return { missingProps: Config.missingProps(), staleJobs: staleJobs(), missingTriggers: missingTriggers(),
-      opsSheetPrivate: opsSheetPrivate(), logQueue: JSON.parse(props().getProperty('LOG_QUEUE') || '[]').length };
+      opsSheetPrivate: opsSheetPrivate(), edgeStale: edgeStale(), logQueue: JSON.parse(props().getProperty('LOG_QUEUE') || '[]').length };
   }
 
   // ---------- jobs ----------
@@ -2879,6 +2962,7 @@ var Jobs = (function () {
       staleJobs().filter(function (s) { return s.job !== 'watchdog'; }).forEach(function (s) { problems.push('job not running: ' + s.job + ' (last ' + s.lastSuccess + ')'); });
       missingTriggers().forEach(function (h) { problems.push('trigger missing: ' + h); });
       if (opsSheetPrivate() === false) problems.push('Ops sheet is shared — must be private');
+      if (edgeStale()) problems.push('gem-edge (Web Push) has not polled for over 15 minutes');
       if (problems.length) alert('Task Hub health problems', problems.join('\n'));
       return problems;
     });
@@ -3134,6 +3218,18 @@ function registerContentPlannerKeyHash(memberId, sha256Hex) {
   map[sha256Hex] = { agentId: 'content-planner', memberId: memberId, allowedActions: ['brandTasks'], enabled: true, createdAt: new Date().toISOString() };
   PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
   return 'registered content-planner';
+}
+
+// The Web Push sender's key (gem-edge, D-060): read-only — the feed of new
+// assignments and the morning digest counts. memberId = an Active admin
+// (e.g. the COO). The hash is printed by the deploy workflow's first run.
+function registerEdgeNotifyKeyHash(memberId, sha256Hex) {
+  if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
+  var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
+  Object.keys(map).forEach(function (h) { if (map[h].agentId === 'edge-notify') delete map[h]; });
+  map[sha256Hex] = { agentId: 'edge-notify', memberId: memberId, allowedActions: ['notifyFeed', 'dueDigest'], enabled: true, source: 'gem-edge', createdAt: new Date().toISOString() };
+  PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
+  return 'registered edge-notify';
 }
 
 function disableAgent(agentId) {

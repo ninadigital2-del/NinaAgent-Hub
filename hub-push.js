@@ -1,0 +1,319 @@
+// NinaAgent Hub — phone/desktop notifications (Web Push, D-060 / D-061).
+// The 🔔 button in the account row opens the settings panel. Talks to the
+// gem-edge Worker with the same Task Hub session (th_session). Asks the
+// browser for permission only when the person presses "เปิดการแจ้งเตือน".
+(function () {
+  'use strict';
+
+  // gem-edge Worker address — filled in after its first deploy. Empty = the
+  // 🔔 button stays hidden.
+  var EDGE_URL = '';
+
+  var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+
+  function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+  function del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+  function session() { return get('th_session'); }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'class') n.className = attrs[k];
+      else if (k === 'text') n.textContent = attrs[k];
+      else if (k.indexOf('on') === 0) n.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== undefined && attrs[k] !== null && attrs[k] !== false) n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c !== null && c !== undefined) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+
+  function toast(text) {
+    var t = document.getElementById('hub-toast');
+    if (!t) { t = el('div', { id: 'hub-toast', class: 'hub-toast', role: 'status', 'aria-live': 'polite' }); document.body.appendChild(t); }
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.classList.remove('show'); }, 4000);
+  }
+
+  // ---------- network (thin moving bar while anything is in flight) ----------
+  var inflight = 0;
+  function netBusy(d) {
+    inflight = Math.max(0, inflight + d);
+    var bar = document.getElementById('hp-netbar');
+    if (bar) bar.classList.toggle('on', inflight > 0);
+  }
+
+  function edge(path, data) {
+    netBusy(1);
+    var body = JSON.stringify(Object.assign({ session: session() }, data || {}));
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 30000);
+    return fetch(EDGE_URL + path, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body,
+      credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อไม่ได้ กรุณาลองใหม่' } }; })
+      .then(function (r) { clearTimeout(timer); netBusy(-1); return r; });
+  }
+
+  function failMsg(r) { return (r && r.error && r.error.message) || 'ไม่สำเร็จ กรุณาลองใหม่'; }
+
+  // ---------- browser subscription ----------
+  var regP = null;
+  function registration() {
+    if (!regP) regP = navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; });
+    return regP;
+  }
+  function currentSub() {
+    if (!supported) return Promise.resolve(null);
+    return registration().then(function (r) { return r.pushManager.getSubscription(); }).catch(function () { return null; });
+  }
+  function keyBytes(b64u) {
+    var s = b64u.replace(/-/g, '+').replace(/_/g, '/');
+    var bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function publicKey() {
+    netBusy(1);
+    return fetch(EDGE_URL + '/push/config', { credentials: 'omit' }).then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false }; })
+      .then(function (r) { netBusy(-1); if (!r.ok) throw new Error('ระบบแจ้งเตือนยังไม่พร้อม กรุณาลองใหม่ภายหลัง'); return r.data.publicKey; });
+  }
+  function subscribeHere() {
+    return Promise.all([registration(), publicKey()]).then(function (x) {
+      return x[0].pushManager.getSubscription().then(function (old) {
+        return old || x[0].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(x[1]) });
+      });
+    }).then(function (sub) {
+      return edge('/push/subscribe', { subscription: sub.toJSON() }).then(function (r) {
+        if (!r.ok) throw new Error(failMsg(r));
+        set('hp_on', 1); set('hp_sync', new Date().toISOString().slice(0, 10));
+        return r.data;
+      });
+    });
+  }
+  function unsubscribeHere() {
+    return currentSub().then(function (sub) {
+      del('hp_on');
+      if (!sub) return null;
+      return edge('/push/unsubscribe', { endpoint: sub.endpoint }).then(function (r) {
+        return sub.unsubscribe().catch(function () { return false; }).then(function () { return r; });
+      });
+    });
+  }
+
+  // Once a day (and after a new login) re-send this device's subscription so a
+  // browser-renewed subscription or a different signed-in person stays right.
+  function sync(force) {
+    if (!EDGE_URL || !supported || !session() || !get('hp_on') || Notification.permission !== 'granted') return;
+    var today = new Date().toISOString().slice(0, 10);
+    if (!force && get('hp_sync') === today) return;
+    subscribeHere().catch(function () { /* try again next load */ });
+  }
+
+  // ---------- panel ----------
+  var overlay = null, state = { devices: [], prefs: { assigned: true, digest: true }, endpoint: null, loading: true, error: '' };
+
+  function busy(btn, label) {
+    var old = btn.textContent;
+    btn.disabled = true; btn.classList.add('is-busy');
+    clear(btn).appendChild(el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }));
+    btn.appendChild(document.createTextNode(' ' + label));
+    return function () { btn.disabled = false; btn.classList.remove('is-busy'); btn.textContent = old; };
+  }
+
+  function thaiDate(ms) {
+    var M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    var d = new Date(ms);
+    return d.getDate() + ' ' + M[d.getMonth()];
+  }
+
+  function load() {
+    state.loading = true; state.error = '';
+    render();
+    return currentSub().then(function (sub) {
+      state.endpoint = sub ? sub.endpoint : null;
+      return edge('/push/me', { endpoint: state.endpoint });
+    }).then(function (r) {
+      state.loading = false;
+      if (!r.ok) { state.error = failMsg(r); render(); return; }
+      state.devices = r.data.devices; state.prefs = r.data.prefs;
+      render();
+    });
+  }
+
+  function thisDeviceOn() {
+    return !!state.endpoint && state.devices.some(function (d) { return d.current; });
+  }
+
+  function installGuide() {
+    return el('div', { class: 'hp-guide' }, [
+      el('p', { class: 'hp-lead', text: 'iPhone ต้องติดตั้ง Hub ไว้บนหน้าจอโฮมก่อน จึงจะรับแจ้งเตือนได้ (iOS 16.4 ขึ้นไป)' }),
+      el('ol', {}, [
+        el('li', {}, [el('b', { text: 'เปิดหน้านี้ใน Safari' }), ' แล้วกดปุ่มแชร์ ', el('span', { class: 'hp-key', text: '⬆︎' }), ' ด้านล่าง']),
+        el('li', {}, ['เลือก ', el('b', { text: '“เพิ่มไปยังหน้าจอโฮม”' }), ' แล้วกด “เพิ่ม”']),
+        el('li', {}, ['เปิด ', el('b', { text: 'GEM Hub จากไอคอนบนหน้าจอโฮม' }), ' → เข้าสู่ระบบ → กด 🔔 อีกครั้ง'])
+      ])
+    ]);
+  }
+
+  function row(title, hint, control) {
+    return el('div', { class: 'hp-row' }, [el('div', {}, [el('b', { text: title }), el('small', { text: hint })]), control]);
+  }
+
+  function prefSwitch(key, label) {
+    var input = el('input', { type: 'checkbox', 'aria-label': label });
+    input.checked = !!state.prefs[key];
+    input.addEventListener('change', function () {
+      var want = input.checked;
+      input.disabled = true;
+      var sw = input.parentNode; sw.classList.add('is-busy');
+      var spin = el('span', { class: 'hp-saving' }, [el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }), ' กำลังบันทึก...']);
+      sw.parentNode.insertBefore(spin, sw);
+      var data = {}; data[key] = want;
+      edge('/push/prefs', data).then(function (r) {
+        input.disabled = false; sw.classList.remove('is-busy'); spin.remove();
+        if (!r.ok) { input.checked = !want; toast(failMsg(r)); return; }
+        state.prefs = r.data.prefs;
+        toast((want ? 'เปิด' : 'ปิด') + label + 'แล้ว');
+      });
+    });
+    return el('span', { class: 'hp-swwrap' }, [el('label', { class: 'hp-sw' }, [input, el('span', { 'aria-hidden': 'true' })])]);
+  }
+
+  function render() {
+    if (!overlay) return;
+    var body = clear(overlay.querySelector('.hp-body'));
+    if (!supported) {
+      body.appendChild(isIOS && !standalone ? installGuide()
+        : el('p', { class: 'hp-state off', text: 'เบราว์เซอร์นี้ยังไม่รองรับการแจ้งเตือน — ลอง Chrome, Edge, Firefox หรือ Safari รุ่นใหม่' }));
+      return;
+    }
+    if (state.loading) { body.appendChild(el('div', { class: 'hp-loading' }, [el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }), ' กำลังโหลด...'])); return; }
+    if (state.error) {
+      body.appendChild(el('p', { class: 'hp-state warn', text: state.error }));
+      body.appendChild(el('button', { class: 'hp-btn', type: 'button', text: 'ลองใหม่', onclick: function (e) { busy(e.currentTarget, 'กำลังโหลด...'); load(); } }));
+      return;
+    }
+    var on = thisDeviceOn();
+    var denied = Notification.permission === 'denied';
+    body.appendChild(el('div', { class: 'hp-state' + (on ? '' : ' off'), text: on ? '🔔 เครื่องนี้รับการแจ้งเตือนอยู่' : '🔕 เครื่องนี้ยังไม่ได้รับการแจ้งเตือน' }));
+    if (denied && !on) {
+      body.appendChild(el('p', { class: 'hp-note', text: isIOS ? 'คุณปิดการแจ้งเตือนของ GEM Hub ไว้ — เปิดได้ที่ การตั้งค่า → การแจ้งเตือน → GEM Hub'
+        : 'คุณปิดการแจ้งเตือนของเว็บนี้ไว้ — กดไอคอนแม่กุญแจหน้าลิงก์ → การแจ้งเตือน → อนุญาต แล้วรีเฟรชหน้า' }));
+    }
+    var btns = el('div', { class: 'hp-btns' });
+    if (!on) {
+      btns.appendChild(el('button', { class: 'hp-btn pri', type: 'button', text: 'เปิดการแจ้งเตือน', disabled: denied ? 'disabled' : null, onclick: function (e) {
+        var done = busy(e.currentTarget, 'กำลังเปิด...');
+        Notification.requestPermission().then(function (p) {
+          if (p !== 'granted') { done(); toast('ยังไม่ได้อนุญาตการแจ้งเตือน'); render(); return; }
+          return subscribeHere().then(function (data) {
+            state.devices = data.devices; state.prefs = data.prefs;
+            return currentSub().then(function (s) { state.endpoint = s && s.endpoint; render(); toast('เปิดการแจ้งเตือนบนเครื่องนี้แล้ว — ลองกด "ส่งทดสอบ"'); });
+          });
+        }).catch(function (err) { done(); toast(err && err.message ? err.message : 'เปิดไม่สำเร็จ กรุณาลองใหม่'); });
+      } }));
+    } else {
+      btns.appendChild(el('button', { class: 'hp-btn', type: 'button', text: 'ส่งทดสอบ', onclick: function (e) {
+        var done = busy(e.currentTarget, 'กำลังส่ง...');
+        edge('/push/test', {}).then(function (r) {
+          done();
+          if (!r.ok) { toast(failMsg(r)); return; }
+          toast(r.data.sent ? 'ส่งแล้ว ' + r.data.sent + ' เครื่อง — ข้อความควรเด้งภายในไม่กี่วินาที' : 'ส่งไม่สำเร็จ — ลองกดเลิกรับแล้วเปิดใหม่');
+        });
+      } }));
+      btns.appendChild(el('button', { class: 'hp-btn lk', type: 'button', text: 'เลิกรับบนเครื่องนี้', onclick: function (e) {
+        var done = busy(e.currentTarget, 'กำลังเลิกรับ...');
+        unsubscribeHere().then(function (r) {
+          done();
+          if (r && !r.ok) { toast(failMsg(r)); return; }
+          state.endpoint = null;
+          if (r && r.data) state.devices = r.data.devices;
+          render(); toast('เลิกรับการแจ้งเตือนบนเครื่องนี้แล้ว');
+        });
+      } }));
+    }
+    body.appendChild(row('เครื่องนี้', deviceName(), btns));
+    body.appendChild(row('งานใหม่ที่มอบให้ฉัน', 'เด้งทันที · ไม่แจ้งงานที่ฉันสร้างเอง', prefSwitch('assigned', 'แจ้งงานใหม่')));
+    body.appendChild(row('สรุปงานตอนเช้า 08:30', 'จันทร์–ศุกร์ · เลยกำหนด / ครบวันนี้ / พรุ่งนี้ · ไม่มีงาน = ไม่ส่ง', prefSwitch('digest', 'สรุปเช้า')));
+    var list = el('div', { class: 'hp-row hp-devs' }, [el('b', { text: 'เครื่องที่รับแจ้งเตือน (' + state.devices.length + ')' })]);
+    if (!state.devices.length) list.appendChild(el('div', { class: 'hp-dev muted', text: 'ยังไม่มี' }));
+    state.devices.forEach(function (d) {
+      var icon = /iPhone|iPad|Android/.test(d.label || '') ? '📱 ' : '💻 ';
+      var text = icon + (d.label || 'อุปกรณ์') + (d.current ? ' (เครื่องนี้)' : '') + ' · เปิดเมื่อ ' + thaiDate(d.createdAt);
+      var item = el('div', { class: 'hp-dev' }, [el('span', { text: text })]);
+      if (!d.current) {
+        item.appendChild(el('button', { class: 'hp-btn lk', type: 'button', text: 'ลบ', 'aria-label': 'ลบ ' + (d.label || 'อุปกรณ์'), onclick: function (e) {
+          var done = busy(e.currentTarget, 'กำลังลบ...');
+          // id decides what is removed; endpoint only marks "this device" in the reply
+          edge('/push/unsubscribe', { id: d.id, endpoint: state.endpoint }).then(function (r) {
+            done();
+            if (!r.ok) { toast(failMsg(r)); return; }
+            state.devices = r.data.devices;
+            render(); toast('ลบเครื่องแล้ว');
+          });
+        } }));
+      }
+      list.appendChild(item);
+    });
+    body.appendChild(list);
+    body.appendChild(el('p', { class: 'hp-foot', text: 'เงียบ 20:00–08:00 และเสาร์–อาทิตย์ (งานใหม่ช่วงนั้นรวมในสรุปเช้า) · กดข้อความเพื่อเปิดงานนั้น' }));
+  }
+
+  function deviceName() {
+    var os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || isIOS ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'อุปกรณ์';
+    var br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+    return (standalone ? 'GEM Hub (แอป) บน ' : (br ? br + ' บน ' : '')) + os;
+  }
+
+  function close() {
+    if (!overlay) return;
+    overlay.remove(); overlay = null;
+    document.removeEventListener('keydown', onKey);
+    if (open._from) try { open._from.focus(); } catch (e) { /* ignore */ }
+  }
+  function onKey(e) { if (e.key === 'Escape') close(); }
+
+  function open(ev) {
+    if (overlay) return;
+    open._from = ev && ev.currentTarget;
+    overlay = el('div', { class: 'hp-overlay', onclick: function (e) { if (e.target === overlay) close(); } }, [
+      el('div', { class: 'hp-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'hp-title' }, [
+        el('div', { id: 'hp-netbar', class: 'hp-netbar', 'aria-hidden': 'true' }),
+        el('div', { class: 'hp-head' }, [
+          el('h2', { id: 'hp-title', text: 'การแจ้งเตือน' }),
+          el('button', { class: 'hp-x', type: 'button', 'aria-label': 'ปิด', text: '✕', onclick: close })
+        ]),
+        el('div', { class: 'hp-body' })
+      ])
+    ]);
+    document.body.appendChild(overlay);
+    document.addEventListener('keydown', onKey);
+    overlay.querySelector('.hp-x').focus();
+    if (supported) load(); else render();
+  }
+
+  // Before sign-out: stop this device first, while the session still works.
+  function beforeLogout() {
+    if (!EDGE_URL || !supported || !get('hp_on')) return Promise.resolve();
+    var stop = unsubscribeHere().catch(function () { /* sign out anyway */ });
+    return Promise.race([stop, new Promise(function (r) { setTimeout(r, 4000); })]);
+  }
+
+  window.hubPush = {
+    available: function () { return !!EDGE_URL; },
+    open: open,
+    beforeLogout: beforeLogout,
+    afterLogin: function () { sync(true); }
+  };
+
+  if (EDGE_URL && supported) { registration().catch(function () { /* no SW, no push */ }); sync(false); }
+})();
