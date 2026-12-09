@@ -1,0 +1,66 @@
+// What a notification says (D-060 / D-061) and when it may be sent.
+// Bangkok time; quiet 20:00–08:00 and Saturday–Sunday.
+
+const TZ_MS = 7 * 3600000;
+const DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสฯ', 'ศุกร์', 'เสาร์'];
+const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+export function bangkok(nowMs) {
+  const d = new Date(nowMs + TZ_MS);
+  return { hour: d.getUTCHours(), dow: d.getUTCDay(), date: d.toISOString().slice(0, 10) };
+}
+
+export function isQuiet(nowMs) {
+  const b = bangkok(nowMs);
+  return b.dow === 0 || b.dow === 6 || b.hour < 8 || b.hour >= 20;
+}
+
+// '2026-12-11' or an ISO time -> 'ศุกร์ 11 ธ.ค.'
+export function thaiDay(due) {
+  if (!due) return '';
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(due) ? Date.parse(due + 'T00:00:00Z') : Date.parse(due) + TZ_MS;
+  if (isNaN(t)) return '';
+  const d = new Date(t);
+  return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()];
+}
+
+const clip = (s, n) => (String(s || '').length > n ? String(s).slice(0, n - 1) + '…' : String(s || ''));
+
+export function taskLink(taskId) {
+  return /^[A-Za-z0-9-]{1,40}$/.test(String(taskId || '')) ? 'task-hub.html?task=' + taskId : 'task-hub.html';
+}
+
+// Task assigned by someone else. Subject only travels in the encrypted payload.
+export function assignedMessage(ev) {
+  const by = clip(ev.byName, 30);
+  const due = thaiDay(ev.dueDate);
+  return {
+    title: '🆕 งานใหม่' + (by ? 'จาก' + by : ''),
+    body: clip(ev.subject || ev.taskId, 120) + (due ? ' · ส่ง' + due : ''),
+    url: taskLink(ev.taskId), tag: 'task-' + (ev.taskId || 'new')
+  };
+}
+
+// Retry copy: D1 keeps no subject, so a retried alert names only the Task ID.
+export function assignedRetryMessage(taskId, byName) {
+  return { title: '🆕 งานใหม่' + (byName ? 'จาก' + clip(byName, 30) : ''), body: (taskId || 'งานใหม่') + ' · แตะเพื่อดูงาน',
+    url: taskLink(taskId), tag: 'task-' + (taskId || 'new') };
+}
+
+export function digestBody(n) {
+  const parts = [];
+  if (n.overdue) parts.push('เลยกำหนด ' + n.overdue);
+  if (n.today) parts.push('ครบวันนี้ ' + n.today);
+  if (n.tomorrow) parts.push('พรุ่งนี้ ' + n.tomorrow);
+  if (n.newTasks) parts.push('งานใหม่ ' + n.newTasks);
+  if (n.inbox) parts.push('Inbox รอคัด ' + n.inbox);
+  return parts.join(' · ');
+}
+
+export function digestMessage(n) {
+  const body = digestBody(n);
+  return body ? { title: '☀️ งานวันนี้ของคุณ', body, url: 'task-hub.html', tag: 'digest' } : null;
+}
+
+export const TEST_MESSAGE = { title: '🔔 ทดสอบแจ้งเตือน', body: 'ถ้าเห็นข้อความนี้ แปลว่าเครื่องนี้พร้อมรับแจ้งเตือนแล้ว',
+  url: 'task-hub.html', tag: 'test' };
