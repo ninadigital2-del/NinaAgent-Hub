@@ -19,3 +19,11 @@ content-planner.html
 content-planner-manual.html
 content-performance.html
 content-creator.html
+hub-push.js
+sw.js
+manifest.webmanifest
+icons/icon-192.png
+icons/icon-512.png
+icons/icon-maskable-512.png
+icons/apple-touch-icon.png
+icons/badge-72.png

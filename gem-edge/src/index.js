@@ -240,7 +240,7 @@ export async function runCron(cron, env, deps) {
 
 function deviceLabel(ua) {
   ua = String(ua || '');
-  const os = /iPhone|iPad/.test(ua) ? (/iPad/.test(ua) ? 'iPad' : 'iPhone') : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'อุปกรณ์';
+  const os = /iPhone|iPad/.test(ua) ? (/iPad/.test(ua) ? 'iPad' : 'iPhone') : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'อุปกรณ์';
   const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
   return br ? os + ' · ' + br : os;
 }
@@ -313,7 +313,7 @@ export async function handleFetch(req, env, deps) {
     const route = ROUTES[url.pathname];
     if (!route || req.method !== 'POST') throw new HttpError(404, 'NOT_FOUND', 'not found');
     const origin = req.headers.get('Origin');
-    if (origin && origin !== env.HUB_ORIGIN) throw new HttpError(403, 'FORBIDDEN', 'origin not allowed');
+    if (origin && origin !== env.HUB_ORIGIN) throw new HttpError(403, 'FORBIDDEN', 'เว็บนี้เรียกระบบแจ้งเตือนไม่ได้');
     const raw = await req.text();
     if (raw.length > 8192) throw new HttpError(413, 'VALIDATION', 'request too large');
     let body;

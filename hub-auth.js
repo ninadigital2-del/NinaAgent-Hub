@@ -62,12 +62,18 @@
       var name = me.nickname || 'ผู้ใช้';
       var out = el('button', { class: 'hub-logout', type: 'button', title: 'ออกจากระบบ', 'aria-label': 'ออกจากระบบ', onclick: logout },
         [el('i', { class: 'fa-solid fa-arrow-right-from-bracket', 'aria-hidden': 'true' })]);
+      // 🔔 notification settings (hub-push.js), only once gem-edge is live.
+      var bell = window.hubPush && window.hubPush.available()
+        ? el('button', { class: 'hub-logout hub-bell', type: 'button', title: 'การแจ้งเตือน', 'aria-label': 'การแจ้งเตือน', onclick: function (e) { window.hubPush.open(e); } },
+          [el('i', { class: 'fa-solid fa-bell', 'aria-hidden': 'true' })])
+        : null;
       box.appendChild(el('div', { class: 'hub-account-row' }, [
         el('div', { class: 'hub-avatar', 'aria-hidden': 'true', text: Array.from(name)[0] || '?' }),
         el('div', { class: 'hub-account-who' }, [
           el('div', { class: 'hub-account-name', text: name }),
           el('div', { class: 'hub-account-role', text: (role || 'สมาชิก') + (me.isAdmin ? ' · ผู้ดูแลระบบ' : '') })
         ]),
+        bell,
         out
       ]));
       return;
@@ -119,6 +125,7 @@
       render();
       changed();
       reloadOpenTool();
+      if (window.hubPush) window.hubPush.afterLogin();
       toast('เข้าสู่ระบบแล้ว: ' + (r.data.me.nickname || ''));
     });
   }
@@ -127,7 +134,9 @@
   function logout(ev) {
     var btn = ev && ev.currentTarget;
     if (btn) { btn.disabled = true; btn.classList.add('is-busy'); btn.title = 'กำลังออก...'; clear(btn).appendChild(el('span', { class: 'hub-spinner', 'aria-label': 'กำลังออก...' })); }
-    api('logout').then(function () {
+    // Stop notifications on this device first, while the session still works.
+    var stopPush = window.hubPush ? window.hubPush.beforeLogout() : Promise.resolve();
+    stopPush.then(function () { return api('logout'); }).then(function () {
       if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
       del('session'); del('me');
       msg = 'ออกจากระบบแล้ว';
