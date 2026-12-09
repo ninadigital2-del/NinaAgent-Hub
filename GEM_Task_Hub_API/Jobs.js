@@ -92,12 +92,20 @@ var Jobs = (function () {
     });
     var q = JSON.parse(props().getProperty('LOG_QUEUE') || '[]');
     if (q.length) b.push('มี log รอเขียน ' + q.length + ' รายการ (Ops sheet อาจมีปัญหา)');
+    if (edgeStale()) b.push('ระบบแจ้งเตือนมือถือ (gem-edge) ไม่ได้ดึงข้อมูลเกิน 15 นาที');
     return b;
+  }
+
+  // gem-edge polls notifyFeed every 2 min (D-060). Silent until the first
+  // poll ever, so nothing alerts before the Worker is deployed.
+  function edgeStale() {
+    var last = Number(props().getProperty('EDGE_LAST_POLL') || 0);
+    return last > 0 && Date.now() - last > 15 * 60000;
   }
 
   function health() {
     return { missingProps: Config.missingProps(), staleJobs: staleJobs(), missingTriggers: missingTriggers(),
-      opsSheetPrivate: opsSheetPrivate(), logQueue: JSON.parse(props().getProperty('LOG_QUEUE') || '[]').length };
+      opsSheetPrivate: opsSheetPrivate(), edgeStale: edgeStale(), logQueue: JSON.parse(props().getProperty('LOG_QUEUE') || '[]').length };
   }
 
   // ---------- jobs ----------
@@ -108,6 +116,7 @@ var Jobs = (function () {
       staleJobs().filter(function (s) { return s.job !== 'watchdog'; }).forEach(function (s) { problems.push('job not running: ' + s.job + ' (last ' + s.lastSuccess + ')'); });
       missingTriggers().forEach(function (h) { problems.push('trigger missing: ' + h); });
       if (opsSheetPrivate() === false) problems.push('Ops sheet is shared — must be private');
+      if (edgeStale()) problems.push('gem-edge (Web Push) has not polled for over 15 minutes');
       if (problems.length) alert('Task Hub health problems', problems.join('\n'));
       return problems;
     });

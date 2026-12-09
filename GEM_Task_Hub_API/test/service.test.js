@@ -487,6 +487,84 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.ok(coo('similarTasks', { items: [{ key: 'k', subject: 'ขอรูปสินค้าใหม่ Lumi' }] }).data.matches.k);
   });
 
+  console.log('Web Push feed for gem-edge (D-060 / D-061)');
+  function edgeEnv() {
+    const env = setup();
+    const KEY = 'e'.repeat(64);
+    env.props.AGENT_KEYS = JSON.stringify({ [env.g('Auth').sha256Hex(KEY)]: { agentId: 'edge-notify', memberId: IDS.coo,
+      allowedActions: ['notifyFeed', 'dueDigest'], enabled: true, source: 'gem-edge' } });
+    const edge = (action, data) => env.call(action, data || {}, { agentKey: KEY });
+    return { env, edge };
+  }
+  await test('notifyFeed: tasks someone else assigned, with subject and assigner, nothing self-assigned', () => {
+    const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    const since = new Date(env.clock.now - 1000).toISOString();
+    env.clock.now += 5000;
+    coo('createTask', { subject: 'ส่งใบเสนอราคา Q1 ให้ Lumi', ownerId: IDS.pm, dueDate: '2026-12-11' });
+    coo('createTask', { subject: 'งานตัวเอง', ownerId: IDS.coo });
+    pm('createTask', { subject: 'PM ทำเอง', ownerId: IDS.pm });
+    const t = coo('createTask', { subject: 'ยังไม่มอบ' }).data.task;
+    env.clock.now += 5000;
+    coo('assignTask', { taskId: t.taskId, ownerId: IDS.gfx, expectedVersion: t.version });
+    const r = edge('notifyFeed', { since });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.deepStrictEqual(r.data.events.map(e => [e.memberId, e.subject, e.byName]),
+      [[IDS.pm, 'ส่งใบเสนอราคา Q1 ให้ Lumi', 'COO'], [IDS.gfx, 'ยังไม่มอบ', 'COO']]);
+    const e = r.data.events[0];
+    assert.strictEqual(e.type, 'task.assigned');
+    assert.strictEqual(e.dueDate, '2026-12-11');
+    assert.ok(e.key.startsWith('assigned:') && e.key.includes(IDS.pm));
+    assert.deepStrictEqual(Object.keys(e).sort(), ['at', 'byName', 'dueDate', 'key', 'memberId', 'subject', 'taskId', 'type']);
+    assert.strictEqual(edge('notifyFeed', { since: r.data.now }).data.events.length, 0, 'nothing new after the last poll');
+    assert.ok(Number(env.props.EDGE_LAST_POLL) > 0, 'poll time recorded for the watchdog');
+  });
+  await test('notifyFeed: closed tasks skipped; window capped at 24h', () => {
+    const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
+    const since = new Date(env.clock.now - 1000).toISOString();
+    const t = coo('createTask', { subject: 'ปิดแล้ว', ownerId: IDS.pm }).data.task;
+    coo('cancelTask', { taskId: t.taskId, reason: 'ไม่ต้องทำแล้วครับ', expectedVersion: coo('getTask', { taskId: t.taskId }).data.task.version });
+    assert.strictEqual(edge('notifyFeed', { since }).data.events.length, 0);
+    coo('createTask', { subject: 'ใหม่', ownerId: IDS.pm });
+    env.clock.now += 2 * 86400000;
+    assert.strictEqual(edge('notifyFeed', { since: '2000-01-01T00:00:00Z' }).data.events.length, 0, 'older than 24h is not sent');
+    assert.strictEqual(edge('notifyFeed', {}).error.code, 'VALIDATION');
+  });
+  await test('notifyFeed / dueDigest: edge-notify key only — not a session, not another agent', () => {
+    const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
+    assert.strictEqual(coo('notifyFeed', { since: '2026-12-01T00:00:00Z' }).error.code, 'FORBIDDEN');
+    assert.strictEqual(coo('dueDigest', {}).error.code, 'FORBIDDEN');
+    const KEY = 'f'.repeat(64);
+    env.props.AGENT_KEYS = JSON.stringify(Object.assign(JSON.parse(env.props.AGENT_KEYS), { [env.g('Auth').sha256Hex(KEY)]:
+      { agentId: 'other', memberId: IDS.coo, allowedActions: ['notifyFeed'], enabled: true } }));
+    assert.strictEqual(env.call('notifyFeed', { since: '2026-12-01T00:00:00Z' }, { agentKey: KEY }).error.code, 'FORBIDDEN');
+    assert.strictEqual(edge('createTask', { subject: 'x' }).error.code, 'FORBIDDEN', 'read-only key');
+  });
+  await test('dueDigest: own overdue / today / tomorrow; Inbox count only for triage; nobody with nothing', () => {
+    const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
+    // now = Wed 2 Dec 10:00 Bangkok
+    coo('createTask', { subject: 'เลย', ownerId: IDS.pm, dueDate: '2026-12-01' });
+    coo('createTask', { subject: 'วันนี้', ownerId: IDS.pm, dueDate: '2026-12-02' });
+    coo('createTask', { subject: 'พรุ่งนี้', ownerId: IDS.pm, dueDate: '2026-12-03' });
+    coo('createTask', { subject: 'อาทิตย์หน้า', ownerId: IDS.pm, dueDate: '2026-12-09' });
+    coo('createTask', { subject: 'ใน Inbox' });
+    const r = edge('dueDigest');
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(r.data.date, '2026-12-02');
+    const by = Object.fromEntries(r.data.members.map(m => [m.memberId, m]));
+    assert.deepStrictEqual(by[IDS.pm], { memberId: IDS.pm, overdue: 1, today: 1, tomorrow: 1, inbox: 0 });
+    assert.strictEqual(by[IDS.coo].inbox, 1);
+    assert.ok(!by[IDS.gfx], 'no tasks = no digest');
+    assert.ok(!by[IDS.pm2]);
+  });
+  await test('watchdog and admin banner flag gem-edge only after it has polled once and then stopped', () => {
+    const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
+    assert.ok(!coo('getBoard').data.banners.some(b => b.includes('gem-edge')), 'silent before the first poll');
+    edge('dueDigest');
+    env.clock.now += 20 * 60000;
+    env.g('TaskService').bumpVersion();
+    assert.ok(coo('getBoard').data.banners.some(b => b.includes('gem-edge')));
+  });
+
   console.log('Inbox badge & change check');
   await test('Inbox badge counts unseen Inbox tasks; opening Inbox clears it; a new task brings it back', () => {
     const env = setup(); const coo = env.as(IDS.coo);

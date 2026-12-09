@@ -100,6 +100,18 @@ function registerContentPlannerKeyHash(memberId, sha256Hex) {
   return 'registered content-planner';
 }
 
+// The Web Push sender's key (gem-edge, D-060): read-only — the feed of new
+// assignments and the morning digest counts. memberId = an Active admin
+// (e.g. the COO). The hash is printed by the deploy workflow's first run.
+function registerEdgeNotifyKeyHash(memberId, sha256Hex) {
+  if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
+  var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
+  Object.keys(map).forEach(function (h) { if (map[h].agentId === 'edge-notify') delete map[h]; });
+  map[sha256Hex] = { agentId: 'edge-notify', memberId: memberId, allowedActions: ['notifyFeed', 'dueDigest'], enabled: true, source: 'gem-edge', createdAt: new Date().toISOString() };
+  PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
+  return 'registered edge-notify';
+}
+
 function disableAgent(agentId) {
   var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
   Object.keys(map).forEach(function (h) { if (map[h].agentId === agentId) map[h].enabled = false; });

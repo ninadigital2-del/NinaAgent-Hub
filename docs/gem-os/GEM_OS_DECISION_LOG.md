@@ -29,7 +29,7 @@
 | D-018 | Notion/GAS เป็น business layer; D1 เก็บเฉพาะ infrastructure data (ADR-OS-002) | ADR-OS | Accepted 2026-12-04 |
 | D-019 | Web Push มาตรฐาน (VAPID) บน Workers (ADR-OS-003) — FCM fallback = Deferred | ADR-OS | Accepted 2026-12-04 |
 | D-021 | Identity = Task Hub session ผ่าน `whoami` (ADR-OS-005) | ADR-OS | Accepted 2026-12-04 |
-| D-024 | Privacy-safe payload เป็นค่าเริ่มต้น (ADR-OS-008) | ADR-OS | Accepted 2026-12-04 |
+| D-024 | Privacy-safe payload เป็นค่าเริ่มต้น (ADR-OS-008) | ADR-OS | Accepted 2026-12-04 · *Web Push แสดงชื่องานตาม D-061* |
 | D-025 | Service Worker ไม่มี fetch handler ใน Phase 1 (ADR-OS-009) | ADR-OS | Accepted 2026-12-04 |
 | D-027 | ไม่ใช้ Queues / Durable Objects / Agents SDK ในช่วงแรก (ADR-OS-011) | ADR-OS | Accepted 2026-12-04 · ส่วน Queues อาจถูกแก้โดย D-035 (Proposed) |
 | D-028 | **Worker เดียว `gem-edge`** — module แยก, auth ต่อ route, scoped keys, secrets staging/prod แยก, 2FA ไม่ใช่ runtime security, แยก Worker ได้ภายหลัง (ADR-OS-012 = COO Decision 1) | COO 2026-12-04 | Accepted |
@@ -62,6 +62,7 @@
 | D-058 | **ตัดการอัดเสียงในเบราว์เซอร์ออกจาก CR-1** (แก้ขั้นหนึ่งของ D-054): แท็บ "ให้ AI อ่าน" รับเสียงแบบ**แนบไฟล์เสียง**เท่านั้น (มีอยู่แล้ว — แนบไฟล์ / ลิงก์ Drive แล้ว AI ถอดเสียง) · ไม่ทำปุ่มอัดเสียง · ขั้นถัดไปของ CR-1 = ใช้คู่ขนาน 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent | COO 2026-12-08 | **Accepted** |
 | D-059 | **Deploy `gem-edge` (Cloudflare) ผ่าน GitHub Actions:** API token สิทธิ์จำกัด (Workers + D1 ของบัญชีบริษัทเท่านั้น, ไม่มีสิทธิ์ DNS/Zone, มีวันหมดอายุ) เก็บใน **GitHub Actions Secrets** — เป็นที่เก็บ secret ที่ 3 *เฉพาะ token สำหรับ deploy* · secret ของระบบจริง (VAPID private key, service keys) ยังอยู่ใน Cloudflare Secrets เท่านั้น · workflow deploy รันได้เฉพาะจาก `main` (หลัง COO พิมพ์ "merge") หรือกดสั่งเอง — PR จากคนนอกไม่ได้ token · token ไม่ปรากฏในแชท, repo, log | COO 2026-12-08 | **Accepted** |
 | D-060 | **Web Push ชุดแรก (Workstream B):** (a) แจ้งทันทีเมื่อคน*อื่น*มอบหมาย/โอนงานให้เรา · (b) สรุปเช้า 08:30 จันทร์–ศุกร์ วันละครั้ง (เลยกำหนด / ครบวันนี้ / พรุ่งนี้; CEO/COO + จำนวน Inbox รอคัด) · กติกา: ไม่แจ้งสิ่งที่ทำเอง, ไม่มีงาน = ไม่ส่ง, เงียบ 20:00–08:00 และเสาร์–อาทิตย์ (งานใหม่ช่วงนั้นรวมในสรุปเช้า), กดแล้วเปิดงานนั้น, ปิดได้รายคน · **ยังไม่ทำ:** แจ้งทุกการเปลี่ยนสถานะ, เตือนซ้ำ, โน้ตใหม่ในงาน (เฟส 2 หลังดูการใช้จริง), งานรอ assign ใน Capacity Board (เฟส 2) | COO 2026-12-09 | **Accepted** · mockup ก่อนเขียนโค้ด |
+| D-061 | **แจ้งเตือนแสดงชื่องาน (แทน D-024 เฉพาะ Web Push ชุดแรก):** ข้อความบนมือถือแสดงชื่องาน + ผู้มอบหมาย + วันส่ง · **ไม่เก็บชื่องานใน D1** — Worker ดึงชื่องานจาก Task Hub ตอนส่ง แล้วใส่ใน payload ที่เข้ารหัสถึงเครื่องเท่านั้น · ใครไม่อยากให้เห็นบนหน้าจอล็อก ตั้งที่มือถือ (iPhone: การแจ้งเตือน → แสดงตัวอย่าง → เมื่อปลดล็อก) · อนุมัติ mockup `docs/gem-os/mockups/web-push-mockup.html` | COO 2026-12-09 | **Accepted** |
 
 **Technology direction ที่อนุมัติ (COO 2026-12-04):** คง Hub บน GitHub Pages, GAS APIs, Notion เป็น SoT · Cloudflare Workers สำหรับ LINE gateway + Web Push · D1 สำหรับ infra data · Web Push/VAPID · Gemini (privacy + cost review) · Hermes เป็น optional · ยังไม่ใช้โดเมนบริษัท
 
