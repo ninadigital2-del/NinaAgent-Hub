@@ -3223,6 +3223,17 @@ function registerContentPlannerKeyHash(memberId, sha256Hex) {
 // The Web Push sender's key (gem-edge, D-060): read-only — the feed of new
 // assignments and the morning digest counts. memberId = an Active admin
 // (e.g. the COO). The hash is printed by the deploy workflow's first run.
+// One click after the first gem-edge deploy: registers the key whose hash
+// that deploy printed, bound to the first system admin. (A hash is not the
+// key; it is safe in the repo.) After a key rotation use
+// registerEdgeNotifyKeyHash() with the new hash instead.
+var EDGE_NOTIFY_KEY_HASH = '886cff34cf912c11a8b30407a72a2d95f5970bfdaa67710b76fce5cee0db27da';
+function setupEdgeNotify() {
+  var admin = Config.list('SYSTEM_ADMIN_MEMBER_IDS')[0];
+  if (!admin) throw new Error('SYSTEM_ADMIN_MEMBER_IDS is empty');
+  return registerEdgeNotifyKeyHash(String(admin).trim(), EDGE_NOTIFY_KEY_HASH);
+}
+
 function registerEdgeNotifyKeyHash(memberId, sha256Hex) {
   if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
   var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');

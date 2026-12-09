@@ -36,7 +36,7 @@ function serve() {
       const f = path.join(ROOT, path.normalize(p));
       if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
       let body = fs.readFileSync(f);
-      if (p === '/hub-push.js') body = String(body).replace("var EDGE_URL = '';", "var EDGE_URL = '" + EDGE + "';");
+      if (p === '/hub-push.js') body = String(body).replace(/var EDGE_URL = '[^']*';/, "var EDGE_URL = '" + EDGE + "';");
       const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }[path.extname(f)] || 'application/octet-stream';
       res.writeHead(200, { 'Content-Type': type + (type.startsWith('text') ? '; charset=utf-8' : '') });
       res.end(body);
