@@ -219,6 +219,33 @@
     loadQuota(p);
     renderReview();
   }
+  // C: a follow-up in a card with a Project can be linked to the brand only (COO 2026-12-09).
+  function unlinked(s) { return s.link_project === false && effectiveTarget(s) === 'taskhub' && !s.notion_page_id; }
+  function pending(s) { return !s.synced && !s.notion_page_id && !s.noted; }
+  function cardLabel(p) {
+    if (p.match_status === 'none') return 'ไม่ผูก Project' + (p.brand ? ' · ' + p.brand : '');
+    return String(p.project_name || '').trim() || (p.match_status === 'new' ? 'Project ใหม่ (ยังไม่ตั้งชื่อ)' : 'ยังไม่เลือก Project');
+  }
+  function newCard(brand) {
+    return { project_name: '', brand: brand || '', owner: '', match_status: 'new', project_id: '', _aiMatch: '', _aiName: '', _picked: true, scopeItemIds: [], lead_status: '-', _projSyncId: newId('p_'), sub_tasks: [] };
+  }
+  // B: move one row to another card (or to a new Project card). Undo puts it back.
+  function moveRow(pi, si, dest) {
+    var from = S.tasks[pi], row = from && from.sub_tasks[si]; if (!row || row.synced) return;
+    var to = dest === 'new' ? newCard(from.brand) : S.tasks[+dest];
+    if (!to || to === from) return;
+    if (dest === 'new') S.tasks.splice(pi + 1, 0, to);
+    from.sub_tasks.splice(si, 1); to.sub_tasks.push(row);
+    if (to.match_status === 'none') row.link_project = true;
+    renderReview();
+    if (dest === 'new' && to.brand) loadBrandOptions(S.tasks.indexOf(to));
+    host.toast('ย้าย “' + String(row.name || 'งาน').slice(0, 40) + '” ไป ' + cardLabel(to) + ' แล้ว', false, { label: 'เลิกทำ', fn: function () {
+      var at = to.sub_tasks.indexOf(row); if (at < 0 || row.synced) return;
+      to.sub_tasks.splice(at, 1); from.sub_tasks.splice(Math.min(si, from.sub_tasks.length), 0, row);
+      if (dest === 'new' && !to.sub_tasks.length) { var ci = S.tasks.indexOf(to); if (ci >= 0) S.tasks.splice(ci, 1); }
+      renderReview();
+    } });
+  }
   function effectiveTarget(s) {
     if (s.target === 'taskhub' || s.target === 'production') return s.target;
     return FOLLOW_UP_TYPES.indexOf(s.work_type) !== -1 ? 'taskhub' : 'production';
@@ -384,13 +411,16 @@
   }
 
   function selection() {
-    var r = { n: 0, fu: 0, pd: 0, needProject: 0, newIncomplete: 0, emptyName: 0, sent: 0, pdNoProject: 0, notes: 0, over: 0, dups: 0 };
+    var r = { left: 0, n: 0, fu: 0, pd: 0, needProject: 0, newIncomplete: 0, emptyName: 0, sent: 0, pdNoProject: 0, notes: 0, over: 0, dups: 0 };
     S.tasks.forEach(function (p) {
       (p.sub_tasks || []).forEach(function (s) { if (s.checked && !isTaskHubDone(s)) { if (isNote(s)) r.notes++; if (s.dup && !s.synced) r.dups++; } });
       var calc = quotaCalc(p); if (calc) r.over += calc.over.length;
       var picked = (p.sub_tasks || []).filter(function (s) { return s.checked && !isTaskHubDone(s) && !isNote(s) && !isSkip(s); });
       r.sent += (p.sub_tasks || []).filter(function (s) { return s.synced; }).length;
+      r.left += (p.sub_tasks || []).filter(function (s) { return pending(s) && !isSkip(s); }).length;
       picked.forEach(function (s) { r.n++; if (effectiveTarget(s) === 'taskhub' && !s.notion_page_id) r.fu++; else r.pd++; if (!String(s.name || '').trim()) r.emptyName++; });
+      if (!picked.length) return;
+      picked = picked.filter(function (s) { return !unlinked(s); });
       if (!picked.length) return;
       if (p.match_status === 'none') { r.pdNoProject += picked.filter(function (s) { return effectiveTarget(s) !== 'taskhub' || s.notion_page_id; }).length; return; }
       if (p.match_status === 'uncertain' || (!p.project_id && p.match_status !== 'new')) r.needProject++;
@@ -409,6 +439,7 @@
     if (s.needProject) tags.push('<span class="tag t-warn">เลือก Project อีก ' + s.needProject + '</span>');
     if (s.newIncomplete) tags.push('<span class="tag t-warn">ใส่ข้อมูล Project ใหม่</span>');
     if (s.sent) tags.push('<span class="tag t-ok">สร้างแล้ว ' + s.sent + '</span>');
+    if (s.sent && s.left) tags.push('<span class="tag t-warn">ยังไม่สร้าง ' + s.left + '</span>');
     var total = S.tasks.reduce(function (a, p) { return a + (p.sub_tasks || []).length; }, 0);
     var line = $('aiSumline');
     if (line) line.innerHTML = 'AI พบ <b>' + total + ' งาน</b> ' + tags.join('');
@@ -488,7 +519,10 @@
     // ให้ลูกค้าเห็น: follow-ups only, off unless a person ticks it, needs the card's brand (Content Planner shows tasks per brand).
     var cv = target === 'taskhub' && !s.synced && !isNote(s) && !isSkip(s) ?
       '<label class="cv' + (brand ? '' : ' off') + '"><input type="checkbox" data-act="cv"' + at + (brand && s.client_visible ? ' checked' : '') + (brand ? '' : ' disabled') + '> ให้ลูกค้าเห็น' + (brand ? '' : ' <small>(เลือกแบรนด์ก่อน)</small>') + '</label>' : '';
-    var qtag = rowQuotaTag(s, calc);
+    var p0 = S.tasks[pi];
+    var link = target === 'taskhub' && !s.notion_page_id && !s.synced && !isNote(s) && !isSkip(s) && p0 && p0.match_status !== 'none' ?
+      '<label class="cv lnk"><input type="checkbox" data-act="link"' + at + (s.link_project === false ? '' : ' checked') + '> ผูก Project นี้' + (s.link_project === false ? ' <small>(ผูกแค่แบรนด์' + (brand ? ' ' + esc(brand) : '') + ')</small>' : '') + '</label>' : '';
+    var qtag = link + rowQuotaTag(s, calc);
     var hint = cv + qtag + (who ? '<span class="who">' + who + '</span>' : '') + done;
     return '<div class="trow' + (s.checked && !th && !isSkip(s) ? '' : ' off') + (isNote(s) ? ' merged' : '') + '">' +
       '<input type="checkbox" data-act="check"' + at + (s.checked && !th ? ' checked' : '') + dis + ' aria-label="เลือกงานนี้">' +
@@ -498,6 +532,9 @@
         '<input class="sel" type="date" data-sf="due_date"' + at + ' value="' + esc(s.due_date || '') + '"' + dis + ' aria-label="กำหนดส่ง">' +
         '<div class="seg"><button type="button" class="fu' + (target === 'taskhub' ? ' on' : '') + '" data-act="target" data-t="taskhub"' + at + segDis + '>งานติดตาม</button>' +
         '<button type="button" class="pd' + (target === 'production' ? ' on' : '') + '" data-act="target" data-t="production"' + at + segDis + '>งานผลิต</button></div>' +
+        (s.synced ? '' : '<select class="sel mv" data-act="move"' + at + ' aria-label="ย้ายไป Project อื่น"><option value="">ย้ายไป…</option>' +
+          S.tasks.map(function (c, ci) { return ci === pi ? '' : '<option value="' + ci + '">' + esc(cardLabel(c)) + '</option>'; }).join('') +
+          '<option value="new">+ Project ใหม่</option></select>') +
         '<button type="button" class="del" data-act="delrow"' + at + dis + '>' + IC.trash + 'ลบ</button>' +
       '</div>' + dupHTML(s, at) + (overNote || '') + '</div>';
   }
@@ -570,6 +607,14 @@
           client_visible: !!(x.client_visible && p.brand && effectiveTarget(x) === 'taskhub'), owner_hint: x.owner_hint || '', due_date: x.due_date || '', status: x.status || 'Not started' };
       });
       if (!subs.length) return;
+      var byId = {}; (p.sub_tasks || []).forEach(function (x) { byId[x._syncId] = x; });
+      var loose = p.match_status === 'none' ? [] : subs.filter(function (x) { return unlinked(byId[x._syncId]); });
+      if (loose.length) {
+        payload.push({ _projSyncId: p._projSyncId + ':brand', project_id: '', no_project: true, project_name: '', brand: p.brand || '', owner: '',
+          serviceTypeId: '', contactIds: [], scopeItemIds: [], scope_changed: false, deadline: '', lead_status: '-', sub_tasks: loose });
+        subs = subs.filter(function (x) { return loose.indexOf(x) < 0; });
+        if (!subs.length) return;
+      }
       payload.push({ _projSyncId: p._projSyncId, project_id: p.project_id || '', no_project: p.match_status === 'none' && !p.project_id,
         project_name: String(p.project_name || '').trim() || 'Untitled Project', brand: p.brand || '', owner: p.owner || '',
         serviceTypeId: '', contactIds: [], scopeItemIds: p.scopeItemIds || [], scope_changed: !!(p.project_id && p.scope_changed), deadline: p.deadline || '', lead_status: p.lead_status || '-', sub_tasks: subs });
@@ -589,7 +634,7 @@
             var tid = r.taskIds && r.taskIds[x._syncId];
             if (tid) {
               x.notion_page_id = tid; x.synced = true; x.checked = false;
-              S.doneList.push({ hub: tid.indexOf('th:') === 0, name: x.name, project: p.match_status === 'none' ? '' : p.project_name, quota: tid.indexOf('th:') === 0 ? '' : x._quota });
+              S.doneList.push({ hub: tid.indexOf('th:') === 0, name: x.name, project: p.match_status === 'none' || x.link_project === false ? '' : p.project_name, quota: tid.indexOf('th:') === 0 ? '' : x._quota });
             }
           });
         });
@@ -602,6 +647,8 @@
       .then(function () {
         if (created > 0 || S.doneList.some(function (d) { return d.note; })) host.onCreated();
         if (S.errors.length) { S.phase = 'partial'; host.toast('สร้างไม่ครบ ' + S.errors.length + ' รายการ', true); return; }
+        var left = selection().left;
+        if (left) { S.phase = 'review'; host.toast('สร้างแล้ว ' + S.doneList.length + ' รายการ · ยังเหลือ ' + left + ' งานในหน้านี้ — ติ๊กแล้วกดสร้างต่อได้'); return; }
         S.phase = 'done'; S.view = 'done';
         host.toast('เสร็จแล้ว ' + S.doneList.length + ' รายการ');
       })
@@ -653,6 +700,8 @@
         host.toast('ลบงานแล้ว', false, { label: 'เลิกทำ', fn: function () { if (S.tasks.indexOf(p) !== -1) { p.sub_tasks.splice(si, 0, row); renderReview(); } } });
       }
       else if (a === 'delproj') {
+        var nLeft = (S.tasks[i].sub_tasks || []).filter(pending).length;
+        if (nLeft && !window.confirm('Project นี้ยังมีงาน ' + nLeft + ' รายการ — ลบพร้อมงานทั้งหมด?\n\nถ้าจะเก็บงานไว้ กด “ยกเลิก” แล้วใช้ “ย้ายไป…” ในแต่ละแถว')) return;
         var gone = S.tasks.splice(i, 1)[0]; renderReview();
         host.toast('ลบ Project แล้ว', false, { label: 'เลิกทำ', fn: function () { S.tasks.splice(Math.min(i, S.tasks.length), 0, gone); renderReview(); } });
       }
@@ -670,6 +719,8 @@
       if (t.id === 'aiFile') { addFiles(t.files); t.value = ''; return; }
       if (t.id === 'aiDate') { S.date = t.value; return; }
       if (a === 'project') { pickProject(+t.getAttribute('data-i'), t.value); return; }
+      if (a === 'move') { if (t.value) moveRow(+t.getAttribute('data-p'), +t.getAttribute('data-s'), t.value); return; }
+      if (a === 'link') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].link_project = t.checked; renderReview(); return; }
       if (a === 'cv') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].client_visible = t.checked; return; }
       if (a === 'check') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].checked = t.checked; renderReview(); return; }
       if (a === 'scope') {
@@ -710,6 +761,7 @@
     available: function () { return !!host && canUse(host.me()); },
     show: function () { render(); },
     hide: function () { setWide(false); },
+    left: function () { return S && S.view === 'review' ? selection().left : 0; },
     busy: function () { return !!S && (S.busy || S.view === 'reading' || S.sources.some(function (s) { return s.status === 'working'; })); }
   };
 })();

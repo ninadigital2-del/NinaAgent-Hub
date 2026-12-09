@@ -902,6 +902,8 @@
   function closeCapture() {
     var was = !$('captureModal').hidden;
     if (was && window.THCapture && THCapture.busy()) { toast('AI กำลังทำงานอยู่ — รอให้เสร็จก่อนปิด', true); return; }
+    var left = was && window.THCapture && THCapture.left ? THCapture.left() : 0;
+    if (left && !window.confirm('ยังมีงานที่ AI อ่านมาแต่ยังไม่ได้สร้าง ' + left + ' รายการ — ปิดแล้วงานเหล่านี้จะหายไป ปิดเลยไหม?')) return;
     $('captureModal').hidden = true; if (was) afterFormClosed();
   }
 
