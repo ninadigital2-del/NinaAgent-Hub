@@ -73,4 +73,9 @@ jobs:
           echo "Worker: $url"
           echo "## gem-edge" >> "$GITHUB_STEP_SUMMARY"
           echo "Worker: $url" >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$url" ]; then curl -fsS "$url/health" && echo; fi
+          # A brand-new workers.dev address can take a few minutes to go live.
+          for i in $(seq 1 12); do
+            if [ -n "$url" ] && curl -fsS "$url/health"; then echo; exit 0; fi
+            sleep 20
+          done
+          echo "::warning::Worker deployed but /health is not answering yet - check again in a few minutes"

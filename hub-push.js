@@ -5,9 +5,8 @@
 (function () {
   'use strict';
 
-  // gem-edge Worker address — filled in after its first deploy. Empty = the
-  // 🔔 button stays hidden.
-  var EDGE_URL = '';
+  // gem-edge Worker address (public). Empty = the 🔔 button stays hidden.
+  var EDGE_URL = 'https://gem-edge.nina-digital2.workers.dev';
 
   var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   var ua = navigator.userAgent || '';
