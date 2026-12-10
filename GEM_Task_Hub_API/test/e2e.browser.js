@@ -651,6 +651,65 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('AI tab: owner per card and per row (guess from the note, manual pick), sent in batches of 15', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    const many = Array.from({ length: 14 }, (_, i) => ({ name: 'ตามงานย่อย ' + (i + 1), work_type: 'General', owner_hint: '', due_date: '' }));
+    const analyze = { ok: true, meetingDate: '2026-12-05', boot: MA_BOOT, projects: [
+      { project_name: 'ยังไม่ระบุ Project', project_id: '', match_status: 'none', brand: 'Lumi', owner: '', sub_tasks: [
+        { name: 'ส่ง Brief คลิปรีวิว', work_type: 'General', owner_hint: 'พี่อ้อ', due_date: '' },
+        { name: 'ขอราคาโฆษณา', work_type: 'General', owner_hint: "P'Ploy", due_date: '' },
+        { name: 'อนุมัติงบ ม.ค.', work_type: 'General', owner_hint: '', due_date: '' }].concat(many) },
+      { project_name: 'AIS - Q4 Campaign', project_id: 'p-ais', match_status: 'exact', brand: 'AIS', owner: 'PM - ยู้', sub_tasks: [
+        { name: 'ตามไฟล์โลโก้', work_type: 'General', owner_hint: '', due_date: '' },
+        { name: 'ภาพ KV', work_type: 'Graphic / Artwork', owner_hint: '', due_date: '' }] }] };
+    const calls = await fakeMeeting(ctx, { analyze });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.click('#capMode [data-mode=ai]');
+    await page.fill('#aiText', 'โน้ตประชุม');
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .pcard');
+    const c0 = '.ai .pcard >> nth=0', c1 = '.ai .pcard >> nth=1';
+    const val = sel => page.$eval(sel, e => e.options[e.selectedIndex].textContent);
+    assert.strictEqual(await val(c0 + ' >> [data-act=cardowner]'), 'COO', 'no Project -> the presser');
+    assert.strictEqual(await val(c1 + ' >> [data-act=cardowner]'), 'ยู้', 'Project -> its PM');
+    const rows0 = c0 + ' >> [data-act=rowowner]';
+    assert.strictEqual(await val(rows0 + ' >> nth=0'), 'อ้อ', 'guessed from “พี่อ้อ”');
+    assert.match(await page.textContent(c0 + ' >> .trow >> nth=0'), /AI เดาจาก/);
+    assert.strictEqual(await val(rows0 + ' >> nth=1'), 'COO', 'unknown name -> card owner');
+    assert.match(await page.textContent(c0 + ' >> .trow >> nth=1'), /ไม่พบในทีม/);
+    assert.strictEqual(await page.locator(c1 + ' >> [data-act=rowowner]').count(), 1, 'production row has no owner picker');
+    assert.match(await page.textContent(c1 + ' >> .trow >> nth=1'), /Capacity Board/);
+    // pick one row by hand, then change the whole card: the manual row and the guess stay
+    await page.selectOption(rows0 + ' >> nth=2', IDS.coo);
+    await page.selectOption(rows0 + ' >> nth=2', IDS.ceo);
+    await page.selectOption(c0 + ' >> [data-act=cardowner]', IDS.pm);
+    assert.strictEqual(await val(rows0 + ' >> nth=0'), 'อ้อ');
+    assert.strictEqual(await val(rows0 + ' >> nth=1'), 'ยู้');
+    assert.strictEqual(await val(rows0 + ' >> nth=2'), 'CEO');
+    assert.match(await page.textContent('#aiSum'), /ผู้รับผิดชอบ: อ้อ 1 · ยู้ 16 · CEO 1 — คนอื่นจะได้แจ้งเตือนงานใหม่/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'owner-review.png'), fullPage: true });
+    await page.click('#aiCreate');
+    await page.waitForSelector('.ai .done');
+    const creates = calls.filter(c => c.action === 'create').map(c => c.data.payload.projects);
+    assert.strictEqual(creates.length, 2, '19 rows -> 2 rounds');
+    creates.forEach(ps => assert.ok(ps.reduce((a, p) => a + p.sub_tasks.length, 0) <= 15));
+    const subs = [].concat(...creates.map(ps => [].concat(...ps.map(p => p.sub_tasks))));
+    const by = n => subs.find(x => x.name === n);
+    assert.strictEqual(by('ส่ง Brief คลิปรีวิว').owner_id, IDS.pm2);
+    assert.strictEqual(by('ขอราคาโฆษณา').owner_id, IDS.pm);
+    assert.strictEqual(by('อนุมัติงบ ม.ค.').owner_id, IDS.ceo);
+    assert.strictEqual(by('ตามไฟล์โลโก้').owner_id, IDS.pm);
+    assert.strictEqual(by('ภาพ KV').owner_id, '', 'production: no owner');
+    assert.strictEqual(subs.length, 19);
+    assert.match(await page.textContent('.ai .res'), /ส่ง Brief คลิปรีวิว → อ้อ/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'owner-done.png') });
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
   await test('AI tab: QT quota per card (formula numbers + rows about to be made), over-quota note, change lines; similar follow-up → note in the old task', async () => {
     const env = setup();
     const old = env.as(IDS.coo)('createTask', { subject: 'ส่งใบเสนอราคา Q1 ให้ลูกค้า Lumi', ownerId: IDS.coo }).data.task;

@@ -414,6 +414,19 @@ tr.busy .load i { background: var(--red); }
 .ai .hint .cv.off { color: var(--muted); cursor: default; }
 .ai .hint .cv small { font-size: 11px; }
 .ai .hint .who { display: inline-flex; align-items: center; gap: 4px; }
+.ai .owner-all { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai .owner-all select.sel { width: 150px; font-weight: 500; }
+.ai .owner-all small { font-size: 11px; color: var(--muted); }
+.ai .hint .own { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
+.ai .hint .own select { height: 28px; min-height: 0; font-size: 12px; padding: 0 28px 0 10px; border-radius: 999px; border: 1px solid var(--line); background-color: #fff; width: auto; max-width: 160px; background-position: right 9px center; background-size: 12px; }
+.ai .hint .own.guess select { border-color: #fde68a; background-color: var(--amber-bg); color: var(--amber); }
+.ai .hint .own.other select { border-color: #c7d2fe; background-color: #eef2ff; color: var(--primary); }
+.ai .hint .gtag { font-size: 11px; color: var(--amber); }
+.ai .hint .gtag.off { color: var(--muted); }
+.ai .hint .pd-own { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.ai .whosum { font-size: 12px; color: var(--text-2); }
+.ai .whosum b { color: var(--text); font-weight: 500; }
+.ai .res .ow { color: var(--primary); }
 
 /* "ให้ AI อ่าน": QT quota + duplicate check (D-056 / D-057) */
 .ai .t-oos { background: var(--red-bg); color: var(--red); }

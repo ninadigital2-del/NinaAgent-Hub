@@ -317,6 +317,25 @@ test('same row retried -> same Task Hub requestId (no second task); different ro
   assert.notStrictEqual(ids[0], ids[1]);
 });
 
+test('owner picked on the review page goes to Task Hub; bad or missing id falls back to the presser', () => {
+  const { ctx, calls } = load(hubHandler());
+  const YU = '22222222-2222-2222-2222-222222222222';
+  ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [
+    { name: 'A', work_type: 'General', _syncId: 'a', owner_id: YU },
+    { name: 'B', work_type: 'General', _syncId: 'b', owner_id: 'not-an-id' },
+    { name: 'C', work_type: 'General', _syncId: 'c', owner_id: ME },
+  ] }] }, ME, SESSION);
+  const hub = hubCalls(calls), by = n => hub.find(c => c.body.data.subject === n).body;
+  assert.strictEqual(by('A').data.ownerId, YU);
+  assert.strictEqual(by('B').data.ownerId, ME);
+  assert.strictEqual(by('C').data.ownerId, ME);
+  // Same row for someone else -> a different requestId than the self-owned one (no IDEMPOTENCY_MISMATCH on a change).
+  const { ctx: ctx2, calls: calls2 } = load(hubHandler());
+  ctx2.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [{ name: 'A', work_type: 'General', _syncId: 'a' }, { name: 'C', work_type: 'General', _syncId: 'c' }] }] }, ME, SESSION);
+  assert.notStrictEqual(hubCalls(calls2)[0].body.requestId, by('A').requestId);
+  assert.strictEqual(hubCalls(calls2)[1].body.requestId, by('C').requestId, 'self-owned id unchanged from before');
+});
+
 test('a row already in Task Hub is never PATCHed into Production Tasks', () => {
   const { ctx, calls } = load(hubHandler());
   const r = ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [

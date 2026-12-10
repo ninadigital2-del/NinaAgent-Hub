@@ -1067,6 +1067,7 @@
     if (window.THCapture && $('aiPane')) THCapture.init({
       session: function () { return store.get('session'); },
       me: function () { return state.me; },
+      members: function () { return state.members || []; },
       toast: toast, busy: busy, netBusy: netBusy, api: api, uuid: uuid,
       onCreated: function () { loadBoard(); loadList(); },
       close: closeCapture
