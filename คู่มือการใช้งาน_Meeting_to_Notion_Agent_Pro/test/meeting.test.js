@@ -391,6 +391,17 @@ test('meetingGeminiGenerate_ refuses a truncated or blocked answer, returns a co
   assert.throws(() => load(() => reply('SAFETY')).ctx.meetingGeminiGenerate_([{ text: 'x' }], {}, 'k'), /SAFETY/);
 });
 
+test('Gemini model: 3.5-flash-lite by default (2.5 is closed to new keys), Script Property GEMINI_MODEL overrides', () => {
+  const reply = () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] });
+  const a = load(reply);
+  a.ctx.meetingGeminiGenerate_([{ text: 'x' }], {}, 'k');
+  assert.match(a.calls[0].url, /models\/gemini-3\.5-flash-lite:generateContent$/);
+  const b = load(reply);
+  b.ctx.PropertiesService.getScriptProperties = () => ({ getProperty: k => (k === 'GEMINI_MODEL' ? ' gemini-3.5-flash ' : null) });
+  b.ctx.meetingGeminiGenerate_([{ text: 'x' }], {}, 'k');
+  assert.match(b.calls[0].url, /models\/gemini-3\.5-flash:generateContent$/);
+});
+
 test('meetingUploadFile saves supported files under "Meeting Agent Uploads/_dropped files" and returns the Drive id', () => {
   const { ctx } = load(() => ({}));
   const b64 = Buffer.from('hello').toString('base64');

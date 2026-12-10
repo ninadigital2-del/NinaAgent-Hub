@@ -12,7 +12,6 @@ const MEETING_STATUSES = ['Not started', 'In progress', 'Done'];
 const MEETING_LEAD_STATUSES = ['Lead - Initial Brief', 'Lead - Planning', 'Lead - Awaiting Presentaion',
   'Lead - Presented', 'Lead - Pending Decision', 'Won', 'Lost', '-'];
 const MEETING_MAX_TEXT_CHARS = 300000;
-const MEETING_ANALYZE_MODEL = 'gemini-2.5-flash';
 const MEETING_UPLOAD_ROOT_FOLDER = 'Meeting Agent Uploads';
 // Shown when the AI returns tasks without naming a project: the PM picks one.
 const MEETING_UNMATCHED_PROJECT = '(ยังไม่ระบุ Project — เลือกให้ตรง)';
@@ -178,7 +177,7 @@ function meetingAnalyze_(input) {
       meetingTitle: String(input.title || '').trim(),
     };
     const out = meetingGeminiGenerate_([{ text: text }], { responseMimeType: 'application/json', temperature: 0.2 },
-      meetingGeminiKey_(), meetingBuildSystemPrompt_(ctx), MEETING_ANALYZE_MODEL);
+      meetingGeminiKey_(), meetingBuildSystemPrompt_(ctx), meetingGeminiModel_());
     let raw;
     try { raw = JSON.parse(out.replace(/```json/gi, '').replace(/```/g, '').trim()); }
     catch (e) { return { ok: false, error: 'Gemini ส่ง JSON ที่อ่านไม่ได้ — ลองวิเคราะห์ใหม่อีกครั้ง' }; }
