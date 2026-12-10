@@ -912,7 +912,20 @@ let sharedOwner = '';
 let sharedPlatform = '';
 let sharedMissingLink = false;
 function populateSharedFilter(){
-  const brands = [...new Set(items.map(i=>i.brand))];
+  // On the Calendar tab, narrow the list to brands with an item in the
+  // month currently shown -- elsewhere (List/Report, which browse their
+  // own separate date ranges) keep showing every brand.
+  const onCalendarTab = !document.getElementById('view-calendar').classList.contains('hidden');
+  const scopedItems = onCalendarTab
+    ? items.filter(i => i.scheduledAt.getFullYear() === calCursor.getFullYear() && i.scheduledAt.getMonth() === calCursor.getMonth())
+    : items;
+  const brands = [...new Set(scopedItems.map(i=>i.brand))];
+  // A brand that drops out of the scoped list (e.g. it has nothing posted
+  // in the month just navigated to) must clear the filter too -- otherwise
+  // the dropdown falls back to showing "ทุกแบรนด์" (no matching <option>)
+  // while the filter is still silently applied underneath, leaving the
+  // calendar empty with no visible reason why.
+  if (sharedBrand && !sharedBrandLocked && brands.indexOf(sharedBrand) === -1) sharedBrand = '';
   document.getElementById('shared-brand').innerHTML = '<option value="">ทุกแบรนด์</option>' + brands.map(b=>`<option ${b===sharedBrand?'selected':''}>${b}</option>`).join('');
   document.getElementById('shared-brand').disabled = sharedBrandLocked;
   const owners = [...new Set(items.map(i=>i.owner))];
@@ -1286,6 +1299,7 @@ function switchTab(tab){
   ['dashboard','calendar','list','report'].forEach(v=>{
     document.getElementById('view-'+v).classList.toggle('hidden', v!==tab);
   });
+  populateSharedFilter(); // re-scope the brand dropdown now that view-calendar's hidden state changed
   if (tab==='calendar') renderCalendar();
   if (tab==='list') renderList();
   if (tab==='report') renderReport();
@@ -1386,7 +1400,7 @@ function fmtDate(d){
 
 // ---------- Calendar ----------
 const MAX_CAL_ITEMS = 3;
-function shiftMonth(n){ calCursor.setMonth(calCursor.getMonth()+n); renderCalendar(); }
+function shiftMonth(n){ calCursor.setMonth(calCursor.getMonth()+n); populateSharedFilter(); renderCalendar(); }
 function calItemChip(i){
   const missing = computeFlags(i).includes('missingLink');
   return `<div class="cal-item cal-item-${i.status}" ${clientMode?'':`draggable="true" ondragstart="onCalDragStart(event, '${i.id}')"`} onclick="event.stopPropagation();viewDetail('${i.id}')" title="${i.title}${missing?' (ยังไม่มีลิงก์โพสต์จริง)':''}">
