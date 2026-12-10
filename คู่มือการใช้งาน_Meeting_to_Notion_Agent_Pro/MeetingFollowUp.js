@@ -30,9 +30,11 @@ function meetingIsTaskHubId_(id) {
 }
 
 /** Stable Task Hub requestId per row: retrying the same row never creates a second task. */
-function meetingFollowUpRequestId_(createdById, syncId, name) {
+function meetingFollowUpRequestId_(createdById, syncId, name, ownerId) {
+  const parts = [createdById || '', syncId || '', name || ''];
+  if (ownerId) parts.push(ownerId); // someone else's task: a different id from the self-owned one
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
-    [createdById || '', syncId || '', name || ''].join('|'), Utilities.Charset.UTF_8);
+    parts.join('|'), Utilities.Charset.UTF_8);
   return 'ma-' + bytes.map(function(b) { return ('0' + (b & 0xFF).toString(16)).slice(-2); }).join('').slice(0, 40);
 }
 
@@ -57,7 +59,8 @@ function meetingTaskHubCall_(action, session, requestId, data) {
 /**
  * Creates one follow-up task in Task Hub.
  * ctx = { session, createdById, projectId, projectName, brandId, meetingTitle, meetingDate, sourceRef }
- * Owner = the person who pressed create (they can reassign in Task Hub).
+ * Owner = sub.owner_id picked on the review page (any team member), else the person
+ * who pressed create. Task Hub checks the id is an active member.
  * @return {{ok:boolean, id?:string, taskId?:string, warning?:string, error?:string}}
  */
 function meetingCreateFollowUp_(sub, ctx) {
@@ -66,7 +69,9 @@ function meetingCreateFollowUp_(sub, ctx) {
     sub.owner_hint ? 'ผู้รับผิดชอบที่พูดถึงในประชุม: ' + sub.owner_hint : '',
     sub.work_type ? 'ประเภทงาน: ' + sub.work_type : ''].filter(Boolean).join('\n');
   const data = { subject: String(sub.name || '').slice(0, 500), taskType: 'Follow-up', context: context };
-  if (ctx.createdById) data.ownerId = ctx.createdById;
+  const picked = /^[0-9a-f-]{32,36}$/i.test(String(sub.owner_id || '')) ? String(sub.owner_id) : '';
+  const ownerId = picked || ctx.createdById || '';
+  if (ownerId) data.ownerId = ownerId;
   if (sub.due_date) data.dueDate = sub.due_date;
   if (ctx.projectId) data.projectId = ctx.projectId;
   if (ctx.brandId) data.brandId = ctx.brandId;
@@ -74,7 +79,7 @@ function meetingCreateFollowUp_(sub, ctx) {
   if (sub.client_visible === true && ctx.brandId) data.clientVisible = true;
   if (ctx.sourceRef) data.sourceRef = ctx.sourceRef;
 
-  const requestId = meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name);
+  const requestId = meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name, ownerId !== ctx.createdById ? ownerId : '');
   let res = meetingTaskHubCall_('createTask', ctx.session, requestId, data);
   let linkWarning = '';
   // Task Hub's own page never links projects, so the Project/Brand relation is

@@ -7,7 +7,8 @@
 - **Phase ปัจจุบัน:** Phase 1 — Capture · **Priority 1 Task Hub ปิดแล้ว 2026-12-08** (COO เทส acceptance 6 ข้อผ่านหมด — B-1)
 - **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
 - **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (PR #116, re-paste แล้ว 2026-12-08) → แท็บจริง (โค้ด + E2E เสร็จ รอทดสอบจริง) → ตรวจซ้ำ + QT/โควตาในแท็บ (D-057 · ใช้งานจริงแล้ว 2026-12-08 (PR #122) · Deliverable นับจาก Task Count → ~~อัดเสียง~~ (ตัดออก D-058 — แนบไฟล์เสียงแทน) → D-048 (+ New Task เปิด "ให้ AI อ่าน" ก่อน + จำแท็บล่าสุด · ใช้งานจริงแล้ว 2026-12-08 · PR #124) → ใช้คู่ขนาน 2 สัปดาห์ · SOP: ยังไม่ให้ AI แนะนำงานจาก SOP (0 ตัว Active) — COO ปรับ SOP Event & Roadshow / Influencer & KOL ในแชทแยก · S-1 `gem-edge` รอ B-3
-- **Web Push ชุดแรก (D-060 / D-061):** โค้ดครบ 3 ส่วน + test ผ่าน (2026-12-09) — Task Hub `notifyFeed`/`dueDigest` (ต้อง re-paste) · Worker `gem-edge` + D1 + deploy ผ่าน GitHub Actions (D-059) · Hub ติดตั้งบนมือถือได้ + ปุ่ม 🔔 ตั้งค่า · **เปิดใช้หลัง:** merge → deploy รอบแรก → ลงทะเบียน hash กุญแจ edge-notify ใน Task Hub → ใส่ที่อยู่ Worker ใน `hub-push.js` (PR สั้นตามมา)
+- **Web Push ชุดแรก (D-060 / D-061): ใช้งานจริงแล้ว 2026-12-09** (PR #128–#129) — Task Hub re-paste + `setupEdgeNotify` แล้ว · ตัวส่งดึงข้อมูลทุก 2 นาทีปกติ · iPhone รับ "ส่งทดสอบ" ได้ (Mac/Chrome ส่งถึงแล้วแต่ macOS ไม่แสดง — ตั้งค่าเครื่อง) · ถัดไป: ดูการใช้จริง 1–2 สัปดาห์ แล้วชวนทีมเปิดบนมือถือ
+- **2026-12-10:** Gemini ย้ายไปโปรเจกต์ GEM AI (ผูกบิล, เติมเงินล่วงหน้า, key ผูก service account) — Meeting Agent ใช้ key ใหม่แล้ว + เปลี่ยนรุ่นเป็น `gemini-3.5-flash-lite` (2.5 ปิดสำหรับโปรเจกต์ใหม่; เปลี่ยนรุ่นได้ที่ Script Property `GEMINI_MODEL`) · D-062 ช่องผู้รับผิดชอบในหน้า AI อ่าน + ส่งชุดละ 15 (รอ merge + re-paste Meeting Agent) · สคริปต์ครั้งเดียว `GEM_Task_Hub_API/oneoff/MoveMeetingTasks.js` ย้ายงานที่ลงผิดคน
 - **ติดอะไร:** COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4 อย่างเป็นทางการ) + เช็ก PM Task Status Board · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
 - **Apps Script re-paste:** Capacity Board — **re-paste แล้ว 2026-12-07 (S-0 ✅ ทดสอบผ่าน)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
 
@@ -56,7 +57,7 @@
 | B-2 | ✅ ปิดแล้ว 2026-12-07 — Capacity Board ต้อง login Task Hub | — | — |
 | B-3 | Cloudflare account บริษัท ✅ · 2FA ✅ (2026-12-08) · token ใส่ GitHub Secrets แล้ว (D-059) · **เหลือ:** admin สำรอง | COO | deploy staging ทั้งสอง workstream |
 | B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 (ไม่ block Web Capture แล้ว) |
-| B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert — 5 โปรเจกต์ GAS ใช้ key แยกกัน; แนะนำสร้าง key ใหม่ต่อเครื่องมือใน project ที่ผูกบิลแล้ว (เริ่มที่ Meeting Agent ก่อนช่วงใช้คู่ขนาน) | COO | C-1 บน staging |
+| B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert — ✅ Meeting Agent แล้ว (โปรเจกต์ GEM AI, 2026-12-10) · เหลือ Capacity Board / Content Planner / Graphic Brief / Social Assistant: key แยกต่อเครื่องมือ + เช็กว่าไม่เรียกรุ่น 2.5 · ตั้งงบเตือน GEM AI | COO | C-1 บน staging |
 | B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management / offboarding เต็มรูปแบบ |
 | B-7 | PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า | PM / COO | POC PDF + ลายมือ |
 | B-8 | VAPID key pair ใส่ Cloudflare Secrets (Claude ให้คำสั่ง) | COO | W-4 |

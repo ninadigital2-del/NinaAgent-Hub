@@ -15,9 +15,16 @@ const MEETING_MAX_FILE_BYTES = 48 * 1024 * 1024;
 // Gemini rejects inline requests over ~20 MB total; base64 adds a third, so
 // anything bigger than this goes through the File API instead.
 const MEETING_INLINE_MAX_BYTES = 10 * 1024 * 1024;
-const MEETING_TRANSCRIBE_MODEL = 'gemini-2.5-flash';
+// Gemini 2.5 is closed to new API projects; 3.5-flash-lite is what Google
+// points new keys to. Script Property GEMINI_MODEL overrides it without a re-paste.
+const MEETING_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const MEETING_GEMINI_RETRIES = 3;
 const MEETING_MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+function meetingGeminiModel_() {
+  const m = PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL');
+  return (m && m.trim()) || MEETING_DEFAULT_MODEL;
+}
 
 function meetingGeminiKey_() {
   const k = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
@@ -223,7 +230,7 @@ function meetingGeminiDeleteFile_(fileName, key) {
  */
 function meetingGeminiGenerate_(parts, generationConfig, key, systemInstruction, model) {
   const transient = { 408: true, 429: true, 500: true, 502: true, 503: true, 504: true };
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + (model || MEETING_TRANSCRIBE_MODEL) + ':generateContent';
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + (model || meetingGeminiModel_()) + ':generateContent';
   const payload = { contents: [{ parts: parts }], generationConfig: generationConfig || {} };
   if (systemInstruction) payload.systemInstruction = { parts: [{ text: systemInstruction }] };
 

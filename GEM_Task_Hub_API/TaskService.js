@@ -190,7 +190,8 @@ var TaskService = (function () {
     if (f.ownerId && t.ownerId !== f.ownerId) return false;
     if (f.createdById && t.createdById !== f.createdById) return false;
     if (f.status && t.status !== f.status) return false;
-    if (f.brandId && t.brandId !== f.brandId) return false;
+    if (f.brandId === 'none') { if (t.brandId) return false; }      // ภายใน = no brand
+    else if (f.brandId && t.brandId !== f.brandId) return false;
     if (f.companyId && t.companyId !== f.companyId) return false;
     if (f.priority && t.priority !== f.priority) return false;
     if (f.taskType && t.taskType !== f.taskType) return false;
