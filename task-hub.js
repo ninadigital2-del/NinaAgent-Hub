@@ -755,6 +755,42 @@
     body.appendChild(el('h2', { text: t.subject }));
     body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status })].concat(flagChips(t.flags))));
     if (t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(el('div', { class: 'banner', text: 'งานนี้ถูกแก้ใน Notion โดย ' + (t.editedBy || 'ไม่ทราบ') + ' — ตรวจแล้วกด "ยืนยันการตรวจ" ด้านล่าง' }));
+    var closed = t.status === 'Done' || t.status === 'Cancelled';
+    var v = t.version, id = t.taskId;
+    // Big status bar right under the title: one tap opens just that form (mock: drawer redesign).
+    if (t.can.acknowledge) body.appendChild(el('button', { class: 'btn btn-primary sbtn sbtn-ack', type: 'button', text: '👍 รับทราบงานนี้', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังบันทึก...'); write('acknowledgeTask', { taskId: id }, 'รับทราบ ' + id).then(function (r) { done(); afterWrite(r); }); } }));
+    var panels = [];
+    if (t.can.write && !closed) panels = [
+      ['prog', '▶', 'อัปเดตงาน', formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
+        'บันทึกความคืบหน้า', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; if (t.status !== 'In Progress') data.status = 'In Progress'; return ['updateProgress', data]; })],
+      ['wait', '⏳', 'รอติดตาม', formGroup('รอติดตาม (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม', t.followUpDate], ['note', 'input', 'note (ไม่บังคับ)']],
+        'บันทึกเป็นรอติดตาม', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, note: d.note || undefined, expectedVersion: v }]; })],
+      ['done', '✅', 'เสร็จแล้ว', formGroup('ปิดงาน', [['completionNote', 'textarea', 'ผลลัพธ์ของงาน (บังคับ)']],
+        'ปิดงาน (Done)', function (d) { return ['completeTask', { taskId: id, completionNote: d.completionNote, expectedVersion: v }]; })],
+      ['more', '⋯', '', formGroup('ยกเลิกงาน', [['reason', 'textarea', 'เหตุผลที่ยกเลิก (บังคับ)']],
+        'ยกเลิกงาน', function (d) { return ['cancelTask', { taskId: id, reason: d.reason, expectedVersion: v }]; }, true)]
+    ];
+    else if (t.can.write && closed) panels = [['reopen', '↺', 'เปิดงานใหม่', formGroup('เปิดงานใหม่', [['reason', 'textarea', 'เหตุผลที่เปิดใหม่']],
+      'เปิดงานใหม่', function (d) { return ['reopenTask', { taskId: id, reason: d.reason, expectedVersion: v }]; })]];
+    panels.forEach(function (p) {
+      if (p[0] === 'prog' && t.status !== 'In Progress') p[3].insertBefore(el('p', { class: 'hint', text: 'บันทึกแล้ว สถานะจะเปลี่ยนเป็น In Progress (กำลังทำ)' }), p[3].lastChild);
+      if (p[0] === 'wait') { var di = p[3].querySelector('input[type=date]'); if (di) di.parentNode.parentNode.insertBefore(quickDates(di), di.parentNode.nextSibling); }
+    });
+    if (panels.length) {
+      var bar = el('div', { class: 'sbar' + (closed ? ' closed' : '') }), slot = el('div', { class: 'spanel' });
+      panels.forEach(function (p) {
+        p[3].hidden = true;
+        var b = el('button', { class: 'btn sbtn sbtn-' + p[0], type: 'button', title: p[0] === 'more' ? 'ตัวเลือกอื่น (ยกเลิกงาน)' : p[2], 'aria-expanded': 'false' },
+          [el('span', { class: 'ic', text: p[1] })].concat(p[2] ? [el('span', { text: p[2] })] : []));
+        b.addEventListener('click', function () {
+          var open = p[3].hidden;
+          panels.forEach(function (q) { q[3].hidden = true; q[4].classList.remove('on'); q[4].setAttribute('aria-expanded', 'false'); });
+          if (open) { p[3].hidden = false; b.classList.add('on'); b.setAttribute('aria-expanded', 'true'); var f = p[3].querySelector('textarea,input'); if (f) f.focus(); }
+        });
+        p.push(b); bar.appendChild(b); slot.appendChild(p[3]);
+      });
+      body.appendChild(el('div', { class: 'sbar-wrap' }, [bar, slot]));
+    }
     var kv = el('dl', { class: 'kv' });
     var brandDd = el('dd', { text: t.brandId ? (brandName(t.brandId) || '…') : '—' });
     if (t.brandId && !brandName(t.brandId)) loadBrands().then(function () { brandDd.textContent = brandName(t.brandId) || '—'; }, function () { brandDd.textContent = '—'; });
@@ -776,27 +812,16 @@
     body.appendChild(kv);
     if (t.url) body.appendChild(el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', text: 'เปิดใน Notion (อ่านอย่างเดียว)' }));
 
-    var closed = t.status === 'Done' || t.status === 'Cancelled';
-    var v = t.version, id = t.taskId;
-    if (t.can.acknowledge) body.appendChild(group('รับทราบงาน', [el('button', { class: 'btn btn-primary', text: 'รับทราบ', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังบันทึก...'); write('acknowledgeTask', { taskId: id }, 'รับทราบ ' + id).then(function (r) { done(); afterWrite(r); }); } })]));
     if (t.can.write && !closed) {
-      body.appendChild(formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
-        'บันทึก', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; return ['updateProgress', data]; }));
-      body.appendChild(formGroup('รอสิ่งอื่น (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม', t.followUpDate], ['note', 'input', 'note (ไม่บังคับ)']],
-        'ตั้งเป็น Waiting', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, note: d.note || undefined, expectedVersion: v }]; }));
-      body.appendChild(assignGroup(t));
-      body.appendChild(brandGroup(t));
-      body.appendChild(formGroup('เปลี่ยนวัน', [['dueDate', 'date', 'Due Date', t.dueDate && t.dueDate.slice(0, 10)], ['reason', 'input', 'เหตุผล (ไม่บังคับ)']],
+      var more = el('details', { class: 'more-edit' }, [el('summary', { text: 'แก้ไขอื่น ๆ — มอบหมาย · แบรนด์ · วันที่ · รายละเอียด' })]);
+      more.appendChild(assignGroup(t));
+      more.appendChild(brandGroup(t));
+      more.appendChild(formGroup('เปลี่ยนวัน', [['dueDate', 'date', 'Due Date', t.dueDate && t.dueDate.slice(0, 10)], ['reason', 'input', 'เหตุผล (ไม่บังคับ)']],
         'เปลี่ยน Due Date', function (d) { return ['changeDueDate', { taskId: id, date: d.dueDate || null, reason: d.reason || undefined, expectedVersion: v }]; }));
-      body.appendChild(formGroup('แก้รายละเอียด', [['subject', 'input', 'หัวข้อ', t.subject], ['nextAction', 'input', 'Next Action', t.nextAction], ['context', 'textarea', 'รายละเอียด', t.context]],
+      more.appendChild(formGroup('แก้รายละเอียด', [['subject', 'input', 'หัวข้อ', t.subject], ['nextAction', 'input', 'Next Action', t.nextAction], ['context', 'textarea', 'รายละเอียด', t.context]],
         'บันทึกการแก้', function (d) { return ['updateTask', { taskId: id, subject: d.subject, nextAction: d.nextAction, context: d.context, expectedVersion: v }]; }));
-      body.appendChild(formGroup('ปิดงาน', [['completionNote', 'textarea', 'ผลลัพธ์ของงาน (บังคับ)']],
-        'ปิดงาน (Done)', function (d) { return ['completeTask', { taskId: id, completionNote: d.completionNote, expectedVersion: v }]; }));
-      body.appendChild(formGroup('ยกเลิกงาน', [['reason', 'textarea', 'เหตุผลที่ยกเลิก (บังคับ)']],
-        'ยกเลิกงาน', function (d) { return ['cancelTask', { taskId: id, reason: d.reason, expectedVersion: v }]; }, true));
+      body.appendChild(more);
     }
-    if (t.can.write && closed) body.appendChild(formGroup('เปิดงานใหม่', [['reason', 'textarea', 'เหตุผลที่เปิดใหม่']],
-      'เปิดงานใหม่', function (d) { return ['reopenTask', { taskId: id, reason: d.reason, expectedVersion: v }]; }));
     if (t.can.write && t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(formGroup('ยืนยันการตรวจการแก้ใน Notion', [['note', 'input', 'ตรวจแล้ว เห็นว่า…']],
       'ยืนยันการตรวจ', function (d) { return ['updateTask', { taskId: id, markReviewed: true, note: d.note, expectedVersion: v }]; }));
 
@@ -804,6 +829,21 @@
     (t.progressNotes || []).slice().reverse().forEach(function (n) { notes.appendChild(el('p', { text: n })); });
     if (!(t.progressNotes || []).length) notes.appendChild(el('p', { text: 'ยังไม่มี' }));
     body.appendChild(notes);
+  }
+
+  // One-tap follow-up dates (Bangkok calendar): พรุ่งนี้ / อีก 3 วัน / สัปดาห์หน้า (next Monday).
+  function quickDates(input) {
+    var today = bkkDay(new Date().toISOString());
+    function plus(n) { var d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+    var dow = new Date(today + 'T00:00:00Z').getUTCDay();
+    var chips = [['พรุ่งนี้', plus(1)], ['อีก 3 วัน', plus(3)], ['สัปดาห์หน้า', plus(((8 - dow) % 7) || 7)]].map(function (c) {
+      var b = el('button', { class: 'chip', type: 'button', text: c[0], title: thaiDate(c[1], true) });
+      b.addEventListener('click', function () { input.value = c[1]; input.dispatchEvent(new Event('input', { bubbles: true })); sync(); });
+      return b;
+    });
+    function sync() { chips.forEach(function (b, i) { b.classList.toggle('on', input.value === [plus(1), plus(3), plus(((8 - dow) % 7) || 7)][i]); }); }
+    input.addEventListener('change', sync); sync();
+    return el('div', { class: 'quick-dates' }, chips);
   }
 
   function group(title, kids) { return el('div', { class: 'action-group' }, [el('h4', { text: title })].concat(kids)); }
