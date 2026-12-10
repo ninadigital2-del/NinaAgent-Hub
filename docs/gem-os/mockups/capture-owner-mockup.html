@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capture Owner Picker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="../../../task-hub.css">
+<style>
+.mk-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: #0f172a; color: #fff; display: flex; gap: 6px; align-items: center; padding: 6px 12px; font-size: 13px; flex-wrap: wrap; }
+.mk-bar button { font: inherit; font-size: 12px; background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.mk-bar button.on { background: #6366f1; }
+body { padding-top: 40px; }
+.modal { position: static; background: none; padding: 12px; }
+.new-mark { outline: 2px dashed #f59e0b; outline-offset: 2px; border-radius: 8px; }
+/* NEW: owner picker */
+.ai .owner-all { display: inline-flex; align-items: center; gap: 6px; }
+.ai .owner-all select.sel { width: 150px; font-weight: 500; }
+.ai .owner-all small { font-size: 11px; color: var(--muted); }
+.ai .hint .own { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.ai .hint .own select { height: 28px; min-height: 0; font-size: 12px; padding: 0 28px 0 10px; border-radius: 999px; border: 1px solid var(--line); background-color: #fff; width: auto; background-position: right 9px center; background-size: 12px; }
+.ai .hint .own.guess select { border-color: #fde68a; background-color: var(--amber-bg); color: var(--amber); }
+.ai .hint .own.other select { border-color: #c7d2fe; background-color: #eef2ff; color: var(--primary); }
+.ai .hint .gtag { font-size: 11px; color: var(--amber); }
+.ai .hint .pd-own { color: var(--muted); }
+.ai .whosum { font-size: 12px; color: var(--text-2); }
+.ai .whosum b { color: var(--text); font-weight: 500; }
+.ai .res .ow { color: var(--primary); }
+</style>
+</head>
+<body>
+<div class="mk-bar">MOCKUP — เลือกผู้รับผิดชอบในหน้า "ให้ AI อ่าน" ·
+  <button data-s="r" class="on">ตรวจ</button><button data-s="d">เสร็จ</button>
+  <span style="opacity:.7">กรอบส้มประ = ของใหม่ · ข้อมูลสมมติ</span>
+</div>
+
+<div class="modal">
+<div class="modal-card cap wide" id="cap">
+  <div class="cap-head"><h2>บันทึกงานใหม่</h2><button class="x">ปิด</button></div>
+  <div class="seg2"><button>พิมพ์เอง</button><button class="on">ให้ AI อ่าน</button></div>
+
+  <div class="ai" data-v="r">
+    <div class="sumline">AI พบ <b>6 งาน</b> <span class="tag t-fu">งานติดตาม 5 → Task Hub</span><span class="tag t-pd">งานผลิต 1 → Capacity Board</span></div>
+    <div class="ai-cards">
+
+      <!-- card 1: no project, brand picked -->
+      <div class="pcard">
+        <div class="chead"><div class="pline">
+          <span class="plabel">Project</span><select class="sel psel"><option>ไม่ผูก Project (งานติดตามภายใน)</option></select>
+          <span class="plabel">แบรนด์</span><select class="sel"><option>Lumi</option></select>
+          <span class="owner-all new-mark"><span class="plabel">ผู้รับผิดชอบ</span><select class="sel"><option>ยู้</option><option>ชัย</option><option>อ้อ</option><option>นุ่น</option></select>
+            <small>ใช้กับทุกแถว · เปลี่ยนรายแถวได้</small></span>
+          <div class="aiheard plain">งานในการ์ดนี้เข้า Task Hub เป็นงานติดตาม ไม่ผูก Project · งานผลิตต้องอยู่ในการ์ดที่มี Project</div>
+        </div><button class="del">ลบ Project</button></div>
+
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="Design AW ดินสอ">
+            <div class="hint"><span class="own new-mark">👤 <select><option>ยู้</option><option>ชัย</option><option>อ้อ</option></select></span><label class="cv"><input type="checkbox"> ให้ลูกค้าเห็น</label></div></div>
+          <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" type="date" value="2026-12-25"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="ส่ง Brief คลิปรีวิวให้ทีมวิดีโอ">
+            <div class="hint"><span class="own guess new-mark">👤 <select><option>อ้อ</option><option>ยู้</option><option>ชัย</option></select></span><span class="gtag">AI เดาจาก “พี่อ้อ” ในโน้ต — ตรวจก่อนสร้าง</span><label class="cv"><input type="checkbox"> ให้ลูกค้าเห็น</label></div></div>
+          <div class="tctl"><select class="sel"><option>Video</option></select><input class="sel" type="date" value="2026-12-20"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="ขอราคาโฆษณา TikTok">
+            <div class="hint"><span class="own new-mark">👤 <select><option>ยู้</option></select></span><span class="gtag" style="color:var(--muted)">โน้ตพูดถึง “P'Ploy” — ไม่พบในทีม ใช้ผู้รับผิดชอบของการ์ด</span></div></div>
+          <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" type="date" value="2026-12-18"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="อนุมัติงบแคมเปญ ม.ค.">
+            <div class="hint"><span class="own other new-mark">👤 <select><option>ชัย</option><option>ยู้</option></select></span><span class="gtag" style="color:var(--primary)">เปลี่ยนเองแล้ว — ไม่ตามค่าของการ์ด</span></div></div>
+          <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" type="date" value="2026-12-15"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+        <div class="cfoot"><button class="add">+ เพิ่มงาน</button></div>
+      </div>
+
+      <!-- card 2: project -->
+      <div class="pcard">
+        <div class="chead"><div class="pline">
+          <span class="plabel">Project</span><select class="sel psel"><option>Lumi — Dec Campaign</option></select>
+          <span class="tag t-ok">AI จับคู่ตรง</span><span class="chip">แบรนด์ Lumi</span><span class="chip">PM ยู้</span>
+          <span class="owner-all new-mark"><span class="plabel">ผู้รับผิดชอบ</span><select class="sel"><option>ยู้</option></select><small>ค่าเริ่มต้น = PM ของ Project</small></span>
+        </div><button class="del">ลบ Project</button></div>
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="ตามไฟล์โลโก้ใหม่จากลูกค้า">
+            <div class="hint"><span class="own new-mark">👤 <select><option>ยู้</option></select></span><label class="cv"><input type="checkbox"> ให้ลูกค้าเห็น</label></div></div>
+          <div class="tctl"><select class="sel"><option>General</option></select><input class="sel" type="date" value="2026-12-12"><div class="seg"><button class="fu on">งานติดตาม</button><button class="pd">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+        <div class="trow"><input type="checkbox" checked>
+          <div class="tmain"><input class="tname" value="ภาพ KV แคมเปญ">
+            <div class="hint"><span class="pd-own new-mark">👤 งานผลิต — คนจ่ายงานเลือกกราฟิกใน Capacity Board (รอ assign)</span></div></div>
+          <div class="tctl"><select class="sel"><option>Graphic / Artwork</option></select><input class="sel" type="date" value="2026-12-22"><div class="seg"><button class="fu">งานติดตาม</button><button class="pd on">งานผลิต</button></div><button class="del">ลบ</button></div>
+        </div>
+        <div class="cfoot"><button class="add">+ เพิ่มงาน</button></div>
+      </div>
+    </div>
+    <div class="foot stick"><button class="lk">← แก้ข้อมูลที่ใส่</button>
+      <div class="go-wrap"><span class="sum">เลือก <b>6 งาน</b> · งานติดตาม 5 → Task Hub · งานผลิต 1 → Capacity Board<br>
+        <span class="whosum new-mark">ผู้รับผิดชอบ: <b>ยู้ 3</b> · <b>อ้อ 1</b> · <b>ชัย 1</b> — คนอื่นที่ไม่ใช่คุณจะได้แจ้งเตือน “งานใหม่จากชัย”</span></span>
+        <button class="btn btn-primary go">สร้างงาน 6 รายการ</button></div></div>
+  </div>
+
+  <div class="ai" data-v="d" hidden>
+    <div class="done"><div class="ok">✓</div><h3>สร้างแล้ว 6 รายการ</h3><span class="muted">งานติดตาม 5 → Task Hub · งานผลิต 1 → Capacity Board (รอ assign)</span></div>
+    <div class="res">
+      <div><span class="tag t-fu">Task Hub</span><span>Design AW ดินสอ <span class="ow new-mark">→ ยู้</span></span></div>
+      <div><span class="tag t-fu">Task Hub</span><span>ส่ง Brief คลิปรีวิวให้ทีมวิดีโอ <span class="ow">→ อ้อ</span></span></div>
+      <div><span class="tag t-fu">Task Hub</span><span>ขอราคาโฆษณา TikTok <span class="ow">→ ยู้</span></span></div>
+      <div><span class="tag t-fu">Task Hub</span><span>อนุมัติงบแคมเปญ ม.ค. <span class="ow">→ ชัย</span></span></div>
+      <div><span class="tag t-fu">Task Hub</span><span>ตามไฟล์โลโก้ใหม่จากลูกค้า <span class="ow">→ ยู้</span> <span class="muted">· Lumi — Dec Campaign</span></span></div>
+      <div><span class="tag t-pd">งานผลิต</span><span>ภาพ KV แคมเปญ <span class="muted">→ Lumi — Dec Campaign · รอ assign</span></span></div>
+    </div>
+    <div class="foot"><span></span><div class="go-wrap"><button class="btn">ใส่งานต่อ</button><button class="btn btn-primary go">เสร็จ</button></div></div>
+  </div>
+</div>
+</div>
+<script>
+(function () {
+  var b = document.querySelectorAll('.mk-bar button');
+  b.forEach(function (x) { x.onclick = function () {
+    b.forEach(function (y) { y.classList.toggle('on', y === x); });
+    document.querySelectorAll('[data-v]').forEach(function (v) { v.hidden = v.getAttribute('data-v') !== x.dataset.s; });
+  }; });
+})();
+</script>
+</body>
+</html>
