@@ -415,6 +415,31 @@ async function newPage(browser, env, memberId, opts) {
   });
 
   console.log('E2E — brand & client visible');
+  await test('list: brand tag in front of each name (ภายใน when none) and a brand filter', async () => {
+    const env = setup(); addBrands(env);
+    const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'ส่งราคาโฆษณา Q1', ownerId: IDS.coo, nextAction: 'ส่ง', brandId: AIS });
+    coo('createTask', { subject: 'ตามรูปเมนูใหม่', ownerId: IDS.coo, nextAction: 'ตาม', brandId: BK });
+    coo('createTask', { subject: 'จองห้องประชุมทีม', ownerId: IDS.coo, nextAction: 'จอง' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('#taskList .task').length === 3);
+    const tags = async () => page.$$eval('#taskList .task', rows => rows.map(r => r.querySelector('.btag').textContent + '|' + r.querySelector('.subj').textContent));
+    assert.deepStrictEqual((await tags()).sort(), ['AIS|AISส่งราคาโฆษณา Q1', 'BURGER KING|BURGER KINGตามรูปเมนูใหม่', 'ภายใน|ภายในจองห้องประชุมทีม'].sort());
+    const opts = await page.$$eval('#fBrand option', o => o.map(x => x.textContent));
+    assert.deepStrictEqual(opts, ['ทุกแบรนด์', 'ภายใน (ไม่มีแบรนด์)', 'AIS', 'BURGER KING']);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-list.png') });
+    await page.selectOption('#fBrand', BK);
+    await page.waitForFunction(() => document.querySelectorAll('#taskList .task').length === 1);
+    assert.match(await page.textContent('#taskList'), /ตามรูปเมนูใหม่/);
+    await page.selectOption('#fBrand', 'none');
+    await page.waitForFunction(() => /จองห้องประชุมทีม/.test(document.getElementById('taskList').textContent) && document.querySelectorAll('#taskList .task').length === 1);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-filter-none.png') });
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
   await test('brand sits right under the subject; ให้ลูกค้าเห็น (dark) works only after a brand is picked', async () => {
     const env = setup(); addBrands(env);
     const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
@@ -454,13 +479,13 @@ async function newPage(browser, env, memberId, opts) {
     const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
     await page.goto(url + '&task=' + t.taskId);
     await page.waitForSelector('.drawer-body h2');
-    await page.waitForFunction(() => /BURGER KING/.test(document.querySelector('.kv').textContent));
+    await page.waitForFunction(() => /BURGER KING/.test((document.querySelector('.kv') || {}).textContent || ''));
     const grp = page.locator('.action-group', { hasText: 'การแสดงให้ลูกค้า' });
     await grp.locator('select:not([disabled])').waitFor();
     await grp.locator('input[type=checkbox]').check();
     if (SHOTS) await grp.screenshot({ path: path.join(SHOTS, 'drawer-brand.png') });
     await grp.locator('button').click();
-    await page.waitForFunction(() => /ลูกค้าเห็นใช่/.test(document.querySelector('.kv').textContent));
+    await page.waitForFunction(() => /ลูกค้าเห็นใช่/.test((document.querySelector('.kv') || {}).textContent || ''));
     assert.strictEqual(hubPages(env)[0].properties['Client Visible'].checkbox, true);
     assert.ok(!/task=/.test(page.url()), 'deep link is removed from the address after use');
     assert.deepStrictEqual(errors, []);

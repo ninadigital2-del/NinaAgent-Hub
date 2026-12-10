@@ -399,7 +399,7 @@
   function goList(o) {
     state.view = o.view || 'all'; state.card = o.card || null;
     state.xf = o.xf || null; state.xfLabel = o.label || '';
-    $('searchInput').value = ''; $('fStatus').value = ''; $('fPriority').value = '';
+    $('searchInput').value = ''; $('fStatus').value = ''; $('fPriority').value = ''; if ($('fBrand')) $('fBrand').value = '';
     $('fOwner').value = o.ownerId || '';
     renderTabs(); loadBoardHighlight(); loadList();
     window.scrollTo(0, 0);
@@ -639,6 +639,7 @@
     if ($('fStatus').value) f.status = $('fStatus').value;
     if ($('fPriority').value) f.priority = $('fPriority').value;
     if ($('fOwner').value) f.ownerId = $('fOwner').value;
+    if ($('fBrand') && $('fBrand').value) f.brandId = $('fBrand').value;
     if (state.xf) Object.keys(state.xf).forEach(function (k) { f[k] = state.xf[k]; });
     return f;
   }
@@ -655,7 +656,9 @@
     $('listInfo').appendChild(document.createTextNode(' กำลังโหลด...'));
     list.classList.add('is-loading');
     var p = q.length >= 2 ? api('searchTasks', { q: q }) : api('listTasks', { view: state.view, card: state.card, filters: filters(), pageSize: 100 });
-    return p.then(function (r) {
+    // Brand names for the tags; the list still shows if the brand list fails.
+    var names = loadBrands().then(fillBrandFilter, function () {});
+    return Promise.all([p, names]).then(function (all) { var r = all[0];
       list.classList.remove('is-loading');
       if (!r.ok) { $('listInfo').textContent = 'โหลดรายการไม่สำเร็จ: ' + r.error.message; return; }
       var tasks = r.data.tasks;
@@ -699,9 +702,14 @@
       madeText ? el('span', { class: 'made', title: t.createdAt ? 'สร้างเมื่อ ' + thaiDate(made, true) + ' ' + bkkTime(t.createdAt) : '', text: madeText }) : null]);
   }
 
+  // Brand in front of the name; no brand = internal GEM work (COO 2026-12-10).
+  function brandTag(id) {
+    return el('span', { class: 'btag' + (id ? '' : ' none'), text: id ? (brandName(id) || 'แบรนด์') : 'ภายใน' });
+  }
+
   function taskRow(t) {
     return el('button', { class: 'task', type: 'button', onclick: function () { openTask(t.taskId); } }, [
-      el('span', { class: 'subj', text: t.subject }),
+      el('span', { class: 'subj' }, [brandTag(t.brandId), document.createTextNode(t.subject)]),
       rowDates(t),
       el('span', { class: 'meta' }, [el('span', { class: 'task-id', text: t.taskId }), el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
         el('span', { text: t.ownerName ? '👤 ' + t.ownerName : 'ยังไม่มีเจ้าของ' })].concat(flagChips(t.flags)))
@@ -959,6 +967,11 @@
     }
     return state.brandsP;
   }
+  function fillBrandFilter(items) {
+    var sel = $('fBrand');
+    if (!sel || sel.options.length > 2) return;
+    items.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'th'); }).forEach(function (b) { sel.appendChild(opt(b.id, b.name)); });
+  }
   function loadProjects() {
     state.lookups = state.lookups || {};
     if (state.lookups.projects) return Promise.resolve(state.lookups.projects);
@@ -1088,7 +1101,7 @@
     $('cards').addEventListener('scroll', cardFade, { passive: true });
     window.addEventListener('resize', cardFade);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
-    ['fStatus', 'fPriority', 'fOwner'].forEach(function (id) { $(id).addEventListener('change', loadList); });
+    ['fStatus', 'fPriority', 'fOwner', 'fBrand'].forEach(function (id) { if ($(id)) $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeCapture(); requestCloseDrawer(); } });
     if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.body);
