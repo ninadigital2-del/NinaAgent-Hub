@@ -2258,10 +2258,18 @@ function renderFollowUpPanel(){
 }
 function toggleFollowUpPanel(){ fuPanelOpen = !fuPanelOpen; renderFollowUpPanel(); }
 
-// Opens GEM Task Hub in a new tab (the login is shared, so no second login).
-// This page refreshes its tasks when you come back to it.
+// Opens GEM Task Hub (same login, no second sign-in) inside a modal on this
+// page instead of a new tab -- the iframe shows the exact same page, so a
+// deep-linked task opens its drawer exactly like clicking it from inside
+// Task Hub itself. Closing the modal refreshes this page's own task list.
 function openTaskHub(query){
-  window.open('task-hub.html' + (query ? '?' + query : ''), '_blank', 'noopener');
+  document.getElementById('taskhub-modal-iframe').src = 'task-hub.html' + (query ? '?' + query : '');
+  document.getElementById('taskhub-modal').classList.remove('hidden');
+}
+function closeTaskHubModal(){
+  document.getElementById('taskhub-modal').classList.add('hidden');
+  document.getElementById('taskhub-modal-iframe').src = 'about:blank';
+  loadFollowUps().then(renderFollowUpPanel);
 }
 function openTaskHubNew(){
   if (clientMode) return;
@@ -2438,5 +2446,14 @@ initApp();
   setTimeout(reportHeight, 1200);
 })();
 </script>
+<div id="taskhub-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-2 sm:p-6">
+  <div class="bg-white w-full h-full sm:rounded-2xl sm:w-[min(1100px,96vw)] sm:h-[92vh] shadow-2xl flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50 sm:rounded-t-2xl">
+      <span class="text-sm font-semibold text-slate-600"><i class="fa-solid fa-list-check text-indigo-600"></i> GEM Task Hub</span>
+      <button onclick="closeTaskHubModal()" class="text-slate-400 hover:text-slate-700 text-lg px-2"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <iframe id="taskhub-modal-iframe" class="flex-1 w-full border-0" src="about:blank"></iframe>
+  </div>
+</div>
 </body>
 </html>
