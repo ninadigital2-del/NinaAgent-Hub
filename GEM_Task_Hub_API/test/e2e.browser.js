@@ -125,6 +125,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.click('.tab:has-text("งานของฉัน")');
     await page.waitForSelector('.task');
     await page.click('.task');
+    await page.click('.sbtn-done');
     await page.click('button:has-text("ปิดงาน (Done)")');
     await page.waitForSelector('#toast.err:not([hidden])');
     assert.match(await page.textContent('#toast'), /ผลลัพธ์/);
@@ -480,6 +481,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.goto(url + '&task=' + t.taskId);
     await page.waitForSelector('.drawer-body h2');
     await page.waitForFunction(() => /BURGER KING/.test((document.querySelector('.kv') || {}).textContent || ''));
+    await page.click('.more-edit > summary');
     const grp = page.locator('.action-group', { hasText: 'การแสดงให้ลูกค้า' });
     await grp.locator('select:not([disabled])').waitFor();
     await grp.locator('input[type=checkbox]').check();
@@ -500,6 +502,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.waitForSelector('.drawer-body h2');
     await page.mouse.click(10, 300);                      // the dark area outside the drawer
     assert.ok(await page.isVisible('#drawer'), 'outside click keeps the drawer open');
+    await page.click('.sbtn-prog');
     const field = page.locator('.drawer-body textarea, .drawer-body input[type=text]').first();
     await field.fill('พิมพ์ค้างไว้');
     let asked = 0;
@@ -515,6 +518,7 @@ async function newPage(browser, env, memberId, opts) {
     // No edits → closes at once, no question.
     await page.goto(url + '&task=' + t.taskId);
     await page.waitForSelector('.drawer-body h2');
+    await page.click('.sbtn-prog');
     await page.locator('.drawer-body textarea, .drawer-body input[type=text]').first().click();
     await page.click('#drawerClose');
     assert.strictEqual(asked, 2, 'no question without edits');
@@ -549,6 +553,52 @@ async function newPage(browser, env, memberId, opts) {
   });
 
   console.log('E2E — mobile');
+  await test('drawer status bar: one form at a time; update sets In Progress; รอติดตาม with one-tap dates; ack on top', async () => {
+    const env = setup();
+    const t = env.as(IDS.coo)('createTask', { subject: 'ส่งราคา Q1', ownerId: IDS.coo, nextAction: 'โทรหา media' }).data.task;
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.sbar');
+    const labels = (await page.locator('.sbar .sbtn').allTextContents()).map(x => x.trim());
+    assert.deepStrictEqual(labels, ['▶อัปเดตงาน', '⏳รอติดตาม', '✅เสร็จแล้ว', '⋯']);
+    assert.strictEqual(await page.locator('.spanel .action-group:visible').count(), 0, 'no form open at first');
+    await page.click('.sbtn-done');
+    await page.click('.sbtn-wait');
+    assert.strictEqual(await page.locator('.spanel .action-group:visible').count(), 1, 'only one form open');
+    assert.match(await page.locator('.spanel .action-group:visible h4').textContent(), /รอติดตาม/);
+    await page.click('.sbtn-wait');
+    assert.strictEqual(await page.locator('.spanel .action-group:visible').count(), 0, 'tap again closes it');
+    // อัปเดตงาน → status In Progress
+    await page.click('.sbtn-prog');
+    assert.match(await page.textContent('.spanel'), /In Progress/);
+    await page.fill('.spanel textarea', 'คุยกับ media แล้ว ได้ 2 จาก 3 ชุด');
+    await page.click('button:has-text("บันทึกความคืบหน้า")');
+    await page.waitForFunction(() => /บันทึกแล้ว/.test(document.getElementById('toast').textContent));
+    assert.strictEqual(env.as(IDS.coo)('getTask', { taskId: t.taskId }).data.task.status, 'In Progress');
+    // รอติดตาม → quick date chip fills the follow-up date
+    await page.waitForSelector('.sbtn-wait');
+    await page.click('.sbtn-wait');
+    await page.fill('.spanel .action-group:visible input[type=text] >> nth=0', 'ลูกค้าเลือกชุดงบ');
+    await page.click('.quick-dates .chip:has-text("อีก 3 วัน")');
+    const day = await page.locator('.spanel .action-group:visible input[type=date]').inputValue();
+    const today = new Date(Date.now() + 7 * 3600000); today.setUTCDate(today.getUTCDate() + 3);
+    assert.strictEqual(day, today.toISOString().slice(0, 10));
+    assert.match(await page.locator('.quick-dates .chip.on').textContent(), /อีก 3 วัน/);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'drawer-waiting.png') });
+    await page.click('button:has-text("บันทึกเป็นรอติดตาม")');
+    await page.waitForFunction(() => /Waiting/.test((document.querySelector('.drawer-body .meta') || {}).textContent || ''));
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+    // Assignee sees a full-width acknowledge button above the bar.
+    const a = env.as(IDS.coo)('createTask', { subject: 'ตรวจ artwork', ownerId: IDS.pm, nextAction: 'ดู feedback' }).data.task;
+    const pm = await newPage(browser, env, IDS.pm);
+    await pm.page.goto(url + '&task=' + a.taskId);
+    await pm.page.waitForSelector('.sbtn-ack');
+    const ackBox = await pm.page.locator('.sbtn-ack').boundingBox(), barBox = await pm.page.locator('.sbar').boundingBox();
+    assert.ok(ackBox.y < barBox.y && ackBox.height >= 48, 'ack button is big and on top');
+    await pm.ctx.close();
+  });
+
   await test('#32 mobile (iPhone) layout: capture + drawer usable, no horizontal scroll', async () => {
     const env = setup();
     const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });

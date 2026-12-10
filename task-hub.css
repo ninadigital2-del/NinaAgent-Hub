@@ -157,7 +157,7 @@ select {
 
 /* Every press visibly reacts. */
 .btn, .card, .task, .tab { transition: transform .08s ease, background-color .15s ease, border-color .15s ease, opacity .15s ease; }
-.btn:active:not(:disabled), .card:active, .task:active, .tab:active { transform: scale(.97); }
+.btn:active:not(:disabled), .card:active, .task:active, .tab:active, .quick-dates .chip:active { transform: scale(.97); }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
   border-radius: 50%; animation: th-spin .7s linear infinite; vertical-align: -2px; }
 .btn.is-busy { cursor: progress; opacity: .9; }
@@ -173,7 +173,7 @@ select {
 @keyframes th-slide { to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) {
   .spinner, .btn.is-busy::before, .netbar::after { animation-duration: 2s; }
-  .btn:active:not(:disabled), .card:active, .task:active, .tab:active { transform: none; }
+  .btn:active:not(:disabled), .card:active, .task:active, .tab:active, .quick-dates .chip:active { transform: none; }
 }
 
 /* Notification badge: red square-ish pill, white bold number. */
@@ -489,3 +489,8 @@ tr.busy .load i { background: var(--red); }
   .sbar { grid-template-columns: 1fr 1fr 1fr 48px; gap: 6px; }
   .sbtn { flex-direction: column; gap: 2px; font-size: 13px; min-height: 58px; }
 }
+.quick-dates { display: flex; gap: 6px; flex-wrap: wrap; }
+.quick-dates .chip { font: inherit; font-size: 13px; min-height: 36px; padding: 4px 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+.quick-dates .chip:hover { border-color: var(--primary); }
+.quick-dates .chip.on { background: var(--amber-bg); border-color: #fde68a; color: var(--amber); font-weight: 600; }
+.spanel .hint { font-size: 12px; color: var(--text-2); margin: 0; }

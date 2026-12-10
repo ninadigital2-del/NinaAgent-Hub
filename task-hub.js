@@ -762,9 +762,9 @@
     var panels = [];
     if (t.can.write && !closed) panels = [
       ['prog', '▶', 'อัปเดตงาน', formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
-        'บันทึกความคืบหน้า', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; return ['updateProgress', data]; })],
-      ['wait', '⏳', 'รอคนอื่น', formGroup('รอสิ่งอื่น (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม', t.followUpDate], ['note', 'input', 'note (ไม่บังคับ)']],
-        'ตั้งเป็น Waiting', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, note: d.note || undefined, expectedVersion: v }]; })],
+        'บันทึกความคืบหน้า', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; if (t.status !== 'In Progress') data.status = 'In Progress'; return ['updateProgress', data]; })],
+      ['wait', '⏳', 'รอติดตาม', formGroup('รอติดตาม (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม', t.followUpDate], ['note', 'input', 'note (ไม่บังคับ)']],
+        'บันทึกเป็นรอติดตาม', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, note: d.note || undefined, expectedVersion: v }]; })],
       ['done', '✅', 'เสร็จแล้ว', formGroup('ปิดงาน', [['completionNote', 'textarea', 'ผลลัพธ์ของงาน (บังคับ)']],
         'ปิดงาน (Done)', function (d) { return ['completeTask', { taskId: id, completionNote: d.completionNote, expectedVersion: v }]; })],
       ['more', '⋯', '', formGroup('ยกเลิกงาน', [['reason', 'textarea', 'เหตุผลที่ยกเลิก (บังคับ)']],
@@ -772,6 +772,10 @@
     ];
     else if (t.can.write && closed) panels = [['reopen', '↺', 'เปิดงานใหม่', formGroup('เปิดงานใหม่', [['reason', 'textarea', 'เหตุผลที่เปิดใหม่']],
       'เปิดงานใหม่', function (d) { return ['reopenTask', { taskId: id, reason: d.reason, expectedVersion: v }]; })]];
+    panels.forEach(function (p) {
+      if (p[0] === 'prog' && t.status !== 'In Progress') p[3].insertBefore(el('p', { class: 'hint', text: 'บันทึกแล้ว สถานะจะเปลี่ยนเป็น In Progress (กำลังทำ)' }), p[3].lastChild);
+      if (p[0] === 'wait') { var di = p[3].querySelector('input[type=date]'); if (di) di.parentNode.parentNode.insertBefore(quickDates(di), di.parentNode.nextSibling); }
+    });
     if (panels.length) {
       var bar = el('div', { class: 'sbar' + (closed ? ' closed' : '') }), slot = el('div', { class: 'spanel' });
       panels.forEach(function (p) {
@@ -825,6 +829,21 @@
     (t.progressNotes || []).slice().reverse().forEach(function (n) { notes.appendChild(el('p', { text: n })); });
     if (!(t.progressNotes || []).length) notes.appendChild(el('p', { text: 'ยังไม่มี' }));
     body.appendChild(notes);
+  }
+
+  // One-tap follow-up dates (Bangkok calendar): พรุ่งนี้ / อีก 3 วัน / สัปดาห์หน้า (next Monday).
+  function quickDates(input) {
+    var today = bkkDay(new Date().toISOString());
+    function plus(n) { var d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+    var dow = new Date(today + 'T00:00:00Z').getUTCDay();
+    var chips = [['พรุ่งนี้', plus(1)], ['อีก 3 วัน', plus(3)], ['สัปดาห์หน้า', plus(((8 - dow) % 7) || 7)]].map(function (c) {
+      var b = el('button', { class: 'chip', type: 'button', text: c[0], title: thaiDate(c[1], true) });
+      b.addEventListener('click', function () { input.value = c[1]; input.dispatchEvent(new Event('input', { bubbles: true })); sync(); });
+      return b;
+    });
+    function sync() { chips.forEach(function (b, i) { b.classList.toggle('on', input.value === [plus(1), plus(3), plus(((8 - dow) % 7) || 7)][i]); }); }
+    input.addEventListener('change', sync); sync();
+    return el('div', { class: 'quick-dates' }, chips);
   }
 
   function group(title, kids) { return el('div', { class: 'action-group' }, [el('h4', { text: title })].concat(kids)); }
