@@ -4,6 +4,12 @@
 (function () {
   'use strict';
 
+  // Content Planner opens a task in a modal with ?embed=1 -- only the
+  // drawer card should show (see task-hub.css), not the board/sidebar.
+  // Applied as early as possible (this script runs right after the HTML
+  // parses) to avoid a flash of the full board before it's hidden.
+  if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
+
   // Fill in after deploying each GAS web app (see GEM_Task_Hub_API/SETUP.md).
   var API_URLS = {
     staging: '',
@@ -746,6 +752,17 @@
     closeDrawer();
   }
   function closeDrawer() { state.drawerSnap = null; var was = !$('drawer').hidden; $('drawer').hidden = true; $('drawerShade').hidden = true; state.current = null; if (was) afterFormClosed(); }
+
+  // Called by the parent page (Content Planner's modal, embed=1 mode) before
+  // it tears the iframe down -- same unsaved-edit guard as the drawer's own
+  // close button, so closing from outside can't silently drop typed notes.
+  // Returns true if it's safe to close now (either nothing was dirty, or the
+  // user confirmed discarding it).
+  window.embedRequestClose = function () {
+    if (drawerDirty() && !confirm('มีการแก้ไขที่ยังไม่ได้บันทึก — ปิดและทิ้งการแก้ไขไหม?')) return false;
+    closeDrawer();
+    return true;
+  };
 
   function memberName(id) { var m = state.members.filter(function (x) { return x.id === id; })[0]; return m ? m.name : '—'; }
 

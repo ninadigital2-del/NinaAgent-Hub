@@ -2263,10 +2263,17 @@ function toggleFollowUpPanel(){ fuPanelOpen = !fuPanelOpen; renderFollowUpPanel(
 // deep-linked task opens its drawer exactly like clicking it from inside
 // Task Hub itself. Closing the modal refreshes this page's own task list.
 function openTaskHub(query){
-  document.getElementById('taskhub-modal-iframe').src = 'task-hub.html' + (query ? '?' + query : '');
+  document.getElementById('taskhub-modal-iframe').src = 'task-hub.html?embed=1' + (query ? '&' + query : '');
   document.getElementById('taskhub-modal').classList.remove('hidden');
 }
 function closeTaskHubModal(){
+  // The iframe's own embedRequestClose() guards against discarding an
+  // unsaved edit (same check Task Hub's own close button runs) -- if it
+  // exists and says no, leave the modal open instead of tearing it down.
+  try {
+    const win = document.getElementById('taskhub-modal-iframe').contentWindow;
+    if (win && win.embedRequestClose && !win.embedRequestClose()) return;
+  } catch (e) { /* cross-origin or not loaded yet -- fall through and close */ }
   document.getElementById('taskhub-modal').classList.add('hidden');
   document.getElementById('taskhub-modal-iframe').src = 'about:blank';
   loadFollowUps().then(renderFollowUpPanel);
@@ -2447,7 +2454,7 @@ initApp();
 })();
 </script>
 <div id="taskhub-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-2 sm:p-6">
-  <div class="bg-white w-full h-full sm:rounded-2xl sm:w-[min(1100px,96vw)] sm:h-[92vh] shadow-2xl flex flex-col overflow-hidden">
+  <div class="bg-white w-full h-full sm:rounded-2xl sm:w-[min(560px,96vw)] sm:h-[90vh] shadow-2xl flex flex-col overflow-hidden">
     <div class="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50 sm:rounded-t-2xl">
       <span class="text-sm font-semibold text-slate-600"><i class="fa-solid fa-list-check text-indigo-600"></i> GEM Task Hub</span>
       <button onclick="closeTaskHubModal()" class="text-slate-400 hover:text-slate-700 text-lg px-2"><i class="fa-solid fa-xmark"></i></button>

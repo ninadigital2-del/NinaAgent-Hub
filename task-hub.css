@@ -108,6 +108,12 @@ h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
 
 .shade { position: fixed; inset: 0; background: rgba(15, 23, 42, .25); z-index: 20; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--card); z-index: 30; box-shadow: -8px 0 24px rgba(15, 23, 42, .1); display: flex; flex-direction: column; }
+
+/* Embed mode (Content Planner's own modal already provides the chrome and
+   close button) -- only the drawer card itself shows, filling the iframe. */
+body.embed #app, body.embed .shade { display: none; }
+body.embed .drawer { position: static; width: 100%; height: 100%; box-shadow: none; }
+body.embed .drawer-head #drawerClose { display: none; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .drawer-body { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .drawer-body h2 { overflow-wrap: anywhere; }
