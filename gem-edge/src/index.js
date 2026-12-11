@@ -26,7 +26,7 @@ const RETRY_MIN = [1, 5, 30];       // minutes after attempt 1, 2, 3
 const SEND_BUDGET = 40;             // pushes per run (Workers subrequest limit is 50)
 const MAX_DEVICES = 10;
 const KEEP_MS = 30 * 86400000;
-const DIGEST_CRON = '30 1 * * 1-5';
+const DIGEST_CRON = '30 1 * * MON-FRI';  // must equal the string in wrangler.toml; names, not numbers (Cloudflare: 1 = Sunday)
 
 // ---------------------------------------------------------------- helpers
 

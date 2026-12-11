@@ -11,7 +11,7 @@ const HUB = 'https://example.github.io';
 const TH = 'https://taskhub.example/exec';
 const SESS = { a: 's'.repeat(40), b: 't'.repeat(40), nope: 'n'.repeat(40) };
 const ME = { a: { memberId: 'm-a', tools: ['taskhub'] }, b: { memberId: 'm-b', tools: ['taskhub'] }, nope: { memberId: 'm-x', tools: [] } };
-const FEED = '*/2 * * * *', DIGEST = '30 1 * * 1-5';
+const FEED = '*/2 * * * *', DIGEST = '30 1 * * MON-FRI';
 // Wed 9 Dec 2026 10:00 Bangkok
 const WORK = Date.parse('2026-12-09T03:00:00Z');
 
@@ -254,4 +254,14 @@ test('cron does nothing until the secrets are set', async () => {
   const w = await world();
   delete w.env.VAPID_PRIVATE_JWK;
   assert.deepEqual(await runCron(FEED, w.env, w.deps), { skipped: 'not configured' });
+});
+
+test('wrangler.toml cron triggers match the code and name their weekdays (Cloudflare: 1 = Sunday, so "1-5" skipped Friday)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const line = toml.split('\n').find(l => /^crons\s*=/.test(l));
+  const crons = [...line.matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(crons.sort(), [DIGEST, FEED].sort(), 'both triggers registered, spelled exactly as the code compares them');
+  const dow = DIGEST.split(' ')[4];
+  assert.match(dow, /^[A-Za-z]/, 'weekday field uses names');
 });
