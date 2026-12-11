@@ -21,7 +21,9 @@ migrations_dir = "migrations"
 
 [triggers]
 # every 2 min: new assignments + retries · 01:30 UTC Mon–Fri = 08:30 Bangkok digest
-crons = ["*/2 * * * *", "30 1 * * 1-5"]
+# Weekdays MUST be written as names: Cloudflare numbers them 1 = Sunday … 7 = Saturday,
+# so "1-5" means Sun–Thu (the Friday digest was skipped that way).
+crons = ["*/2 * * * *", "30 1 * * MON-FRI"]
 
 [observability]
 enabled = true
