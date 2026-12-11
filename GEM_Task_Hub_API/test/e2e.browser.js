@@ -42,7 +42,7 @@ async function newPage(browser, env, memberId, opts) {
   const ctx = await browser.newContext(opts.device ? devices[opts.device] : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   const state = { apiDown: false, dropNextCreateResponse: false, delayMs: 0 };
   await ctx.route('https://accounts.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
-  await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  if (!SHOTS) await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   await ctx.route('**/fake-api', async route => {
     if (state.apiDown) return route.abort('failed');
     if (state.delayMs) await new Promise(r => setTimeout(r, state.delayMs));
@@ -71,6 +71,84 @@ async function newPage(browser, env, memberId, opts) {
   const url = base + '/task-hub.html?env=staging&api=' + encodeURIComponent(base + '/fake-api');
 
   console.log('E2E — desktop');
+  await test('Task Hub keeps its actions in view, marks client-visible work and expands edit details', async () => {
+    const env = setup();
+    addBrands(env);
+    const { page, state, ctx } = await newPage(browser, env, IDS.coo);
+    try {
+      for (let i = 0; i < 18; i++) {
+        const detail = Array(10).fill('รายละเอียดงานตัวอย่าง').join('\n');
+        const res = env.call('createTask', { subject: 'งานตัวอย่าง ' + i, ownerId: IDS.coo, brandId: AIS, clientVisible: i === 0, context: detail }, { session: env.session(IDS.coo), requestId: 'layout-test-' + i });
+        assert.ok(res.ok);
+      }
+      await page.goto(url);
+      await page.click('.tab:has-text("งานของฉัน")');
+      await page.locator('.task .client-pill').waitFor();
+      assert.strictEqual(await page.locator('.task .client-pill').count(), 1);
+      await page.evaluate(() => window.scrollTo(0, 650));
+      assert.ok(await page.evaluate(() => window.scrollY > 100));
+      for (const id of ['newTaskBtn', 'refreshBtn']) {
+        assert.ok(await page.locator('#' + id).evaluate(el => el.getBoundingClientRect().top >= 0));
+      }
+      state.delayMs = 1500;
+      await page.click('#refreshBtn');
+      await page.waitForSelector('#refreshBtn:disabled');
+      assert.match(await page.locator('#refreshBtn').textContent(), /กำลังโหลด/);
+      assert.ok(await page.evaluate(() => window.scrollY > 100));
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'task-hub-sticky-preview.png') });
+      await page.waitForSelector('#refreshBtn:not(:disabled)');
+      state.delayMs = 0;
+      await page.locator('.task').filter({ has: page.locator('.client-pill') }).click();
+      await page.locator('.more-edit > summary').click();
+      const input = page.locator('.edit-context');
+      await input.fill('รายละเอียดสั้น');
+      const firstHeight = await input.evaluate(el => el.clientHeight);
+      assert.ok(firstHeight >= 110);
+      await input.fill(Array(16).fill('รายละเอียดงานตัวอย่าง').join('\n'));
+      assert.ok(await input.evaluate(el => el.clientHeight) > firstHeight);
+      if (SHOTS) {
+        await input.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(SHOTS, 'task-hub-edit-preview.png') });
+      }
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  await test('Planner embed uses the capture form, preselects brand and reports a saved task', async () => {
+    const env = setup();
+    addBrands(env);
+    const { page, state, ctx } = await newPage(browser, env, IDS.coo);
+    try {
+      const query = new URL(url).search + '&embed=1&new=1&brand=AIS';
+      await page.addInitScript(() => {
+        if (window.parent === window) window.addEventListener('message', e => {
+          if (e.origin === location.origin && e.data.type === 'ninaTaskCreated') window.createdNotice = e.data.message;
+        });
+      });
+      await page.goto(base + '/frame.html' + query);
+      const frame = page.frameLocator('#f');
+      await frame.locator('#captureForm').waitFor();
+      await frame.locator('select[name=brandId] option[value="' + AIS + '"]').waitFor({ state: 'attached' });
+      assert.strictEqual(await frame.locator('select[name=brandId]').inputValue(), AIS);
+      assert.ok(await frame.locator('.topbar').isHidden());
+      assert.ok(await frame.locator('#capMode').isHidden());
+      await frame.locator('input[name=subject]').fill('งานตัวอย่างจาก Planner');
+      await frame.locator('input[name=clientVisible]').check();
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'task-hub-planner-preview.png') });
+      page.once('dialog', dialog => dialog.dismiss());
+      assert.strictEqual(await page.frames()[1].evaluate(() => window.embedRequestClose()), false);
+      state.delayMs = 450;
+      await frame.locator('#captureSubmit').click();
+      assert.ok(await frame.locator('#captureSubmit').isDisabled());
+      await page.waitForFunction(() => /บันทึกแล้ว HUBSTG-/.test(window.createdNotice || ''));
+      assert.ok(await frame.locator('#captureModal').isHidden());
+      assert.strictEqual(hubPages(env).length, 1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await test('board loads, quick capture with subject only creates an Inbox task', async () => {
     const env = setup();
     const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
@@ -583,7 +661,7 @@ async function newPage(browser, env, memberId, opts) {
     const day = await page.locator('.spanel .action-group:visible input[type=date]').inputValue();
     const today = new Date(Date.now() + 7 * 3600000); today.setUTCDate(today.getUTCDate() + 3);
     assert.strictEqual(day, today.toISOString().slice(0, 10));
-    assert.match(await page.locator('.quick-dates .chip.on').textContent(), /อีก 3 วัน/);
+    assert.ok(await page.locator('.quick-dates .chip.on').filter({ hasText: 'อีก 3 วัน' }).isVisible());
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'drawer-waiting.png') });
     await page.click('button:has-text("บันทึกเป็นรอติดตาม")');
     await page.waitForFunction(() => /Waiting/.test((document.querySelector('.drawer-body .meta') || {}).textContent || ''));

@@ -125,6 +125,7 @@
       render();
       changed();
       reloadOpenTool();
+      window.dispatchEvent(new Event('ninaHubSignedIn'));
       if (window.hubPush) window.hubPush.afterLogin();
       toast('เข้าสู่ระบบแล้ว: ' + (r.data.me.nickname || ''));
     });
@@ -173,6 +174,7 @@
         del('session'); del('me');
         msg = r.error.message || 'กรุณาเข้าสู่ระบบอีกครั้ง';
         render(); changed();
+        window.dispatchEvent(new Event('ninaHubSessionExpired'));
       }
       // Network trouble: keep showing the stored login.
     });

@@ -2222,7 +2222,7 @@ function taskRowHtml(t){
     due ? `<span class="${overdue ? 'text-red-600 font-medium' : 'text-slate-500'}"><i class="fa-regular fa-clock"></i> ${due}</span>` : '',
     team && !sharedBrand && t.brand ? `<span class="text-slate-500">${fuEsc(t.brand)}</span>` : '',
     team && t.ownerName ? `<span class="text-slate-500"><i class="fa-regular fa-user"></i> ${fuEsc(t.ownerName)}</span>` : '',
-    team && t.clientVisible ? `<span class="font-semibold text-slate-900"><i class="fa-regular fa-eye"></i> ลูกค้าเห็น</span>` : '',
+    team && t.clientVisible ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium whitespace-nowrap"><i class="fa-regular fa-eye" aria-hidden="true"></i> ให้ลูกค้าเห็น</span>` : '',
   ].filter(Boolean).join('');
   const title = team
     ? `<a href="#" class="text-slate-900 hover:text-indigo-700 hover:underline" onclick="event.preventDefault();openTaskHub('task=' + encodeURIComponent('${fuEsc(t.taskId)}'))">${fuEsc(t.subject)}</a>`
@@ -2292,6 +2292,19 @@ function closeTaskHubModal(){
   document.getElementById('taskhub-modal-iframe').src = 'about:blank';
   loadFollowUps().then(renderFollowUpPanel);
 }
+window.addEventListener('message', e => {
+  const frame = document.getElementById('taskhub-modal-iframe');
+  if (!frame || e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
+  if (e.data.type === 'ninaTaskCaptureClose') closeTaskHubModal();
+  if (e.data.type === 'ninaTaskCreated') {
+    closeTaskHubModal();
+    const notice = document.getElementById('taskhub-modal-notice');
+    notice.textContent = String(e.data.message || 'บันทึกงานแล้ว');
+    notice.classList.remove('hidden');
+    clearTimeout(notice.dismissTimer);
+    notice.dismissTimer = setTimeout(() => { notice.classList.add('hidden'); notice.textContent = ''; }, 5000);
+  }
+});
 function openTaskHubNew(){
   if (clientMode) return;
   openTaskHub('new=1' + (sharedBrand ? '&brand=' + encodeURIComponent(sharedBrand) : ''));
@@ -2415,6 +2428,10 @@ function showTeamLoginGate(code){
     </div>`;
 }
 function teamGateLogin(btn){
+  if (window.parent === window && (navigator.standalone || window.matchMedia('(display-mode: standalone)').matches)) {
+    window.location.assign('index.html#content-planner');
+    return;
+  }
   openTaskHub('');
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> รอเข้าสู่ระบบในแท็บ Task Hub...';
 }
@@ -2471,10 +2488,11 @@ initApp();
   <div class="bg-white w-full h-full sm:rounded-2xl sm:w-[min(560px,96vw)] sm:h-[90vh] shadow-2xl flex flex-col overflow-hidden">
     <div class="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50 sm:rounded-t-2xl">
       <span class="text-sm font-semibold text-slate-600"><i class="fa-solid fa-list-check text-indigo-600"></i> GEM Task Hub</span>
-      <button onclick="closeTaskHubModal()" class="text-slate-400 hover:text-slate-700 text-lg px-2"><i class="fa-solid fa-xmark"></i></button>
+      <button type="button" onclick="closeTaskHubModal()" aria-label="ปิดหน้าต่าง Task Hub" class="min-h-11 min-w-11 text-slate-400 hover:text-slate-700 text-lg px-2 active:scale-95"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </div>
     <iframe id="taskhub-modal-iframe" class="flex-1 w-full border-0" src="about:blank"></iframe>
   </div>
 </div>
+<div id="taskhub-modal-notice" role="status" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white"></div>
 </body>
 </html>

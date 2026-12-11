@@ -10,7 +10,7 @@
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=18">
+    <link rel="stylesheet" href="style.css?v=19">
     <!-- Installable Hub (Add to Home Screen) — needed for notifications on iPhone -->
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -34,7 +34,7 @@
                 <h1>NinaAgent <span>Hub</span></h1>
             </div>
         </div>
-        <button id="menuToggle" class="btn-icon">
+        <button id="menuToggle" class="btn-icon" type="button" aria-label="เมนู NinaAgent Hub">
             <i class="fa-solid fa-bars"></i>
         </button>
     </div>
@@ -407,10 +407,10 @@
     </div>
 
     <!-- JS -->
-    <script src="app.js?v=16"></script>
+    <script src="app.js?v=17"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="hub-push.js?v=2"></script>
-    <script src="hub-auth.js?v=3"></script>
+    <script src="hub-auth.js?v=4"></script>
     <script>
         // Trigger page load log
         fetch('https://script.google.com/macros/s/AKfycby01Vt8mWPbziblEgfQb0sexWqrkEm9cIiFR810UVxCJF26SPXJDOkx11aT0Ezo4u9h/exec', {
