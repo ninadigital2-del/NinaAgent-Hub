@@ -12,10 +12,11 @@ body { font-family: 'Prompt', sans-serif; background: var(--bg); color: var(--te
 h2 { font-size: 18px; font-weight: 600; }
 h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
 
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 15; background: var(--bg); padding-block: 6px; }
 .brand { font-size: 20px; font-weight: 600; } .brand span { color: var(--primary); }
 .env-badge { font-style: normal; font-size: 11px; background: #f97316; color: #fff; border-radius: 6px; padding: 2px 6px; margin-left: 8px; vertical-align: middle; }
 .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.back-to-hub { text-decoration: none; }
 .me { color: var(--text-2); }
 
 .btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; min-height: 36px; }
@@ -84,6 +85,7 @@ h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
 .task .btag { display: inline-block; font-size: 11px; font-weight: 500; line-height: 16px; padding: 0 6px; margin-right: 6px; border-radius: 5px; background: #eef2ff; color: var(--primary); vertical-align: middle; position: relative; top: -1px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task .btag.none { background: transparent; border: 1px dashed var(--line); color: var(--muted); line-height: 14px; }
 .task .meta { color: var(--text-2); font-size: 12px; grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.client-pill { background: #d1fae5; color: #065f46; border-radius: 999px; padding: 1px 8px; font-weight: 500; white-space: nowrap; }
 .task .right { text-align: right; font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .task-id { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--text-2); }
 .status { font-size: 12px; border-radius: 6px; padding: 1px 6px; background: var(--blue-bg); color: var(--primary); }
@@ -112,6 +114,7 @@ h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
 /* Embed mode (Content Planner's own modal already provides the chrome and
    close button) -- only the drawer card itself shows, filling the iframe. */
 body.embed #app, body.embed .shade { display: none; }
+body.embed #app:has(#loginView:not([hidden])) { display: block; }
 body.embed .drawer { position: static; width: 100%; height: 100%; box-shadow: none; }
 body.embed .drawer-head #drawerClose { display: none; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -126,10 +129,14 @@ body.embed .drawer-head #drawerClose { display: none; }
 
 .modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
 .modal-card { background: var(--card); border-radius: 12px; padding: 20px; width: min(640px, 100%); display: flex; flex-direction: column; gap: 10px; }
+body.embed-create .modal { background: var(--card); padding: 0; }
+body.embed-create .modal-card { width: 100%; min-height: 100%; border-radius: 0; }
+body.embed-create #capClose { display: none; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
 .row > label { flex: 1 1 160px; }
 input, select, textarea { font: inherit; color: var(--text); padding: 8px; border: 1px solid var(--line); border-radius: 8px; background-color: #fff; min-height: 36px; width: 100%; }
 textarea { resize: vertical; }
+.drawer-body .edit-context { min-height: 8em; max-height: 21em; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .lookup { display: flex; gap: 4px; } .lookup input { flex: 1; }
 .req { color: var(--red); }

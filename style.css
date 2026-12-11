@@ -573,6 +573,7 @@ body.sidebar-collapsed .sidebar-footer {
     top: 0;
     z-index: 90;
 }
+.mobile-header #menuToggle { min-width: 44px; min-height: 44px; }
 
 .btn-icon {
     background: transparent;

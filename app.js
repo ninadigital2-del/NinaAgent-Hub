@@ -71,6 +71,7 @@ if (localStorage.getItem('sidebarCollapsed') === '1') {
 }
 
 function showDashboard(element, skipHash = false) {
+    pendingTool = null;
     if (window.event && window.event.preventDefault) window.event.preventDefault();
     if (!skipHash) {
         if (window.location.hash !== '#dashboard') history.pushState(null, null, '#dashboard');
@@ -226,14 +227,44 @@ window.addEventListener('focus', syncAdminMenu);
 
 // Tools that only work with a Task Hub login. Task Hub itself is not listed:
 // it has its own sign-in screen.
-const LOGIN_TOOL_PAGES = ['user-admin.html'];
+const LOGIN_TOOL_PAGES = ['user-admin.html', 'content-planner.html'];
+let pendingTool = null;
+
+function isHomeScreen() {
+    return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+}
+
 function needsLogin(url) {
     return isSessionTool(url) || LOGIN_TOOL_PAGES.indexOf(String(url || '').split('?')[0]) !== -1;
 }
 
-function openToolAdaptive(element, toolName, url) {
-    if (needsLogin(url) && window.hubAuth && !window.hubAuth.signedIn()) {
+function waitForToolLogin(element, toolName, url, skipHash) {
+    if ((needsLogin(url) || (isHomeScreen() && url === 'task-hub.html')) && window.hubAuth && !window.hubAuth.signedIn()) {
+        pendingTool = { element, toolName, url, skipHash };
         window.hubAuth.requireLogin('กรุณาเข้าสู่ระบบก่อนเปิด ' + toolName);
+        return true;
+    }
+    pendingTool = null;
+    return false;
+}
+
+function continueAfterLogin() {
+    if (!pendingTool || !window.hubAuth || !window.hubAuth.signedIn()) return;
+    const { element, toolName, url, skipHash } = pendingTool;
+    pendingTool = null;
+    // The credential callback is asynchronous. Keep it in the Hub rather
+    // than trying to open a tab without an active tap gesture.
+    loadToolInFrame(element, toolName, url, skipHash);
+}
+window.addEventListener('ninaHubSignedIn', continueAfterLogin);
+window.addEventListener('storage', (e) => {
+    if (e.key === 'th_session' && e.newValue) continueAfterLogin();
+});
+
+function openToolAdaptive(element, toolName, url) {
+    if (waitForToolLogin(element, toolName, url, false)) return;
+    if (isHomeScreen()) {
+        loadToolInFrame(element, toolName, url);
         return;
     }
     if (window.innerWidth <= 768) {
@@ -269,7 +300,7 @@ window.addEventListener('orientationchange', () => setTimeout(sizeIframeView, 20
 // needed at all. Tools that don't send this message are unaffected.
 window.addEventListener('message', (e) => {
     if (!e.data || e.data.ninaHubResize !== true) return;
-    if (window.innerWidth > 768) return;
+    if (window.innerWidth > 768 || isHomeScreen()) return;
     const iframeView = document.getElementById('iframe-view');
     const toolFrame = document.getElementById('tool-frame');
     if (!iframeView || !toolFrame || iframeView.style.display === 'none') return;
@@ -413,7 +444,7 @@ function handleRouting() {
                 const url = match[2];
                 const expectedHash = '#' + toolName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
                 if (hash === expectedHash || (hash === '#creative-team' && toolName === 'GEM Review Queue') || (hash === '#creative_team' && toolName === 'GEM Review Queue')) {
-                    loadToolInFrame(link, toolName, url, true);
+                    if (!waitForToolLogin(link, toolName, url, true)) loadToolInFrame(link, toolName, url, true);
                     return;
                 }
             }
@@ -425,3 +456,6 @@ function handleRouting() {
 
 window.addEventListener('DOMContentLoaded', handleRouting);
 window.addEventListener('hashchange', handleRouting);
+window.addEventListener('ninaHubSessionExpired', () => {
+    if (location.hash && location.hash !== '#dashboard') handleRouting();
+});

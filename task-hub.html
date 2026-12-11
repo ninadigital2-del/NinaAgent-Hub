@@ -8,9 +8,9 @@
   <meta name="referrer" content="no-referrer">
   <title>GEM Task Hub</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=18">
+  <link rel="stylesheet" href="task-hub.css?v=19">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=22" defer></script>
+  <script src="task-hub.js?v=23" defer></script>
   <script src="task-hub-capture.js?v=7" defer></script>
 </head>
 <body>
@@ -18,7 +18,9 @@
   <div id="app" class="app">
     <header class="topbar">
       <div class="brand">GEM <span>Task Hub</span><em id="envBadge" class="env-badge" hidden>STAGING</em></div>
+      <a id="backToHub" class="btn btn-ghost back-to-hub" href="index.html" hidden>← NinaAgent Hub</a>
       <div class="topbar-right" id="userArea" hidden>
+        <button id="refreshBtn" class="btn btn-refresh" type="button"><span class="ico" aria-hidden="true">⟳</span> รีเฟรช</button>
         <button id="newTaskBtn" class="btn btn-primary">+ New Task</button>
         <span id="meName" class="me"></span>
         <button id="logoutBtn" class="btn btn-ghost">ออกจากระบบ</button>
@@ -39,7 +41,6 @@
       <section class="board" id="boardSection">
         <div class="section-head">
           <h2>Morning Board</h2>
-          <button id="refreshBtn" class="btn btn-refresh" type="button"><span class="ico" aria-hidden="true">⟳</span> รีเฟรช</button>
           <span id="boardTime" class="board-time"></span>
         </div>
         <div id="summaryLine" class="summary-line"></div>

@@ -8,7 +8,11 @@
   // drawer card should show (see task-hub.css), not the board/sidebar.
   // Applied as early as possible (this script runs right after the HTML
   // parses) to avoid a flash of the full board before it's hidden.
-  if (new URLSearchParams(location.search).get('embed') === '1') document.body.classList.add('embed');
+  var deepLink = new URLSearchParams(location.search);
+  var embedded = window.parent !== window && deepLink.get('embed') === '1';
+  var embeddedCreate = embedded && deepLink.get('new') === '1';
+  if (embedded && (embeddedCreate || deepLink.has('task'))) document.body.classList.add('embed');
+  if (embeddedCreate) document.body.classList.add('embed-create');
 
   // Fill in after deploying each GAS web app (see GEM_Task_Hub_API/SETUP.md).
   var API_URLS = {
@@ -164,6 +168,10 @@
         if (w.some(function (x) { return x.indexOf('POSSIBLE_DUPLICATE') === 0; })) toast('บันทึกแล้ว ' + res.data.task.taskId + ' — มีงานชื่อคล้ายกันอยู่ ' + w.filter(function (x) { return x.indexOf('POSSIBLE_DUPLICATE') === 0; }).map(function (x) { return x.split(':')[1]; }).join(', '));
         else if (w.indexOf('NOTE_NOT_COUNTED_AS_PROGRESS') !== -1) toast('บันทึกแล้ว — note นี้ซ้ำหรือสั้นเกินไป จึงไม่นับเป็นความคืบหน้า');
         else toast('บันทึกแล้ว ' + (res.data.task && res.data.task.taskId || ''));
+        if (embeddedCreate && item.action === 'createTask') {
+          closeCapture();
+          notifyPlanner('ninaTaskCreated', $('toast').textContent);
+        }
       } else if (res.error.retryable) {
         toast(res.error.message, true, { label: 'ลองใหม่', fn: function () { send(item).then(afterWrite); } });
       } else {
@@ -650,14 +658,15 @@
     return f;
   }
 
-  function loadList() {
+  function loadList(keepRows) {
     // ภาพรวมทีม replaces the board, filters and list.
     var ins = state.view === INSIGHTS_TAB[0];
     ['boardSection', 'filtersBar', 'listInfo', 'taskList'].forEach(function (id) { $(id).hidden = ins; });
     $('insightsView').hidden = !ins;
     if (ins) return loadInsights(false);
     var q = $('searchInput').value.trim();
-    var list = clear($('taskList'));
+    var list = $('taskList');
+    if (keepRows !== true) clear(list);
     clear($('listInfo')).appendChild(el('span', { class: 'spinner' }));
     $('listInfo').appendChild(document.createTextNode(' กำลังโหลด...'));
     list.classList.add('is-loading');
@@ -665,6 +674,7 @@
     // Brand names for the tags; the list still shows if the brand list fails.
     var names = loadBrands().then(fillBrandFilter, function () {});
     return Promise.all([p, names]).then(function (all) { var r = all[0];
+      clear(list);
       list.classList.remove('is-loading');
       if (!r.ok) { $('listInfo').textContent = 'โหลดรายการไม่สำเร็จ: ' + r.error.message; return; }
       var tasks = r.data.tasks;
@@ -718,7 +728,8 @@
       el('span', { class: 'subj' }, [brandTag(t.brandId), document.createTextNode(t.subject)]),
       rowDates(t),
       el('span', { class: 'meta' }, [el('span', { class: 'task-id', text: t.taskId }), el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
-        el('span', { text: t.ownerName ? '👤 ' + t.ownerName : 'ยังไม่มีเจ้าของ' })].concat(flagChips(t.flags)))
+        el('span', { text: t.ownerName ? '👤 ' + t.ownerName : 'ยังไม่มีเจ้าของ' }),
+        t.clientVisible ? el('span', { class: 'client-pill', text: 'ให้ลูกค้าเห็น' }) : null].concat(flagChips(t.flags)))
     ]);
   }
 
@@ -759,6 +770,14 @@
   // Returns true if it's safe to close now (either nothing was dirty, or the
   // user confirmed discarding it).
   window.embedRequestClose = function () {
+    if (embeddedCreate && !$('captureModal').hidden) {
+      if ($('captureSubmit').disabled) {
+        toast('กำลังบันทึกงาน — รอให้เสร็จก่อนปิด', true);
+        return false;
+      }
+      if (state.captureDirty && !confirm('มีงานที่ยังไม่ได้บันทึก — ปิดและทิ้งการแก้ไขไหม?')) return false;
+      closeCapture();
+    }
     if (drawerDirty() && !confirm('มีการแก้ไขที่ยังไม่ได้บันทึก — ปิดและทิ้งการแก้ไขไหม?')) return false;
     closeDrawer();
     return true;
@@ -870,6 +889,11 @@
     var kids = fields.map(function (f) {
       var inp = f[1] === 'textarea' ? el('textarea', { rows: 2, placeholder: f[2], maxlength: 2000 }) : el('input', { type: f[1] === 'date' ? 'date' : 'text', placeholder: f[2], maxlength: 2000 });
       if (f[3]) inp.value = f[3];
+      if (f[0] === 'context' && f[1] === 'textarea') {
+        inp.classList.add('edit-context');
+        inp.setAttribute('aria-label', f[2]);
+        inp.addEventListener('input', function () { fitEditContext(inp); });
+      }
       inputs[f[0]] = inp;
       return f[1] === 'date' ? el('label', { text: f[2] }, [inp]) : inp;
     });
@@ -881,6 +905,11 @@
       write(call[0], call[1], btnLabel + ' ' + state.current.taskId).then(function (r) { done(); afterWrite(r); });
     });
     return group(title, kids.concat([btn]));
+  }
+
+  function fitEditContext(input) {
+    input.style.height = 'auto';
+    input.style.height = (input.scrollHeight + 2) + 'px';
   }
 
   // Brand + "ให้ลูกค้าเห็น" (the checkbox works only once a brand is picked).
@@ -943,11 +972,12 @@
   }
 
   function openCapture(prefill) {
-    if ($('capMode')) $('capMode').hidden = !(window.THCapture && THCapture.available());
+    if ($('capMode')) $('capMode').hidden = embeddedCreate || !(window.THCapture && THCapture.available());
     // A deep link from the Content Planner (?new=1&brand=…) fills the typed form, so open that.
     var fromLink = !!(prefill && typeof prefill.brand === 'string');
     var f = $('captureForm');
     f.reset();
+    state.captureDirty = false;
     f.priority.value = 'Normal'; // reset() would fall back to the first option (Low)
     state.prefillBrand = (prefill && prefill.brand) || '';
     syncClientVisible();
@@ -972,6 +1002,10 @@
     $('captureModal').hidden = true; if (was) afterFormClosed();
   }
 
+  function notifyPlanner(type, message) {
+    window.parent.postMessage({ type: type, message: message || '' }, location.origin);
+  }
+
   function submitCapture(ev) {
     ev.preventDefault();
     var f = $('captureForm');
@@ -987,7 +1021,7 @@
     $('captureMsg').textContent = '';
     write('createTask', data, 'งานใหม่: ' + subject.slice(0, 40)).then(function (r) {
       done();
-      if (r.ok) { closeCapture(); afterWrite(r); }
+      if (r.ok) { if (!embeddedCreate) { closeCapture(); afterWrite(r); } }
       else $('captureMsg').textContent = r.error.message + (r.error.retryable ? ' — ดูแถบ "รอยืนยัน" ด้านบนเพื่อลองใหม่ (ไม่สร้างซ้ำ)' : '');
     });
   }
@@ -1125,12 +1159,18 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    var backToHub = $('backToHub');
+    if (backToHub) backToHub.hidden = window.parent !== window || !(navigator.standalone || window.matchMedia('(display-mode: standalone)').matches);
     $('envBadge').hidden = ENV !== 'staging';
     if (!API_URL) { $('loginView').hidden = false; $('loginMsg').textContent = 'ยังไม่ได้ตั้งค่า API URL สำหรับ ' + ENV + ' (ดู GEM_Task_Hub_API/SETUP.md)'; return; }
     fillStatic();
     $('logoutBtn').addEventListener('click', logout);
     $('newTaskBtn').addEventListener('click', openCapture);
-    $('captureCancel').addEventListener('click', closeCapture);
+    function cancelCapture() {
+      if (embeddedCreate) notifyPlanner('ninaTaskCaptureClose');
+      else closeCapture();
+    }
+    $('captureCancel').addEventListener('click', cancelCapture);
     // Guarded: a cached older task-hub.html has no AI tab elements; the page must still work.
     if ($('capClose')) $('capClose').addEventListener('click', closeCapture);
     if ($('capMode')) $('capMode').addEventListener('click', function (e) { var b = e.target.closest('[data-mode]'); if (b) { rememberCaptureMode(b.getAttribute('data-mode')); setCaptureMode(b.getAttribute('data-mode')); } });
@@ -1143,14 +1183,21 @@
       close: closeCapture
     });
     $('captureForm').addEventListener('submit', submitCapture);
+    $('captureForm').addEventListener('input', function () { state.captureDirty = true; });
+    $('captureForm').addEventListener('change', function () { state.captureDirty = true; });
     $('drawerClose').addEventListener('click', requestCloseDrawer);
     // pointerdown too: Safari doesn't focus a checkbox/select when it's clicked.
     ['focusin', 'pointerdown'].forEach(function (ev) {
       $('drawerBody').addEventListener(ev, function () { if (state.drawerSnap == null && state.current) state.drawerSnap = drawerFields(); }, true);
     });
+    $('drawerBody').addEventListener('toggle', function (e) {
+      if (!e.target.open || !e.target.matches('.more-edit')) return;
+      var input = e.target.querySelector('.edit-context');
+      if (input) fitEditContext(input);
+    }, true);
     $('refreshBtn').addEventListener('click', function () {
       var done = busy($('refreshBtn'), 'กำลังโหลด...');
-      Promise.all([loadBoard(), loadList()]).then(done, done);
+      Promise.all([loadBoard(), loadList(true)]).then(done, done);
     });
     $('clearCard').addEventListener('click', function () { state.card = null; state.xf = null; state.view = store.get('view') || defaultView(); $('fOwner').value = ''; renderTabs(); loadBoardHighlight(); loadList(); });
     setInterval(renderBoardTime, 60000);
@@ -1160,7 +1207,7 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
     ['fStatus', 'fPriority', 'fOwner', 'fBrand'].forEach(function (id) { if ($(id)) $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeCapture(); requestCloseDrawer(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!$('captureModal').hidden) cancelCapture(); requestCloseDrawer(); } });
     if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.body);
     $('captureForm').brandId.addEventListener('change', syncClientVisible);
     // Another tab signed in or out: follow it.

@@ -38,6 +38,10 @@ function serve() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   // Outside world (Apps Script tools, fonts, CDNs, logging): answer with an empty page.
   await ctx.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>tool</title><p>tool</p>' }));
+  await ctx.addInitScript(() => {
+    localStorage.setItem('th_session', JSON.stringify('test-session'));
+    localStorage.setItem('th_me', JSON.stringify({ nickname: 'ทีมทดสอบ', isAdmin: true }));
+  });
   const page = await ctx.newPage();
   await page.goto(base + '/index.html');
   const tools = await page.$$eval('.sidebar-tool-link', els => els.map(e => (e.getAttribute('onclick').match(/\(this,\s*'([^']+)'/) || [])[1]).filter(Boolean));
@@ -95,6 +99,48 @@ function serve() {
     await page.goto(base + '/index.html#dashboard');
     await page.waitForTimeout(300);
     assert.ok(await page.locator('#tool-bar').isHidden());
+  });
+
+  await test('iPhone Home Screen remembers the selected tool through Hub sign-in', async () => {
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    try {
+      await phone.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', { value: true });
+        let credential;
+        window.google = { accounts: { id: {
+          initialize(options) { credential = options.callback; },
+          renderButton(target) {
+            const button = document.createElement('button');
+            button.textContent = 'เข้าสู่ระบบด้วย Google (ทดสอบ)';
+            button.onclick = () => credential({ credential: 'test-credential' });
+            target.appendChild(button);
+          }
+        } } };
+      });
+      await phone.route(/^https?:\/\/(?!localhost)/, async route => {
+        const req = route.request();
+        const data = req.method() === 'POST' && req.postData();
+        const action = data && JSON.parse(data).action;
+        if (action === 'loginStart' || action === 'login' || action === 'whoami') {
+          const me = { nickname: 'ทีมทดสอบ', roles: ['PM'] };
+          return route.fulfill({ json: { ok: true, data: { clientId: 'test', nonce: 'test', session: 'test-session', me } } });
+        }
+        return route.fulfill({ body: '' });
+      });
+      const mobile = await phone.newPage();
+      await mobile.goto(base + '/task-hub.html');
+      await mobile.click('#backToHub');
+      await mobile.click('#menuToggle');
+      await mobile.click('[data-tool="planner"]');
+      await mobile.waitForFunction(() => document.querySelector('.hub-account-msg').textContent.includes('Content Planner'));
+      if (SHOTS) await mobile.screenshot({ path: path.join(SHOTS, 'hub-iphone-login.png') });
+      await mobile.click('#hub-gsi button');
+      await mobile.waitForFunction(() => location.hash === '#content-planner' && document.querySelector('#tool-frame').src.endsWith('/content-planner.html'));
+      assert.strictEqual(phone.pages().length, 1);
+      assert.ok(await mobile.locator('#sidebar').evaluate(el => !el.classList.contains('open')));
+    } finally {
+      await phone.close();
+    }
   });
 
   await browser.close();
