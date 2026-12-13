@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ร่างที่ยังไม่ยืนยัน (D-045)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="../../../task-hub.css">
+<style>
+/* Mockup-only: switcher. All names / projects are made up. */
+.mk-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: #0f172a; color: #fff; display: flex; gap: 6px; align-items: center; padding: 6px 12px; font-size: 13px; flex-wrap: wrap; }
+.mk-bar button { font: inherit; font-size: 12px; background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.mk-bar button.on { background: #6366f1; }
+body { padding-top: 44px; }
+.modal { position: static; background: none; padding: 12px; }
+[hidden] { display: none !important; }
+.new-mark { outline: 2px dashed #f59e0b; outline-offset: 2px; border-radius: 10px; }
+
+/* Draft banner (screen 1) */
+.dbanner { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.dbanner b { font-weight: 600; }
+.dbanner .btn { min-height: 36px; padding: 6px 12px; }
+
+/* Draft list (screen 2) */
+.dlist { display: grid; gap: 10px; }
+.dcard { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; display: grid; gap: 8px; }
+.dcard .top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+.dcard h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.dcard .meta { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dcard .prog { height: 6px; border-radius: 999px; background: var(--line-2, #f1f5f9); overflow: hidden; }
+.dcard .prog i { display: block; height: 100%; background: var(--green); border-radius: 999px; }
+.dcard .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.dcard .acts .btn { min-height: 38px; }
+.dcard.warn { border-color: #fde68a; }
+.dtag { font-size: 12px; border-radius: 999px; padding: 1px 9px; font-weight: 500; white-space: nowrap; }
+.dtag.review { background: var(--blue-bg); color: var(--primary); }
+.dtag.part { background: var(--amber-bg); color: var(--amber); }
+.dtag.exp { background: var(--red-bg); color: var(--red); }
+.danger-lk { border: 0; background: none; color: var(--red); font: inherit; font-size: 13px; cursor: pointer; padding: 8px 10px; border-radius: 8px; }
+.danger-lk:active { transform: scale(.97); }
+
+/* Autosave line (screen 3) */
+.autosave { font-size: 12px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.autosave.ok::before { content: "✓"; color: var(--green); font-weight: 700; }
+.autosave.err { color: var(--red); }
+.dot-spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.trow.okrow { background: var(--green-bg); border-radius: 8px; }
+.trow.okrow .tname { color: var(--text-2); }
+.done-tag { font-size: 12px; color: var(--green); font-weight: 600; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.note-line { font-size: 13px; color: var(--text-2); background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.empty { text-align: center; color: var(--text-2); padding: 28px 12px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
+.legend { font-size: 12px; color: #b45309; margin: 4px 0 0; }
+.errbox { background: var(--red-bg); color: var(--red); border-radius: 10px; padding: 10px 12px; font-size: 14px; display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.confirmbox { border: 1px solid #fecaca; border-radius: 12px; background: #fff; padding: 14px; display: grid; gap: 10px; max-width: 420px; }
+</style>
+</head>
+<body>
+<div class="mk-bar">MOCKUP — ร่างที่ยังไม่ยืนยัน (D-045) ·
+  <button data-s="1" class="on">① มีร่างค้าง</button>
+  <button data-s="2">② รายการร่าง</button>
+  <button data-s="3">③ เปิดร่างต่อ</button>
+  <button data-s="4">④ กรณีพิเศษ</button>
+  <span style="opacity:.7">กรอบส้มประ = ของใหม่</span>
+</div>
+
+<div class="modal">
+<div class="modal-card cap wide" id="cap">
+  <div class="cap-head"><h2>บันทึกงานใหม่</h2><button class="x">ปิด</button></div>
+  <div class="seg2"><button>พิมพ์เอง</button><button class="on">ให้ AI อ่าน</button></div>
+
+  <!-- ① -->
+  <section data-s="1">
+    <div class="dbanner new-mark">
+      <span>📝 คุณมี <b>ร่างที่ยังไม่ยืนยัน 2 รายการ</b> · ร่างเก่าสุดจะหมดอายุใน 27 วัน</span>
+      <button class="btn">ดูร่างของฉัน</button>
+    </div>
+    <div style="height:12px"></div>
+    <div class="ai">
+      <div class="note-line">ด้านล่างคือหน้าใส่ข้อมูลตามปกติ (ไม่เปลี่ยน) — แถบสีเหลืองจะขึ้นเฉพาะตอนมีร่างค้างเท่านั้น</div>
+      <div style="height:10px"></div>
+      <label class="field"><span>วางข้อความ / โน้ตประชุม</span><textarea rows="4" placeholder="วางข้อความที่นี่ หรือแนบไฟล์…"></textarea></label>
+    </div>
+    <p class="legend">AI อ่านเสร็จทุกครั้ง ระบบเก็บร่างให้อัตโนมัติ — ไม่ต้องกดบันทึก</p>
+  </section>
+
+  <!-- ② -->
+  <section data-s="2" hidden>
+    <div class="cap-head" style="margin-top:2px"><h3 style="margin:0;font-size:16px">ร่างที่ยังไม่ยืนยัน <span class="dtag review">2</span></h3><button class="btn">← กลับ</button></div>
+    <div class="dlist new-mark" style="padding:6px">
+      <div class="dcard">
+        <div class="top">
+          <div><h3>โน้ตประชุม Kickoff Lumi — Dec Campaign</h3>
+            <div class="meta"><span>8 งาน · 2 Project</span><span>·</span><span>แก้ล่าสุด วันนี้ 14:32</span></div></div>
+          <span class="dtag part">ยืนยันแล้ว 3/8</span>
+        </div>
+        <div class="prog"><i style="width:37.5%"></i></div>
+        <div class="meta"><span>เหลือ 5 งานรอตรวจ · หมดอายุใน 27 วัน</span></div>
+        <div class="acts"><button class="danger-lk">ทิ้งร่าง</button><button class="btn btn-primary">เปิดต่อ</button></div>
+      </div>
+      <div class="dcard warn">
+        <div class="top">
+          <div><h3>ข้อความแชท LINE ลูกค้า Mora (ส่งต่อ)</h3>
+            <div class="meta"><span>3 งาน · ยังไม่ระบุ Project</span><span>·</span><span>แก้ล่าสุด 9 ธ.ค.</span></div></div>
+          <span class="dtag exp">หมดอายุใน 3 วัน</span>
+        </div>
+        <div class="prog"><i style="width:0%"></i></div>
+        <div class="meta"><span>ข้อมูลไม่ครบ: ต้องเลือก Project และ PM Owner ก่อนยืนยัน</span></div>
+        <div class="acts"><button class="danger-lk">ทิ้งร่าง</button><button class="btn btn-primary">เปิดต่อ</button></div>
+      </div>
+    </div>
+    <p class="legend">เห็นเฉพาะร่างของตัวเอง · ร่างที่ไม่ได้แตะ 30 วันจะถูกลบ (เตือนล่วงหน้า 7 วัน)</p>
+  </section>
+
+  <!-- ③ -->
+  <section data-s="3" hidden>
+    <div class="ai">
+      <div class="sumline">ร่าง: <b>โน้ตประชุม Kickoff Lumi</b>
+        <span class="tag t-fu">งานติดตาม 2 → Task Hub</span><span class="tag t-pd">งานผลิต 6 → Capacity Board</span>
+        <span class="autosave ok new-mark" style="margin-left:auto">บันทึกร่างอัตโนมัติ 14:32</span></div>
+      <div class="note-line new-mark" style="margin-top:8px">🔁 กลับมาจากร่างเดิม — <b>3 งานสร้างไปแล้ว</b> จะไม่ถูกสร้างซ้ำ ที่เหลือแก้ไขและยืนยันต่อได้</div>
+      <div class="ai-cards" style="margin-top:10px">
+        <div class="pcard">
+          <div class="chead"><div class="pline"><span class="plabel">Project</span><select class="sel psel"><option>Lumi — Dec Campaign</option></select>
+            <span class="tag t-ok">AI จับคู่ตรง</span><span class="chip">แบรนด์ Lumi</span><span class="chip">PM ชัย</span></div></div>
+          <div class="trow okrow new-mark"><input type="checkbox" checked disabled>
+            <div class="tmain"><input class="tname" value="โพสต์ปีใหม่ (Feed)" disabled></div>
+            <span class="done-tag">✓ สร้างแล้ว HUB-41</span></div>
+          <div class="trow okrow new-mark"><input type="checkbox" checked disabled>
+            <div class="tmain"><input class="tname" value="Story นับถอยหลัง" disabled></div>
+            <span class="done-tag">✓ สร้างแล้ว HUB-42</span></div>
+          <div class="trow okrow new-mark"><input type="checkbox" checked disabled>
+            <div class="tmain"><input class="tname" value="ส่ง QT ให้ลูกค้า" disabled></div>
+            <span class="done-tag">✓ สร้างแล้ว HUB-43</span></div>
+          <div class="trow"><input type="checkbox" checked>
+            <div class="tmain"><input class="tname" value="แบนเนอร์เว็บไซต์ ธ.ค."></div></div>
+          <div class="trow"><input type="checkbox" checked>
+            <div class="tmain"><input class="tname" value="คลิป 15 วินาที ต้อนรับปี 2027"></div></div>
+          <div class="trow"><input type="checkbox">
+            <div class="tmain"><input class="tname" value="รีวิวสินค้า (รอลูกค้ายืนยัน)"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="ai"><div class="foot stick"><button class="lk">← รายการร่าง</button>
+      <div class="go-wrap"><button class="btn">ทิ้งร่างนี้</button><button class="btn btn-primary go">สร้างงาน 2 รายการที่เหลือ</button></div></div></div>
+  </section>
+
+  <!-- ④ -->
+  <section data-s="4" hidden>
+    <div style="display:grid;gap:14px">
+      <div><div class="legend">กำลังบันทึกร่าง (ปุ่มปิดชั่วคราว + หมุน)</div>
+        <div class="dcard new-mark"><div class="top"><div><h3>โน้ตประชุม Kickoff Lumi</h3></div><span class="autosave"><i class="dot-spin"></i> กำลังบันทึกร่าง...</span></div>
+          <div class="acts"><button class="btn" disabled>ทิ้งร่าง</button><button class="btn btn-primary" disabled><i class="dot-spin"></i> กำลังเปิด...</button></div></div></div>
+
+      <div><div class="legend">บันทึกร่างไม่สำเร็จ (เน็ตหลุด) — ข้อมูลยังอยู่ในหน้านี้ ไม่หาย</div>
+        <div class="errbox new-mark"><span>⚠️ บันทึกร่างไม่สำเร็จ — งานที่แก้ยังอยู่ในหน้านี้ ลองใหม่เมื่อเน็ตกลับมา</span><button class="btn">ลองบันทึกใหม่</button></div></div>
+
+      <div><div class="legend">ทิ้งร่าง — ถามก่อนเสมอ (ลบแล้วกู้ไม่ได้)</div>
+        <div class="confirmbox new-mark"><b>ทิ้งร่าง "ข้อความแชท LINE ลูกค้า Mora" ?</b>
+          <span class="meta" style="font-size:13px;color:var(--text-2)">งาน 3 รายการที่ยังไม่ยืนยันจะหายไป · งานที่สร้างไปแล้วไม่ถูกลบ</span>
+          <div class="acts" style="display:flex;gap:8px;justify-content:flex-end"><button class="btn">ยกเลิก</button><button class="btn" style="background:var(--red);border-color:var(--red);color:#fff">ทิ้งร่าง</button></div></div></div>
+
+      <div><div class="legend">ยังไม่มีร่าง</div>
+        <div class="empty new-mark">ไม่มีร่างค้าง — งานที่ AI อ่านแล้วแต่ยังไม่ยืนยันจะมาอยู่ที่นี่</div></div>
+
+      <div><div class="legend">เปิดร่างของคนอื่น (เช่น ลิงก์ที่ส่งต่อ) → ปฏิเสธ</div>
+        <div class="errbox new-mark"><span>ไม่พบร่างนี้ หรือไม่ใช่ร่างของคุณ</span></div></div>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+(function () {
+  var btns = document.querySelectorAll('.mk-bar button');
+  function show(s) {
+    btns.forEach(function (b) { b.classList.toggle('on', b.dataset.s === s); });
+    document.querySelectorAll('section[data-s]').forEach(function (e) { e.hidden = e.dataset.s !== s; });
+  }
+  btns.forEach(function (b) { b.onclick = function () { show(b.dataset.s); history.replaceState(null, '', '#' + b.dataset.s); }; });
+  show((location.hash || '#1').slice(1));
+})();
+</script>
+</body>
+</html>
