@@ -90,7 +90,7 @@ var Auth = (function () {
   }
 
   function publicMe(p) {
-    return { memberId: p.memberId, nickname: p.nickname, roles: p.roles, permissions: Object.keys(p.permissions), isAdmin: p.isAdmin, tools: p.tools || [] };
+    return { memberId: p.memberId, nickname: p.nickname, roles: p.roles, accessLevel: p.accessLevel || '', permissions: Object.keys(p.permissions), isAdmin: p.isAdmin, tools: p.tools || [] };
   }
 
   // ---------- sessions ----------

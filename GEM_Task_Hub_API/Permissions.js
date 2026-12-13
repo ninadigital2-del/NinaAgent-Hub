@@ -25,6 +25,8 @@ var Permissions = (function () {
 
   function canAssign(p, t, newOwnerId) {
     if (has(p, 'task.assign.any')) return true;
+    // Triage = giving an owner to an ownerless Inbox task (Manager + Executive, D-069).
+    if (t.status === STATUS.INBOX && !t.ownerId && has(p, 'inbox.triage')) return true;
     return canWrite(p, t) && (newOwnerId === p.memberId || t.createdById === p.memberId || t.assignedById === p.memberId);
   }
 

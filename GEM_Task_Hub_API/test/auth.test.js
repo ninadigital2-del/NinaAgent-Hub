@@ -142,10 +142,10 @@ function loginWith(env, over, opts) {
   });
   await test('role change during a session applies to the next request after cache TTL', () => {
     const env = setup();
-    const s = env.session(IDS.pm);
+    const s = env.session(IDS.gfx);
     let r = env.call('getBoard', {}, { session: s });
     assert.strictEqual(r.data.canTriage, false);
-    env.notion.pages[IDS.pm].properties['Role'].multi_select = [{ name: 'COO' }];
+    env.notion.pages[IDS.gfx].properties['Role'].multi_select = [{ name: 'COO' }];
     env.clock.now += 301000;
     r = env.call('getBoard', {}, { session: s });
     assert.strictEqual(r.data.canTriage, true);

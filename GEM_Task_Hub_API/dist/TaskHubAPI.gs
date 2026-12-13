@@ -32,13 +32,19 @@ var CONFIG_DEFAULTS = {
   STALE_BRAND_DAYS: 14,            // brand at medium risk when a task is open longer
   OVERDUE_ATTENTION_BD: 2,         // overdue + no progress this long = no attention
   INSIGHTS_CACHE_SEC: 120,
+  // D-032 / D-069: permissions follow the ACCESS LEVEL (Executive · Manager ·
+  // Member), not the Job Role. A level comes from the member's Notion
+  // `Access Level` when set, else from ACCESS_LEVEL_FROM_ROLE below.
+  // (Role names are still honoured in a list so an old role-keyed override
+  // in the Ops Config tab keeps working.)
   PERMISSIONS: {
-    'task.read.all': ['CEO', 'COO', 'PM'],
-    'inbox.triage': ['COO'],
-    'summary.team': ['CEO', 'COO', 'PM'],
-    'task.write.all': ['CEO', 'COO'],
-    'task.assign.any': ['CEO', 'COO']
-  }
+    'task.read.all': ['Executive', 'Manager'],
+    'inbox.triage': ['Executive', 'Manager'],
+    'summary.team': ['Executive', 'Manager'],
+    'task.write.all': ['Executive'],
+    'task.assign.any': ['Executive']
+  },
+  ACCESS_LEVEL_FROM_ROLE: { CEO: 'Executive', COO: 'Executive', PM: 'Manager', 'Art Director': 'Manager' }
 };
 
 var REQUIRED_PROPS = [
@@ -930,6 +936,8 @@ var Principal = (function () {
       nickname: text(pr['ชื่อเล่น']) || text(pr['Name']),
       email: String((pr['Email'] && pr['Email'].email) || '').toLowerCase(),
       roles: ((pr['Role'] && pr['Role'].multi_select) || []).map(function (r) { return r.name; }),
+      // Optional Notion select (D-032). Absent / empty → derived from Role.
+      accessLevel: String((pr['Access Level'] && pr['Access Level'].select && pr['Access Level'].select.name) || '').trim(),
       active: !!(pr['Active'] && pr['Active'].checkbox)
     };
   }
@@ -988,6 +996,22 @@ var Principal = (function () {
     return Config.list('SYSTEM_ADMIN_MEMBER_IDS').indexOf(memberId) !== -1;
   }
 
+  var LEVELS = ['Executive', 'Manager', 'Member'];
+
+  // Highest level any Job Role maps to; Member when none. An explicit Notion
+  // `Access Level` always wins (so a person can be set lower or higher than
+  // their title suggests).
+  function levelOf(m) {
+    if (LEVELS.indexOf(m.accessLevel) !== -1) return m.accessLevel;
+    var map = Config.load().ACCESS_LEVEL_FROM_ROLE || {};
+    var best = 'Member';
+    (m.roles || []).forEach(function (r) {
+      var l = map[r];
+      if (LEVELS.indexOf(l) !== -1 && LEVELS.indexOf(l) < LEVELS.indexOf(best)) best = l;
+    });
+    return best;
+  }
+
   // Throws UNAUTHENTICATED if the member may not use Task Hub now.
   function resolve(memberId) {
     var m = getMember(memberId);
@@ -995,19 +1019,20 @@ var Principal = (function () {
     if (!m.active) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ถูกปิดการใช้งานแล้ว');
     if (!inPilot(memberId)) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ยังไม่อยู่ในรายชื่อผู้ทดลองใช้ Task Hub');
     var cfg = Config.load();
-    var perms = {};
+    var perms = {}, level = levelOf(m);
     Object.keys(cfg.PERMISSIONS).forEach(function (p) {
-      if (cfg.PERMISSIONS[p].some(function (r) { return m.roles.indexOf(r) !== -1; })) perms[p] = true;
+      var allow = cfg.PERMISSIONS[p];
+      if (allow.indexOf(level) !== -1 || allow.some(function (r) { return m.roles.indexOf(r) !== -1; })) perms[p] = true;
     });
     var admin = isAdmin(memberId);
     if (admin) Object.keys(cfg.PERMISSIONS).forEach(function (p) { perms[p] = true; });
-    return { memberId: m.id, nickname: m.nickname, email: m.email, roles: m.roles, permissions: perms, isAdmin: admin,
+    return { memberId: m.id, nickname: m.nickname, email: m.email, roles: m.roles, accessLevel: level, permissions: perms, isAdmin: admin,
       tools: Access.toolsFor(m, admin) };
   }
 
   return { resolve: resolve, getMember: getMember, invalidate: invalidate, findActiveByEmail: findActiveByEmail,
     listActiveMembers: listActiveMembers, memberFromPage: memberFromPage, isAdmin: isAdmin,
-    pilotAll: pilotAll, inPilot: inPilot };
+    pilotAll: pilotAll, inPilot: inPilot, levelOf: levelOf };
 })();
 
 
@@ -1039,6 +1064,8 @@ var Permissions = (function () {
 
   function canAssign(p, t, newOwnerId) {
     if (has(p, 'task.assign.any')) return true;
+    // Triage = giving an owner to an ownerless Inbox task (Manager + Executive, D-069).
+    if (t.status === STATUS.INBOX && !t.ownerId && has(p, 'inbox.triage')) return true;
     return canWrite(p, t) && (newOwnerId === p.memberId || t.createdById === p.memberId || t.assignedById === p.memberId);
   }
 
@@ -1148,7 +1175,7 @@ var Auth = (function () {
   }
 
   function publicMe(p) {
-    return { memberId: p.memberId, nickname: p.nickname, roles: p.roles, permissions: Object.keys(p.permissions), isAdmin: p.isAdmin, tools: p.tools || [] };
+    return { memberId: p.memberId, nickname: p.nickname, roles: p.roles, accessLevel: p.accessLevel || '', permissions: Object.keys(p.permissions), isAdmin: p.isAdmin, tools: p.tools || [] };
   }
 
   // ---------- sessions ----------
@@ -1703,7 +1730,7 @@ var Drafts = (function () {
 var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
 var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
 var ATTENTION_FLAGS = ['overdue', 'followUpDue', 'stale', 'unassigned', 'staleInbox', 'acknowledgementPending', 'unacknowledged',
-  'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate'];
+  'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate', 'ownerInactive'];
 // Fields safe to copy into the Activity log (no free text).
 var SAFE_LOG_FIELDS = ['status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType',
   'brandId', 'companyId', 'projectId', 'acknowledgedAt', 'clientVisible'];
@@ -1756,12 +1783,19 @@ var TaskService = (function () {
 
   function memberNames() {
     var map = {};
-    try { Principal.listActiveMembers().forEach(function (m) { map[m.id] = m.nickname; }); } catch (e) { /* names optional */ }
+    try { Principal.listActiveMembers().forEach(function (m) { map[m.id] = m.nickname; }); map._ok = true; } catch (e) { /* names optional */ }
     return map;
   }
 
+  // U-5: a task whose owner left (Active off) must not sit silently — flag it
+  // for whoever triages. Only when the member list was read successfully.
+  function withOwnerFlag(t, flags, names) {
+    if (names._ok && t.ownerId && !names[t.ownerId] && !Rules.isClosed(t) && flags.indexOf('ownerInactive') === -1) return flags.concat(['ownerInactive']);
+    return flags;
+  }
+
   function view(t, p, now, names) {
-    var flags = Rules.computeFlags(t, now, cfg());
+    var flags = withOwnerFlag(t, Rules.computeFlags(t, now, cfg()), names);
     return {
       taskId: t.taskId, pageId: t.pageId, url: t.url, subject: t.subject, status: t.status,
       ownerId: t.ownerId, ownerName: names[t.ownerId] || '', createdById: t.createdById, createdByName: names[t.createdById] || '',
@@ -1914,7 +1948,7 @@ var TaskService = (function () {
     var v = d.view || 'my';
     var out = markDuplicates(workingSet())
       .filter(function (t) { return Permissions.canSeeTask(p, t); })
-      .map(function (t) { return { t: t, flags: Rules.computeFlags(t, now, cfg()) }; })
+      .map(function (t) { return { t: t, flags: withOwnerFlag(t, Rules.computeFlags(t, now, cfg()), names) }; })
       .filter(function (x) { return inView(x.t, v, p, x.flags) && inCard(x.t, d.card, x.flags) && passFilters(x.t, d.filters); })
       .map(function (x) { return view(x.t, p, now, names); })
       .sort(sortTasks);
@@ -2608,7 +2642,7 @@ var TaskService = (function () {
 // there. Session users only — agent keys can never call these actions.
 // ============================================================
 
-var ADMIN_ACTIONS = ['adminListUsers', 'adminAddLogin', 'adminRemoveLogin', 'adminGetAccess', 'adminSetRoleAccess', 'adminSetMemberAccess'];
+var ADMIN_ACTIONS = ['adminListUsers', 'adminAddLogin', 'adminRemoveLogin', 'adminGetAccess', 'adminSetRoleAccess', 'adminSetMemberAccess', 'adminSuspendMember'];
 
 var Admin = (function () {
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -2718,11 +2752,29 @@ var Admin = (function () {
     });
   }
 
+  // "ระงับทันที": cut every session of one person now (offboarding step 2,
+  // doc 08 §5). Makes it permanent only together with Active = off in Notion
+  // (the person could otherwise sign in again), so the answer says so.
+  function suspendMember(p, data) {
+    var id = String((data && data.memberId) || '');
+    if (!/^[0-9a-f-]{32,36}$/i.test(id)) throw apiError('VALIDATION', 'กรุณาเลือกสมาชิก');
+    if (id === p.memberId) throw apiError('VALIDATION', 'ระงับบัญชีตัวเองไม่ได้');
+    if (Principal.isAdmin(id)) throw apiError('VALIDATION', 'ระงับผู้ดูแลระบบไม่ได้ — ถอนสิทธิ์ผู้ดูแลที่ Script Properties ก่อน');
+    var m = Principal.getMember(id);
+    if (!m) throw apiError('NOT_FOUND', 'ไม่พบสมาชิกนี้ใน GEM Team Member');
+    Principal.invalidate(id);
+    var revoked = Auth.revokeSessions(id);
+    Logs.activity('', id, p.memberId, 'admin.suspendMember', ['sessions'], null, { revoked: revoked });
+    return { memberId: id, nickname: m.nickname, revokedSessions: revoked, stillActiveInNotion: !!m.active,
+      note: m.active ? 'ปิด Active ใน GEM Team Member (Notion) เพื่อให้ถาวร — ไม่งั้นเข้าสู่ระบบใหม่ได้' : 'Active ปิดอยู่แล้ว — เข้าสู่ระบบใหม่ไม่ได้' };
+  }
+
   function handle(p, req) {
     assertAdmin(p);
     if (req.action === 'adminListUsers') return listUsers();
     if (req.action === 'adminAddLogin') return addLogin(p, req.data);
     if (req.action === 'adminRemoveLogin') return removeLogin(p, req.data);
+    if (req.action === 'adminSuspendMember') return suspendMember(p, req.data);
     if (req.action === 'adminGetAccess') return Access.matrix(allMembers());
     if (req.action === 'adminSetRoleAccess') return withLock(function () { return Access.setRole(p.memberId, req.data.role, req.data.toolId, req.data.allowed); });
     if (req.action === 'adminSetMemberAccess') return withLock(function () { return Access.setMember(p.memberId, req.data.memberId, req.data.toolId, req.data.allowed === undefined ? null : req.data.allowed); });

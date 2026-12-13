@@ -28,13 +28,19 @@ var CONFIG_DEFAULTS = {
   STALE_BRAND_DAYS: 14,            // brand at medium risk when a task is open longer
   OVERDUE_ATTENTION_BD: 2,         // overdue + no progress this long = no attention
   INSIGHTS_CACHE_SEC: 120,
+  // D-032 / D-069: permissions follow the ACCESS LEVEL (Executive · Manager ·
+  // Member), not the Job Role. A level comes from the member's Notion
+  // `Access Level` when set, else from ACCESS_LEVEL_FROM_ROLE below.
+  // (Role names are still honoured in a list so an old role-keyed override
+  // in the Ops Config tab keeps working.)
   PERMISSIONS: {
-    'task.read.all': ['CEO', 'COO', 'PM'],
-    'inbox.triage': ['COO'],
-    'summary.team': ['CEO', 'COO', 'PM'],
-    'task.write.all': ['CEO', 'COO'],
-    'task.assign.any': ['CEO', 'COO']
-  }
+    'task.read.all': ['Executive', 'Manager'],
+    'inbox.triage': ['Executive', 'Manager'],
+    'summary.team': ['Executive', 'Manager'],
+    'task.write.all': ['Executive'],
+    'task.assign.any': ['Executive']
+  },
+  ACCESS_LEVEL_FROM_ROLE: { CEO: 'Executive', COO: 'Executive', PM: 'Manager', 'Art Director': 'Manager' }
 };
 
 var REQUIRED_PROPS = [

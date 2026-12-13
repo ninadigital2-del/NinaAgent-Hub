@@ -104,7 +104,7 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(gfx('searchTasks', { q: 'ลับ' }).data.tasks.length, 0);
     assert.strictEqual(gfx('getBoard').data.cards.inbox, 0);
   });
-  await test('PM sees the whole team\'s tasks but cannot edit, assign or triage them', () => {
+  await test('Manager (PM) sees the whole team\'s tasks read-only, but may triage the Inbox (D-032)', () => {
     const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
     const t = coo('createTask', { subject: 'งานของ CEO', ownerId: IDS.ceo }).data.task;
     coo('createTask', { subject: 'inbox ของ COO' });
@@ -112,7 +112,9 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(pm('searchTasks', { q: 'งานของ CEO' }).data.tasks.length, 1);
     assert.strictEqual(pm('updateProgress', { taskId: t.taskId, note: 'แอบแก้งาน' }).error.code, 'FORBIDDEN');
     assert.strictEqual(pm('assignTask', { taskId: t.taskId, ownerId: IDS.pm, expectedVersion: t.version }).ok, false);
-    assert.strictEqual(pm('getBoard').data.canTriage, false);
+    assert.strictEqual(pm('getBoard').data.canTriage, true);
+    const inb = pm('createTask', { subject: 'ใน Inbox ไม่มีเจ้าของ' }).data.task;
+    assert.strictEqual(pm('assignTask', { taskId: inb.taskId, ownerId: IDS.gfx, expectedVersion: inb.version }).ok, true, 'Manager triages an ownerless Inbox task');
   });
   await test('#23 cross-user cache isolation: COO loads board, Graphic right after sees only own', () => {
     const env = setup(); const coo = env.as(IDS.coo); const gfx = env.as(IDS.gfx);
@@ -566,10 +568,10 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(r.ok, true, JSON.stringify(r));
     assert.strictEqual(r.data.date, '2026-12-02');
     const by = Object.fromEntries(r.data.members.map(m => [m.memberId, m]));
-    assert.deepStrictEqual(by[IDS.pm], { memberId: IDS.pm, overdue: 1, today: 1, tomorrow: 1, inbox: 0 });
+    assert.deepStrictEqual(by[IDS.pm], { memberId: IDS.pm, overdue: 1, today: 1, tomorrow: 1, inbox: 1 });
     assert.strictEqual(by[IDS.coo].inbox, 1);
     assert.ok(!by[IDS.gfx], 'no tasks = no digest');
-    assert.ok(!by[IDS.pm2]);
+    assert.deepStrictEqual(by[IDS.pm2] && [by[IDS.pm2].overdue, by[IDS.pm2].today, by[IDS.pm2].tomorrow, by[IDS.pm2].inbox], [0, 0, 0, 1], 'a Manager with nothing due still hears about the Inbox');
   });
   await test('notifyFeed / dueDigest: an Inactive member gets nothing (assignment or digest), others still do', () => {
     const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
@@ -614,11 +616,14 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     coo('createTask', { subject: 'c' });
     assert.strictEqual(coo('getBoard').data.inboxNew, 1);
   });
-  await test('PM cannot mark the Inbox seen and gets no Inbox badge', () => {
+  await test('Manager can mark the Inbox seen and gets the Inbox badge; Member cannot (D-032)', () => {
     const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
     coo('createTask', { subject: 'a' });
-    assert.strictEqual(pm('markInboxSeen', {}).error.code, 'FORBIDDEN');
-    assert.strictEqual(pm('getBoard').data.inboxNew, 0);
+    const gfx = env.as(IDS.gfx);
+    assert.strictEqual(pm('getBoard').data.inboxNew, 1);
+    assert.strictEqual(pm('markInboxSeen', {}).ok, true);
+    assert.strictEqual(gfx('markInboxSeen', {}).error.code, 'FORBIDDEN');
+    assert.strictEqual(gfx('getBoard').data.inboxNew, 0);
   });
   await test('getVersion changes after any write and stays put otherwise', () => {
     const env = setup(); const coo = env.as(IDS.coo);
@@ -696,6 +701,76 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(pm('saveDraft', { title: 'x', payload: draftBody(2000) }).error.code, 'VALIDATION', 'too large');
     for (let i = 0; i < 20; i++) assert.strictEqual(pm('saveDraft', { title: 'd' + i, payload: draftBody(1) }).ok, true);
     assert.strictEqual(pm('saveDraft', { title: 'เกิน', payload: draftBody(1) }).error.code, 'VALIDATION', '21st refused');
+  });
+
+  console.log('Access Management (D-032 / D-069)');
+  const lvl = (env, id) => env.as(id)('whoami', {}).data.me.accessLevel;
+  await test('Access Level: derived from Role (CEO/COO Executive, PM/Art Director Manager, others Member)', () => {
+    const env = setup();
+    env.notion.addMember({ id: '77777777-7777-7777-7777-777777777777', nickname: 'AD', email: 'ad@gmail.com', roles: ['Art Director'] });
+    env.props.PILOT_MEMBER_IDS = 'ALL';
+    assert.strictEqual(lvl(env, IDS.coo), 'Executive');
+    assert.strictEqual(lvl(env, IDS.ceo), 'Executive');
+    assert.strictEqual(lvl(env, IDS.pm), 'Manager');
+    assert.strictEqual(lvl(env, '77777777-7777-7777-7777-777777777777'), 'Manager');
+    assert.strictEqual(lvl(env, IDS.gfx), 'Member');
+  });
+  await test('Access Level: an explicit Notion "Access Level" select wins over the role (up or down)', () => {
+    const env = setup();
+    env.notion.pages[IDS.gfx].properties['Access Level'] = { type: 'select', select: { name: 'Manager' } };
+    env.notion.pages[IDS.pm].properties['Access Level'] = { type: 'select', select: { name: 'Member' } };
+    env.notion.pages[IDS.pm2].properties['Access Level'] = { type: 'select', select: { name: 'ผิดค่า' } };
+    assert.strictEqual(lvl(env, IDS.gfx), 'Manager');
+    assert.strictEqual(env.as(IDS.gfx)('getBoard').data.canTriage, true);
+    assert.strictEqual(lvl(env, IDS.pm), 'Member');
+    assert.strictEqual(env.as(IDS.pm)('getBoard').data.canTriage, false);
+    assert.strictEqual(lvl(env, IDS.pm2), 'Manager', 'invalid value ignored → derived from role');
+  });
+  await test('Manager cannot write or reassign other people\'s tasks; Executive can', () => {
+    const env = setup(); const coo = env.as(IDS.coo); const pm = env.as(IDS.pm);
+    const t = coo('createTask', { subject: 'ของ CEO', ownerId: IDS.ceo }).data.task;
+    assert.strictEqual(pm('updateProgress', { taskId: t.taskId, note: 'x' }).error.code, 'FORBIDDEN');
+    assert.strictEqual(pm('assignTask', { taskId: t.taskId, ownerId: IDS.pm, expectedVersion: t.version }).ok, false);
+    assert.strictEqual(coo('assignTask', { taskId: t.taskId, ownerId: IDS.pm, expectedVersion: t.version }).ok, true);
+  });
+  await test('Member can create a task for another person; the owner sees it, the creator keeps their own task', () => {
+    const env = setup(); const gfx = env.as(IDS.gfx); const pm = env.as(IDS.pm);
+    const r = gfx('createTask', { subject: 'ฝากยู้', ownerId: IDS.pm });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.strictEqual(pm('getTask', { taskId: r.data.task.taskId }).ok, true, 'the new owner sees it');
+    env.notion.addMember({ id: '88888888-8888-8888-8888-888888888888', nickname: 'อื่น', email: 'x@gmail.com', roles: ['Graphic'] });
+    env.props.PILOT_MEMBER_IDS = 'ALL';
+    assert.strictEqual(env.as('88888888-8888-8888-8888-888888888888')('getTask', { taskId: r.data.task.taskId }).ok, false, 'an unrelated Member still sees nothing');
+  });
+  await test('deny by default: a member without the taskhub tick gets FORBIDDEN on everything but whoami', () => {
+    const env = setup();
+    env.as(IDS.coo)('adminSetMemberAccess', { memberId: IDS.gfx, toolId: 'taskhub', allowed: false });
+    const gfx = env.as(IDS.gfx);
+    for (const a of ['getBoard', 'listTasks', 'createTask', 'searchTasks']) {
+      const e = gfx(a, { subject: 'x', view: 'all', q: 'x' }).error;
+      assert.ok(e && e.code === 'FORBIDDEN', a + ' → ' + JSON.stringify(e));
+    }
+    assert.strictEqual(gfx('whoami', {}).ok, true);
+  });
+  await test('ownerInactive: a task whose owner left is flagged for reassignment; closed ones are not', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'เจ้าของลาออก', ownerId: IDS.pm, nextAction: 'x' }).data.task;
+    assert.ok(!(coo('getTask', { taskId: t.taskId }).data.task.flags || []).includes('ownerInactive'));
+    env.notion.pages[IDS.pm].properties['Active'].checkbox = false;
+    env.g('revokeSessionsFor')(IDS.pm);
+    env.clock.now += 301000;
+    assert.ok(coo('getTask', { taskId: t.taskId }).data.task.flags.includes('ownerInactive'));
+  });
+  await test('adminSuspendMember: cuts every session at once; not self, not a system admin, admin-only', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const s = env.session(IDS.gfx);
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).ok, true);
+    assert.strictEqual(env.as(IDS.pm)('adminSuspendMember', { memberId: IDS.gfx }).error.code, 'FORBIDDEN');
+    assert.strictEqual(coo('adminSuspendMember', { memberId: IDS.coo }).error.code, 'VALIDATION');
+    const r = coo('adminSuspendMember', { memberId: IDS.gfx });
+    assert.strictEqual(r.ok, true, JSON.stringify(r));
+    assert.ok(r.data.revokedSessions >= 1 && r.data.stillActiveInNotion === true && /Active/.test(r.data.note));
+    assert.strictEqual(env.call('getBoard', {}, { session: s }).error.code, 'UNAUTHENTICATED');
   });
 
   done();

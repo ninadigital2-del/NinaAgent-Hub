@@ -8,7 +8,7 @@
 var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
 var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
 var ATTENTION_FLAGS = ['overdue', 'followUpDue', 'stale', 'unassigned', 'staleInbox', 'acknowledgementPending', 'unacknowledged',
-  'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate'];
+  'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate', 'ownerInactive'];
 // Fields safe to copy into the Activity log (no free text).
 var SAFE_LOG_FIELDS = ['status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType',
   'brandId', 'companyId', 'projectId', 'acknowledgedAt', 'clientVisible'];
@@ -61,12 +61,19 @@ var TaskService = (function () {
 
   function memberNames() {
     var map = {};
-    try { Principal.listActiveMembers().forEach(function (m) { map[m.id] = m.nickname; }); } catch (e) { /* names optional */ }
+    try { Principal.listActiveMembers().forEach(function (m) { map[m.id] = m.nickname; }); map._ok = true; } catch (e) { /* names optional */ }
     return map;
   }
 
+  // U-5: a task whose owner left (Active off) must not sit silently — flag it
+  // for whoever triages. Only when the member list was read successfully.
+  function withOwnerFlag(t, flags, names) {
+    if (names._ok && t.ownerId && !names[t.ownerId] && !Rules.isClosed(t) && flags.indexOf('ownerInactive') === -1) return flags.concat(['ownerInactive']);
+    return flags;
+  }
+
   function view(t, p, now, names) {
-    var flags = Rules.computeFlags(t, now, cfg());
+    var flags = withOwnerFlag(t, Rules.computeFlags(t, now, cfg()), names);
     return {
       taskId: t.taskId, pageId: t.pageId, url: t.url, subject: t.subject, status: t.status,
       ownerId: t.ownerId, ownerName: names[t.ownerId] || '', createdById: t.createdById, createdByName: names[t.createdById] || '',
@@ -219,7 +226,7 @@ var TaskService = (function () {
     var v = d.view || 'my';
     var out = markDuplicates(workingSet())
       .filter(function (t) { return Permissions.canSeeTask(p, t); })
-      .map(function (t) { return { t: t, flags: Rules.computeFlags(t, now, cfg()) }; })
+      .map(function (t) { return { t: t, flags: withOwnerFlag(t, Rules.computeFlags(t, now, cfg()), names) }; })
       .filter(function (x) { return inView(x.t, v, p, x.flags) && inCard(x.t, d.card, x.flags) && passFilters(x.t, d.filters); })
       .map(function (x) { return view(x.t, p, now, names); })
       .sort(sortTasks);

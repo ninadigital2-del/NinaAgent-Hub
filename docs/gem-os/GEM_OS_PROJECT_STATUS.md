@@ -18,8 +18,8 @@
 - **Phase ปัจจุบัน:** Phase 1 — Capture · Priority 1 Task Hub ปิดแล้ว (2026-12-08) · Priority 2 (Capture) ทำผ่าน CR-1 = แท็บ "ให้ AI อ่าน" ใน Task Hub (D-044) · Priority 3 (Web Push) ใช้งานจริงแล้วบางส่วน
 - **ใช้งานจริงแล้ว:** Task Hub + แท็บ "ให้ AI อ่าน" (ถอดเสียง/อ่านไฟล์ → แยกงานติดตาม/งานผลิต → เลือกผู้รับผิดชอบ → QT/โควตา → ตรวจงานซ้ำ) · Capacity Board ต้อง login · Web Push (ปุ่ม 🔔, ส่งทดสอบถึง iPhone และ Mac) · หน้าต่างงานแบบปุ่มสถานะใหญ่ (D-063)
 - **ยังไม่ได้พิสูจน์บนระบบจริง:** Web Push แบบ "แจ้งงานที่ถูกมอบหมาย" และ "สรุปเช้า" **ยังไม่เคยถึงเครื่องคนจริงสักครั้ง** — เหตุการณ์มอบหมาย 65 งานเมื่อ 2026-12-10 เกิดตอนผู้รับยังไม่ได้เปิดแจ้งเตือน และสรุปเช้าวันศุกร์ 2026-12-11 ไม่ทำงานเพราะตั้ง cron ผิด (แก้แล้ว PR #133, deploy แล้ว) → **ทดสอบจริงครั้งแรก = สรุปเช้าวันจันทร์ 2026-12-14 08:30**
-- **ยังไม่เริ่ม:** LINE (L-1…L-3, รอ B-4) · POC ลายมือ/PDF/เสียงมือถือ (รอ B-7) · SOP แนะนำขั้นตอน (D-047/D-049) · Access Management (รอ B-6)
-- **ติดอะไร (COO):** B-4 LINE OA · B-6 Permission Matrix · B-7 ตัวอย่าง PDF/ลายมือ · ตัดสินใจ 3 เรื่องใน §10 ข้อ 4–6 · เทส Meeting Agent 6 ข้อ (ปิด SEC-4)
+- **ยังไม่เริ่ม:** LINE (L-1…L-3, รอ B-4) · POC ลายมือ/PDF/เสียงมือถือ (รอ B-7) · SOP แนะนำขั้นตอน (D-047/D-049) · Access Management (B-6 อนุมัติแล้ว — backend MVP ทำแล้ว, หน้า user-admin ใหม่รอ mock)
+- **ติดอะไร (COO):** B-4 LINE OA ·  B-7 ตัวอย่าง PDF/ลายมือ · ตัดสินใจ 3 เรื่องใน §10 ข้อ 4–6 · เทส Meeting Agent 6 ข้อ (ปิด SEC-4)
 - **Apps Script re-paste ค้างอยู่:** ไม่มี (ล่าสุด Task Hub API + Meeting Agent 3 ไฟล์ ถูก paste แล้ว 2026-12-10; รอบ 2026-12-11 แก้เฉพาะ Cloudflare Worker + หน้าเว็บ) · ถ้ายังไม่ได้ทำ: **ลบไฟล์ `MoveMeetingTasks` ใน Apps Script** (สคริปต์ครั้งเดียว รันเสร็จแล้ว)
 
 ### ตารางภาพรวม (CC / DP / TS / PR)
@@ -158,7 +158,7 @@
 **ยังรอ COO (Proposed / ค้าง):**
 0b. **Repo เป็น Public** — ชั้น 1 ✅ (Pages deploy เฉพาะ `site-files.txt`) · ชั้น 2 = เปลี่ยนเป็น Private + GitHub Pro/Team — COO กำลังพิจารณา
 1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ (ยังไม่จำเป็นจนกว่าจะทำ LINE)
-2. **D-032 + Permission Matrix (B-6)**
+2. ~~D-032 + Permission Matrix (B-6)~~ — ✅ อนุมัติ 2026-12-13 (D-032 + D-069)
 3. **D-023** — ยืนยันหลัก "rules ที่ต้นทาง, delivery ที่ engine"
 4. Personal Brain คืออะไร + GEM Brain เก็บที่ไหน (Backlog F-01 — ไม่อยู่ใน MVP)
 
@@ -181,9 +181,9 @@
 | B-1 | Task Hub acceptance 6 ข้อ | — | — | ✅ ปิด 2026-12-08 |
 | B-2 | Capacity Board ต้อง login | — | — | ✅ ปิด 2026-12-07 |
 | B-3 | Cloudflare account บริษัท + 2FA + deploy token | COO | deploy | ✅ ใช้งานได้ (deploy สำเร็จ) · **เหลือ: admin สำรอง** |
-| B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 | ⬜ เปิดอยู่ |
+| B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 | ✅ อนุมัติ 2026-12-13 (D-032 + D-069) |
 | B-5 | Gemini key ผูกบิล + budget alert | COO | C-1 | ◐ Meeting Agent ✅ (โปรเจกต์ GEM AI, ตั้งงบเตือนแล้ว 2026-12-10) · Capacity Board / Content Planner / Graphic Brief / Social Assistant พักไว้ตามที่ COO สั่ง |
-| B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management (U-1…U-5), offboarding เต็มรูป | ⬜ เปิดอยู่ |
+| B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management (U-1…U-5), offboarding เต็มรูป | ✅ อนุมัติ 2026-12-13 (D-032 + D-069) |
 | B-7 | PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า | PM / COO | P-1, P-8, PDF-1…5 | ⬜ เปิดอยู่ |
 | B-8 | VAPID key pair | — | W-4 | ✅ ปิด — CI สร้างเข้า Cloudflare Secrets เอง |
 | B-9 | ผู้ทดสอบ Web Push: iPhone ≥ 2, **Android ≥ 1**, Safari macOS | COO | acceptance ของ W-1/W-2/W-4 | ⬜ มี iPhone 1 + Mac + Windows แล้ว |
@@ -226,7 +226,7 @@
 | 11 | ส่งตัวอย่าง PDF 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า → รัน P-1, P-8, PDF-1…5 | B-7 | COO / PM | POC ค้าง |
 | 12 | เมื่อ COO พร้อม LINE: B-4 → L-1…L-3 (ต้องเพิ่ม `line/` ใน `gem-edge` + re-paste Task Hub สำหรับ `edge-line`) | L-1…L-3 | COO → Claude | Workstream A ส่วน LINE |
 | 13 | งานเก็บกวาด: ลบไฟล์ `MoveMeetingTasks` ใน Apps Script (Task Hub API) · ตั้งงบเตือน/แยก key ของเครื่องมือที่เหลือเมื่อเริ่มใช้ AI มากขึ้น (B-5) | — | COO | — |
-| 14 | Access Management MVP (U-1…U-5) หลัง B-6 | B-6 | COO → Claude | Roadmap §2.6 |
+| 14 | Access Management MVP (U-1…U-5) — **backend ทำแล้ว** (Access Level derive จาก Role/Notion, Manager triage, ป้าย ownerInactive, adminSuspendMember, deny-by-default มี test) · เหลือ: หน้า user-admin (คอลัมน์ Access Level + ปุ่มระงับ) ต้อง mock ก่อน · Notion `Access Level` ไม่บังคับ (COO เพิ่มเองเมื่อพร้อม) · ต้อง re-paste Task Hub API | B-6 ✅ | COO → Claude | Roadmap §2.6 |
 
 ## 11. Done ก่อนหน้านี้ ✅ (Task Hub / Access / SEC-4 / Capture เฟสแรก)
 | รายการ | หลักฐาน |

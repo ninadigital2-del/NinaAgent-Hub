@@ -1,3 +1,5 @@
+> **อัปเดต 2026-12-13:** COO อนุมัติ D-032 + D-069 แล้ว — Manager triage Inbox ได้ (ต่างจากตาราง as-is ด้านล่างที่ PM ทำไม่ได้), Member สร้างงานให้คนอื่นได้, Access Level derive จาก Role/Notion. ตารางด้านล่างคือ **ก่อนแก้** (as-is) ใช้เทียบ
+
 # 11 — Permission Matrix: ตามที่ระบบทำงานจริงวันนี้ (As-Is) เทียบกับข้อเสนอใน doc 08
 
 > สถานะ: **Draft เพื่อให้ COO ตรวจ (B-6)** — สกัดจากโค้ด `Config.PERMISSIONS`, `Access.js` (`TOOLS`), `Permissions.js`, `Drafts.js` ณ 2026-12-13 · ไม่มีรายชื่อบุคคล/อีเมล/ID (repo เป็น Public) · ไม่เปลี่ยนโค้ดหรือ Approved Decisions

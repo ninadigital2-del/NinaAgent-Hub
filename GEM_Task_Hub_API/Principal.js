@@ -20,6 +20,8 @@ var Principal = (function () {
       nickname: text(pr['ชื่อเล่น']) || text(pr['Name']),
       email: String((pr['Email'] && pr['Email'].email) || '').toLowerCase(),
       roles: ((pr['Role'] && pr['Role'].multi_select) || []).map(function (r) { return r.name; }),
+      // Optional Notion select (D-032). Absent / empty → derived from Role.
+      accessLevel: String((pr['Access Level'] && pr['Access Level'].select && pr['Access Level'].select.name) || '').trim(),
       active: !!(pr['Active'] && pr['Active'].checkbox)
     };
   }
@@ -78,6 +80,22 @@ var Principal = (function () {
     return Config.list('SYSTEM_ADMIN_MEMBER_IDS').indexOf(memberId) !== -1;
   }
 
+  var LEVELS = ['Executive', 'Manager', 'Member'];
+
+  // Highest level any Job Role maps to; Member when none. An explicit Notion
+  // `Access Level` always wins (so a person can be set lower or higher than
+  // their title suggests).
+  function levelOf(m) {
+    if (LEVELS.indexOf(m.accessLevel) !== -1) return m.accessLevel;
+    var map = Config.load().ACCESS_LEVEL_FROM_ROLE || {};
+    var best = 'Member';
+    (m.roles || []).forEach(function (r) {
+      var l = map[r];
+      if (LEVELS.indexOf(l) !== -1 && LEVELS.indexOf(l) < LEVELS.indexOf(best)) best = l;
+    });
+    return best;
+  }
+
   // Throws UNAUTHENTICATED if the member may not use Task Hub now.
   function resolve(memberId) {
     var m = getMember(memberId);
@@ -85,17 +103,18 @@ var Principal = (function () {
     if (!m.active) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ถูกปิดการใช้งานแล้ว');
     if (!inPilot(memberId)) throw apiError('UNAUTHENTICATED', 'บัญชีนี้ยังไม่อยู่ในรายชื่อผู้ทดลองใช้ Task Hub');
     var cfg = Config.load();
-    var perms = {};
+    var perms = {}, level = levelOf(m);
     Object.keys(cfg.PERMISSIONS).forEach(function (p) {
-      if (cfg.PERMISSIONS[p].some(function (r) { return m.roles.indexOf(r) !== -1; })) perms[p] = true;
+      var allow = cfg.PERMISSIONS[p];
+      if (allow.indexOf(level) !== -1 || allow.some(function (r) { return m.roles.indexOf(r) !== -1; })) perms[p] = true;
     });
     var admin = isAdmin(memberId);
     if (admin) Object.keys(cfg.PERMISSIONS).forEach(function (p) { perms[p] = true; });
-    return { memberId: m.id, nickname: m.nickname, email: m.email, roles: m.roles, permissions: perms, isAdmin: admin,
+    return { memberId: m.id, nickname: m.nickname, email: m.email, roles: m.roles, accessLevel: level, permissions: perms, isAdmin: admin,
       tools: Access.toolsFor(m, admin) };
   }
 
   return { resolve: resolve, getMember: getMember, invalidate: invalidate, findActiveByEmail: findActiveByEmail,
     listActiveMembers: listActiveMembers, memberFromPage: memberFromPage, isAdmin: isAdmin,
-    pilotAll: pilotAll, inPilot: inPilot };
+    pilotAll: pilotAll, inPilot: inPilot, levelOf: levelOf };
 })();
