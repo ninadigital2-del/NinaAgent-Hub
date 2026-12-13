@@ -143,6 +143,47 @@ function serve() {
     }
   });
 
+  await test('login screen left open (Mac asleep) asks for a fresh nonce when it comes back; a nonce error says what to do', async () => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    let starts = 0, failNonce = false;
+    await c.addInitScript(() => {
+      let cb;
+      window.google = { accounts: { id: {
+        initialize(o) { cb = o.callback; },
+        renderButton(t) { const b = document.createElement('button'); b.id = 'fake-gsi'; b.textContent = 'G'; b.onclick = () => cb({ credential: 'x' }); t.appendChild(b); },
+        disableAutoSelect() {}
+      } } };
+    });
+    await c.route(/^https?:\/\/(?!localhost)/, async route => {
+      const req = route.request();
+      const data = req.method() === 'POST' && req.postData();
+      const action = data && JSON.parse(data).action;
+      if (action === 'loginStart') { starts++; return route.fulfill({ json: { ok: true, data: { clientId: 'test', nonce: 'n' + starts } } }); }
+      if (action === 'login' && failNonce) { failNonce = false; return route.fulfill({ json: { ok: false, error: { code: 'UNAUTHENTICATED', message: 'invalid id token: nonce' } } }); }
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>tool</p>' });
+    });
+    const pg = await c.newPage();
+    await pg.clock.install();
+    try {
+      await pg.goto(base + '/index.html');
+      await pg.waitForSelector('#hub-gsi #fake-gsi');
+      const first = starts;
+      await pg.clock.fastForward(5 * 60 * 1000); await pg.evaluate(() => window.dispatchEvent(new Event('focus')));
+      assert.strictEqual(starts, first, 'a 5 min old login screen keeps its nonce');
+      await pg.clock.fastForward(5 * 60 * 1000); await pg.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await pg.waitForFunction(n => window.__s !== n, 0).catch(() => {});
+      await pg.waitForTimeout(300);
+      assert.strictEqual(starts, first + 1, 'a 10 min old login screen gets a fresh nonce');
+      await pg.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await pg.waitForTimeout(200);
+      assert.strictEqual(starts, first + 1, 'no repeated refresh right after');
+      failNonce = true;
+      await pg.click('#fake-gsi');
+      await pg.waitForFunction(() => document.querySelector('.hub-account-msg').textContent.includes('กดปุ่ม Google อีกครั้ง'));
+      assert.strictEqual(starts, first + 2, 'after a nonce error the next nonce is already fetched');
+    } finally { await c.close(); }
+  });
+
   await browser.close();
   srv.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

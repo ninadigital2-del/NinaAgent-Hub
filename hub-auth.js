@@ -98,7 +98,21 @@
     setTimeout(function () { waitForGis(cb, (tries || 0) + 1); }, 200);
   }
 
+  // The Google sign-in nonce lives 10 min on the server and works once. A page
+  // left open (Mac asleep overnight, iPhone app resumed) would hold a dead one,
+  // so a login screen older than 8 min asks for a fresh nonce when it comes back.
+  var nonceAt = 0, NONCE_MAX_AGE = 8 * 60 * 1000;
+  function refreshLoginIfStale() {
+    if (get('session') || !document.getElementById('hub-gsi')) return;
+    if (nonceAt && Date.now() - nonceAt > NONCE_MAX_AGE) showGoogleButton();
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshLoginIfStale(); });
+  window.addEventListener('focus', refreshLoginIfStale);
+  window.addEventListener('pageshow', refreshLoginIfStale);
+  setInterval(refreshLoginIfStale, 60000);
+
   function showGoogleButton() {
+    nonceAt = Date.now(); // set at request time so two triggers do not double-fetch
     api('loginStart').then(function (r) {
       var slot = document.getElementById('hub-gsi');
       if (!slot) return;
@@ -118,7 +132,10 @@
     if (slot) clear(slot).appendChild(el('span', {}, [el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }), ' กำลังเข้าสู่ระบบ...']));
     setMsg('');
     api('login', { idToken: resp.credential }).then(function (r) {
-      if (!r.ok) { msg = r.error.message; render(); return; }
+      if (!r.ok) {
+        msg = /nonce/i.test(r.error.message || '') ? 'หน้านี้เปิดค้างนานเกินไป กดปุ่ม Google อีกครั้ง' : r.error.message;
+        render(); return; // render() asks for a fresh nonce
+      }
       set('session', r.data.session);
       set('me', r.data.me);
       msg = ''; nudge = false;
