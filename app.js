@@ -352,14 +352,6 @@ function loadToolInFrame(element, toolName, url, skipHash = false) {
     // Close mobile sidebar if open
     sidebar.classList.remove('open');
     sidebarOverlay.classList.remove('active');
-    
-    // Log interaction
-    fetch('https://script.google.com/macros/s/AKfycby01Vt8mWPbziblEgfQb0sexWqrkEm9cIiFR810UVxCJF26SPXJDOkx11aT0Ezo4u9h/exec', {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'Iframe Open', details: `Opened ${toolName} in Iframe` })
-    }).catch(e => console.log(e));
 }
 
 function openTool(action, details, url) {
