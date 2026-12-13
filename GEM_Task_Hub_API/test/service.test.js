@@ -488,8 +488,8 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
   });
 
   console.log('Web Push feed for gem-edge (D-060 / D-061)');
-  function edgeEnv() {
-    const env = setup();
+  function edgeEnv(opts) {
+    const env = setup(opts);
     const KEY = 'e'.repeat(64);
     env.props.AGENT_KEYS = JSON.stringify({ [env.g('Auth').sha256Hex(KEY)]: { agentId: 'edge-notify', memberId: IDS.coo,
       allowedActions: ['notifyFeed', 'dueDigest'], enabled: true, source: 'gem-edge' } });
@@ -555,6 +555,29 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(by[IDS.coo].inbox, 1);
     assert.ok(!by[IDS.gfx], 'no tasks = no digest');
     assert.ok(!by[IDS.pm2]);
+  });
+  await test('notifyFeed / dueDigest: an Inactive member gets nothing (assignment or digest), others still do', () => {
+    const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
+    const since = new Date(env.clock.now - 1000).toISOString();
+    env.clock.now += 5000;
+    coo('createTask', { subject: 'ถึงคนที่ออกแล้ว', ownerId: IDS.gone, dueDate: '2026-12-09' });
+    coo('createTask', { subject: 'ถึงคนปัจจุบัน', ownerId: IDS.pm, dueDate: '2026-12-09' });
+    const r = edge('notifyFeed', { since });
+    assert.deepStrictEqual(r.data.events.map(e => e.memberId), [IDS.pm], 'only the Active member is notified');
+    const d = edge('dueDigest');
+    assert.ok(!d.data.members.some(m => m.memberId === IDS.gone), 'no digest for an Inactive member');
+  });
+  await test('watchdog: gem-edge silent > 15 min → one alert email naming it; a fresh poll clears it', () => {
+    const { env, edge } = edgeEnv({ triggers: ['job_dailyCheck', 'job_reconcile', 'job_repairLogs', 'job_watchdog', 'job_retention'] });
+    edge('dueDigest');
+    env.g('Jobs').watchdog();
+    assert.ok(!env.mails.some(m => /gem-edge/.test(m.body || '')), 'polling normally → no gem-edge alert');
+    env.clock.now += 20 * 60000;
+    env.g('Jobs').watchdog();
+    const alerts = env.mails.filter(m => m.subject === 'Task Hub health problems' && /gem-edge/.test(m.body || ''));
+    assert.strictEqual(alerts.length, 1, JSON.stringify(env.mails));
+    edge('dueDigest');
+    assert.strictEqual(env.g('Jobs').health().edgeStale, false, 'polling again clears the flag');
   });
   await test('watchdog and admin banner flag gem-edge only after it has polled once and then stopped', () => {
     const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
