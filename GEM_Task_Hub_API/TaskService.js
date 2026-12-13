@@ -886,6 +886,10 @@ var TaskService = (function () {
     notifyFeed: notifyFeed,
     dueDigest: function (p) { return dueDigest(p); },
     similarTasks: similarTasks,
+    saveDraft: Drafts.saveDraft,
+    listDrafts: Drafts.listDrafts,
+    getDraft: Drafts.getDraft,
+    discardDraft: Drafts.discardDraft,
     whoami: function (p) { if (p.via !== 'session') throw apiError('FORBIDDEN', 'not allowed'); return { me: Auth.publicMe(p) }; }
   };
 

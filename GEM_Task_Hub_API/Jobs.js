@@ -212,7 +212,7 @@ var Jobs = (function () {
     return run('retention', function () {
       var cfg = Config.load();
       var now = Date.now();
-      var out = { sessions: Auth.purgeExpiredSessions(), requests: 0, archived: 0, deletedArchives: 0 };
+      var out = { sessions: Auth.purgeExpiredSessions(), drafts: Drafts.purgeExpired(), requests: 0, archived: 0, deletedArchives: 0 };
       out.requests = OpsStore.removeOlderThan('Requests', 'createdAt', now - cfg.REQUEST_RETENTION_DAYS * 86400000).length;
       ['Intake', 'Activity', 'Reminder', 'Error'].forEach(function (tab) {
         var removed = OpsStore.removeOlderThan(tab, 'ts', now - cfg.LOG_RETENTION_DAYS * 86400000);

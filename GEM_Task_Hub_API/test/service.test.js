@@ -628,5 +628,55 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.notStrictEqual(coo('getVersion', {}).data.version, v1);
   });
 
+  console.log('Persistent drafts (D-067)');
+  const draftBody = (n) => ({ view: 'review', tasks: [{ project_name: 'โปรเจกต์สมมติ', sub_tasks: Array.from({ length: n }, (_, i) => ({ name: 'งานสมมติ ' + i, work_type: 'General' })) }] });
+  await test('draft: save → list → open round-trips the extracted fields, and an update keeps one row', () => {
+    const env = setup(); const pm = env.as(IDS.pm);
+    const a = pm('saveDraft', { title: 'ประชุมสมมติ', payload: draftBody(3), total: 3, created: 0, projects: 1 });
+    assert.strictEqual(a.ok, true, JSON.stringify(a));
+    const id = a.data.draftId;
+    const b = pm('saveDraft', { draftId: id, title: 'ประชุมสมมติ', payload: draftBody(4), total: 4, created: 1, projects: 1 });
+    assert.strictEqual(b.data.draftId, id, 'same draft updated, not duplicated');
+    const l = pm('listDrafts', {}).data.drafts;
+    assert.strictEqual(l.length, 1); assert.deepStrictEqual(l[0].summary, { total: 4, created: 1, projects: 1 });
+    const g = pm('getDraft', { draftId: id }).data;
+    assert.strictEqual(g.payload.tasks[0].sub_tasks.length, 4);
+  });
+  await test('draft: only the owner sees it — not another member, not Admin/COO', () => {
+    const env = setup(); const pm = env.as(IDS.pm), coo = env.as(IDS.coo);
+    const id = pm('saveDraft', { title: 'ของยู้', payload: draftBody(1) }).data.draftId;
+    assert.strictEqual(coo('listDrafts', {}).data.drafts.length, 0, 'COO list is empty');
+    const g = coo('getDraft', { draftId: id });
+    assert.strictEqual(g.ok, false); assert.strictEqual(g.error.code, 'NOT_FOUND');
+    assert.strictEqual(coo('discardDraft', { draftId: id }).data.discarded, false, 'cannot discard another person\'s draft');
+    assert.strictEqual(pm('listDrafts', {}).data.drafts.length, 1, 'still there');
+    // saving with someone else's id creates a new draft instead of overwriting theirs
+    const x = coo('saveDraft', { draftId: id, title: 'ของ COO', payload: draftBody(2) });
+    assert.notStrictEqual(x.data.draftId, id);
+    assert.strictEqual(pm('getDraft', { draftId: id }).data.title, 'ของยู้');
+  });
+  await test('draft: expires after 30 days (hidden at once, deleted by retention)', () => {
+    const env = setup(); const pm = env.as(IDS.pm);
+    const id = pm('saveDraft', { title: 'เก่า', payload: draftBody(1) }).data.draftId;
+    env.clock.now += 29 * 86400000;
+    assert.strictEqual(pm('listDrafts', {}).data.drafts.length, 1, 'day 29 still there');
+    env.clock.now += 2 * 86400000;
+    assert.strictEqual(pm('listDrafts', {}).data.drafts.length, 0, 'day 31 hidden');
+    assert.strictEqual(pm('getDraft', { draftId: id }).ok, false);
+    assert.strictEqual(env.g('Drafts').purgeExpired(), 1);
+    assert.strictEqual(env.g('Drafts').purgeExpired(), 0);
+  });
+  await test('draft: discard is idempotent; oversize and non-object payloads are refused; limit per person', () => {
+    const env = setup(); const pm = env.as(IDS.pm);
+    const id = pm('saveDraft', { title: 'x', payload: draftBody(1) }).data.draftId;
+    assert.strictEqual(pm('discardDraft', { draftId: id }).data.discarded, true);
+    assert.strictEqual(pm('discardDraft', { draftId: id }).ok, true, 'second discard is not an error');
+    assert.strictEqual(pm('saveDraft', { title: 'x', payload: 'text' }).error.code, 'VALIDATION');
+    assert.strictEqual(pm('saveDraft', { title: 'x' }).error.code, 'VALIDATION');
+    assert.strictEqual(pm('saveDraft', { title: 'x', payload: draftBody(2000) }).error.code, 'VALIDATION', 'too large');
+    for (let i = 0; i < 20; i++) assert.strictEqual(pm('saveDraft', { title: 'd' + i, payload: draftBody(1) }).ok, true);
+    assert.strictEqual(pm('saveDraft', { title: 'เกิน', payload: draftBody(1) }).error.code, 'VALIDATION', '21st refused');
+  });
+
   done();
 })();
