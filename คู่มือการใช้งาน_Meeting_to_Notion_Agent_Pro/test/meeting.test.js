@@ -541,6 +541,52 @@ test('create: QT lines changed on an existing Project are written to its Scope I
   assert.ok(!again.calls.some(c => c.method === 'PATCH' && c.url.endsWith('pages/' + PJ)));
 });
 
+// ---- Intelligent Capture: "nothing found" and size ceilings (Phase 1 closure) ----
+function analyzeWith(aiText, input) {
+  const { ctx } = load(() => ({}));
+  let saved = 0, asked = 0;
+  ctx.meetingBootstrap_ = () => ({ ok: true, today: '2026-12-13', projects: PROJECTS, brands: [{ id: 'b1', name: 'AIS' }], owners: ['PM - ยู้'], serviceTypes: [], workTypes: ['Content', 'General'] });
+  ctx.meetingGeminiGenerate_ = () => { asked++; return aiText; };
+  ctx.meetingSaveTranscript_ = () => { saved++; return { savedFolderUrl: 'https://drive.google.com/x' }; };
+  const r = ctx.meetingAnalyze_(input || { text: 'ประชุมสมมติ', meetingDate: '2026-12-13' });
+  return { r, saved, asked };
+}
+
+test('analyze: AI finds no tasks -> a clear "ไม่พบงาน" error, nothing is saved to Drive, no empty review page', () => {
+  const a = analyzeWith(JSON.stringify({ projects: [] }));
+  assert.strictEqual(a.r.ok, false);
+  assert.match(a.r.error, /AI ไม่พบงาน/);
+  assert.strictEqual(a.saved, 0, 'the transcript is not saved when nothing came out of it');
+  const b = analyzeWith(JSON.stringify({ projects: [{ project_name: 'AIS - Q4 Campaign', sub_tasks: [] }] }));
+  assert.strictEqual(b.r.ok, false, 'a project with no tasks is still "nothing found"');
+  assert.match(b.r.error, /AI ไม่พบงาน/);
+  assert.strictEqual(analyzeWith('{}').r.ok, false);
+});
+
+test('analyze: unreadable AI output, empty text and over-long text are refused before anything is created or saved', () => {
+  const bad = analyzeWith('นี่ไม่ใช่ JSON');
+  assert.strictEqual(bad.r.ok, false); assert.match(bad.r.error, /อ่านไม่ได้/); assert.strictEqual(bad.saved, 0);
+  const empty = analyzeWith('{}', { text: '   ', meetingDate: '2026-12-13' });
+  assert.strictEqual(empty.r.ok, false); assert.strictEqual(empty.asked, 0, 'AI is not called for empty text');
+  const long = analyzeWith('{}', { text: 'ก'.repeat(300001), meetingDate: '2026-12-13' });
+  assert.strictEqual(long.r.ok, false); assert.match(long.r.error, /ยาวเกินไป/); assert.strictEqual(long.asked, 0, 'AI is not called for over-long text');
+  const edge = analyzeWith(JSON.stringify({ projects: [{ project_name: 'AIS - Q4 Campaign', sub_tasks: [{ name: 'งานสมมติ', work_type: 'Content' }] }] }), { text: 'ก'.repeat(300000), meetingDate: '2026-12-13' });
+  assert.strictEqual(edge.r.ok, true, 'exactly at the ceiling is accepted');
+});
+
+test('size ceilings: Drive file over 48 MB and a request body over 40 MB are refused with a Thai message', () => {
+  const { ctx } = load(() => ({}));
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+  const file = size => ({ getName: () => 'rec.m4a', getMimeType: () => 'audio/x-m4a', getSize: () => size, getBlob: () => ({}) });
+  ctx.DriveApp.getFileById = () => file(49 * 1024 * 1024);
+  const r = ctx.meetingConvertDriveFile_(id);
+  assert.strictEqual(r.ok, false); assert.match(r.error, /ใหญ่เกิน 48 MB/);
+  const res = ctx.maApi_({ postData: { contents: 'x'.repeat(40 * 1024 * 1024 + 1) } });
+  assert.strictEqual(res.ok, false); assert.strictEqual(res.error.code, 'TOO_LARGE'); assert.match(res.error.message, /Drive/);
+  const ok = ctx.maApi_({ postData: { contents: 'x'.repeat(100) } });
+  assert.strictEqual(ok.error.code, 'BAD_REQUEST', 'small garbage is a normal bad request, not a size error');
+});
+
 console.log('');
 if (failures) { console.log(failures + ' test(s) failed.'); process.exit(1); }
 console.log('All tests passed.');

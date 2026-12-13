@@ -197,9 +197,9 @@
 |---|---|---|---|
 | 1 | **Persistent Draft (D-045 → D-067)** | ✅ **Deployed 2026-12-13** (PR #137 merged · Task Hub API re-paste แล้ว) · เตือนก่อนลบ 7 วัน (banner บนบอร์ด) + test | COO ลองจริง 4 ขั้น: AI อ่าน → ขึ้น "บันทึกร่างอัตโนมัติ" → ปิดแท็บเปิดใหม่ → เห็นแถบร่างค้าง → เปิดต่อ (ไม่สร้างซ้ำ) |
 | 2 | **Web Push acceptance** | ✅ test เสร็จ: Inactive, session ถูกเพิกถอน, watchdog, recovery, D-064, deep link (url ใน payload) | จันทร์ 14 ธ.ค. 08:30 digest จริง · มอบหมายงานจริง 1 งานให้คนที่มีเครื่อง · Android / Safari macOS · ผล "ปิดแอป/ล็อกจอ" บน iPhone |
-| 3 | **Intelligent Capture acceptance** | ✅ test เสร็จ: prompt injection, whitelist, production ไม่เข้า Task Hub (ครอบคลุมเดิม) · ยังขาด test "ไม่พบงาน" และเพดานขนาดไฟล์ | ยืนยัน Production Task ขึ้นคิว "งานรอ assign" บนระบบจริง · ตัวอย่าง PDF 10 ไฟล์ · เสียงไทย · ลายมือ Goodnotes (B-7) |
+| 3 | **Intelligent Capture acceptance** | ✅ test เสร็จ: prompt injection, whitelist, production ไม่เข้า Task Hub (ครอบคลุมเดิม) · test "ไม่พบงาน", ข้อความว่าง/ยาวเกิน, ไฟล์ Drive > 48 MB, body > 40 MB เสร็จ 2026-12-13 (meeting.test.js) | ยืนยัน Production Task ขึ้นคิว "งานรอ assign" บนระบบจริง · ตัวอย่าง PDF 10 ไฟล์ · เสียงไทย · ลายมือ Goodnotes (B-7) |
 | 4 | **SOP Intelligence (D-047/D-049)** + Company-Level SOP / Pitching (**D-068 Accepted (design)**) | รีวิวเทคนิคเสร็จ → [10_SOP_INTELLIGENCE_REVIEW.md](10_SOP_INTELLIGENCE_REVIEW.md) · **เริ่มเมื่อผ่าน SOP Implementation Gate = Core Capture Acceptance** (ดู [10 §6.1](10_SOP_INTELLIGENCE_REVIEW.md)) — ไม่ต้องรอปิด Phase 1 ทั้งหมด · ยังไม่เริ่มโค้ด | ระบุผู้อนุมัติ Go/No-go (ผู้เคาะราคา = CEO ตอบแล้ว) · แชร์ SOP Library ให้ Notion integration แบบอ่านอย่างเดียว · อนุมัติ Pitching SOP เป็น Active เมื่อพร้อม (ตอนนี้ Draft — D-049 ข้อ 5 ใช้ Draft ได้) |
-| 5 | **Permission Matrix review** | จัดทำตารางสิทธิ์จริงจาก `Access.js` ให้ตรวจ | COO ตรวจและอนุมัติ |
+| 5 | **Permission Matrix review** | ✅ ร่างเสร็จ 2026-12-13 → [11_PERMISSION_MATRIX_AS_IS.md](11_PERMISSION_MATRIX_AS_IS.md) (สกัดจากโค้ดจริง + เทียบ doc 08) | COO ตรวจ §D (4 ข้อ — สำคัญสุด: GEM คิวงาน/Content Performance ซ่อนแค่เมนู ไม่ได้บล็อกจริง) และอนุมัติ |
 | 6 | **Staging + Rate limit ก่อน LINE** | เสนอ rate limit `/push/*` (ปัจจุบันมีเฉพาะปุ่มทดสอบ) | ตัดสินใจ staging / ลำดับ LINE (B-4) |
 
 **Persistent Draft — สิ่งที่ทำจริง (D-067, อนุมัติ 3 ข้อโดย COO 2026-12-13):**
