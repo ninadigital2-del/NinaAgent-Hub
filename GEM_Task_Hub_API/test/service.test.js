@@ -340,8 +340,23 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
   });
   await test('watchdog alerts once per day, not every hour', () => {
     const env = setup({ triggers: [] });
-    env.g('Jobs').watchdog(); env.g('Jobs').watchdog();
-    assert.strictEqual(env.mails.filter(m => m.subject === 'Task Hub health problems').length, 1);
+    env.g('Jobs').watchdog();
+    const first = env.mails.filter(m => /^Task Hub health: /.test(m.subject)).length;
+    assert.ok(first >= 1);
+    env.g('Jobs').watchdog();
+    assert.strictEqual(env.mails.filter(m => /^Task Hub health: /.test(m.subject)).length, first, 'same problems → no new mail within 24h');
+  });
+  await test('watchdog: a second, different problem the same day is still alerted (own subject)', () => {
+    const { env, edge } = edgeEnv({ triggers: ['job_dailyCheck', 'job_reconcile', 'job_repairLogs', 'job_watchdog'] });
+    edge('dueDigest');
+    env.g('Jobs').watchdog();
+    assert.ok(env.mails.some(m => m.subject === 'Task Hub health: trigger job_retention'), 'morning: missing trigger alerted');
+    env.clock.now += 20 * 60000;
+    env.g('Jobs').watchdog();
+    assert.ok(env.mails.some(m => m.subject === 'Task Hub health: gem-edge'), 'later same day: gem-edge alerted, not swallowed');
+    const n = env.mails.length;
+    env.g('Jobs').watchdog();
+    assert.strictEqual(env.mails.length, n, 'no repeat within 24h');
   });
   await test('#35 logs never contain secrets or session tokens', () => {
     const env = setup(); const coo = env.as(IDS.coo);
@@ -574,7 +589,7 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.ok(!env.mails.some(m => /gem-edge/.test(m.body || '')), 'polling normally → no gem-edge alert');
     env.clock.now += 20 * 60000;
     env.g('Jobs').watchdog();
-    const alerts = env.mails.filter(m => m.subject === 'Task Hub health problems' && /gem-edge/.test(m.body || ''));
+    const alerts = env.mails.filter(m => m.subject === 'Task Hub health: gem-edge');
     assert.strictEqual(alerts.length, 1, JSON.stringify(env.mails));
     edge('dueDigest');
     assert.strictEqual(env.g('Jobs').health().edgeStale, false, 'polling again clears the flag');

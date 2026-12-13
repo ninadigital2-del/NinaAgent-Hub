@@ -1,6 +1,6 @@
 # 10 — SOP Intelligence: Company-Level SOP + Pitching (Technical Review)
 
-> **Supporting spec** — Master Design ชนะเมื่อขัดกัน · สถานะ: **Proposed — รอ COO อนุมัติ** (ยังไม่เปลี่ยน Approved Decisions · ยังไม่เริ่ม implementation) · ตรวจ 2026-12-13
+> **Supporting spec** — Master Design ชนะเมื่อขัดกัน · สถานะ: **D-068 Accepted (design) 2026-12-13 — ใช้ Lead Status เป็นตัวระบุ Pitch · ผู้เคาะราคา = CEO · Go/No-go รอระบุ** (ยังไม่เปลี่ยน Approved Decisions · ยังไม่เริ่ม implementation) · ตรวจ 2026-12-13
 > ที่มา: คำสั่ง "SOP Intelligence Update" (Pitching & Proposal Development SOP — Draft v1.0 ใน Company-Level SOPs) · ตรวจจาก Notion จริง (อ่านอย่างเดียว) + source code ใน `main`
 > หลักการ: **Reuse before build** — ไม่สร้าง SOP Database / Workflow Engine ใหม่ · North Star: Zero Invisible Work
 
@@ -71,12 +71,12 @@
 | **Capacity Board** | งานผลิต Pitch ขึ้นคิว "งานรอ assign" และภาระงานตามปกติ → ตรงกับข้อกำหนด "แสดงภาระงานก่อนขาย" · ข้อเสนอ: ใช้ชื่อ Project ขึ้นต้น `[Pitch]` เพื่อแยกในมุมมอง (ไม่ใช่การเปลี่ยน schema) |
 | **Milestones** | ไม่ขยับ Priority ปัจจุบัน: Persistent Draft → Acceptance Phase 1 → SOP Intelligence · ไม่เพิ่ม Phase · เนื้อหา SOP ที่ต้อง COO: อนุมัติ Pitching SOP (Draft→Active/Review) และเพิ่ม Recipe ให้ Service SOP แรก (Event & Roadshow / Influencer & KOL) |
 
-## 7. คำถามถึง COO (ก่อนลงมือ)
-1. อนุมัติ D-068: Company-Level SOP ใช้ในแท็บ "ให้ AI อ่าน" ได้ (ขยาย D-047) ใช่ไหม
-2. กติกา Pitch: ใช้ **Project แยก ไม่ผูก QT** และ **Win → สร้าง Project ส่งมอบใหม่** ใช่ไหม (หรือต้องการให้งาน Pitch ที่ชนะย้ายเข้า Project ส่งมอบ)
-3. ผู้อนุมัติ Go/No-go และราคา (Pitching SOP Open items) — ระบบจะไม่เดาผู้อนุมัติ
-4. ให้ชื่อ Project ขึ้นต้น `[Pitch]` ได้ไหม (แทนการเพิ่มฟิลด์ใน Notion)
-5. แชร์หน้า GEM SOP Library ให้ Notion integration ของ Meeting Agent (ต้องทำก่อนทดสอบจริง)
+## 7. คำตอบของ COO (2026-12-13)
+1. อนุมัติ D-068 ✅
+2. Pitch = Project แยกไม่ผูก QT · Win → สร้าง Project ส่งมอบใหม่ ✅
+3. **ผู้เคาะราคา = CEO** · ผู้อนุมัติ Go/No-go ยังไม่ระบุ (ระบบจะไม่เดา — งานอนุมัติ Go/No-go ปล่อยว่างให้ PM เลือกจนกว่าจะระบุ)
+4. ใช้ฟิลด์ **Lead Status** ของ Project (ค่า: Lead - Initial Brief / Planning / Awaiting Presentaion / Presented / Pending Decision / Won / Lost) เป็นตัวระบุ Pitch แทน prefix `[Pitch]` — ไม่แก้ schema · ก่อนลงมือต้องเช็กว่าทีมใช้ฟิลด์นี้ความหมายเดียวกันอยู่แล้ว
+5. แชร์ SOP Library ให้ integration แบบอ่านอย่างเดียว ✅ (ต้องทำก่อนทดสอบจริง)
 
 ## 8. สิ่งที่ยังไม่ได้ทำ/ไม่ได้ตรวจ
 - ไม่ได้ทดสอบการเรียก Notion API จากฝั่ง Apps Script ไปยัง SOP Library (ตรวจได้เฉพาะผ่านเครื่องมืออ่านอย่างเดียวในรอบนี้)
