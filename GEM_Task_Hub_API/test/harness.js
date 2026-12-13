@@ -22,7 +22,7 @@ async function test(name, fn) {
   } catch (err) {
     failures++;
     console.log('  FAIL - ' + name);
-    console.log('    ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join('\n    ') : err));
+    console.log('    ' + (err && err.stack ? err.stack.split('\n').slice(0, process.env.TEST_STACK ? 12 : 3).join('\n    ') : err));
   }
 }
 function done() {

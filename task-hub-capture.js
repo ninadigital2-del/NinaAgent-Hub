@@ -5,6 +5,8 @@
 // The review step is the one in use in the Meeting Agent page since 2026-12-08:
 // one card per Project, Project picker on every card, "ไม่ผูก Project" for
 // follow-ups, follow-up / production switch per row, "สร้างงาน N รายการ".
+// D-067: what the AI extracted is saved as a per-person draft (Task Hub API
+// saveDraft/listDrafts/getDraft/discardDraft) so a closed tab loses nothing.
 // Rules: every value from the server or the person goes through esc() before it
 // joins HTML; no inline handlers (CSP) — clicks are delegated via data-act.
 (function () {
@@ -36,7 +38,8 @@
   function fresh() {
     return { view: 'input', text: '', title: '', date: today(), sources: [], driveOpen: false,
       boot: null, tasks: [], phase: 'review', busy: false, savedFolderUrl: '', meetingDate: '', meetingTitle: '',
-      brandOptions: {}, errors: [], doneList: [], doneText: '', quota: {} };
+      brandOptions: {}, errors: [], doneList: [], doneText: '', quota: {},
+      draftId: '', drafts: null, draftSave: '', draftAt: '', confirmDel: '', openingId: '' };
   }
   var seq = 0;
   function newId(p) { return p + (++seq) + Math.random().toString(36).slice(2, 8); }
@@ -67,6 +70,123 @@
         if (!res || !res.ok) throw new Error((res && res.error && res.error.message) || 'ระบบขัดข้อง');
         return res.data;
       });
+  }
+
+  // ---------- drafts (D-067) ----------
+  var SAVE_DELAY = 1500, saveTimer = null, saving = false, saveAgain = false;
+  var TRANSIENT = { dup: 1, dupMode: 1, _dupChecked: 1, _quota: 1, _noteReq: 1 };
+  function clock(d) { d = d || new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function snapshot() {
+    return JSON.parse(JSON.stringify({ v: 1, date: S.date, meetingDate: S.meetingDate, meetingTitle: S.meetingTitle, savedFolderUrl: S.savedFolderUrl, phase: S.phase, tasks: S.tasks },
+      function (k, v) { return TRANSIENT[k] ? undefined : v; }));
+  }
+  function draftCounts() {
+    var total = 0, created = 0;
+    S.tasks.forEach(function (p) { (p.sub_tasks || []).forEach(function (x) { total++; if (x.synced || x.notion_page_id) created++; }); });
+    return { total: total, created: created, projects: S.tasks.length };
+  }
+  function draftTitle() {
+    var t = String(S.meetingTitle || S.title || '').trim();
+    if (!t && S.tasks.length) t = cardLabel(S.tasks[0]);
+    return t || 'ร่างจากการให้ AI อ่าน';
+  }
+  function autoLine() {
+    var el = $('aiAutoLine'); if (!el) return;
+    var m = S.draftSave;
+    el.innerHTML = m === 'saving' ? '<span class="autosave"><i class="dot-spin"></i> กำลังบันทึกร่าง…</span>' :
+      m === 'err' ? '<div class="errbox"><span>⚠️ บันทึกร่างไม่สำเร็จ — งานที่แก้ยังอยู่ในหน้านี้ ระบบจะลองใหม่เมื่อมีการแก้ไข</span><button type="button" class="btn" data-act="retrysave">ลองบันทึกใหม่</button></div>' :
+      m === 'ok' ? '<span class="autosave ok">บันทึกร่างอัตโนมัติ ' + esc(S.draftAt) + '</span>' : '';
+  }
+  function saveDraftNow() {
+    clearTimeout(saveTimer); saveTimer = null;
+    if (S.view !== 'review' || !S.tasks.length || S.busy) return Promise.resolve();
+    if (saving) { saveAgain = true; return Promise.resolve(); }
+    saving = true; S.draftSave = 'saving'; autoLine();
+    var c = draftCounts(), mine = S;
+    return host.api('saveDraft', { draftId: S.draftId, title: draftTitle(), payload: snapshot(), total: c.total, created: c.created, projects: c.projects }, null, { quiet: true })
+      .then(function (res) {
+        if (mine !== S) return;   // the tab was reset meanwhile
+        if (res && res.ok) { S.draftId = res.data.draftId; S.draftSave = 'ok'; S.draftAt = clock(); }
+        else { S.draftSave = 'err'; if (res && res.error && res.error.code === 'VALIDATION') host.toast(res.error.message, true); }
+      }).catch(function () { S.draftSave = 'err'; })
+      .then(function () {
+        saving = false; autoLine();
+        if (saveAgain) { saveAgain = false; scheduleSave(); }
+      });
+  }
+  function scheduleSave() {
+    if (S.view !== 'review' || !S.tasks.length || S.busy) return;
+    clearTimeout(saveTimer); saveTimer = setTimeout(saveDraftNow, SAVE_DELAY);
+  }
+  // Everything created (or the person left on purpose): the draft has done its job.
+  function dropDraft() {
+    clearTimeout(saveTimer); saveTimer = null; saveAgain = false;
+    var id = S.draftId; S.draftId = ''; S.draftSave = '';
+    if (id) host.api('discardDraft', { draftId: id }, null, { quiet: true }).catch(function () {});
+    S.drafts = null;
+  }
+  function loadDrafts() {
+    return host.api('listDrafts', {}, null, { quiet: true }).then(function (res) {
+      S.drafts = res && res.ok ? res.data.drafts : null;
+      if (S.view === 'input') showBanner();
+      else if (S.view === 'drafts') renderDrafts();
+    }).catch(function () {});
+  }
+  function daysLeft(iso) { return Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000)); }
+  function whenText(iso) {
+    var d = new Date(iso), n = new Date();
+    if (d.toDateString() === n.toDateString()) return 'วันนี้ ' + clock(d);
+    return d.getDate() + ' ' + (TH_MONTHS[d.getMonth()] || '');
+  }
+  function showBanner() {
+    var old = pane().querySelector('.dbanner'); if (old) old.remove();
+    if (S.view !== 'input' || !S.drafts || !S.drafts.length) return;
+    var soon = S.drafts.reduce(function (m, d) { return Math.min(m, daysLeft(d.expiresAt)); }, 99);
+    pane().insertAdjacentHTML('afterbegin', '<div class="dbanner"><span>📝 คุณมี <b>ร่างที่ยังไม่ยืนยัน ' + S.drafts.length + ' รายการ</b> · ร่างเก่าสุดจะหมดอายุใน ' + soon + ' วัน</span>' +
+      '<button type="button" class="btn" data-act="opendrafts">ดูร่างของฉัน</button></div>');
+  }
+  function renderDrafts() {
+    if (S.view !== 'drafts') return;
+    setWide(false);
+    var list = S.drafts;
+    var body = list === null ? '<div class="empty"><span class="spinner"></span> กำลังโหลด…</div>' :
+      !list.length ? '<div class="empty">ไม่มีร่างค้าง — งานที่ AI อ่านแล้วแต่ยังไม่ยืนยัน จะมารออยู่ที่นี่</div>' :
+      '<div class="dlist">' + list.map(function (d) {
+        var m = d.summary || {}, left = daysLeft(d.expiresAt), rest = Math.max(0, m.total - m.created), pct = m.total ? Math.round(m.created / m.total * 100) : 0;
+        var opening = S.openingId === d.draftId, confirm = S.confirmDel === d.draftId;
+        var tag = left <= 7 ? '<span class="dtag exp">หมดอายุใน ' + left + ' วัน</span>' : m.created ? '<span class="dtag part">ยืนยันแล้ว ' + m.created + '/' + m.total + '</span>' : '<span class="dtag review">รอตรวจ</span>';
+        var acts = confirm ?
+          '<div class="confirmbox"><b>ทิ้งร่าง “' + esc(d.title) + '” ?</b><span class="muted">ลบแล้วกู้คืนไม่ได้ · งานที่สร้างไปแล้วไม่ถูกลบ</span><div class="acts"><button type="button" class="btn" data-act="draftno">ยกเลิก</button><button type="button" class="btn btn-danger" data-act="draftyes" data-id="' + esc(d.draftId) + '">ทิ้งร่าง</button></div></div>' :
+          '<div class="acts"><button type="button" class="danger-lk" data-act="draftdel" data-id="' + esc(d.draftId) + '"' + (S.openingId ? ' disabled' : '') + '>ทิ้งร่าง</button>' +
+          '<button type="button" class="btn btn-primary" data-act="draftopen" data-id="' + esc(d.draftId) + '"' + (S.openingId ? ' disabled' : '') + '>' + (opening ? '<span class="dot-spin"></span> กำลังเปิด…' : 'เปิดต่อ') + '</button></div>';
+        return '<div class="dcard' + (left <= 7 ? ' warn' : '') + '"><div class="top"><div><h3>' + esc(d.title) + '</h3><div class="meta"><span>' + m.total + ' งาน · ' + m.projects + ' Project</span><span>·</span><span>แก้ล่าสุด ' + esc(whenText(d.updatedAt)) + '</span></div></div>' + tag + '</div>' +
+          '<div class="prog"><i style="width:' + pct + '%"></i></div><div class="meta"><span>เหลือ ' + rest + ' งานรอตรวจ · หมดอายุใน ' + left + ' วัน</span></div>' + acts + '</div>';
+      }).join('') + '</div>';
+    pane().innerHTML = '<div class="cap-head"><h3>ร่างที่ยังไม่ยืนยัน' + (list && list.length ? ' <span class="dtag review">' + list.length + '</span>' : '') + '</h3><button type="button" class="btn" data-act="draftsback">← กลับ</button></div>' + body +
+      '<p class="legend">เห็นเฉพาะร่างของตัวเอง · ร่างที่ไม่ได้แตะ 30 วันจะถูกลบ</p>';
+  }
+  function openDraft(id) {
+    if (S.openingId) return;
+    S.openingId = id; S.confirmDel = ''; renderDrafts();
+    var mine = S;
+    Promise.all([host.api('getDraft', { draftId: id }, null, { quiet: false }), call('bootstrap', {}, 120000)]).then(function (r) {
+      if (mine !== S) return;
+      var g = r[0], boot = r[1];
+      if (!g || !g.ok) throw new Error((g && g.error && g.error.message) || 'เปิดร่างไม่สำเร็จ');
+      if (!boot || !boot.ok) throw new Error((boot && boot.error) || 'โหลดรายชื่อ Project ไม่สำเร็จ');
+      var d = g.data.payload || {};
+      S.boot = boot; S.draftId = g.data.draftId; S.date = d.date || S.date; S.meetingDate = d.meetingDate || ''; S.meetingTitle = d.meetingTitle || '';
+      S.title = S.meetingTitle; S.savedFolderUrl = d.savedFolderUrl || ''; S.phase = d.phase === 'partial' ? 'partial' : 'review'; S.errors = [];
+      S.tasks = Array.isArray(d.tasks) ? d.tasks : [];
+      S.openingId = ''; S.draftSave = 'ok'; S.draftAt = clock(new Date(g.data.updatedAt));
+      var made = draftCounts().created;
+      S.view = 'review'; renderReview();
+      S.tasks.forEach(loadQuota); checkDuplicates();
+      if (made) host.toast('กลับมาจากร่างเดิม — ' + made + ' งานสร้างไปแล้ว (ล็อกไว้ ไม่สร้างซ้ำ)');
+    }).catch(function (e) {
+      if (mine !== S) return;
+      S.openingId = ''; host.toast(e.message, true); loadDrafts(); renderDrafts();
+    });
   }
 
   // ---------- step 1: text + files ----------
@@ -183,9 +303,11 @@
         return proj;
       });
       if (r.saveWarning) host.toast(r.saveWarning, true);
+      S.draftSave = '';
       S.view = 'review'; renderReview();
       S.tasks.forEach(loadQuota);
       checkDuplicates();
+      saveDraftNow();
     }).catch(function (e) {
       restore();
       S.view = 'input'; renderInput();
@@ -469,6 +591,7 @@
   }
 
   function updateSummary() {
+    scheduleSave();
     var s = selection();
     var tags = [];
     if (s.fu) tags.push('<span class="tag t-fu">งานติดตาม ' + s.fu + ' → Task Hub</span>');
@@ -574,7 +697,7 @@
     } else if (target === 'production' && !s.synced && !s.notion_page_id) {
       who = '<span class="pd-own">' + IC.person + 'งานผลิต — คนจ่ายงานเลือกกราฟิกใน Capacity Board' + (heardTxt ? ' · โน้ตพูดถึง “' + heardTxt + '”' : '') + '</span>';
     } else if (heardTxt && !s.synced) who = '<span class="who">' + IC.person + 'คนที่พูดถึง: ' + heardTxt + '</span>';
-    var dis = th ? ' disabled' : '', segDis = s.synced ? ' disabled' : '';
+    var dis = th || s.synced ? ' disabled' : '', segDis = s.synced ? ' disabled' : '';
     var at = ' data-p="' + pi + '" data-s="' + si + '"';
     // ให้ลูกค้าเห็น: follow-ups only, off unless a person ticks it, needs the card's brand (Content Planner shows tasks per brand).
     var cv = target === 'taskhub' && !s.synced && !isNote(s) && !isSkip(s) ?
@@ -584,7 +707,7 @@
       '<label class="cv lnk"><input type="checkbox" data-act="link"' + at + (s.link_project === false ? '' : ' checked') + '> ผูก Project นี้' + (s.link_project === false ? ' <small>(ผูกแค่แบรนด์' + (brand ? ' ' + esc(brand) : '') + ')</small>' : '') + '</label>' : '';
     var qtag = link + rowQuotaTag(s, calc);
     var hint = who + cv + qtag + done;
-    return '<div class="trow' + (s.checked && !th && !isSkip(s) ? '' : ' off') + (isNote(s) ? ' merged' : '') + '">' +
+    return '<div class="trow' + (s.synced ? ' okrow' : '') + (s.checked && !th && !isSkip(s) ? '' : ' off') + (isNote(s) ? ' merged' : '') + '">' +
       '<input type="checkbox" data-act="check"' + at + (s.checked && !th ? ' checked' : '') + dis + ' aria-label="เลือกงานนี้">' +
       '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>' +
       '<div class="tctl">' +
@@ -618,7 +741,7 @@
     }).join('') : '<div class="notasks">ไม่มีงานในรายการ — กด “เพิ่ม Project” หรือกลับไปแก้ข้อมูลแล้วให้ AI อ่านใหม่</div>';
     var errs = S.errors.length ? '<div class="errbox"><b>สร้างไม่ครบ ' + S.errors.length + ' รายการ</b> — ที่สร้างสำเร็จแล้วถูกติ๊กออกให้ กด “ส่งที่ค้าง” เพื่อส่งเฉพาะที่เหลือ<ul>' +
       S.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>' : '';
-    pane().innerHTML = '<div class="sumline" id="aiSumline"></div>' + errs +
+    pane().innerHTML = '<div class="sumline" id="aiSumline"></div><div class="autoline" id="aiAutoLine"></div>' + errs +
       '<div class="ai-cards" id="aiCards">' + cards +
         '<button type="button" class="lk" data-act="addproj">' + IC.plus + 'เพิ่ม Project</button>' +
         (S.savedFolderUrl ? '<div class="muted">เก็บข้อความประชุมไว้ใน Drive แล้ว · <a href="' + esc(S.savedFolderUrl) + '" target="_blank" rel="noopener">เปิดโฟลเดอร์</a></div>' : '') +
@@ -627,7 +750,7 @@
         '<div class="go-wrap"><span class="sum" id="aiSum"></span><button type="button" class="btn btn-primary go" id="aiCreate" data-act="create" disabled></button></div></div>';
     // Button state first: reading scrollTop forces a style pass, and a button
     // drawn disabled then enabled after it would fade in on every re-render.
-    updateSummary();
+    updateSummary(); autoLine();
     if ($('aiCards')) $('aiCards').scrollTop = keep;
   }
 
@@ -736,14 +859,14 @@
         if (S.errors.length) { S.phase = 'partial'; host.toast('สร้างไม่ครบ ' + S.errors.length + ' รายการ', true); return; }
         var left = selection().left;
         if (left) { S.phase = 'review'; host.toast('สร้างแล้ว ' + S.doneList.length + ' รายการ · ยังเหลือ ' + left + ' งานในหน้านี้ — ติ๊กแล้วกดสร้างต่อได้'); return; }
-        S.phase = 'done'; S.view = 'done';
+        S.phase = 'done'; S.view = 'done'; dropDraft();
         host.toast('เสร็จแล้ว ' + S.doneList.length + ' รายการ');
       })
       .catch(function (e) {
         S.phase = 'partial';
         host.toast('สร้างไม่สำเร็จ: ' + e.message + (created ? ' — สร้างไปแล้ว ' + created + ' รายการ (ติ๊กออกให้แล้ว)' : '') + ' · รอบล่าสุดอาจสร้างไปบางส่วน ตรวจในรายการงานก่อนกดอีกครั้ง', true);
       })
-      .then(function () { S.busy = false; restore(); if (S.view === 'done') renderDone(); else renderReview(); });
+      .then(function () { S.busy = false; restore(); if (S.view === 'done') renderDone(); else { renderReview(); saveDraftNow(); } });
   }
 
   function renderDone() {
@@ -766,7 +889,8 @@
   function render() {
     if (S.view === 'review') renderReview();
     else if (S.view === 'done') renderDone();
-    else { S.view = 'input'; setWide(false); renderInput(); }
+    else if (S.view === 'drafts') renderDrafts();
+    else { S.view = 'input'; setWide(false); renderInput(); showBanner(); }
   }
 
   // ---------- events (delegated) ----------
@@ -782,7 +906,7 @@
       else if (a === 'rmfile') { S.sources = S.sources.filter(function (s) { return s.id !== t.getAttribute('data-id'); }); renderInput(); }
       else if (a === 'retry') { var src = S.sources.filter(function (s) { return s.id === t.getAttribute('data-id'); })[0]; if (src) { if (src.file) ingest(src); else convert(src); renderInput(); } }
       else if (a === 'analyze') analyze(t);
-      else if (a === 'back') { S.view = 'input'; setWide(false); renderInput(); }
+      else if (a === 'back') { S.view = 'input'; setWide(false); renderInput(); showBanner(); loadDrafts(); }
       else if (a === 'target') { var s = S.tasks[pi].sub_tasks[si]; if (!s.synced) { s.target = t.getAttribute('data-t'); renderReview(); checkDuplicates(); } }
       else if (a === 'dupmode') { var ds = S.tasks[pi].sub_tasks[si]; ds.dupMode = t.getAttribute('data-m'); renderReview(); }
       else if (a === 'qtedit') editScope(i);
@@ -802,7 +926,21 @@
         S.phase = S.phase === 'done' ? 'review' : S.phase; renderReview();
       }
       else if (a === 'create') create(t);
-      else if (a === 'again') { S = fresh(); render(); }
+      else if (a === 'opendrafts') { S.view = 'drafts'; S.confirmDel = ''; renderDrafts(); loadDrafts(); }
+      else if (a === 'draftsback') { S.view = 'input'; S.openingId = ''; renderInput(); showBanner(); }
+      else if (a === 'draftopen') openDraft(t.getAttribute('data-id'));
+      else if (a === 'draftdel') { S.confirmDel = t.getAttribute('data-id'); renderDrafts(); }
+      else if (a === 'draftno') { S.confirmDel = ''; renderDrafts(); }
+      else if (a === 'draftyes') {
+        var did = t.getAttribute('data-id'), restoreD = host.busy(t, 'กำลังลบ...');
+        host.api('discardDraft', { draftId: did }).then(function (res) {
+          restoreD(); S.confirmDel = '';
+          if (res && res.ok) { S.drafts = (S.drafts || []).filter(function (x) { return x.draftId !== did; }); host.toast('ทิ้งร่างแล้ว'); } else host.toast((res && res.error && res.error.message) || 'ทิ้งร่างไม่สำเร็จ', true);
+          renderDrafts();
+        });
+      }
+      else if (a === 'retrysave') saveDraftNow();
+      else if (a === 'again') { S = fresh(); render(); loadDrafts(); }
       else if (a === 'close') { S = fresh(); host.close(); }
     });
     el.addEventListener('change', function (e) {
@@ -852,7 +990,7 @@
     //         api(action, data, extra, opts) = Task Hub API, uuid() }
     init: function (h) { host = h; S = fresh(); bind(); },
     available: function () { return !!host && canUse(host.me()); },
-    show: function () { render(); },
+    show: function () { render(); if (S.view === 'input') loadDrafts(); },
     hide: function () { setWide(false); },
     left: function () { return S && S.view === 'review' ? selection().left : 0; },
     busy: function () { return !!S && (S.busy || S.view === 'reading' || S.sources.some(function (s) { return s.status === 'working'; })); }

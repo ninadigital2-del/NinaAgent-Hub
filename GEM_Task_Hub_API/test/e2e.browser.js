@@ -729,6 +729,7 @@ async function newPage(browser, env, memberId, opts) {
         data = { ok: true, scopeItemIds: ids, lines: all.filter(l => ids.includes(l.id)) };
       }
       else if (body.action === 'brandOptions') data = { ok: true, contacts: [], scopeItems: [{ id: 's1', item: 'Design Packaging', qtNo: 'QT2026120007' }].concat(opts.lines || []) };
+      else if (body.action === 'bootstrap') data = Object.assign({ ok: true, today: '2026-12-13' }, MA_BOOT);
       else if (body.action === 'uploadFile') data = { ok: true, id: 'drive-1', name: body.data.name };
       else if (body.action === 'convertDriveFile') data = { ok: true, name: 'brief.pdf', label: 'เอกสาร PDF', text: 'Brief: ทำโพสต์ปีใหม่' };
       else if (body.action === 'create') {
@@ -1042,6 +1043,107 @@ async function newPage(browser, env, memberId, opts) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, 'horizontal overflow ' + overflow);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-mobile-review.png') });
+    await ctx.close();
+  });
+
+  await test('AI tab drafts (D-067): autosave after AI reads → close → banner → open → created rows locked, none sent twice → done clears it', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    const calls = await fakeMeeting(ctx);
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    assert.strictEqual(await page.locator('.ai .dbanner').count(), 0, 'no banner when there is no draft');
+    await page.fill('#aiText', 'ประชุม Lumi'); await page.fill('#aiTitle', 'Kickoff Lumi (ทดสอบ)');
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .pcard');
+    await page.waitForSelector('.ai .autosave.ok');
+    assert.strictEqual((await page.textContent('#aiAutoLine')).includes('บันทึกร่างอัตโนมัติ'), true);
+    // an edit is saved by itself (debounced)
+    await page.fill('.ai .pcard >> nth=0 >> .tname >> nth=0', 'โพสต์ปีใหม่ ×4 (แก้ในร่าง)');
+    await page.waitForFunction(() => /กำลังบันทึกร่าง/.test(document.getElementById('aiAutoLine').textContent), null, { timeout: 4000 }).catch(() => {});
+    await page.waitForSelector('.ai .autosave.ok');
+    // create only the first card, then leave the page
+    await page.selectOption('.ai .pcard >> nth=1 >> .psel', '__none');
+    await page.uncheck('.ai .pcard >> nth=1 >> .trow input[data-act=check]');
+    await page.uncheck('.ai .pcard >> nth=2 >> .trow input[data-act=check]');
+    await page.click('#aiCreate');
+    await page.waitForFunction(() => /ยังไม่สร้าง 2/.test(document.getElementById('aiSumline').textContent));
+    await page.waitForSelector('.ai .autosave.ok');
+    const first = calls.filter(c => c.action === 'create');
+    assert.strictEqual(first.length, 1);
+    await page.waitForTimeout(300);
+    // a fresh page (closed tab / another device): the banner is there, the list shows progress
+    const page2 = await ctx.newPage();
+    await page2.goto(maUrl);
+    await page2.waitForSelector('.card');
+    await page2.click('#newTaskBtn');
+    await page2.waitForSelector('.ai .dbanner');
+    assert.match(await page2.textContent('.ai .dbanner'), /ร่างที่ยังไม่ยืนยัน 1 รายการ/);
+    if (SHOTS) await page2.screenshot({ path: path.join(SHOTS, 'draft-1-banner.png') });
+    await page2.click('[data-act=opendrafts]');
+    await page2.waitForSelector('.ai .dcard');
+    assert.match(await page2.textContent('.ai .dcard'), /Kickoff Lumi \(ทดสอบ\)/);
+    assert.match(await page2.textContent('.ai .dcard'), /ยืนยันแล้ว 2\/4/);
+    if (SHOTS) await page2.screenshot({ path: path.join(SHOTS, 'draft-2-list.png') });
+    await page2.click('[data-act=draftopen]');
+    await page2.waitForSelector('.ai .pcard');
+    assert.strictEqual(await page2.locator('.ai .trow.okrow').count(), 2, 'rows created before are locked green');
+    assert.ok(await page2.isDisabled('.ai .trow.okrow >> nth=0 >> .tname'), 'locked row cannot be edited');
+    assert.strictEqual(await page2.inputValue('.ai .pcard >> nth=0 >> .tname >> nth=0'), 'โพสต์ปีใหม่ ×4 (แก้ในร่าง)', 'the edit survived');
+    assert.strictEqual(await page2.textContent('#aiCreate'), 'เลือกงานอย่างน้อย 1 รายการ', 'rows left unticked stay unticked');
+    if (SHOTS) await page2.screenshot({ path: path.join(SHOTS, 'draft-3-reopened.png'), fullPage: true });
+    // finish: the rest is created, nothing already created is sent again
+    await page2.selectOption('.ai .pcard >> nth=1 >> .psel', 'p-lumi');
+    await page2.check('.ai .pcard >> nth=1 >> .trow input[data-act=check]');
+    await page2.check('.ai .pcard >> nth=2 >> .trow input[data-act=check]');
+    await page2.click('#aiCreate');
+    await page2.waitForSelector('.ai .done');
+    const second = calls.filter(c => c.action === 'create')[1].data.payload.projects;
+    const sentNames = second.reduce((a, pr) => a.concat(pr.sub_tasks.map(t => t.name)), []);
+    assert.ok(!sentNames.includes('โพสต์ปีใหม่ ×4 (แก้ในร่าง)') && !sentNames.includes('ส่งใบเสนอราคา Q1 ให้ Lumi'), 'created rows are not sent again: ' + sentNames);
+    await page2.click('[data-act=again]');
+    await page2.waitForTimeout(400);
+    assert.strictEqual(await page2.locator('.ai .dbanner').count(), 0, 'finished → the draft is gone');
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+  await test('AI tab drafts: discard asks first; failed save shows a retry; another person sees no draft', async () => {
+    const env = setup();
+    const { page, ctx, state } = await newPage(browser, env, IDS.coo);
+    await fakeMeeting(ctx);
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.fill('#aiText', 'ประชุม Lumi'); await page.click('#aiGo');
+    await page.waitForSelector('.ai .autosave.ok');
+    // the network drops while editing → a clear warning with a retry button; the page keeps the edit
+    state.apiDown = true;
+    await page.fill('.ai .pcard >> nth=0 >> .tname >> nth=0', 'แก้ตอนเน็ตหลุด');
+    await page.waitForSelector('#aiAutoLine .errbox', { timeout: 6000 });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'draft-4-save-error.png') });
+    state.apiDown = false;
+    await page.click('[data-act=retrysave]');
+    await page.waitForSelector('.ai .autosave.ok');
+    // another person cannot see it
+    const pm = await newPage(browser, env, IDS.pm);
+    await fakeMeeting(pm.ctx);
+    await pm.page.goto(maUrl); await pm.page.waitForSelector('.card');
+    assert.strictEqual(await pm.page.locator('.ai .dbanner').count(), 0);
+    assert.strictEqual(env.call('listDrafts', {}, { session: env.session(IDS.pm) }).data.drafts.length, 0);
+    await pm.ctx.close();
+    // discard: asks first, "ยกเลิก" keeps it, "ทิ้งร่าง" deletes it
+    await page.click('[data-act=back]');
+    await page.waitForSelector('.ai .dbanner');
+    await page.click('[data-act=opendrafts]');
+    await page.click('[data-act=draftdel]');
+    await page.waitForSelector('.ai .confirmbox');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'draft-5-confirm.png') });
+    await page.click('[data-act=draftno]');
+    assert.strictEqual(await page.locator('.ai .dcard').count(), 1);
+    await page.click('[data-act=draftdel]'); await page.click('[data-act=draftyes]');
+    await page.waitForSelector('.ai .empty');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'draft-6-empty.png') });
     await ctx.close();
   });
 
