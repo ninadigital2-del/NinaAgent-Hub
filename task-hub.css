@@ -507,3 +507,37 @@ tr.busy .load i { background: var(--red); }
 .quick-dates .chip:hover { border-color: var(--primary); }
 .quick-dates .chip.on { background: var(--amber-bg); border-color: #fde68a; color: var(--amber); font-weight: 600; }
 .spanel .hint { font-size: 12px; color: var(--text-2); margin: 0; }
+
+/* ---------- ร่างที่ค้าง (D-067): banner, list, autosave line ---------- */
+.ai .dbanner { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+.ai .dbanner b { font-weight: 600; }
+.ai .dbanner .btn { min-height: 36px; padding: 6px 12px; }
+.ai .dlist { display: grid; gap: 10px; margin-top: 10px; }
+.ai .dcard { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; display: grid; gap: 8px; }
+.ai .dcard .top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+.ai .dcard h3 { font-size: 15px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.ai .dcard .meta { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ai .dcard .prog { height: 6px; border-radius: 999px; background: var(--line-2, #f1f5f9); overflow: hidden; }
+.ai .dcard .prog i { display: block; height: 100%; background: var(--green); border-radius: 999px; }
+.ai .dcard .acts, .ai .confirmbox .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.ai .dcard .acts .btn { min-height: 38px; }
+.ai .dcard.warn { border-color: #fde68a; }
+.ai .dtag { font-size: 12px; border-radius: 999px; padding: 1px 9px; font-weight: 500; white-space: nowrap; }
+.ai .dtag.review { background: var(--blue-bg); color: var(--primary); }
+.ai .dtag.part { background: var(--amber-bg); color: var(--amber); }
+.ai .dtag.exp { background: var(--red-bg); color: var(--red); }
+.ai .danger-lk { border: 0; background: none; color: var(--red); font: inherit; font-size: 13px; cursor: pointer; padding: 8px 10px; border-radius: 8px; }
+.ai .danger-lk:active { transform: scale(.97); }
+.ai .danger-lk:disabled { opacity: .5; cursor: default; }
+.ai .confirmbox { border: 1px solid #fecaca; border-radius: 12px; background: #fff; padding: 14px; display: grid; gap: 10px; }
+.ai .empty { text-align: center; color: var(--text-2); padding: 28px 12px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; margin-top: 10px; }
+.ai .legend { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.ai .autoline { min-height: 0; }
+.ai .autoline:not(:empty) { margin: 4px 0 6px; }
+.ai .autosave { font-size: 12px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.ai .autosave.ok::before { content: "✓"; color: var(--green); font-weight: 700; }
+.ai .dot-spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: th-spin .7s linear infinite; display: inline-block; }
+.ai .trow.okrow { background: var(--green-bg); border-radius: 8px; }
+.ai .trow.okrow .tname { color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .ai .dot-spin { animation-duration: 2s; } .ai .danger-lk:active { transform: none; } }
+.ai .autoline .errbox { gap: 12px; }

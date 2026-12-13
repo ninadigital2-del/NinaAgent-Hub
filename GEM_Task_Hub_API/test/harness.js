@@ -9,7 +9,7 @@ const crypto = require('crypto');
 
 const SRC_DIR = path.join(__dirname, '..');
 const FILES = ['Config.js', 'Rules.js', 'Insights.js', 'Logs.js', 'OpsStore.js', 'Jwt.js', 'Principal.js',
-  'Permissions.js', 'Auth.js', 'Idempotency.js', 'NotionRepo.js', 'TaskService.js', 'Admin.js', 'Access.js',
+  'Permissions.js', 'Auth.js', 'Idempotency.js', 'NotionRepo.js', 'Drafts.js', 'TaskService.js', 'Admin.js', 'Access.js',
   'Guard.js', 'Jobs.js', 'Router.js'];
 
 let failures = 0;
@@ -22,7 +22,7 @@ async function test(name, fn) {
   } catch (err) {
     failures++;
     console.log('  FAIL - ' + name);
-    console.log('    ' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join('\n    ') : err));
+    console.log('    ' + (err && err.stack ? err.stack.split('\n').slice(0, process.env.TEST_STACK ? 12 : 3).join('\n    ') : err));
   }
 }
 function done() {

@@ -340,8 +340,23 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
   });
   await test('watchdog alerts once per day, not every hour', () => {
     const env = setup({ triggers: [] });
-    env.g('Jobs').watchdog(); env.g('Jobs').watchdog();
-    assert.strictEqual(env.mails.filter(m => m.subject === 'Task Hub health problems').length, 1);
+    env.g('Jobs').watchdog();
+    const first = env.mails.filter(m => /^Task Hub health: /.test(m.subject)).length;
+    assert.ok(first >= 1);
+    env.g('Jobs').watchdog();
+    assert.strictEqual(env.mails.filter(m => /^Task Hub health: /.test(m.subject)).length, first, 'same problems → no new mail within 24h');
+  });
+  await test('watchdog: a second, different problem the same day is still alerted (own subject)', () => {
+    const { env, edge } = edgeEnv({ triggers: ['job_dailyCheck', 'job_reconcile', 'job_repairLogs', 'job_watchdog'] });
+    edge('dueDigest');
+    env.g('Jobs').watchdog();
+    assert.ok(env.mails.some(m => m.subject === 'Task Hub health: trigger job_retention'), 'morning: missing trigger alerted');
+    env.clock.now += 20 * 60000;
+    env.g('Jobs').watchdog();
+    assert.ok(env.mails.some(m => m.subject === 'Task Hub health: gem-edge'), 'later same day: gem-edge alerted, not swallowed');
+    const n = env.mails.length;
+    env.g('Jobs').watchdog();
+    assert.strictEqual(env.mails.length, n, 'no repeat within 24h');
   });
   await test('#35 logs never contain secrets or session tokens', () => {
     const env = setup(); const coo = env.as(IDS.coo);
@@ -488,8 +503,8 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
   });
 
   console.log('Web Push feed for gem-edge (D-060 / D-061)');
-  function edgeEnv() {
-    const env = setup();
+  function edgeEnv(opts) {
+    const env = setup(opts);
     const KEY = 'e'.repeat(64);
     env.props.AGENT_KEYS = JSON.stringify({ [env.g('Auth').sha256Hex(KEY)]: { agentId: 'edge-notify', memberId: IDS.coo,
       allowedActions: ['notifyFeed', 'dueDigest'], enabled: true, source: 'gem-edge' } });
@@ -556,6 +571,29 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.ok(!by[IDS.gfx], 'no tasks = no digest');
     assert.ok(!by[IDS.pm2]);
   });
+  await test('notifyFeed / dueDigest: an Inactive member gets nothing (assignment or digest), others still do', () => {
+    const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
+    const since = new Date(env.clock.now - 1000).toISOString();
+    env.clock.now += 5000;
+    coo('createTask', { subject: 'ถึงคนที่ออกแล้ว', ownerId: IDS.gone, dueDate: '2026-12-09' });
+    coo('createTask', { subject: 'ถึงคนปัจจุบัน', ownerId: IDS.pm, dueDate: '2026-12-09' });
+    const r = edge('notifyFeed', { since });
+    assert.deepStrictEqual(r.data.events.map(e => e.memberId), [IDS.pm], 'only the Active member is notified');
+    const d = edge('dueDigest');
+    assert.ok(!d.data.members.some(m => m.memberId === IDS.gone), 'no digest for an Inactive member');
+  });
+  await test('watchdog: gem-edge silent > 15 min → one alert email naming it; a fresh poll clears it', () => {
+    const { env, edge } = edgeEnv({ triggers: ['job_dailyCheck', 'job_reconcile', 'job_repairLogs', 'job_watchdog', 'job_retention'] });
+    edge('dueDigest');
+    env.g('Jobs').watchdog();
+    assert.ok(!env.mails.some(m => /gem-edge/.test(m.body || '')), 'polling normally → no gem-edge alert');
+    env.clock.now += 20 * 60000;
+    env.g('Jobs').watchdog();
+    const alerts = env.mails.filter(m => m.subject === 'Task Hub health: gem-edge');
+    assert.strictEqual(alerts.length, 1, JSON.stringify(env.mails));
+    edge('dueDigest');
+    assert.strictEqual(env.g('Jobs').health().edgeStale, false, 'polling again clears the flag');
+  });
   await test('watchdog and admin banner flag gem-edge only after it has polled once and then stopped', () => {
     const { env, edge } = edgeEnv(); const coo = env.as(IDS.coo);
     assert.ok(!coo('getBoard').data.banners.some(b => b.includes('gem-edge')), 'silent before the first poll');
@@ -588,6 +626,56 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(coo('getVersion', {}).data.version, v1);
     coo('createTask', { subject: 'a' });
     assert.notStrictEqual(coo('getVersion', {}).data.version, v1);
+  });
+
+  console.log('Persistent drafts (D-067)');
+  const draftBody = (n) => ({ view: 'review', tasks: [{ project_name: 'โปรเจกต์สมมติ', sub_tasks: Array.from({ length: n }, (_, i) => ({ name: 'งานสมมติ ' + i, work_type: 'General' })) }] });
+  await test('draft: save → list → open round-trips the extracted fields, and an update keeps one row', () => {
+    const env = setup(); const pm = env.as(IDS.pm);
+    const a = pm('saveDraft', { title: 'ประชุมสมมติ', payload: draftBody(3), total: 3, created: 0, projects: 1 });
+    assert.strictEqual(a.ok, true, JSON.stringify(a));
+    const id = a.data.draftId;
+    const b = pm('saveDraft', { draftId: id, title: 'ประชุมสมมติ', payload: draftBody(4), total: 4, created: 1, projects: 1 });
+    assert.strictEqual(b.data.draftId, id, 'same draft updated, not duplicated');
+    const l = pm('listDrafts', {}).data.drafts;
+    assert.strictEqual(l.length, 1); assert.deepStrictEqual(l[0].summary, { total: 4, created: 1, projects: 1 });
+    const g = pm('getDraft', { draftId: id }).data;
+    assert.strictEqual(g.payload.tasks[0].sub_tasks.length, 4);
+  });
+  await test('draft: only the owner sees it — not another member, not Admin/COO', () => {
+    const env = setup(); const pm = env.as(IDS.pm), coo = env.as(IDS.coo);
+    const id = pm('saveDraft', { title: 'ของยู้', payload: draftBody(1) }).data.draftId;
+    assert.strictEqual(coo('listDrafts', {}).data.drafts.length, 0, 'COO list is empty');
+    const g = coo('getDraft', { draftId: id });
+    assert.strictEqual(g.ok, false); assert.strictEqual(g.error.code, 'NOT_FOUND');
+    assert.strictEqual(coo('discardDraft', { draftId: id }).data.discarded, false, 'cannot discard another person\'s draft');
+    assert.strictEqual(pm('listDrafts', {}).data.drafts.length, 1, 'still there');
+    // saving with someone else's id creates a new draft instead of overwriting theirs
+    const x = coo('saveDraft', { draftId: id, title: 'ของ COO', payload: draftBody(2) });
+    assert.notStrictEqual(x.data.draftId, id);
+    assert.strictEqual(pm('getDraft', { draftId: id }).data.title, 'ของยู้');
+  });
+  await test('draft: expires after 30 days (hidden at once, deleted by retention)', () => {
+    const env = setup(); const pm = env.as(IDS.pm);
+    const id = pm('saveDraft', { title: 'เก่า', payload: draftBody(1) }).data.draftId;
+    env.clock.now += 29 * 86400000;
+    assert.strictEqual(pm('listDrafts', {}).data.drafts.length, 1, 'day 29 still there');
+    env.clock.now += 2 * 86400000;
+    assert.strictEqual(pm('listDrafts', {}).data.drafts.length, 0, 'day 31 hidden');
+    assert.strictEqual(pm('getDraft', { draftId: id }).ok, false);
+    assert.strictEqual(env.g('Drafts').purgeExpired(), 1);
+    assert.strictEqual(env.g('Drafts').purgeExpired(), 0);
+  });
+  await test('draft: discard is idempotent; oversize and non-object payloads are refused; limit per person', () => {
+    const env = setup(); const pm = env.as(IDS.pm);
+    const id = pm('saveDraft', { title: 'x', payload: draftBody(1) }).data.draftId;
+    assert.strictEqual(pm('discardDraft', { draftId: id }).data.discarded, true);
+    assert.strictEqual(pm('discardDraft', { draftId: id }).ok, true, 'second discard is not an error');
+    assert.strictEqual(pm('saveDraft', { title: 'x', payload: 'text' }).error.code, 'VALIDATION');
+    assert.strictEqual(pm('saveDraft', { title: 'x' }).error.code, 'VALIDATION');
+    assert.strictEqual(pm('saveDraft', { title: 'x', payload: draftBody(2000) }).error.code, 'VALIDATION', 'too large');
+    for (let i = 0; i < 20; i++) assert.strictEqual(pm('saveDraft', { title: 'd' + i, payload: draftBody(1) }).ok, true);
+    assert.strictEqual(pm('saveDraft', { title: 'เกิน', payload: draftBody(1) }).error.code, 'VALIDATION', '21st refused');
   });
 
   done();

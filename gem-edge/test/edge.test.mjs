@@ -272,6 +272,40 @@ test('delivery: 410 removes the device; 500 retries after 1 min with a subject-f
   assert.equal(w.env.DB.raw.prepare("SELECT status FROM deliveries WHERE device_id IN (SELECT id FROM devices)").get().status, 'sent');
 });
 
+test('recovery: Task Hub down for a few rounds → nothing lost, nothing doubled once it is back', async () => {
+  const w = await world();
+  await w.subscribe('a');
+  w.th.events.push(w.assigned());
+  const real = w.deps.fetch;
+  let down = true;
+  w.deps.fetch = async (url, init) => { if (down && url === TH) throw new Error('network'); return real(url, init); };
+  for (let i = 0; i < 3; i++) { await assert.rejects(runCron(FEED, w.env, w.deps)); w.clock.now += 120000; }
+  assert.equal(w.push.sent.length, 0, 'nothing sent while Task Hub is unreachable');
+  const failed = w.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM job_runs WHERE job = 'feed' AND ok = 0").get();
+  assert.equal(failed.n, 3, 'every failed round is recorded');
+  down = false;
+  const out = await runCron(FEED, w.env, w.deps);
+  assert.equal(out.pushed, 1, 'the assignment made during the outage is delivered after recovery');
+  w.clock.now += 120000;
+  await runCron(FEED, w.env, w.deps);
+  assert.equal(w.push.sent.length, 1, 'and not again on the next round');
+});
+
+test('a person who loses access (Inactive / signed out) is refused as soon as the 5-minute check cache runs out', async () => {
+  const w = await world();
+  assert.equal((await w.call('/push/me', { session: SESS.a })).status, 200);
+  const keep = SESS.a;
+  try {
+    SESS.a = 'revoked-' + 'z'.repeat(40); // Task Hub no longer recognises this session
+    assert.equal((await w.call('/push/me', { session: keep })).status, 200, 'within the cache window the old answer is reused (bounded to 5 min)');
+    w.clock.now += 6 * 60000;
+    assert.equal((await w.call('/push/me', { session: keep })).status, 401, 'after the window Task Hub is asked again and refuses');
+    const ua = await uaKeys();
+    const r = await w.call('/push/subscribe', { session: keep, subscription: { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: ua.p256dh, auth: ua.auth } } });
+    assert.equal(r.status, 401, 'cannot register a device either');
+  } finally { SESS.a = keep; }
+});
+
 test('cron does nothing until the secrets are set', async () => {
   const w = await world();
   delete w.env.VAPID_PRIVATE_JWK;

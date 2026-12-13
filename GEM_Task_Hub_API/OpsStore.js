@@ -16,6 +16,8 @@ var OPS_TABS = {
   Activity:  ['ts', 'taskId', 'pageId', 'actorId', 'action', 'changedFields', 'before', 'after'],
   Reminder:  ['ts', 'taskId', 'type', 'recipientId', 'channel', 'deliveryStatus'],
   Error:     ['ts', 'component', 'action', 'code', 'message', 'retryCount', 'resolution'],
+  // Per-person saved "ให้ AI อ่าน" drafts (D-067): extracted task fields only, 30 days.
+  Drafts:    ['draftId', 'memberId', 'title', 'summary', 'payload', 'createdAt', 'updatedAt', 'expiresAt'],
   Config:    ['key', 'value', 'note'],
   // Who may open which Hub tool (Access.js): per role, then per member.
   AccessRoles:   ['role', 'toolId', 'allowed', 'updatedBy', 'updatedAt'],

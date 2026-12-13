@@ -112,12 +112,15 @@ var Jobs = (function () {
 
   function watchdog() {
     return run('watchdog', function () {
-      var problems = [];
-      staleJobs().filter(function (s) { return s.job !== 'watchdog'; }).forEach(function (s) { problems.push('job not running: ' + s.job + ' (last ' + s.lastSuccess + ')'); });
-      missingTriggers().forEach(function (h) { problems.push('trigger missing: ' + h); });
-      if (opsSheetPrivate() === false) problems.push('Ops sheet is shared — must be private');
-      if (edgeStale()) problems.push('gem-edge (Web Push) has not polled for over 15 minutes');
-      if (problems.length) alert('Task Hub health problems', problems.join('\n'));
+      // One alert per problem (own subject → own 24h de-dup), so a second,
+      // different problem on the same day is never swallowed by the first.
+      var problems = [], found = [];
+      function add(key, text) { problems.push(text); found.push({ key: key, text: text }); }
+      staleJobs().filter(function (s) { return s.job !== 'watchdog'; }).forEach(function (s) { add('job ' + s.job, 'job not running: ' + s.job + ' (last ' + s.lastSuccess + ')'); });
+      missingTriggers().forEach(function (h) { add('trigger ' + h, 'trigger missing: ' + h); });
+      if (opsSheetPrivate() === false) add('ops sheet', 'Ops sheet is shared — must be private');
+      if (edgeStale()) add('gem-edge', 'gem-edge (Web Push) has not polled for over 15 minutes');
+      found.forEach(function (f) { alert('Task Hub health: ' + f.key, f.text); });
       return problems;
     });
   }
@@ -209,7 +212,7 @@ var Jobs = (function () {
     return run('retention', function () {
       var cfg = Config.load();
       var now = Date.now();
-      var out = { sessions: Auth.purgeExpiredSessions(), requests: 0, archived: 0, deletedArchives: 0 };
+      var out = { sessions: Auth.purgeExpiredSessions(), drafts: Drafts.purgeExpired(), requests: 0, archived: 0, deletedArchives: 0 };
       out.requests = OpsStore.removeOlderThan('Requests', 'createdAt', now - cfg.REQUEST_RETENTION_DAYS * 86400000).length;
       ['Intake', 'Activity', 'Reminder', 'Error'].forEach(function (tab) {
         var removed = OpsStore.removeOlderThan(tab, 'ts', now - cfg.LOG_RETENTION_DAYS * 86400000);

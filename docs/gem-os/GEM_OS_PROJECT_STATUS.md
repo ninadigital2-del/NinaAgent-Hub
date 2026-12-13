@@ -1,6 +1,6 @@
 # GEM OS — Project Status
 
-> **ณ วันที่:** 2026-12-11 (ศุกร์) · อัปเดตไฟล์นี้ทุกครั้งที่สถานะเปลี่ยน (ไม่สร้างรายงานสถานะไฟล์ใหม่)
+> **ณ วันที่:** 2026-12-13 (อาทิตย์) · อัปเดตไฟล์นี้ทุกครั้งที่สถานะเปลี่ยน (ไม่สร้างรายงานสถานะไฟล์ใหม่)
 > แผน: [Roadmap](GEM_OS_ROADMAP.md) (ใช้ตามเดิม — **ไม่มีแผนใหม่ ไม่เพิ่ม Phase**) · สถาปัตยกรรม: [Master Design](GEM_OS_MASTER_DESIGN.md) · Decisions: [Decision Log](GEM_OS_DECISION_LOG.md)
 > **ที่มาของข้อมูล:** อ่านจาก source code ใน `main`, ผล CI deploy (GitHub Actions), ข้อมูลจริงใน D1 production ของ `gem-edge` (ตรวจ 2026-12-11) และผลรัน test ล่าสุด — รายการที่ตรวจเองไม่ได้ (Apps Script ที่ COO re-paste) อ้างตามที่ COO ยืนยันในแชท และระบุไว้ชัด
 
@@ -31,7 +31,7 @@
 | A · L-1…L-3 LINE | ⬜ | ⬜ | ⬜ | ⬜ | รอ B-4 |
 | B · W-1 sw.js + manifest + icons | ✅ | ✅ | ✅ | ◐ | Android / Safari macOS ยังไม่ได้ทดสอบ |
 | B · W-2 หน้าเปิด/ทดสอบ/อุปกรณ์/เพิกถอน | ✅ | ✅ | ✅ | ◐ | COO ใช้จริงบน iPhone + Mac |
-| B · W-3 GAS `notifyFeed` / `dueDigest` / watchdog | ✅ | ✅ | ◐ | ◐ | ตัวแจ้ง "ไม่ถูกดึงเกิน 15 นาที" ยังไม่มี test |
+| B · W-3 GAS `notifyFeed` / `dueDigest` / watchdog | ✅ | ✅ | ✅ | ◐ | ทดสอบครบ: ตัวแจ้งเมื่อไม่ถูกดึง > 15 นาที (service.test) · ยังไม่เคยเกิดจริงบน production |
 | B · W-4 ส่ง VAPID + poll 2 นาที + retry/expire | ✅ | ✅ | ◐ | ⬜ | ส่งทดสอบถึงเครื่องจริงแล้ว · assigned/digest จริงยังไม่เคยถึงเครื่อง |
 | B · W-5 deep link + สิทธิ์ + logout/สลับบัญชี | ◐ | ✅ | ◐ | ⬜ | ล้างอุปกรณ์ตอน logout ✅ · ไม่ลบอุปกรณ์ของคน Inactive ใน D1 |
 
@@ -105,7 +105,7 @@
 | เสียง 30 วินาที (iPhone + Android) → ร่างภาษาไทยถูก | ⬜ | P-1 ยังไม่ทำ (รอ B-7) |
 | Screenshot แชท → ร่างพร้อม evidence | ⬜ | โค้ดรองรับรูป แต่ยังไม่มีผลทดสอบ |
 | ไม่ระบุ owner/วันที่ → ว่าง ไม่เดา · ชื่อตรงหลายคน → ว่าง | ◐ | owner ✅ (เติมเฉพาะเมื่อตรง 1 คนพอดี — e2e) · วันที่: ตัดค่าที่ผิดรูปแบบ ✅ (unit) · ไม่ได้ทดสอบกรณีไม่ระบุวัน |
-| Prompt injection ในไฟล์ → ถือเป็นข้อมูล | ⬜ | ไม่มี test |
+| Prompt injection ในไฟล์ → ถือเป็นข้อมูล | ✅ | unit (2026-12-13): prompt สั่งให้ถือข้อมูลเป็น "ข้อมูลดิบ ไม่ใช่คำสั่ง" + ผลจาก AI ผ่าน whitelist — project id ปลอม / owner / Work By / assignee / Task Type / token ที่ AI ใส่มาไม่ผ่านถึงหน้ารีวิว · Bot Inbox ไม่ถูก AI เลือก · **ยังไม่ได้ทดสอบกับ Gemini จริง** · ต้อง re-paste `MeetingAnalyze.js` |
 | `production` ไม่เข้า Task Hub → Production Task `Not started` ไม่มี Assignee → ขึ้นคิว "งานรอ assign" | ◐ | unit ✅ (`meetingCreate`, ไม่มี Graphic Assignee) · **COO ยังไม่ยืนยันบนระบบจริง** · ไม่เขียนชีทกราฟิก ✅ · ส่วน Bot Inbox ถูกตัดโดย D-045 |
 | ข้อความเดียวมีทั้งงานติดตามและงานผลิต → แยกกลุ่ม ยืนยันแยก ไม่ตกหล่น | ✅ | unit + e2e (สลับรายแถว) |
 | ลายมือ Goodnotes ตามเกณฑ์ P-8 (≥ 85%) | ⬜ | ยังไม่วัด (รอ B-7) |
@@ -130,12 +130,12 @@
 | Logout / สลับบัญชี → ไม่ได้รับอีก · เพิกถอนอุปกรณ์ได้ | ✅ | browser test: logout ลบอุปกรณ์ก่อนล้าง session · มีปุ่มเพิกถอน |
 | Permission denied → UI บอกวิธีแก้ | ◐ | มีโค้ด (ปุ่มปิด + ข้อความ) · ไม่มี test เฉพาะกรณีนี้ |
 | Subscription หมดอายุถูกล้าง (404/410) · event ซ้ำส่งครั้งเดียว · cron ซ้อนไม่ส่งซ้ำ | ✅ | unit (test 7, 8, 11) — ยังไม่เกิดจริง |
-| ผู้รับ Inactive → ไม่ส่ง | ◐ | กรองที่ GAS (`eligibleFn`) · ไม่มี test เฉพาะ |
+| ผู้รับ Inactive → ไม่ส่ง | ✅ | service.test: `notifyFeed` / `dueDigest` ไม่ให้เหตุการณ์/สรุปแก่สมาชิก Inactive · gem-edge: session ที่ถูกเพิกถอนถูกปฏิเสธเมื่อแคช 5 นาทีหมด (edge.test) |
 | Worker หยุดนาน → event > 24 ชม. ไม่เด้ง | ✅ | GAS จำกัดย้อนหลัง 24 ชม. (test) + Worker ทิ้งงานเก่ากว่า 2 ชม. |
 | Deep link + ตรวจสิทธิ์ | ◐ | โค้ดเปิดงานตามลิงก์ · สิทธิ์ตรวจโดย Task Hub ตอนเปิด · ยังไม่เคยกดจากแจ้งเตือนจริง |
 | Lock screen ไม่มีชื่อลูกค้า/subject | — | **ถูกแทนด้วย D-061** (แสดงชื่องาน; ปิดได้ที่ตั้งค่า iPhone) |
 | Worker ล่ม → สร้างงานยังสำเร็จ | ✅ | โดยโครงสร้าง (Worker ดึง ไม่ได้ถูก Task Hub เรียก) |
-| Watchdog แจ้งเมื่อไม่ถูก poll > 15 นาที | ◐ | เขียนแล้ว · ไม่มี test เส้นทางแจ้งเตือน · ยังไม่เคยเกิดจริง |
+| Watchdog แจ้งเมื่อไม่ถูก poll > 15 นาที | ✅ | service.test: ส่งอีเมลเตือนหนึ่งครั้ง และหายเมื่อ poll ใหม่ · ยังไม่เคยเกิดจริง · **แก้แล้ว 2026-12-13:** อีเมลเตือนแยกหัวข้อตามปัญหา (`Task Hub health: <ปัญหา>`) → ปัญหาที่สองในวันเดียวกันไม่ถูกกลืน · test เพิ่ม · **ต้อง re-paste Task Hub API** |
 | Module เดิมของ Hub ทำงานเหมือนเดิม | ✅ | `hub.browser.js` 15/15 · e2e Task Hub 37/37 |
 
 ### 6.3 ผลรัน test ล่าสุด (2026-12-11)
@@ -169,7 +169,7 @@
 | โควตาตามสูตร Scope Baseline (เหลือ N → M, เกิน = ป้ายแดงไม่บล็อก, Deliverable นับจาก Task Count) (D-050/D-057) | ✅ | ✅ | ✅ | เหมือนข้างบน · ไม่นับงานติดตาม · "ไม่ผูก QT" = ไม่นับโควตา (D-055) |
 | สร้าง Project ใหม่จากแท็บ (ชื่อ, PM Owner, Service Type, Scope Item) (D-045) | ✅ | ✅ | ✅ | `newProjectHTML` + e2e "move a row to a new Project" |
 | ตรวจงานซ้ำ: งานติดตามคล้ายงานเปิดใน Task Hub → เพิ่มเป็นโน้ตในงานเดิม (D-056) | ✅ | ✅ | ✅ | `similarTasks` + e2e |
-| **ข้อมูลไม่ครบ → คงเป็นร่าง เห็นในรายการ "ร่างที่ยังไม่ยืนยัน"** (D-045) | ⬜ | — | — | **ไม่พบใน source** — มีเพียง "สร้างส่วนที่พร้อมก่อน เก็บที่เหลือไว้" ในหน้าที่เปิดอยู่ (ไม่ถาวร) · ต้องตัดสินใจ: ทำตาม D-045 หรือแก้ D-045 |
+| **ข้อมูลไม่ครบ → คงเป็นร่าง เห็นในรายการ "ร่างที่ยังไม่ยืนยัน"** (D-045 → D-067) | ✅ Code Complete | ✅ test (GAS 5 + e2e 2) | ⬜ ยังไม่ deploy | `Drafts.js` (4 actions, 30 วัน, เห็นเฉพาะเจ้าของ, ไม่เก็บไฟล์) + หน้า "ให้ AI อ่าน": banner · รายการร่าง · เปิดต่อ (แถวที่สร้างแล้วล็อก ไม่สร้างซ้ำ) · autosave · ทิ้งร่างต้องยืนยัน · **รอ re-paste Task Hub API + merge** · ยังไม่ได้ลองบนเครื่องจริง/มือถือ |
 | **SOP แนะนำขั้นตอน** — อ่าน Core Steps ของ SOP ที่ผูกกับ Service Type แล้วเสนอเป็น checklist แยก 2 กลุ่ม (D-047/D-049) | ⬜ | — | — | **ยังไม่มีโค้ดเลย** (ไม่พบการอ่าน SOP ใน Meeting Agent/แท็บ) · และ SOP ที่ Active = 0 ตัว — COO กำลังปรับ SOP Event & Roadshow / Influencer & KOL ในแชทแยก |
 | Workflow Template เต็มรูป — template ต่อ Service Type, dependency, ตั้ง Due อัตโนมัติ (F-40) | ⬜ | — | — | **อยู่ Backlog ตามที่อนุมัติ** — เริ่มได้หลัง D-047 ใช้จริง + SOP เป็น Active |
 | นำ QT จาก FlowAccount เข้า Scope Baseline อัตโนมัติ (F-41) · Client Onboarding SOP (F-42) · Relation Scope Item ใน Tasks DB (F-43) | ⬜ | — | — | Backlog — ไม่อยู่ใน MVP |
@@ -189,6 +189,28 @@
 | B-9 | ผู้ทดสอบ Web Push: iPhone ≥ 2, **Android ≥ 1**, Safari macOS | COO | acceptance ของ W-1/W-2/W-4 | ⬜ มี iPhone 1 + Mac + Windows แล้ว |
 | — | COO เทส Meeting Agent 6 ข้อ | COO | ปิด SEC-4 อย่างเป็นทางการ | ⬜ เปิดอยู่ |
 
+
+### 10.0 ปิด Phase 1 — Capture: แยก "ทำได้ทันที" กับ "รอ COO" (2026-12-13)
+ไม่เพิ่ม Phase · ไม่ขยาย Scope · ไม่เริ่ม Production Hub Redesign จนกว่า Phase 1 ผ่าน Acceptance Gates · North Star: Zero Invisible Work
+
+| ลำดับ | งาน | ทำได้ทันที (Claude) | รอ COO |
+|---|---|---|---|
+| 1 | **Persistent Draft (D-045 → D-067)** | ✅ Code Complete 2026-12-13 (รอ PR/merge + re-paste Task Hub API) | ลองบนเครื่องจริงหลัง deploy |
+| 2 | **Web Push acceptance** | ✅ test เสร็จ: Inactive, session ถูกเพิกถอน, watchdog, recovery, D-064, deep link (url ใน payload) | จันทร์ 14 ธ.ค. 08:30 digest จริง · มอบหมายงานจริง 1 งานให้คนที่มีเครื่อง · Android / Safari macOS · ผล "ปิดแอป/ล็อกจอ" บน iPhone |
+| 3 | **Intelligent Capture acceptance** | ✅ test เสร็จ: prompt injection, whitelist, production ไม่เข้า Task Hub (ครอบคลุมเดิม) · ยังขาด test "ไม่พบงาน" และเพดานขนาดไฟล์ | ยืนยัน Production Task ขึ้นคิว "งานรอ assign" บนระบบจริง · ตัวอย่าง PDF 10 ไฟล์ · เสียงไทย · ลายมือ Goodnotes (B-7) |
+| 4 | **SOP Intelligence (D-047/D-049)** + Company-Level SOP / Pitching (D-068 Proposed) | รีวิวเทคนิคเสร็จ 2026-12-13 → [10_SOP_INTELLIGENCE_REVIEW.md](10_SOP_INTELLIGENCE_REVIEW.md) · ยังไม่เริ่มโค้ด | COO ตอบ 5 ข้อ (§7 ของเอกสาร 10) · อนุมัติ Pitching SOP (ปัจจุบัน Draft — D-049 ข้อ 5 ใช้ Draft ได้) · แชร์ SOP Library ให้ Notion integration |
+| 5 | **Permission Matrix review** | จัดทำตารางสิทธิ์จริงจาก `Access.js` ให้ตรวจ | COO ตรวจและอนุมัติ |
+| 6 | **Staging + Rate limit ก่อน LINE** | เสนอ rate limit `/push/*` (ปัจจุบันมีเฉพาะปุ่มทดสอบ) | ตัดสินใจ staging / ลำดับ LINE (B-4) |
+
+**Persistent Draft — ข้อเสนอ (ยังไม่เริ่มทำ รอคำตอบ):**
+- ที่เก็บ: แท็บใหม่ `Drafts` ใน **Ops sheet** (ไม่ใช่ Notion — ไม่แตะ schema) คอลัมน์: draftId, ownerId, createdAt, updatedAt, status (open / confirmed / discarded), payload (หัวข้องานและฟิลด์ที่สกัดแล้ว ไม่เก็บ transcript/ไฟล์ — ตรงกับ D-051), rowsDone
+- ป้องกันซ้ำ: ใช้ requestId ต่อแถวเดิม (ยืนยันซ้ำ → ไม่สร้างงานซ้ำ) · แถวที่สร้างแล้วถูกบันทึกใน draft ว่า done
+- สิทธิ์: ทุก action ตรวจ session + `ownerId == ผู้เรียก` (คนอื่นเห็นร่างไม่ได้ แม้เป็น admin เว้นแต่ COO ตัดสินใจเพิ่ม) · จำกัดจำนวนร่างต่อคนและขนาด payload
+- กันสูญหาย: บันทึกอัตโนมัติหลัง AI อ่านเสร็จ และทุกครั้งที่แก้แถว · refresh/ปิดแท็บแล้วเปิดใหม่ → รายการ "ร่างที่ยังไม่ยืนยัน" มีสถานะ (รอตรวจ / ยืนยันบางส่วน) เปิดต่อได้
+- อายุ: ร่างที่ไม่ได้แตะ 30 วัน → เตือน แล้วลบ (retention job เดิม)
+- ที่ต้องแก้: Task Hub GAS 4 action (`saveDraft`, `listDrafts`, `getDraft`, `discardDraft`) → **ต้อง re-paste `TaskHubAPI.gs`** · หน้าเว็บ `task-hub-capture.js` + `task-hub.js`
+- **คำถามถึง COO (3 ข้อ):** (1) เก็บร่าง 30 วันแล้วลบ ตกลงไหม (2) ให้ admin/COO ดูร่างของคนอื่นได้ไหม — แนะนำ ไม่ได้ (3) ร่างเก็บชื่องาน/รายละเอียดที่ AI สกัดไว้ใน Ops sheet (ไม่เก็บไฟล์/transcript) ยอมรับได้ไหม
+
 ## 10. Next Implementation Tasks (เรียงตามลำดับ · ทุกข้ออ้างอิง ID เดิมใน Roadmap — ไม่เพิ่ม Phase)
 | # | งาน | ผูกกับ | ใคร | ปิดอะไร |
 |---|---|---|---|---|
@@ -198,10 +220,10 @@
 | 4 | ~~มอบหมายหลายงานพร้อมกัน → รวมเป็น push เดียว~~ — **อนุมัติแล้ว D-064 · โค้ดเสร็จ รอ merge/deploy** | W-4 | COO พิมพ์ "merge" | D-064 |
 | 5 | **ตัดสินใจ: D-045 รายการร่างถาวร** — ทำจริง (~1 วัน) หรือแก้ D-045 ให้ตรงกับของที่มี (ส่วนที่พร้อมสร้างก่อน เก็บส่วนที่เหลือไว้ในหน้าเปิดอยู่) | CR-1 | COO | ช่องว่าง D-045 |
 | 6 | **ตัดสินใจ: S-1** — ต้องการ staging Worker/D1 แยกก่อนทำ LINE หรือไม่ (ปัจจุบัน deploy ตรง production) และเพิ่ม rate limit ทั่ว `/push/*` | S-1 | COO | S-1 Code Complete |
-| 7 | เพิ่ม test: watchdog 15 นาที (`EDGE_LAST_POLL`), Inactive ไม่ได้รับแจ้ง, permission denied, prompt injection ใน Meeting Agent | W-3, C-4 | Claude | Tested → ครบ |
+| 7 | ~~เพิ่ม test: watchdog, Inactive, permission denied, prompt injection~~ — **เสร็จ 2026-12-13** (service.test 60 · edge.test 16 · meeting.test) · เพิ่ม recovery ของ gem-edge (Task Hub ล่ม → กลับมา ไม่หาย ไม่ซ้ำ) | W-3, C-4 | Claude | ✅ Tested |
 | 8 | ปิด pilot CR-1 (≈ 2026-12-22): สรุปผลใช้จริง แล้วซ่อนเมนู Meeting Agent เดิม (D-058) | CR-1 | COO สั่ง → Claude | PR ของ Workstream A |
 | 9 | COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4) · ยืนยันว่างานผลิตจากแท็บขึ้นคิว "งานรอ assign" จริง | SEC-4, C-3 | COO | acceptance ค้าง |
-| 10 | SOP แนะนำขั้นตอน (D-047/D-049) — เริ่มได้เมื่อ COO ปรับ SOP แรกเป็น Active (Event & Roadshow / Influencer & KOL) | CR-1 | COO เนื้อหา → Claude โค้ด | §8 |
+| 10 | SOP แนะนำขั้นตอน (D-047/D-049) **+ Company-Level SOP / Pitching (D-068 Accepted (design), P-11)** — COO ตอบ 5 ข้อแล้ว ([10](10_SOP_INTELLIGENCE_REVIEW.md) §7) — เริ่มหลัง Persistent Draft + Acceptance Phase 1 · ความเสี่ยงหลัก: งาน Pitch ที่ผูก QT ส่งมอบจะกินโควตา → ใช้ Project แยกไม่ผูก QT + guard ฝั่ง server · ไม่ขยับลำดับ Priority (หลัง Persistent Draft และ Acceptance Phase 1) | CR-1 | COO ตัดสิน → Claude โค้ด | §8 |
 | 11 | ส่งตัวอย่าง PDF 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า → รัน P-1, P-8, PDF-1…5 | B-7 | COO / PM | POC ค้าง |
 | 12 | เมื่อ COO พร้อม LINE: B-4 → L-1…L-3 (ต้องเพิ่ม `line/` ใน `gem-edge` + re-paste Task Hub สำหรับ `edge-line`) | L-1…L-3 | COO → Claude | Workstream A ส่วน LINE |
 | 13 | งานเก็บกวาด: ลบไฟล์ `MoveMeetingTasks` ใน Apps Script (Task Hub API) · ตั้งงบเตือน/แยก key ของเครื่องมือที่เหลือเมื่อเริ่มใช้ AI มากขึ้น (B-5) | — | COO | — |
