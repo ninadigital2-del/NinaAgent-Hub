@@ -215,7 +215,19 @@
   }
 
   // ---------- auth ----------
+  // Nonce lives 10 min, single use: refresh a login screen that sat open (Mac asleep overnight).
+  var nonceAt = 0, NONCE_MAX_AGE = 8 * 60 * 1000;
+  function refreshLoginIfStale() {
+    if ($('loginView').hidden) return;
+    if (nonceAt && Date.now() - nonceAt > NONCE_MAX_AGE) showLogin();
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshLoginIfStale(); });
+  window.addEventListener('focus', refreshLoginIfStale);
+  window.addEventListener('pageshow', refreshLoginIfStale);
+  setInterval(refreshLoginIfStale, 60000);
+
   function showLogin(msg) {
+    nonceAt = Date.now();
     $('mainView').hidden = true; $('userArea').hidden = true; $('loginView').hidden = false;
     $('loginMsg').textContent = msg || '';
     renderPending();
@@ -240,7 +252,7 @@
     $('loginMsg').appendChild(el('span', { class: 'spinner' }));
     $('loginMsg').appendChild(document.createTextNode(' กำลังเข้าสู่ระบบ...'));
     api('login', { idToken: resp.credential }).then(function (r) {
-      if (!r.ok) { showLogin(r.error.message); return; }
+      if (!r.ok) { showLogin(/nonce/i.test(r.error.message || '') ? 'หน้านี้เปิดค้างนานเกินไป กดปุ่ม Google อีกครั้ง' : r.error.message); return; }
       store.set('session', r.data.session);
       store.set('me', r.data.me);
       start();
