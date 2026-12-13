@@ -1,19 +1,213 @@
 # GEM OS — Project Status
 
-> **ณ วันที่:** 2026-12-08 · อัปเดตไฟล์นี้ทุกครั้งที่สถานะเปลี่ยน (ไม่สร้างรายงานสถานะไฟล์ใหม่)
-> แผน: [Roadmap](GEM_OS_ROADMAP.md) · สถาปัตยกรรม: [Master Design](GEM_OS_MASTER_DESIGN.md) · Decisions: [Decision Log](GEM_OS_DECISION_LOG.md)
+> **ณ วันที่:** 2026-12-11 (ศุกร์) · อัปเดตไฟล์นี้ทุกครั้งที่สถานะเปลี่ยน (ไม่สร้างรายงานสถานะไฟล์ใหม่)
+> แผน: [Roadmap](GEM_OS_ROADMAP.md) (ใช้ตามเดิม — **ไม่มีแผนใหม่ ไม่เพิ่ม Phase**) · สถาปัตยกรรม: [Master Design](GEM_OS_MASTER_DESIGN.md) · Decisions: [Decision Log](GEM_OS_DECISION_LOG.md)
+> **ที่มาของข้อมูล:** อ่านจาก source code ใน `main`, ผล CI deploy (GitHub Actions), ข้อมูลจริงใน D1 production ของ `gem-edge` (ตรวจ 2026-12-11) และผลรัน test ล่าสุด — รายการที่ตรวจเองไม่ได้ (Apps Script ที่ COO re-paste) อ้างตามที่ COO ยืนยันในแชท และระบุไว้ชัด
+
+## 0. นิยามสถานะ (แยกกัน — อย่าอ่านปนกัน)
+| ระดับ | หมายความว่า |
+|---|---|
+| **Code Complete (CC)** | โค้ดครบตามขอบเขตของรายการนั้น และอยู่ใน `main` |
+| **Deployed (DP)** | ขึ้นระบบจริงแล้ว — หน้าเว็บ/Worker = CI deploy สำเร็จ · Apps Script = COO re-paste + New version แล้ว |
+| **Tested (TS)** | มี automated test ผ่าน และ/หรือมีผลทดสอบบนระบบจริงที่บันทึกไว้ (ระบุชุดไว้ในแต่ละแถว) |
+| **Production Ready (PR)** | CC + DP + TS **และ** ผ่าน acceptance ที่เกี่ยวข้องบนระบบจริง + ไม่มีช่องว่างที่รู้ + มีตัวเฝ้าระวัง |
+
+สัญลักษณ์: ✅ ครบ · ◐ บางส่วน (ดูหมายเหตุ) · ⬜ ยังไม่ · — ไม่เกี่ยวข้อง
 
 ## 1. สรุปสำหรับผู้บริหาร
-- **Phase ปัจจุบัน:** Phase 1 — Capture · **Priority 1 Task Hub ปิดแล้ว 2026-12-08** (COO เทส acceptance 6 ข้อผ่านหมด — B-1)
-- **COO อนุมัติ 2026-12-06:** D-039 Web-first Capture · D-040 งานผลิต → Production Task รอ assign · D-041 Web Push คู่ขนาน · D-042 นิยามงานผลิต/Production Hub
-- **กำลังทำ:** **CR-1 Capture (แท็บ "ให้ AI อ่าน" + หลังบ้าน Meeting Agent)** — mockup แบบคลีนผ่านแล้ว 2026-12-07 · เฟส 1 (แยกงานติดตาม → Task Hub, C-19 / D-051) **ใช้งานจริงแล้ว 2026-12-08** (PR #113–#115: หน้าตรวจใหม่, ไม่ผูก Project, AI แยกงานผลิต/ไม่เลือก Bot Inbox) · ถัดไป (D-054): ~~ปรับ mockup แท็บ~~ (อนุมัติแล้ว D-055) → API ล็อกอินเดียว (PR #116, re-paste แล้ว 2026-12-08) → แท็บจริง (โค้ด + E2E เสร็จ รอทดสอบจริง) → ตรวจซ้ำ + QT/โควตาในแท็บ (D-057 · ใช้งานจริงแล้ว 2026-12-08 (PR #122) · Deliverable นับจาก Task Count → ~~อัดเสียง~~ (ตัดออก D-058 — แนบไฟล์เสียงแทน) → D-048 (+ New Task เปิด "ให้ AI อ่าน" ก่อน + จำแท็บล่าสุด · ใช้งานจริงแล้ว 2026-12-08 · PR #124) → ใช้คู่ขนาน 2 สัปดาห์ · SOP: ยังไม่ให้ AI แนะนำงานจาก SOP (0 ตัว Active) — COO ปรับ SOP Event & Roadshow / Influencer & KOL ในแชทแยก · S-1 `gem-edge` รอ B-3
-- **Web Push ชุดแรก (D-060 / D-061): ใช้งานจริงแล้ว 2026-12-09** (PR #128–#129) — Task Hub re-paste + `setupEdgeNotify` แล้ว · ตัวส่งดึงข้อมูลทุก 2 นาทีปกติ · iPhone รับ "ส่งทดสอบ" ได้ (Mac/Chrome ส่งถึงแล้วแต่ macOS ไม่แสดง — ตั้งค่าเครื่อง) · ถัดไป: ดูการใช้จริง 1–2 สัปดาห์ แล้วชวนทีมเปิดบนมือถือ
-- **2026-12-11:** แก้ Web Push สรุปเช้า: ตารางเวลา `1-5` ใน Cloudflare = อาทิตย์–พฤหัส (เลขวันเริ่มที่ 1 = อาทิตย์) จึงข้ามวันศุกร์ · เปลี่ยนเป็น `MON-FRI` + test กันซ้ำ (รอ merge → deploy gem-edge อัตโนมัติ)
-- **2026-12-10:** Gemini ย้ายไปโปรเจกต์ GEM AI (ผูกบิล, เติมเงินล่วงหน้า, key ผูก service account) — Meeting Agent ใช้ key ใหม่แล้ว + เปลี่ยนรุ่นเป็น `gemini-3.5-flash-lite` (2.5 ปิดสำหรับโปรเจกต์ใหม่; เปลี่ยนรุ่นได้ที่ Script Property `GEMINI_MODEL`) · D-062 ช่องผู้รับผิดชอบในหน้า AI อ่าน + ส่งชุดละ 15 (รอ merge + re-paste Meeting Agent) · สคริปต์ครั้งเดียว `GEM_Task_Hub_API/oneoff/MoveMeetingTasks.js` ย้ายงานที่ลงผิดคน · D-062 merged + แท็กแบรนด์/ตัวกรองแบรนด์ในรายการงาน (re-paste Task Hub API แล้ว) · D-063 หน้าต่างงานปุ่มสถานะใหญ่ด้านบน (เฉพาะหน้าเว็บ)
-- **ติดอะไร:** COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4 อย่างเป็นทางการ) + เช็ก PM Task Status Board · Gemini key ทุกระบบยังเป็น free tier (ต้องผูกบิล — D-014) · Cloudflare account (Web Push, LINE)
-- **Apps Script re-paste:** Capacity Board — **re-paste แล้ว 2026-12-07 (S-0 ✅ ทดสอบผ่าน)** · Task Hub — ตอน W-3 (feed) และก่อนเปิด LINE (A-1)
+- **Phase ปัจจุบัน:** Phase 1 — Capture · Priority 1 Task Hub ปิดแล้ว (2026-12-08) · Priority 2 (Capture) ทำผ่าน CR-1 = แท็บ "ให้ AI อ่าน" ใน Task Hub (D-044) · Priority 3 (Web Push) ใช้งานจริงแล้วบางส่วน
+- **ใช้งานจริงแล้ว:** Task Hub + แท็บ "ให้ AI อ่าน" (ถอดเสียง/อ่านไฟล์ → แยกงานติดตาม/งานผลิต → เลือกผู้รับผิดชอบ → QT/โควตา → ตรวจงานซ้ำ) · Capacity Board ต้อง login · Web Push (ปุ่ม 🔔, ส่งทดสอบถึง iPhone และ Mac) · หน้าต่างงานแบบปุ่มสถานะใหญ่ (D-063)
+- **ยังไม่ได้พิสูจน์บนระบบจริง:** Web Push แบบ "แจ้งงานที่ถูกมอบหมาย" และ "สรุปเช้า" **ยังไม่เคยถึงเครื่องคนจริงสักครั้ง** — เหตุการณ์มอบหมาย 65 งานเมื่อ 2026-12-10 เกิดตอนผู้รับยังไม่ได้เปิดแจ้งเตือน และสรุปเช้าวันศุกร์ 2026-12-11 ไม่ทำงานเพราะตั้ง cron ผิด (แก้แล้ว PR #133, deploy แล้ว) → **ทดสอบจริงครั้งแรก = สรุปเช้าวันจันทร์ 2026-12-14 08:30**
+- **ยังไม่เริ่ม:** LINE (L-1…L-3, รอ B-4) · POC ลายมือ/PDF/เสียงมือถือ (รอ B-7) · SOP แนะนำขั้นตอน (D-047/D-049) · รายการร่างถาวร (D-045) · Access Management (รอ B-6)
+- **ติดอะไร (COO):** B-4 LINE OA · B-6 Permission Matrix · B-7 ตัวอย่าง PDF/ลายมือ · ตัดสินใจ 3 เรื่องใน §10 ข้อ 4–6 · เทส Meeting Agent 6 ข้อ (ปิด SEC-4)
+- **Apps Script re-paste ค้างอยู่:** ไม่มี (ล่าสุด Task Hub API + Meeting Agent 3 ไฟล์ ถูก paste แล้ว 2026-12-10; รอบ 2026-12-11 แก้เฉพาะ Cloudflare Worker + หน้าเว็บ) · ถ้ายังไม่ได้ทำ: **ลบไฟล์ `MoveMeetingTasks` ใน Apps Script** (สคริปต์ครั้งเดียว รันเสร็จแล้ว)
 
-## 2. Done ✅
+### ตารางภาพรวม (CC / DP / TS / PR)
+| รายการ (อ้าง Roadmap) | CC | DP | TS | PR | สรุปสั้น |
+|---|:-:|:-:|:-:|:-:|---|
+| Step 0 · S-0 Capacity Board auth | ✅ | ✅ | ✅ | ✅ | scoped key `edge-production` มีโค้ดแต่ยังไม่ตั้ง hash/ไม่ได้ใช้ |
+| Step 1 · S-1 `gem-edge` + `auth/` + D1 | ◐ | ✅ | ✅ | ◐ | ใช้ได้กับ Web Push · ไม่มี staging · rate limit เฉพาะปุ่มทดสอบ |
+| A · CR-1 แท็บ "ให้ AI อ่าน" (แทน C-1…C-4) | ◐ | ✅ | ◐ | ⬜ | ใช้งานจริงแล้ว · pilot 2 สัปดาห์กำลังรัน · SOP/ร่างถาวร/POC ยังไม่ |
+| A · L-1…L-3 LINE | ⬜ | ⬜ | ⬜ | ⬜ | รอ B-4 |
+| B · W-1 sw.js + manifest + icons | ✅ | ✅ | ✅ | ◐ | Android / Safari macOS ยังไม่ได้ทดสอบ |
+| B · W-2 หน้าเปิด/ทดสอบ/อุปกรณ์/เพิกถอน | ✅ | ✅ | ✅ | ◐ | COO ใช้จริงบน iPhone + Mac |
+| B · W-3 GAS `notifyFeed` / `dueDigest` / watchdog | ✅ | ✅ | ◐ | ◐ | ตัวแจ้ง "ไม่ถูกดึงเกิน 15 นาที" ยังไม่มี test |
+| B · W-4 ส่ง VAPID + poll 2 นาที + retry/expire | ✅ | ✅ | ◐ | ⬜ | ส่งทดสอบถึงเครื่องจริงแล้ว · assigned/digest จริงยังไม่เคยถึงเครื่อง |
+| B · W-5 deep link + สิทธิ์ + logout/สลับบัญชี | ◐ | ✅ | ◐ | ⬜ | ล้างอุปกรณ์ตอน logout ✅ · ไม่ลบอุปกรณ์ของคน Inactive ใน D1 |
+
+## 2. Step 0 — Capacity Board Authentication (S-0)
+| มิติ | สถานะ | หลักฐาน |
+|---|:-:|---|
+| Code Complete | ✅ | `GEM_Capacity_Board/Auth.js` — ทุก action ต้องมี Task Hub session (Active) · แก้/ลบ/เปลี่ยนสถานะเป็นกลุ่ม = PM/COO/CEO · สิทธิ์รายหน้า (`capacity`, `statusboard`) · activity log + `Created By (Hub)` · ปิด JSON read เดิมที่เปิดสาธารณะ |
+| Deployed | ✅ | COO re-paste Capacity Board แล้ว 2026-12-07 (PR #97) · แก้ต่อเนื่องหลังจากนั้น (#100, #103, #110, #121) |
+| Tested | ✅ | `GEM_Capacity_Board/test/auth.test.js` ผ่านทั้ง 15 กรณี (ไม่มี login ถูกปฏิเสธก่อนทำงาน, doPost ต้อง login, activity log, ฟีเจอร์เดิมทำงานเหมือนเดิม) · COO ทดสอบบนระบบจริง 2026-12-07: login badge, `Created By (Hub)` บน Task 646, เปิดตรงโดยไม่ผ่าน Hub ถูกบล็อก |
+| Production Ready | ✅ | ผ่าน acceptance ข้อ "Capacity Board: ไม่มี session → ปฏิเสธทุก action · ฟีเจอร์เดิมเหมือนเดิม" |
+| **หมายเหตุ** | | scoped key `edge-production` (สร้างได้เฉพาะงานรอ assign) **มีโค้ดและ test แต่ปิดอยู่** — ยังไม่ตั้ง `EDGE_PRODUCTION_KEY_HASH` เพราะ D-044 ย้ายการสร้างงานผลิตไปอยู่ใน Meeting Agent (เขียน Production Tasks ตรงผ่าน Notion) จึงไม่มีใครเรียกด้วย key นี้ · ยังไม่ต้องทำอะไร |
+
+## 3. Step 1 — `gem-edge` + `auth/` + D1 (S-1)
+| ส่วนของ S-1 (ตาม Roadmap §2.3) | CC | DP | TS | หมายเหตุ |
+|---|:-:|:-:|:-:|---|
+| routing | ✅ | ✅ | ✅ | `/health`, `/push/config` (สาธารณะ) · `/push/me`, `/subscribe`, `/unsubscribe`, `/prefs`, `/test` (ต้อง login) · ยังไม่มี route ของ `intake/` และ `line/` (D-044 ย้าย intake ไป Meeting Agent) |
+| `auth/` = `whoami` + cache | ✅ | ✅ | ✅ | ตรวจ Task Hub session ผ่าน `whoami`, cache 5 นาทีด้วย hash+pepper (ไม่เก็บ session) · ต้องมีติ๊ก `taskhub` |
+| CORS | ✅ | ✅ | ✅ | อนุญาตเฉพาะ origin ของ Hub · test "เว็บอื่นเรียกไม่ได้" ผ่าน |
+| rate limit | ◐ | ✅ | ◐ | **มีเฉพาะปุ่ม "ส่งทดสอบ" (30 วินาที/คน)** — route อื่นยังไม่จำกัด (ถูกคุมด้วย login + ติ๊กสิทธิ์) |
+| D1 migrations | ✅ | ✅ | ✅ | 1 migration (devices, prefs, feed_state, events, deliveries, auth_cache, job_runs) · CI รัน `migrations apply` ทุก deploy · ตรวจ D1 production แล้วมีครบทุกตาราง |
+| staging / production config | ⬜ | — | — | **มี production อย่างเดียว** — deploy ตรงเข้า production จาก `main` ตาม D-059 (ไม่มี staging Worker/D1 แยก) |
+| secrets | ✅ | ✅ | ✅ | VAPID private key / `EDGE_NOTIFY_KEY` / `SESSION_PEPPER` สร้างและเก็บใน Cloudflare Secrets โดย CI (`ensure-secrets`) ไม่ผ่านแชท/repo/log |
+| deploy pipeline | ✅ | ✅ | ✅ | `.github/workflows/gem-edge.yml`: test → deploy เฉพาะ `main` · deploy สำเร็จ 2026-12-09 และ 2026-12-11 (PR #133) |
+- **Test:** `gem-edge` 13/13 ผ่าน · `tests/hub-push.browser.mjs` 5/5 ผ่าน
+- **สรุป:** Code Complete ◐ (ขาด rate limit ทั่วไป + staging) · Deployed ✅ · Tested ✅ · Production Ready ◐ — พอสำหรับ Web Push; **ต้องเพิ่ม `intake/`/`line/` หรือตัดออกจาก S-1 เมื่อเริ่ม LINE**
+
+## 4. Workstream A — Intelligent Work Capture
+> D-044 (อนุมัติ 2026-12-07) เปลี่ยน C-1…C-4 เป็น **แท็บ "ให้ AI อ่าน" ใน Task Hub + ต่อยอด Meeting Agent** (ไม่สร้าง `intake/` ใน `gem-edge`) — ตารางจับคู่กับรายการเดิมใน Roadmap §2.4
+
+| Roadmap | ที่ทำจริง | CC | DP | TS | หมายเหตุ |
+|---|---|:-:|:-:|:-:|---|
+| C-1 Intake | Meeting Agent: ข้อความ / เสียง / รูป / PDF / Word / Google Doc → Gemini → ร่าง (`MeetingInputs.js`, `MeetingAnalyze.js`) · Gemini `gemini-3.5-flash-lite` ผ่านโปรเจกต์ GEM AI ที่ผูกบิล (B-5 เฉพาะ Meeting Agent) | ◐ | ✅ | ◐ | ไม่มีอัดเสียงในเบราว์เซอร์ (ตัดออก D-058 — แนบไฟล์เสียงแทน) · ไม่มี Queue (ใช้ส่งงานเป็นชุดละ 15 แทน) · ความแม่นยำเสียงไทย/ลายมือ **ยังไม่ได้วัด** (P-1, P-8 รอ B-7) |
+| C-2 หน้าเว็บ + Review | แท็บ "ให้ AI อ่าน" (`task-hub-capture.js`): การ์ดละ Project · สลับงานติดตาม/งานผลิตรายแถว · ผู้รับผิดชอบรายการ์ด/รายแถว (D-062) · QT/โควตา · ตรวจงานซ้ำ · ย้ายแถวไป Project ใหม่ · ส่งเป็นชุด 15 | ✅ | ✅ | ✅ | e2e 37 ผ่าน (ชุดนี้มี 7 test ของแท็บ AI) · จำแท็บล่าสุด (D-048) |
+| C-3 Routing | งานติดตาม → Task Hub `createTask` ด้วย session คนกด (`MeetingFollowUp.js`) · งานผลิต → Production Tasks (Not started, ไม่มี Assignee → เข้าคิว "งานรอ assign") โดย Meeting Agent เขียน Notion โดยตรง · requestId ต่อแถว กันซ้ำ | ✅ | ✅ | ✅ | `meeting.test.js` 33 กรณี · COO ใช้จริง: สร้างงานติดตาม 65 รายการสำเร็จ (ใช้แล้วพบว่าเจ้าของเป็นคนกดทั้งหมด → แก้ด้วย D-062 และย้ายงานด้วยสคริปต์ครั้งเดียว) · **ยังไม่มีผลยืนยันจาก COO ว่าฝั่งงานผลิตขึ้นคิวรอ assign ของ Capacity Board จริง** (ผ่านเฉพาะ unit test) |
+| C-4 Tests | `meeting.test.js` 33 + `auth.test.js` (Meeting Agent) 12 + e2e แท็บ AI | ◐ | — | ◐ | ยังไม่มี test **prompt injection** (acceptance ข้อ 5) และยังไม่มีชุดทดสอบเอกสารจริงบน staging |
+| L-1…L-3 LINE | — | ⬜ | ⬜ | ⬜ | รอ B-4 (LINE OA) · A-1 (`actAs` delegate key) อยู่ใน dist ที่ paste แล้วแต่ไม่มีใครเรียกใช้ · test 8 กรณีผ่าน |
+
+- **Pilot:** ใช้คู่ขนานกับวิธีเดิม 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent เดิม (D-058) — เริ่มนับ ≈ 2026-12-08 → ครบ ≈ **2026-12-22** (ประมาณการ — COO ยืนยันวันเริ่มจริง)
+- **Production Ready ของ Workstream A: ⬜** — ยังไม่ครบ pilot · ไม่มีผลวัดความแม่นยำ AI · ไม่มี SOP/ร่างถาวร · ไม่มี test injection
+
+## 5. Workstream B — Cloudflare Web Push (W-1 ถึง W-5)
+> ขอบเขตที่อนุมัติ (D-060/D-061): แจ้งทันทีเมื่อคนอื่นมอบหมายงานให้เรา + สรุปเช้า 08:30 จันทร์–ศุกร์ · เงียบ 20:00–08:00 และเสาร์–อาทิตย์ · แสดงชื่องานในแจ้งเตือนแต่ไม่เก็บชื่องานใน D1
+
+| งาน | CC | DP | TS | PR | หลักฐาน / ช่องว่าง |
+|---|:-:|:-:|:-:|:-:|---|
+| **W-1** `sw.js` + manifest + icons + คู่มือ iOS | ✅ | ✅ | ✅ | ◐ | Service Worker ไม่มี fetch handler (D-025) — test ผ่าน · คู่มือ "เพิ่มลงหน้าจอโฮม" ขึ้นเมื่อเปิดจาก Safari ที่ยังไม่ติดตั้ง — test ผ่าน · เผยแพร่ใน `site-files.txt` แล้ว · PR ◐: ยังไม่ได้ทดสอบ **Android** และ **Safari macOS** |
+| **W-2** หน้าเปิด/ทดสอบ/รายการอุปกรณ์/เพิกถอน | ✅ | ✅ | ✅ | ◐ | ปุ่ม 🔔 ใน Hub: ปุ่มหมุนขณะทำงาน, รายการอุปกรณ์, ส่งทดสอบ, ปิด/เปิดรายคน · browser test ผ่าน · COO ใช้จริงบน iPhone (Home Screen) และ Mac Chrome |
+| **W-3** GAS `notifyFeed`, `dueDigest`, watchdog | ✅ | ✅ | ◐ | ◐ | Task Hub re-paste + `setupEdgeNotify` แล้ว (2026-12-09) · `service.test.js` ครอบ `notifyFeed` (ข้ามงานปิด, จำกัดย้อนหลัง 24 ชม., บันทึกเวลา poll) · **watchdog "ไม่ถูกดึงเกิน 15 นาที" (`EDGE_LAST_POLL`) เขียนแล้วแต่ยังไม่มี test ของเส้นทางแจ้งเตือน** · ตัวกรองผู้รับ: ต้อง Active + ติ๊ก `taskhub` |
+| **W-4** ส่ง VAPID, poll 2 นาที, cursor/lease/dedupe/retry/expire | ✅ | ✅ | ◐ | ⬜ | ดูตารางหลักฐานจริงด้านล่าง |
+| **W-5** deep link + ตรวจสิทธิ์ซ้ำ + logout/สลับบัญชี/Inactive | ◐ | ✅ | ◐ | ⬜ | คลิกแจ้งเตือน → เปิดงานนั้น (`sw.js`) · ตรวจ permission ตอนเปิดหน้า · **logout ลบอุปกรณ์ก่อนล้าง session — test ผ่าน** · คน Inactive: ถูกกรองไม่ให้ส่ง (ที่ GAS) แต่**ไม่ลบอุปกรณ์ที่ค้างใน D1** · ยังไม่เคยกดแจ้งเตือน "จริง" เพื่อดู deep link |
+
+### หลักฐานจริงจาก D1 production (ตรวจ 2026-12-11)
+| รายการ | ผล |
+|---|---|
+| Cron ฟีด (ทุก 2 นาที) | ทำงานต่อเนื่องตั้งแต่ 2026-12-09 23:14 · สำเร็จมากกว่า 1,150 รอบ · **ล้มเหลว 2 รอบ** (2026-12-11 03:58 และ 04:00 "Task Hub ตอบกลับไม่ถูกต้อง") แล้วกลับมาเองรอบถัดไป |
+| ส่งทดสอบ (ปุ่ม 🔔) | ✅ ถึงเครื่องจริง — Mac Chrome + iPhone ของ COO ตอบ HTTP 201 ทั้งคู่ (2026-12-09 และ 2026-12-11 08:34) · มีเครื่องที่ 3 (Windows Chrome, สมาชิกอีกคน) ลงทะเบียนและทดสอบสำเร็จ 2026-12-11 13:40 · Mac: ส่งถึงแต่ macOS ไม่แสดง (ตั้งค่าเครื่อง — ยังไม่ยืนยันว่าแก้แล้ว) |
+| แจ้ง "ถูกมอบหมายงาน" | ⬜ **ยังไม่เคยถึงเครื่องคนจริง** — มีเหตุการณ์เดียว: 65 งานที่สร้างจากแท็บ AI 2026-12-10 14:00 ผู้รับยังไม่ได้ลงทะเบียนเครื่อง จึงถูกบันทึกเป็น "sent" โดยมี **0 deliveries** (ลงทะเบียนเครื่องครั้งแรก 2026-12-11 13:40 — หลังเหตุการณ์) |
+| สรุปเช้า | ⬜ รันจริง 1 ครั้งเมื่อ 2026-12-10 08:30 → ไม่มีใครมีงานเข้าเงื่อนไข จึงไม่ส่ง (ถูกต้องตามกติกา) · **2026-12-11 08:30 ไม่รัน** เพราะ cron `1-5` ใน Cloudflare = อาทิตย์–พฤหัส (วันเริ่มที่ 1 = อาทิตย์) → แก้เป็น `MON-FRI` + test ล็อกไว้ (PR #133, deploy สำเร็จ 2026-12-11) · **ครั้งแรกที่คาดว่าจะรันถูก = จันทร์ 2026-12-14 08:30** |
+| Retry / หมดอายุ / 410 | ทดสอบใน unit test เท่านั้น (ยังไม่เกิดขึ้นจริง) |
+
+### ช่องว่างที่พบ (ยังไม่แก้ — รอตัดสินใจ)
+1. ~~มอบหมายหลายงานพร้อมกัน = แจ้งทีละงาน~~ — **แก้แล้วในโค้ด (D-064)**: เกิน 3 งานต่อคนต่อรอบ → push เดียว "มีงานใหม่ N งาน" · Code Complete + Tested (gem-edge 14/14) · รอ Deploy หลัง merge
+2. เหตุการณ์ที่ผู้รับยังไม่มีอุปกรณ์ถูกจดว่า "ส่งแล้ว" และไม่ถูกแจ้งย้อนหลังเมื่อลงทะเบียนภายหลัง (ตั้งใจให้เป็นแบบนี้ — ไม่ใช่บั๊ก แต่ผู้ใช้ควรรู้)
+3. อุปกรณ์ของสมาชิก Inactive ค้างใน D1 (ไม่ส่งถึง แต่ไม่ถูกลบ)
+
+## 6. Acceptance Tests (Roadmap §4)
+### 6.1 Capture
+| ข้อทดสอบ | สถานะ | หลักฐาน |
+|---|:-:|---|
+| ข้อความ 2 action → 2 ร่าง · ข้อความทั่วไป → "ไม่พบงาน" ไม่สร้างอะไร | ◐ | ใช้จริงกับโน้ตประชุม (65 งาน) ✅ · ยังไม่มี test ที่ยืนยันกรณี "ไม่พบงาน" |
+| เสียง 30 วินาที (iPhone + Android) → ร่างภาษาไทยถูก | ⬜ | P-1 ยังไม่ทำ (รอ B-7) |
+| Screenshot แชท → ร่างพร้อม evidence | ⬜ | โค้ดรองรับรูป แต่ยังไม่มีผลทดสอบ |
+| ไม่ระบุ owner/วันที่ → ว่าง ไม่เดา · ชื่อตรงหลายคน → ว่าง | ◐ | owner ✅ (เติมเฉพาะเมื่อตรง 1 คนพอดี — e2e) · วันที่: ตัดค่าที่ผิดรูปแบบ ✅ (unit) · ไม่ได้ทดสอบกรณีไม่ระบุวัน |
+| Prompt injection ในไฟล์ → ถือเป็นข้อมูล | ⬜ | ไม่มี test |
+| `production` ไม่เข้า Task Hub → Production Task `Not started` ไม่มี Assignee → ขึ้นคิว "งานรอ assign" | ◐ | unit ✅ (`meetingCreate`, ไม่มี Graphic Assignee) · **COO ยังไม่ยืนยันบนระบบจริง** · ไม่เขียนชีทกราฟิก ✅ · ส่วน Bot Inbox ถูกตัดโดย D-045 |
+| ข้อความเดียวมีทั้งงานติดตามและงานผลิต → แยกกลุ่ม ยืนยันแยก ไม่ตกหล่น | ✅ | unit + e2e (สลับรายแถว) |
+| ลายมือ Goodnotes ตามเกณฑ์ P-8 (≥ 85%) | ⬜ | ยังไม่วัด (รอ B-7) |
+| Capacity Board: ไม่มี session → ปฏิเสธทุก action · ฟีเจอร์เดิมเหมือนเดิม | ✅ | auth.test 15 กรณี + COO ทดสอบจริง 2026-12-07 |
+| ยืนยันซ้ำ / เน็ตหลุด → ไม่มีงานซ้ำ | ✅ | requestId ต่อแถว (unit) · e2e ส่งเป็นชุดและทำซ้ำ · Task Hub test #31 |
+| LINE ไม่ผูก/revoke/Inactive · Signature ผิด · Source = LINE | ⬜ | LINE ยังไม่เริ่ม |
+| ไฟล์เกินขนาด/ชนิดผิด → ปฏิเสธก่อนส่ง AI | ◐ | จำแนกชนิดไฟล์ + กำหนดเพดานขนาดในโค้ด ✅ (unit จำแนกชนิด) · ไม่มี test เพดานขนาด |
+| ไม่มีไฟล์/transcript เก็บถาวร (D1, logs) | ◐ | `gem-edge`/D1 ไม่เก็บอะไร ✅ · แต่ D-051 ให้แนบ**ลิงก์โฟลเดอร์ transcript ใน Drive** ไว้ในงาน — ตั้งใจ ไม่ขัดกับ D-051 |
+| ข้อความแจ้งผลตรงกับผลจริงของ server ทุกรายการ | ✅ | e2e (`applyCreateResult`) |
+| PDF ตาม 09 §10 | ⬜ | รอ B-7 |
+| ปุ่มทุกปุ่มมี busy state + toast | ✅ | e2e + ภาพหน้าจอ (รอบ D-062/D-063) |
+
+### 6.2 Web Push MVP
+| ข้อทดสอบ | สถานะ | หลักฐาน |
+|---|:-:|---|
+| Chrome desktop | ◐ | Mac + Windows: ส่งถึงเครื่อง (HTTP 201) · Mac macOS ไม่แสดง (ตั้งค่าเครื่อง) |
+| Safari macOS | ⬜ | ยังไม่ทดสอบ |
+| iPhone Home Screen | ✅ | COO รับ "ส่งทดสอบ" ได้ · ระบบบันทึก 201 · (iOS ต้องติดตั้งลงหน้าจอโฮมก่อนจึงสมัครรับแจ้งเตือนได้) |
+| Android | ⬜ | ยังไม่มีเครื่องทดสอบ (ต้องมีผู้ทดสอบ ≥ 1 ตาม Roadmap §5) |
+| ปิดแท็บ/ล็อกจอแล้วยังได้รับ (P-5) | ◐ | iPhone Home Screen รับได้ แต่ยังไม่ได้บันทึกผลแบบปิดแอป/ล็อกจอ |
+| หลายอุปกรณ์ได้ครบ | ✅ | ส่งทดสอบถึง Mac + iPhone ของคนเดียวกันพร้อมกัน (D1: 2 deliveries) |
+| Logout / สลับบัญชี → ไม่ได้รับอีก · เพิกถอนอุปกรณ์ได้ | ✅ | browser test: logout ลบอุปกรณ์ก่อนล้าง session · มีปุ่มเพิกถอน |
+| Permission denied → UI บอกวิธีแก้ | ◐ | มีโค้ด (ปุ่มปิด + ข้อความ) · ไม่มี test เฉพาะกรณีนี้ |
+| Subscription หมดอายุถูกล้าง (404/410) · event ซ้ำส่งครั้งเดียว · cron ซ้อนไม่ส่งซ้ำ | ✅ | unit (test 7, 8, 11) — ยังไม่เกิดจริง |
+| ผู้รับ Inactive → ไม่ส่ง | ◐ | กรองที่ GAS (`eligibleFn`) · ไม่มี test เฉพาะ |
+| Worker หยุดนาน → event > 24 ชม. ไม่เด้ง | ✅ | GAS จำกัดย้อนหลัง 24 ชม. (test) + Worker ทิ้งงานเก่ากว่า 2 ชม. |
+| Deep link + ตรวจสิทธิ์ | ◐ | โค้ดเปิดงานตามลิงก์ · สิทธิ์ตรวจโดย Task Hub ตอนเปิด · ยังไม่เคยกดจากแจ้งเตือนจริง |
+| Lock screen ไม่มีชื่อลูกค้า/subject | — | **ถูกแทนด้วย D-061** (แสดงชื่องาน; ปิดได้ที่ตั้งค่า iPhone) |
+| Worker ล่ม → สร้างงานยังสำเร็จ | ✅ | โดยโครงสร้าง (Worker ดึง ไม่ได้ถูก Task Hub เรียก) |
+| Watchdog แจ้งเมื่อไม่ถูก poll > 15 นาที | ◐ | เขียนแล้ว · ไม่มี test เส้นทางแจ้งเตือน · ยังไม่เคยเกิดจริง |
+| Module เดิมของ Hub ทำงานเหมือนเดิม | ✅ | `hub.browser.js` 15/15 · e2e Task Hub 37/37 |
+
+### 6.3 ผลรัน test ล่าสุด (2026-12-11)
+`GEM_Task_Hub_API/test/run-all.sh` — ทุกชุดผ่าน 0 ล้มเหลว (รวม `TEST_BUNDLE=1`) · e2e browser 37/37 · `gem-edge` 13/13 · Meeting Agent `meeting.test.js` + `auth.test.js` ผ่าน · Capacity Board `auth.test.js` ผ่าน · `hub-push.browser.mjs` 5/5 · `hub.browser.js` 15/15 · `check-site-files` 24 ไฟล์ OK
+
+## 7. Approved Decisions ล่าสุด (รายละเอียดเต็มใน [Decision Log](GEM_OS_DECISION_LOG.md))
+| ID | สรุป | วันที่ |
+|---|---|---|
+| D-063 | หน้าต่างงาน: ปุ่มสถานะใหญ่บนสุด · "อัปเดตงาน" ตั้ง In Progress อัตโนมัติ · "รอติดตาม" มีปุ่มลัดวัน · มอบหมาย/แบรนด์/วัน/รายละเอียดพับไว้ | 2026-12-10 |
+| D-062 | เลือกผู้รับผิดชอบในแท็บ "ให้ AI อ่าน" (รายการ์ด/รายแถว) + ส่งงานเป็นชุดละ 15 | 2026-12-10 |
+| D-061 | แจ้งเตือนแสดงชื่องาน (ไม่เก็บชื่องานใน D1) | 2026-12-09 |
+| D-060 | Web Push ชุดแรก: แจ้งเมื่อถูกมอบหมาย + สรุปเช้า 08:30 จันทร์–ศุกร์ | 2026-12-09 |
+| D-059 | Deploy `gem-edge` ผ่าน GitHub Actions (token จำกัดสิทธิ์ใน Actions Secrets เฉพาะ deploy) | 2026-12-08 |
+| D-058 | ตัดการอัดเสียงในเบราว์เซอร์ — แนบไฟล์เสียงแทน | 2026-12-08 |
+| D-057 / D-056 / D-055 | โควตาตามสูตร Scope Baseline จริง · ตรวจซ้ำ + QT ในแท็บ · อนุมัติ mockup v2 | 2026-12-08 |
+| D-054 | ลำดับ CR-1: แท็บใน Task Hub ก่อน แล้วใส่ตรวจซ้ำ + QT/โควตา | 2026-12-08 |
+
+**หมายเหตุ:** การแก้ cron เป็น `MON-FRI` (PR #133) ไม่ใช่การตัดสินใจใหม่ — เป็นการทำให้โค้ดตรงกับ D-060 จึงไม่มี D-xxx ใหม่
+
+**ยังรอ COO (Proposed / ค้าง):**
+0b. **Repo เป็น Public** — ชั้น 1 ✅ (Pages deploy เฉพาะ `site-files.txt`) · ชั้น 2 = เปลี่ยนเป็น Private + GitHub Pro/Team — COO กำลังพิจารณา
+1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ (ยังไม่จำเป็นจนกว่าจะทำ LINE)
+2. **D-032 + Permission Matrix (B-6)**
+3. **D-023** — ยืนยันหลัก "rules ที่ต้นทาง, delivery ที่ engine"
+4. Personal Brain คืออะไร + GEM Brain เก็บที่ไหน (Backlog F-01 — ไม่อยู่ใน MVP)
+
+## 8. QT Intelligence และ Workflow Templates (D-045 … D-050, D-053, D-055 … D-057)
+| Requirement | CC | DP | TS | สถานะจริง |
+|---|:-:|:-:|:-:|---|
+| AI จับคู่ QT ที่ใช้อยู่ของแบรนด์ให้เองในหน้าตรวจ (D-053) · อ่าน Scope Baseline อย่างเดียว ไม่แก้ (D-046) | ✅ | ✅ | ✅ | ใช้งานจริง 2026-12-08 (PR #122–#123) · e2e "QT quota per card" ผ่าน |
+| โควตาตามสูตร Scope Baseline (เหลือ N → M, เกิน = ป้ายแดงไม่บล็อก, Deliverable นับจาก Task Count) (D-050/D-057) | ✅ | ✅ | ✅ | เหมือนข้างบน · ไม่นับงานติดตาม · "ไม่ผูก QT" = ไม่นับโควตา (D-055) |
+| สร้าง Project ใหม่จากแท็บ (ชื่อ, PM Owner, Service Type, Scope Item) (D-045) | ✅ | ✅ | ✅ | `newProjectHTML` + e2e "move a row to a new Project" |
+| ตรวจงานซ้ำ: งานติดตามคล้ายงานเปิดใน Task Hub → เพิ่มเป็นโน้ตในงานเดิม (D-056) | ✅ | ✅ | ✅ | `similarTasks` + e2e |
+| **ข้อมูลไม่ครบ → คงเป็นร่าง เห็นในรายการ "ร่างที่ยังไม่ยืนยัน"** (D-045) | ⬜ | — | — | **ไม่พบใน source** — มีเพียง "สร้างส่วนที่พร้อมก่อน เก็บที่เหลือไว้" ในหน้าที่เปิดอยู่ (ไม่ถาวร) · ต้องตัดสินใจ: ทำตาม D-045 หรือแก้ D-045 |
+| **SOP แนะนำขั้นตอน** — อ่าน Core Steps ของ SOP ที่ผูกกับ Service Type แล้วเสนอเป็น checklist แยก 2 กลุ่ม (D-047/D-049) | ⬜ | — | — | **ยังไม่มีโค้ดเลย** (ไม่พบการอ่าน SOP ใน Meeting Agent/แท็บ) · และ SOP ที่ Active = 0 ตัว — COO กำลังปรับ SOP Event & Roadshow / Influencer & KOL ในแชทแยก |
+| Workflow Template เต็มรูป — template ต่อ Service Type, dependency, ตั้ง Due อัตโนมัติ (F-40) | ⬜ | — | — | **อยู่ Backlog ตามที่อนุมัติ** — เริ่มได้หลัง D-047 ใช้จริง + SOP เป็น Active |
+| นำ QT จาก FlowAccount เข้า Scope Baseline อัตโนมัติ (F-41) · Client Onboarding SOP (F-42) · Relation Scope Item ใน Tasks DB (F-43) | ⬜ | — | — | Backlog — ไม่อยู่ใน MVP |
+- **สรุป:** ฝั่ง QT/โควตา **Code Complete + Deployed + Tested** แล้ว (Production Ready รอจบ pilot) · ฝั่ง SOP/Workflow Template **ยังไม่เริ่ม** (D-047/D-049 อนุมัติแล้วแต่ยังไม่มีโค้ด; เนื้อหา SOP ต้องมาจาก COO ก่อน)
+
+## 9. Blockers & Dependencies
+| # | Blocker | เจ้าของ | Block อะไร | สถานะ |
+|---|---|---|---|---|
+| B-1 | Task Hub acceptance 6 ข้อ | — | — | ✅ ปิด 2026-12-08 |
+| B-2 | Capacity Board ต้อง login | — | — | ✅ ปิด 2026-12-07 |
+| B-3 | Cloudflare account บริษัท + 2FA + deploy token | COO | deploy | ✅ ใช้งานได้ (deploy สำเร็จ) · **เหลือ: admin สำรอง** |
+| B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 | ⬜ เปิดอยู่ |
+| B-5 | Gemini key ผูกบิล + budget alert | COO | C-1 | ◐ Meeting Agent ✅ (โปรเจกต์ GEM AI, ตั้งงบเตือนแล้ว 2026-12-10) · Capacity Board / Content Planner / Graphic Brief / Social Assistant พักไว้ตามที่ COO สั่ง |
+| B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management (U-1…U-5), offboarding เต็มรูป | ⬜ เปิดอยู่ |
+| B-7 | PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า | PM / COO | P-1, P-8, PDF-1…5 | ⬜ เปิดอยู่ |
+| B-8 | VAPID key pair | — | W-4 | ✅ ปิด — CI สร้างเข้า Cloudflare Secrets เอง |
+| B-9 | ผู้ทดสอบ Web Push: iPhone ≥ 2, **Android ≥ 1**, Safari macOS | COO | acceptance ของ W-1/W-2/W-4 | ⬜ มี iPhone 1 + Mac + Windows แล้ว |
+| — | COO เทส Meeting Agent 6 ข้อ | COO | ปิด SEC-4 อย่างเป็นทางการ | ⬜ เปิดอยู่ |
+
+## 10. Next Implementation Tasks (เรียงตามลำดับ · ทุกข้ออ้างอิง ID เดิมใน Roadmap — ไม่เพิ่ม Phase)
+| # | งาน | ผูกกับ | ใคร | ปิดอะไร |
+|---|---|---|---|---|
+| 1 | **จันทร์ 2026-12-14 08:30** — ดูสรุปเช้ารอบแรก: ตรวจ `job_runs` ใน D1 ว่า digest รัน ส่งถึงกี่เครื่อง (บอก Claude ว่า "เช็ก push") · ต้องมีงานเลยกำหนด/ครบวันนี้/พรุ่งนี้อย่างน้อย 1 งานของใครสักคนที่เปิดแจ้งเตือนไว้ | W-4 | Claude ตรวจ / COO ดูมือถือ | acceptance สรุปเช้า |
+| 2 | ทดสอบ "แจ้งงานถูกมอบหมาย" จริง: ให้คนที่ลงทะเบียนเครื่องแล้ว (เช่น เครื่อง Windows ที่ลงทะเบียนวันนี้) ถูกมอบงาน 1 งานจากอีกบัญชีในเวลาทำการ → ดูว่าเด้ง + กดแล้วเปิดงานถูก | W-4, W-5, P-6 | COO | acceptance deep link + assigned |
+| 3 | เชิญผู้ทดสอบ Android 1 คน + Safari macOS · ยืนยันว่า Mac Chrome แสดงแจ้งเตือน (ตั้งค่า macOS) | W-1/W-2, P-4, P-5 | COO | acceptance 4 แพลตฟอร์ม |
+| 4 | ~~มอบหมายหลายงานพร้อมกัน → รวมเป็น push เดียว~~ — **อนุมัติแล้ว D-064 · โค้ดเสร็จ รอ merge/deploy** | W-4 | COO พิมพ์ "merge" | D-064 |
+| 5 | **ตัดสินใจ: D-045 รายการร่างถาวร** — ทำจริง (~1 วัน) หรือแก้ D-045 ให้ตรงกับของที่มี (ส่วนที่พร้อมสร้างก่อน เก็บส่วนที่เหลือไว้ในหน้าเปิดอยู่) | CR-1 | COO | ช่องว่าง D-045 |
+| 6 | **ตัดสินใจ: S-1** — ต้องการ staging Worker/D1 แยกก่อนทำ LINE หรือไม่ (ปัจจุบัน deploy ตรง production) และเพิ่ม rate limit ทั่ว `/push/*` | S-1 | COO | S-1 Code Complete |
+| 7 | เพิ่ม test: watchdog 15 นาที (`EDGE_LAST_POLL`), Inactive ไม่ได้รับแจ้ง, permission denied, prompt injection ใน Meeting Agent | W-3, C-4 | Claude | Tested → ครบ |
+| 8 | ปิด pilot CR-1 (≈ 2026-12-22): สรุปผลใช้จริง แล้วซ่อนเมนู Meeting Agent เดิม (D-058) | CR-1 | COO สั่ง → Claude | PR ของ Workstream A |
+| 9 | COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4) · ยืนยันว่างานผลิตจากแท็บขึ้นคิว "งานรอ assign" จริง | SEC-4, C-3 | COO | acceptance ค้าง |
+| 10 | SOP แนะนำขั้นตอน (D-047/D-049) — เริ่มได้เมื่อ COO ปรับ SOP แรกเป็น Active (Event & Roadshow / Influencer & KOL) | CR-1 | COO เนื้อหา → Claude โค้ด | §8 |
+| 11 | ส่งตัวอย่าง PDF 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า → รัน P-1, P-8, PDF-1…5 | B-7 | COO / PM | POC ค้าง |
+| 12 | เมื่อ COO พร้อม LINE: B-4 → L-1…L-3 (ต้องเพิ่ม `line/` ใน `gem-edge` + re-paste Task Hub สำหรับ `edge-line`) | L-1…L-3 | COO → Claude | Workstream A ส่วน LINE |
+| 13 | งานเก็บกวาด: ลบไฟล์ `MoveMeetingTasks` ใน Apps Script (Task Hub API) · ตั้งงบเตือน/แยก key ของเครื่องมือที่เหลือเมื่อเริ่มใช้ AI มากขึ้น (B-5) | — | COO | — |
+| 14 | Access Management MVP (U-1…U-5) หลัง B-6 | B-6 | COO → Claude | Roadmap §2.6 |
+
+## 11. Done ก่อนหน้านี้ ✅ (Task Hub / Access / SEC-4 / Capture เฟสแรก)
 | รายการ | หลักฐาน |
 |---|---|
 | Task Hub backend + frontend, deploy production, pilot UI | PR #89–#94 (merged) |
@@ -32,47 +226,7 @@
 | **D-048** + New Task เปิด "ให้ AI อ่าน" ก่อน + จำแท็บล่าสุด | PR #124 (merged 2026-12-08) |
 | **Mockup Capture แบบคลีน** (composer, QT ย้ายไปหน้าตรวจ — D-053) — COO อนุมัติ | PR #105–#106 · `docs/gem-os/mockups/capture-mockup.html` |
 
-## 3. In Progress ⏳
-| รายการ | สถานะ | ติดที่ |
-|---|---|---|
-| S-0 Capacity Board auth + scoped key งานรอ assign | ✅ เสร็จ 2026-12-07 — merge (#97) + re-paste + ทดสอบจริงผ่าน (login badge, Created By (Hub) = ชัย บน Task 646, เปิดตรงไม่ผ่าน Hub ถูกบล็อก) | — |
-| Login ที่ sidebar ของ Hub (`hub-auth.js`) — login ครั้งเดียวใช้ได้ทุกเครื่องมือ · ตรวจ login ซ้ำทุกครั้งที่เปิด Hub | โค้ด + E2E เสร็จ 2026-12-07 — ไม่ต้อง re-paste | — |
-| CR-1 เฟส 1: แยกงานติดตาม → Task Hub ในหลังบ้าน Meeting Agent (`MeetingFollowUp.js`) — General / Operation / Project Management สร้างใน Task Hub ด้วยบัญชีคนกด (Task Type = Follow-up, ผู้รับผิดชอบเริ่มต้น = คนกด, ผูก Project/Brand, ลิงก์โฟลเดอร์ transcript) · งานผลิตยังเข้า Production Tasks | ใช้งานจริงแล้ว (งานเข้า Task Hub ได้) · 2026-12-08 หน้าตรวจใหม่: เลือก Project ทุกการ์ด, สลับงานติดตาม/งานผลิตรายแถว, ปุ่ม "สร้างงาน N รายการ", font Prompt, ตัวเลือก "ไม่ผูก Project" สำหรับงานติดตาม (แบรนด์ไม่บังคับ) · Task Hub แสดงแถว Project · รอ re-paste `Index.html` + `CapacityStandards.js` + `MeetingAnalyze.js` | — |
-| CR-1 เฟส 2–5: ตรวจซ้ำ + QT/โควตา · SOP · แท็บใน Task Hub (อัดเสียงตัดออก D-058 — แนบไฟล์เสียงแทน) · pilot 2 สัปดาห์ แล้วซ่อนเมนู Meeting Agent | ~6.5 วัน | เฟส 5 ต้องมี B-5 (Gemini key ผูกบิล) |
-
-## 4. Not Started ⬜
-| รายการ | เริ่มได้เมื่อ |
-|---|---|
-| S-1 โครง `gem-edge` + `auth/` + D1 | ✅ โค้ดเสร็จพร้อม Web Push (2026-12-09) · deploy ครั้งแรกหลัง merge |
-| Workstream A: C-1 intake · C-2 หน้าเว็บ · C-3 routing · C-4 tests | หลัง S-1 · C-1 จริงต้องมี B-5 · C-3 งานผลิตต้องมี S-0 |
-| Workstream A: L-1…L-3 LINE | หลัง Web Capture + B-4 |
-| Workstream B: W-1…W-5 Web Push | ⏳ ชุดแรก (D-060) โค้ดเสร็จ · VAPID key สร้างใน CI ตรงเข้า Cloudflare Secrets |
-| Access Management (U-1, U-2, U-3, U-5) | B-6 |
-| POC P-1…P-8, PDF-1…5 | staging พร้อม + B-7 |
-| Priority 4–6 (Production Hub, Visibility, Traffic) | ตาม gate — Q-A1 ก่อน |
-
-## 5. Blockers & Dependencies
-| # | Blocker | เจ้าของ | Block อะไร |
-|---|---|---|---|
-| B-1 | ✅ ปิดแล้ว 2026-12-08 — COO เทส acceptance 6 ข้อบนระบบจริงผ่านหมด | — | — |
-| B-2 | ✅ ปิดแล้ว 2026-12-07 — Capacity Board ต้อง login Task Hub | — | — |
-| B-3 | Cloudflare account บริษัท ✅ · 2FA ✅ (2026-12-08) · token ใส่ GitHub Secrets แล้ว (D-059) · **เหลือ:** admin สำรอง | COO | deploy staging ทั้งสอง workstream |
-| B-4 | LINE OA ใหม่ + Messaging API channel | COO | L-1…L-3 (ไม่ block Web Capture แล้ว) |
-| B-5 | Gemini API key จากโปรเจกต์ที่เปิด billing + budget alert — ✅ Meeting Agent แล้ว (โปรเจกต์ GEM AI, 2026-12-10) · เหลือ Capacity Board / Content Planner / Graphic Brief / Social Assistant: key แยกต่อเครื่องมือ + เช็กว่าไม่เรียกรุ่น 2.5 · ✅ ตั้งงบเตือน GEM AI แล้ว (2026-12-10) · **พักไว้ตามที่ COO สั่ง** — ทำเมื่อเครื่องมือเหล่านั้นใช้ AI มากขึ้น | COO | C-1 บน staging |
-| B-6 | อนุมัติ Permission Matrix ([08 §3](08_ACCESS_MANAGEMENT.md)) | COO | Access Management / offboarding เต็มรูปแบบ |
-| B-7 | PDF ตัวอย่าง 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า | PM / COO | POC PDF + ลายมือ |
-| B-8 | VAPID key pair ใส่ Cloudflare Secrets (Claude ให้คำสั่ง) | COO | W-4 |
-
-## 6. Decisions ที่ยังรอ COO
-0. ~~CR-1 (D-044)~~ — **อนุมัติแล้ว + mockup ผ่าน 2026-12-07** (D-051 แยกงาน/สิทธิ์ · D-052 PM เห็นทั้งทีม · D-053 QT ในหน้าตรวจ)
-0b. **Repo เป็น Public** — ชั้น 1 ✅ ใช้งานแล้ว (#108 + Pages Source = GitHub Actions; COO ตรวจแล้ว Hub เปิดได้, CLAUDE.md 404) · ชั้น 2 = เปลี่ยน repo เป็น Private + GitHub Pro/Team — **COO กำลังพิจารณา**
-0a. ~~D-045 / D-046 / D-047 / D-048 / D-049~~ — **อนุมัติแล้ว 2026-12-07** (QT + SOP อยู่ใน Capture Release, ~8–9 วัน) · COO แนะนำให้ปรับ SOP: Media Support 2.4, Event Criticality, เพิ่ม Client Onboarding SOP
-1. **D-035** — Queues (ฟรี) สำหรับงานยาว; Workers Paid เฉพาะเมื่อ CPU เกิน → แนะนำอนุมัติ
-2. **D-032 + Permission Matrix (B-6)**
-3. **D-023** — ยืนยันหลัก "rules ที่ต้นทาง, delivery ที่ engine"
-4. Personal Brain คืออะไร + GEM Brain เก็บที่ไหน (สำหรับ Backlog F-01 — ไม่อยู่ใน MVP)
-
-## 7. Consolidation Check (2026-12-06) — ความซ้ำ/ขัดแย้งที่พบและการแก้
+## 12. Consolidation Check (2026-12-06) — ความซ้ำ/ขัดแย้งที่พบและการแก้
 | # | ประเด็น | การแก้ |
 |---|---|---|
 | C-1 | เลข Decision 3 ชุด (Brief D-001–010, Claude Doc D-011–016, ADR-OS→D-017–035) | รวมใน Decision Log เดียว |
@@ -99,11 +253,11 @@
 
 ไม่พบ requirement ที่ขัดกับ Approved decision ของ COO หลังการรวม
 
-## 8. Security items ที่ต้องปิดก่อนประกาศ production ของ GEM OS
+## 13. Security items ที่ต้องปิดก่อนประกาศ production ของ GEM OS
 | รายการ | ระดับ | สถานะ |
 |---|---|---|
 | Capacity Board ไม่มี auth (B-2) — รวม `google.script.run` ไม่ใช่แค่ `doPost` | สูง | ✅ ปิดแล้ว (S-0 re-paste 2026-12-07) |
-| Meeting Agent ไม่มี auth (SEC-4) | สูง | ✅ โค้ดเสร็จ + re-paste แล้ว (PR #99–#103) — รอ COO เทส 6 ข้อเพื่อปิดทางการ |
+| Meeting Agent ไม่มี auth (SEC-4) | สูง | ✅ โค้ดเสร็จ + re-paste แล้ว (PR #99–#103) + มี test ล็อกอิน 12 กรณี — รอ COO เทส 6 ข้อเพื่อปิดทางการ |
 | Content Planner: ทุกคนที่มีติ๊กลบ content / จัดการลิงก์ลูกค้าได้ | กลาง | COO ปิดติ๊ก Planner ของ Graphic แล้ว 2026-12-07 (Production Hub จะแทน) |
 | Content Performance ใช้ static Web Approval Code (P-07) | กลาง | Proposed |
 | GAS URL อยู่ใน `index.html` สาธารณะ (F-23) | ต่ำ–กลาง | Future |

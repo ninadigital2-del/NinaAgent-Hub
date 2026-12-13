@@ -16,13 +16,14 @@
 // Vars: HUB_ORIGIN, VAPID_SUBJECT, TASK_HUB_URL (set by the deploy workflow).
 
 import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
-import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, digestMessage, TEST_MESSAGE } from './messages.js';
+import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, TEST_MESSAGE } from './messages.js';
 
 const AUTH_TTL_MS = 5 * 60000;
 const LEASE_MS = 90000;
 const OVERLAP_MS = 10 * 60000;
 const MAX_AGE_MS = 2 * 3600000;     // an assignment older than this is not pushed "now"
 const RETRY_MIN = [1, 5, 30];       // minutes after attempt 1, 2, 3
+const BULK_MIN = 3; // more than this many new tasks per person per round are collapsed into one push
 const SEND_BUDGET = 40;             // pushes per run (Workers subrequest limit is 50)
 const MAX_DEVICES = 10;
 const KEEP_MS = 30 * 86400000;
@@ -132,6 +133,7 @@ async function pullFeed(env, deps, ctx, since, digestMode) {
   const r = await taskHub(env, deps, { action: 'notifyFeed', agentKey: env.EDGE_NOTIFY_KEY, data: { since } });
   if (!r.ok) throw new Error('notifyFeed: ' + ((r.error && r.error.code) || 'failed'));
   let pushed = 0;
+  const toSend = {}; // memberId -> events to push this round
   for (const ev of r.data.events || []) {
     const now = deps.now();
     const prefs = await prefsFor(env.DB, ev.memberId);
@@ -143,7 +145,20 @@ async function pullFeed(env, deps, ctx, since, digestMode) {
     const ins = await env.DB.prepare('INSERT OR IGNORE INTO events (event_key, member_id, kind, task_id, by_name, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(ev.key, ev.memberId, 'assigned', ev.taskId || null, String(ev.byName || '').slice(0, 40), status, now).run();
     if (!ins.meta || ins.meta.changes !== 1) continue; // already handled
-    if (status === 'sent') pushed += await deliver(env, deps, ctx, ev.key, ev.memberId, assignedMessage(ev), null);
+    if (status === 'sent') (toSend[ev.memberId] = toSend[ev.memberId] || []).push(ev);
+  }
+  // D-064: more than BULK_MIN new tasks for one person in one round → a single
+  // "มีงานใหม่ N งาน" push instead of N pushes (each event stays recorded).
+  for (const memberId of Object.keys(toSend)) {
+    const evs = toSend[memberId];
+    if (evs.length > BULK_MIN) {
+      const key = 'bulk:' + evs[0].key;
+      await env.DB.prepare('INSERT OR IGNORE INTO events (event_key, member_id, kind, task_id, by_name, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(key, memberId, 'assigned_bulk', null, '', String(evs.length), 'sent', deps.now()).run();
+      pushed += await deliver(env, deps, ctx, key, memberId, assignedBulkMessage(evs.length), null);
+    } else {
+      for (const ev of evs) pushed += await deliver(env, deps, ctx, ev.key, memberId, assignedMessage(ev), null);
+    }
   }
   return { now: r.data.now, pushed, seen: (r.data.events || []).length };
 }
@@ -156,7 +171,8 @@ async function retryDue(env, deps, ctx) {
   rows.forEach(r => { (byEvent[r.event_key] = byEvent[r.event_key] || { r, att: {} }).att[r.device_id] = r.attempts; });
   for (const k of Object.keys(byEvent)) {
     const { r, att } = byEvent[k];
-    const msg = r.kind === 'digest' ? { title: '☀️ งานวันนี้ของคุณ', body: r.body || '', url: 'task-hub.html', tag: 'digest' }
+    const msg = r.kind === 'assigned_bulk' ? assignedBulkMessage(Number(r.body) || 0)
+      : r.kind === 'digest' ? { title: '☀️ งานวันนี้ของคุณ', body: r.body || '', url: 'task-hub.html', tag: 'digest' }
       : assignedRetryMessage(r.task_id, r.by_name);
     await deliver(env, deps, ctx, k, r.member_id, msg, att);
   }

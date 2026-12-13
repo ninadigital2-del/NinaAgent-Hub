@@ -167,6 +167,28 @@ test('test button sends only to my devices, rate limited', async () => {
   assert.equal((await w.call('/push/test', { session: SESS.a })).status, 429);
 });
 
+test('feed (D-064): up to 3 new tasks → individual pushes; more than 3 → one "มีงานใหม่ N งาน" push', async () => {
+  const mk = (w, n) => { for (let i = 1; i <= n; i++) w.th.events.push(w.assigned({ key: 'assigned:t' + i, taskId: 'HUB-' + (100 + i), subject: 'งานลับ ' + i })); };
+  const w3 = await world();
+  await w3.subscribe('a'); mk(w3, 3);
+  assert.equal((await runCron(FEED, w3.env, w3.deps)).pushed, 3, '3 tasks stay individual');
+
+  const w = await world();
+  const { ua } = await w.subscribe('a'); mk(w, 5);
+  const out = await runCron(FEED, w.env, w.deps);
+  assert.equal(out.pushed, 1, 'one push for 5 tasks');
+  assert.equal(w.push.sent.length, 1);
+  const msg = JSON.parse(await decrypt(ua, w.push.sent[0].init.body));
+  assert.equal(msg.title, '🆕 มีงานใหม่ 5 งาน');
+  assert.equal(msg.url, 'task-hub.html');
+  assert.ok(!msg.body.includes('งานลับ'), 'no subjects in a bulk push');
+  const dump = JSON.stringify(w.env.DB.raw.prepare('SELECT * FROM events').all());
+  assert.ok(!dump.includes('งานลับ'), 'subjects never stored in D1');
+  w.clock.now += 120000;
+  await runCron(FEED, w.env, w.deps);
+  assert.equal(w.push.sent.length, 1, 'deduped on the next poll');
+});
+
 test('feed: new assignment pushed once with the subject inside the encrypted payload only', async () => {
   const w = await world();
   const { ua } = await w.subscribe('a');

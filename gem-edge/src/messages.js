@@ -47,6 +47,11 @@ export function assignedRetryMessage(taskId, byName) {
     url: taskLink(taskId), tag: 'task-' + (taskId || 'new') };
 }
 
+// Many tasks assigned at once: one push, no subjects (D-064).
+export function assignedBulkMessage(n) {
+  return { title: '🆕 มีงานใหม่ ' + (n || '') + ' งาน', body: 'แตะเพื่อดูรายการงานของคุณ', url: 'task-hub.html', tag: 'task-bulk' };
+}
+
 export function digestBody(n) {
   const parts = [];
   if (n.overdue) parts.push('เลยกำหนด ' + n.overdue);
