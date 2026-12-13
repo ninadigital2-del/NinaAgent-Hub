@@ -106,7 +106,7 @@ var TaskService = (function () {
       canTriage: Permissions.has(p, 'inbox.triage'), canInsights: Permissions.has(p, 'summary.team'),
       inboxNew: Permissions.has(p, 'inbox.triage') ? inboxNew(tasks, p) : 0, version: rowsVersion(),
       upcoming: Insights.upcoming(tasks, now, cfg(), p.memberId, canTeam, names),
-      banners: p.isAdmin ? Jobs.healthBanners() : [] };
+      banners: (p.isAdmin ? Jobs.healthBanners() : []).concat(Drafts.expiringBanners(p)) };
   }
 
   // ---------- Inbox "unread" badge + change check ----------

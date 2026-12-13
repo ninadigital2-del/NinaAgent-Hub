@@ -62,14 +62,27 @@
 - **Human review & confirm ก่อนสร้างทุกครั้ง** · AI เสนอเท่านั้น (Read / Draft / Recommend) · ไม่เปลี่ยนสถานะ SOP · ไม่มี dependency engine / auto due date (ตาม SOP §7)
 - **ต้อง re-paste:** Meeting Agent (ไฟล์ใหม่ + `MeetingAnalyze.js`) และ Task Hub หน้าเว็บ (GitHub Pages) · Task Hub API ไม่ต้อง (ถ้ากติกาโควตาใช้เฉพาะ Meeting Agent) — ยืนยันตอนลงมือ
 
+## 5.1 SOP ที่ไม่มี AI Task Recipe (ยืนยันแล้ว — ไม่ต้องรอแก้ SOP ครบ)
+**Recipe เป็นส่วนเสริม ไม่ใช่เงื่อนไขบังคับ** ตาม D-047 (อ่าน Core Steps · Critical Points เป็น checklist) และ D-049 ข้อ 5 (SOP สถานะ Draft ใช้ได้) — ปัจจุบันมี Recipe เฉพาะ Pitching SOP แต่ Service Type SOP อีก 11 ฉบับใช้งานได้ทันทีด้วยกติกานี้:
+| มี Recipe? | AI ทำอะไร | หมายเหตุ |
+|---|---|---|
+| มี (เช่น PIT-01…12) | เสนอตาม Recipe: รหัส · Core/Conditional · ปลายทาง · บทบาท | validator ตรวจรหัสต้องมีจริง |
+| **ไม่มี / ตารางว่าง** | เสนอจาก **Core Steps** เป็นกลุ่ม "AI แนะนำตาม SOP" (ไม่ติ๊กเป็นค่าเริ่มต้น, ป้าย "จาก Core Steps — ไม่มี Recipe") · **Critical Points** ใส่เป็น checklist ในรายละเอียดงาน ไม่แตกเป็น Task | ปลายทาง Task Hub/งานผลิต ใช้กติกา work type เดิม (`effectiveTarget`) · ไม่มีระดับ Core/Conditional → ถือเป็นข้อเสนอทั้งหมด ผู้ใช้ติ๊กเอง |
+| ไม่มี Core Steps เลย | ไม่เสนอ และบอกว่า "SOP นี้ยังไม่มีขั้นตอนให้ AI อ่าน" (ไม่เดา) | |
+guardrail ของ D-049 ใช้เหมือนกันทุกกรณี: เสนอเฉพาะตอนสร้าง Project ใหม่หรือกด "แนะนำขั้นตอน" · ไม่เสนอ meta-step · ขั้นตอนต่อเนื่อง = checklist · Human review ก่อนสร้าง · **ไม่ต้องมีการตัดสินใจใหม่ ไม่ต้องแก้ Notion**
+Test ที่ต้องมีตอนลงมือ: SOP ไม่มีตาราง Recipe · ตาราง Recipe ว่าง · ไม่มี Core Steps · ผลลัพธ์ต้องไม่ error และไม่เกินเพดาน
+
 ## 6. ผลกระทบต่อ D-047 / D-049 และ Milestones
 | รายการ | ผล |
 |---|---|
-| **D-047** ("อ่าน Core Steps ของ SOP ที่ผูกกับ Service Type") | ต้องขยายให้เลือกจาก Company-Level SOP ได้ → เสนอ **D-068 (Proposed)** · ไม่แก้แถวเดิม |
+| **D-047** ("อ่าน Core Steps ของ SOP ที่ผูกกับ Service Type") | ต้องขยายให้เลือกจาก Company-Level SOP ได้ → **D-068 (Accepted — design)** · ไม่แก้แถวเดิม |
 | **D-049** (5 ข้อ) | ใช้ต่อได้ทั้งหมด — ข้อ 1 (เสนอตอนสร้าง Project ใหม่/กดแนะนำ), 2 (ไม่มี meta-step), 5 (Draft ใช้ได้) ตรงกับ guardrail ใน Pitching SOP · ข้อ 4 (Marketplace) ไม่เกี่ยว |
 | **D-045 / D-046 / D-050 / D-057** (Project, QT, โควตา) | ไม่เปลี่ยน — เพียงเพิ่มบริบท "ก่อนขาย" ที่ปิดโควตา |
 | **Capacity Board** | งานผลิต Pitch ขึ้นคิว "งานรอ assign" และภาระงานตามปกติ → ตรงกับข้อกำหนด "แสดงภาระงานก่อนขาย" · ข้อเสนอ: ใช้ชื่อ Project ขึ้นต้น `[Pitch]` เพื่อแยกในมุมมอง (ไม่ใช่การเปลี่ยน schema) |
 | **Milestones** | ไม่ขยับ Priority ปัจจุบัน: Persistent Draft → Acceptance Phase 1 → SOP Intelligence · ไม่เพิ่ม Phase · เนื้อหา SOP ที่ต้อง COO: อนุมัติ Pitching SOP (Draft→Active/Review) และเพิ่ม Recipe ให้ Service SOP แรก (Event & Roadshow / Influencer & KOL) |
+
+### 6.1 SOP Implementation Gate (ชี้แจง — กัน circular dependency)
+**Gate = Core Capture Acceptance** เท่านั้น คือ (1) Persistent Draft ปิด (Deployed + COO ลองจริงผ่าน) และ (2) Intelligent Capture acceptance ของหน้า "ให้ AI อ่าน" (งานผลิตขึ้นคิว "งานรอ assign" จริง ฯลฯ) · **ไม่ได้หมายถึงการปิด Phase 1 ทั้งหมด** — LINE (B-4), staging/rate limit (S-1), Permission Matrix (B-6), Web Push 4 แพลตฟอร์ม และ POC ลายมือ/PDF/เสียง (B-7) ไม่ใช่เงื่อนไขของ SOP Intelligence เพราะ SOP Intelligence เป็นส่วนของ Capture เอง · ไม่เพิ่ม Phase และไม่เปลี่ยน Priority/Roadmap
 
 ## 7. คำตอบของ COO (2026-12-13)
 1. อนุมัติ D-068 ✅

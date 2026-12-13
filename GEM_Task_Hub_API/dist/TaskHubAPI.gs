@@ -1667,6 +1667,18 @@ var Drafts = (function () {
     } finally { lock.releaseLock(); }
   }
 
+  // Board banner (R3 / Zero Invisible Work): drafts of the caller that expire
+  // within WARN_DAYS. Counts only — never titles or contents. Safe for any
+  // principal: no session / no member → no banner.
+  var WARN_DAYS = 7;
+  function expiringBanners(p) {
+    if (!p || p.via !== 'session' || !p.memberId) return [];
+    var now = Date.now(), soon = mine(p, now).filter(function (r) { return Date.parse(r.expiresAt) - now <= WARN_DAYS * 86400000; });
+    if (!soon.length) return [];
+    var days = Math.max(0, Math.ceil((Math.min.apply(null, soon.map(function (r) { return Date.parse(r.expiresAt); })) - now) / 86400000));
+    return ['📝 ร่างที่ยังไม่ยืนยัน ' + soon.length + ' รายการ จะหมดอายุใน ' + days + ' วัน — เปิด + New Task → ให้ AI อ่าน → ดูร่างของฉัน เพื่อสร้างงานต่อหรือทิ้ง'];
+  }
+
   // Monthly retention: drop expired rows (any owner).
   function purgeExpired() {
     var now = Date.now(), n = 0;
@@ -1675,7 +1687,7 @@ var Drafts = (function () {
     return n;
   }
 
-  return { saveDraft: saveDraft, listDrafts: listDrafts, getDraft: getDraft, discardDraft: discardDraft, purgeExpired: purgeExpired,
+  return { saveDraft: saveDraft, listDrafts: listDrafts, getDraft: getDraft, discardDraft: discardDraft, purgeExpired: purgeExpired, expiringBanners: expiringBanners, WARN_DAYS: WARN_DAYS,
     TTL_MS: TTL_MS };
 })();
 
@@ -1789,7 +1801,7 @@ var TaskService = (function () {
       canTriage: Permissions.has(p, 'inbox.triage'), canInsights: Permissions.has(p, 'summary.team'),
       inboxNew: Permissions.has(p, 'inbox.triage') ? inboxNew(tasks, p) : 0, version: rowsVersion(),
       upcoming: Insights.upcoming(tasks, now, cfg(), p.memberId, canTeam, names),
-      banners: p.isAdmin ? Jobs.healthBanners() : [] };
+      banners: (p.isAdmin ? Jobs.healthBanners() : []).concat(Drafts.expiringBanners(p)) };
   }
 
   // ---------- Inbox "unread" badge + change check ----------

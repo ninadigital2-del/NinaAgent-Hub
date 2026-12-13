@@ -666,6 +666,26 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(env.g('Drafts').purgeExpired(), 1);
     assert.strictEqual(env.g('Drafts').purgeExpired(), 0);
   });
+  await test('draft: warns on the board 7 days before deletion (counts only), only the owner, never after discard', () => {
+    const env = setup(); const pm = env.as(IDS.pm), coo = env.as(IDS.coo);
+    const id = pm('saveDraft', { title: 'ชื่อลับที่ไม่ควรขึ้นบอร์ด', payload: draftBody(2), total: 2 }).data.draftId;
+    assert.deepStrictEqual(pm('getBoard', {}).data.banners, [], 'day 0: no warning');
+    env.clock.now += 22 * 86400000;
+    assert.deepStrictEqual(pm('getBoard', {}).data.banners, [], 'day 22 (8 days left): still quiet');
+    env.clock.now += 1 * 86400000;
+    const b = pm('getBoard', {}).data.banners;
+    assert.strictEqual(b.length, 1, 'day 23 (7 days left): warning');
+    assert.match(b[0], /ร่างที่ยังไม่ยืนยัน 1 รายการ จะหมดอายุใน 7 วัน/);
+    assert.ok(!b[0].includes('ชื่อลับ'), 'no draft title on the board');
+    assert.ok(!coo('getBoard', {}).data.banners.some(x => /ร่างที่ยังไม่ยืนยัน/.test(x)), 'COO does not get the owner\'s warning');
+    env.clock.now += 5 * 86400000;
+    assert.match(pm('getBoard', {}).data.banners[0], /หมดอายุใน 2 วัน/, 'countdown follows');
+    pm('saveDraft', { draftId: id, title: 'x', payload: draftBody(2) });
+    assert.deepStrictEqual(pm('getBoard', {}).data.banners, [], 'touching the draft restarts the 30 days');
+    pm('discardDraft', { draftId: id });
+    env.clock.now += 40 * 86400000;
+    assert.deepStrictEqual(pm('getBoard', {}).data.banners, [], 'discarded / expired → nothing');
+  });
   await test('draft: discard is idempotent; oversize and non-object payloads are refused; limit per person', () => {
     const env = setup(); const pm = env.as(IDS.pm);
     const id = pm('saveDraft', { title: 'x', payload: draftBody(1) }).data.draftId;

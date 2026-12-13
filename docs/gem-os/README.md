@@ -21,7 +21,7 @@
 | [06_GRAPHIC_PRODUCTION_REDESIGN.md](06_GRAPHIC_PRODUCTION_REDESIGN.md) | ชีทงานกราฟิก: สิ่งที่พบ + ข้อเสนอ Production Allocation |
 | [08_ACCESS_MANAGEMENT.md](08_ACCESS_MANAGEMENT.md) | User & Access Management, Permission Matrix (รออนุมัติ) |
 | [09_PDF_CAPTURE.md](09_PDF_CAPTURE.md) | Phase 1 PDF Capture |
-| [10_SOP_INTELLIGENCE_REVIEW.md](10_SOP_INTELLIGENCE_REVIEW.md) | Company-Level SOP + Pitching ใน SOP Intelligence (Proposed, D-068) |
+| [10_SOP_INTELLIGENCE_REVIEW.md](10_SOP_INTELLIGENCE_REVIEW.md) | Company-Level SOP + Pitching ใน SOP Intelligence (D-068 Accepted — design) |
 
 เอกสารเดิมที่รวมแล้ว: `02_ARCHITECTURE` → Master Design · `04_PLAN` → Roadmap + Master Design · `05_DECISIONS` → Decision Log · `07_LEAN_MVP` → Roadmap + Master Design (ดูประวัติใน git)
 นอก repo: Master Design Brief v0.1 (ต้นฉบับอยู่กับ COO) · Claude Doc ข้อเสนอ Multimodal Intake (บางส่วน Superseded — ดู Decision Log §3)
