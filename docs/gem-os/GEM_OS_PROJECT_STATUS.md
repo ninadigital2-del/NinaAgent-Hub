@@ -198,7 +198,7 @@
 | 1 | **Persistent Draft (D-045)** | ออกแบบแล้ว (ด้านล่าง) · ทำเมื่อ COO ตอบ 3 ข้อ | ตอบ 3 ข้อ + ดู mockup (กติกา: mock ก่อน UI) |
 | 2 | **Web Push acceptance** | ✅ test เสร็จ: Inactive, session ถูกเพิกถอน, watchdog, recovery, D-064, deep link (url ใน payload) | จันทร์ 14 ธ.ค. 08:30 digest จริง · มอบหมายงานจริง 1 งานให้คนที่มีเครื่อง · Android / Safari macOS · ผล "ปิดแอป/ล็อกจอ" บน iPhone |
 | 3 | **Intelligent Capture acceptance** | ✅ test เสร็จ: prompt injection, whitelist, production ไม่เข้า Task Hub (ครอบคลุมเดิม) · ยังขาด test "ไม่พบงาน" และเพดานขนาดไฟล์ | ยืนยัน Production Task ขึ้นคิว "งานรอ assign" บนระบบจริง · ตัวอย่าง PDF 10 ไฟล์ · เสียงไทย · ลายมือ Goodnotes (B-7) |
-| 4 | **SOP Intelligence (D-047/D-049)** | ไม่เริ่ม (ไม่มีเนื้อหา SOP) | COO ปรับ SOP แรกเป็น Active |
+| 4 | **SOP Intelligence (D-047/D-049)** + Company-Level SOP / Pitching (D-068 Proposed) | รีวิวเทคนิคเสร็จ 2026-12-13 → [10_SOP_INTELLIGENCE_REVIEW.md](10_SOP_INTELLIGENCE_REVIEW.md) · ยังไม่เริ่มโค้ด | COO ตอบ 5 ข้อ (§7 ของเอกสาร 10) · อนุมัติ Pitching SOP (ปัจจุบัน Draft — D-049 ข้อ 5 ใช้ Draft ได้) · แชร์ SOP Library ให้ Notion integration |
 | 5 | **Permission Matrix review** | จัดทำตารางสิทธิ์จริงจาก `Access.js` ให้ตรวจ | COO ตรวจและอนุมัติ |
 | 6 | **Staging + Rate limit ก่อน LINE** | เสนอ rate limit `/push/*` (ปัจจุบันมีเฉพาะปุ่มทดสอบ) | ตัดสินใจ staging / ลำดับ LINE (B-4) |
 
@@ -223,7 +223,7 @@
 | 7 | ~~เพิ่ม test: watchdog, Inactive, permission denied, prompt injection~~ — **เสร็จ 2026-12-13** (service.test 60 · edge.test 16 · meeting.test) · เพิ่ม recovery ของ gem-edge (Task Hub ล่ม → กลับมา ไม่หาย ไม่ซ้ำ) | W-3, C-4 | Claude | ✅ Tested |
 | 8 | ปิด pilot CR-1 (≈ 2026-12-22): สรุปผลใช้จริง แล้วซ่อนเมนู Meeting Agent เดิม (D-058) | CR-1 | COO สั่ง → Claude | PR ของ Workstream A |
 | 9 | COO เทส Meeting Agent 6 ข้อ (ปิด SEC-4) · ยืนยันว่างานผลิตจากแท็บขึ้นคิว "งานรอ assign" จริง | SEC-4, C-3 | COO | acceptance ค้าง |
-| 10 | SOP แนะนำขั้นตอน (D-047/D-049) — เริ่มได้เมื่อ COO ปรับ SOP แรกเป็น Active (Event & Roadshow / Influencer & KOL) | CR-1 | COO เนื้อหา → Claude โค้ด | §8 |
+| 10 | SOP แนะนำขั้นตอน (D-047/D-049) **+ Company-Level SOP / Pitching (D-068 Proposed, P-11)** — เริ่มเมื่อ COO ตอบ 5 ข้อใน [10](10_SOP_INTELLIGENCE_REVIEW.md) §7 · ความเสี่ยงหลัก: งาน Pitch ที่ผูก QT ส่งมอบจะกินโควตา → ใช้ Project แยกไม่ผูก QT + guard ฝั่ง server · ไม่ขยับลำดับ Priority (หลัง Persistent Draft และ Acceptance Phase 1) | CR-1 | COO ตัดสิน → Claude โค้ด | §8 |
 | 11 | ส่งตัวอย่าง PDF 10 ไฟล์ + ลายมือ Goodnotes 5–10 หน้า → รัน P-1, P-8, PDF-1…5 | B-7 | COO / PM | POC ค้าง |
 | 12 | เมื่อ COO พร้อม LINE: B-4 → L-1…L-3 (ต้องเพิ่ม `line/` ใน `gem-edge` + re-paste Task Hub สำหรับ `edge-line`) | L-1…L-3 | COO → Claude | Workstream A ส่วน LINE |
 | 13 | งานเก็บกวาด: ลบไฟล์ `MoveMeetingTasks` ใน Apps Script (Task Hub API) · ตั้งงบเตือน/แยก key ของเครื่องมือที่เหลือเมื่อเริ่มใช้ AI มากขึ้น (B-5) | — | COO | — |

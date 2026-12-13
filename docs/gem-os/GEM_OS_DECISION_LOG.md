@@ -75,6 +75,7 @@
 
 | ID | Decision ที่เสนอ | ต้องการอะไรจาก COO | อ้างอิง |
 |---|---|---|---|
+| D-068 | **SOP Intelligence รองรับ Company-Level SOP (ขยาย D-047):** แท็บ "ให้ AI อ่าน" เลือก SOP จากทั้ง Service Type SOPs และ Company-Level SOPs ตามบริบทงาน (ไม่ใช่ผ่าน Service Type อย่างเดียว) · งาน "ก่อนขาย (Pitch)" ใช้ Pitching & Proposal SOP, ไม่แตกงานส่งมอบก่อนลูกค้าอนุมัติ และ **ไม่นับโควตา QT** (guard ฝั่ง server) · อ่าน SOP ล่าสุดจาก Notion ไม่สร้างฐาน/Workflow Engine ใหม่ · Human review ก่อนสร้างทุกครั้ง · รายละเอียด: [10](10_SOP_INTELLIGENCE_REVIEW.md) | COO Requirement 2026-12-13 | **Proposed** (รอ COO) — D-047/D-049 ยังมีผลตามเดิม |
 | D-023 | Business rules อยู่ที่ระบบต้นทาง, engine ตัดสินเฉพาะ delivery (ADR-OS-007) | ยืนยัน — ไม่อยู่ในรายการที่อนุมัติ 2026-12-04 แต่สอดคล้องกับ polling design | Master Design §6 |
 | D-032 | แยก Job Role (`Role`) กับ System Access (`Access Level`, `Module Access`); System Admin อยู่ใน Script Properties (ADR-OS-016) | อนุมัติ Permission Matrix (B-6) | [08 §2–3](08_ACCESS_MANAGEMENT.md) |
 | D-035 | ใช้ **Cloudflare Queues** สำหรับงาน PDF/เสียงที่ยาวเกิน 30 วินาทีหลังตอบ webhook (แก้ส่วน Queues ของ D-027) · อัปเกรด **Workers Paid** เฉพาะเมื่อ POC P-2 วัดได้ว่า CPU > 10 ms (ADR-OS-019) | อนุมัติแบบมีเงื่อนไข | **อัปเดต 2026-12-06:** Queues มีใน Free plan แล้ว (10,000 ops/วัน) → ไม่ต้องจ่ายเพื่อใช้ Queues; Paid ขึ้นกับ CPU เท่านั้น |
