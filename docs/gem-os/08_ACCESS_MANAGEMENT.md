@@ -1,9 +1,10 @@
 # 08 — Central User & Access Management (Lean MVP)
 
-> **Supporting spec** — Master Design ชนะเมื่อขัดกัน · §2–3 = **Proposed** (D-032) · §6 LINE binding = **Accepted** (D-031) · สถานะงาน → [Project Status](GEM_OS_PROJECT_STATUS.md)
+> **Supporting spec** — Master Design ชนะเมื่อขัดกัน · §2–3 = **Accepted** (D-032 + D-069, COO 2026-12-13) · §6 LINE binding = **Accepted** (D-031) · สถานะงาน → [Project Status](GEM_OS_PROJECT_STATUS.md)
 
 > One Identity. Multiple Systems. Appropriate Access.
-> สถานะ: **Proposed — Permission Matrix รอ COO อนุมัติก่อน implementation**
+> สถานะ: **Accepted (D-032 / D-069) — Backend MVP ทำแล้ว; หน้า user-admin ใหม่ต้อง mock ก่อน**
+> ใช้ `Access.js` + หน้า user-admin เดิมเป็นฐาน ไม่สร้างระบบซ้ำ · Module Access ไม่ย้ายไป Notion
 
 ## 1. Current User & Authentication Audit (เฉพาะส่วนที่เกี่ยวข้อง — ส่วนที่ตรวจแล้วไม่ตรวจซ้ำ)
 
@@ -118,7 +119,7 @@
 ## 8. Open Questions
 | ID | คำถาม | ข้อเสนอ |
 |---|---|---|
-| Q-U1 | Manager (PM) ควรเห็นงานของทีมทั้งหมด / insights ไหม | ไม่ใน MVP — เห็นเฉพาะงานที่เกี่ยวข้อง + inbox |
+| Q-U1 | Manager (PM) ควรเห็นงานของทีมทั้งหมด / insights ไหม | **ตอบแล้ว (D-069): ใช่ — อ่านอย่างเดียว** ตาม D-052 |
 | Q-U2 | `Admin` ใน Role คือตำแหน่งธุรการใช่ไหม → เปลี่ยนชื่อเป็น `Office Admin` | ใช่ |
-| Q-U3 | ใครบ้างเป็น `Manager` | PM ทั้งหมด + Art Director |
-| Q-U4 | Manager ได้สิทธิ์ triage Inbox (ปัจจุบัน COO คนเดียว) | ได้ |
+| Q-U3 | ใครบ้างเป็น `Manager` | **ตอบแล้ว (D-069): PM + Art Director** (ปรับรายคนได้ด้วย `Access Level`) |
+| Q-U4 | Manager ได้สิทธิ์ triage Inbox (ปัจจุบัน COO คนเดียว) | **ตอบแล้ว (D-069): ได้** — แก้ข้อยกเว้นใน D-052 |

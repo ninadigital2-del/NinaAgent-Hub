@@ -6,7 +6,7 @@
 // there. Session users only — agent keys can never call these actions.
 // ============================================================
 
-var ADMIN_ACTIONS = ['adminListUsers', 'adminAddLogin', 'adminRemoveLogin', 'adminGetAccess', 'adminSetRoleAccess', 'adminSetMemberAccess'];
+var ADMIN_ACTIONS = ['adminListUsers', 'adminAddLogin', 'adminRemoveLogin', 'adminGetAccess', 'adminSetRoleAccess', 'adminSetMemberAccess', 'adminSuspendMember'];
 
 var Admin = (function () {
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -116,11 +116,29 @@ var Admin = (function () {
     });
   }
 
+  // "ระงับทันที": cut every session of one person now (offboarding step 2,
+  // doc 08 §5). Makes it permanent only together with Active = off in Notion
+  // (the person could otherwise sign in again), so the answer says so.
+  function suspendMember(p, data) {
+    var id = String((data && data.memberId) || '');
+    if (!/^[0-9a-f-]{32,36}$/i.test(id)) throw apiError('VALIDATION', 'กรุณาเลือกสมาชิก');
+    if (id === p.memberId) throw apiError('VALIDATION', 'ระงับบัญชีตัวเองไม่ได้');
+    if (Principal.isAdmin(id)) throw apiError('VALIDATION', 'ระงับผู้ดูแลระบบไม่ได้ — ถอนสิทธิ์ผู้ดูแลที่ Script Properties ก่อน');
+    var m = Principal.getMember(id);
+    if (!m) throw apiError('NOT_FOUND', 'ไม่พบสมาชิกนี้ใน GEM Team Member');
+    Principal.invalidate(id);
+    var revoked = Auth.revokeSessions(id);
+    Logs.activity('', id, p.memberId, 'admin.suspendMember', ['sessions'], null, { revoked: revoked });
+    return { memberId: id, nickname: m.nickname, revokedSessions: revoked, stillActiveInNotion: !!m.active,
+      note: m.active ? 'ปิด Active ใน GEM Team Member (Notion) เพื่อให้ถาวร — ไม่งั้นเข้าสู่ระบบใหม่ได้' : 'Active ปิดอยู่แล้ว — เข้าสู่ระบบใหม่ไม่ได้' };
+  }
+
   function handle(p, req) {
     assertAdmin(p);
     if (req.action === 'adminListUsers') return listUsers();
     if (req.action === 'adminAddLogin') return addLogin(p, req.data);
     if (req.action === 'adminRemoveLogin') return removeLogin(p, req.data);
+    if (req.action === 'adminSuspendMember') return suspendMember(p, req.data);
     if (req.action === 'adminGetAccess') return Access.matrix(allMembers());
     if (req.action === 'adminSetRoleAccess') return withLock(function () { return Access.setRole(p.memberId, req.data.role, req.data.toolId, req.data.allowed); });
     if (req.action === 'adminSetMemberAccess') return withLock(function () { return Access.setMember(p.memberId, req.data.memberId, req.data.toolId, req.data.allowed === undefined ? null : req.data.allowed); });

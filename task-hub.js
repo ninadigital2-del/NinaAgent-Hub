@@ -31,7 +31,7 @@
     overdue: 'เลยกำหนด', dueToday: 'ครบวันนี้', followUpDue: 'ถึงวันติดตาม', stale: 'ไม่มีความคืบหน้า',
     unassigned: 'ยังไม่มีเจ้าของ', staleInbox: 'Inbox ค้าง', acknowledgementPending: 'รอรับทราบ',
     unacknowledged: 'ยังไม่รับทราบเกินกำหนด', missingNextAction: 'ไม่มี Next Action', missingFollowUp: 'Waiting ไม่ครบ',
-    invalidClosure: 'ปิดงานไม่มีผลลัพธ์', editedOutsideHub: 'ถูกแก้ใน Notion', possibleDuplicate: 'อาจซ้ำ'
+    invalidClosure: 'ปิดงานไม่มีผลลัพธ์', ownerInactive: 'เจ้าของงานไม่ได้ใช้งานแล้ว — มอบหมายใหม่', editedOutsideHub: 'ถูกแก้ใน Notion', possibleDuplicate: 'อาจซ้ำ'
   };
   var HOT_FLAGS = ['overdue', 'unacknowledged', 'staleInbox', 'invalidClosure', 'missingFollowUp'];
   var CARDS = [
