@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Content Planner</title>
+<meta name="theme-color" content="#4f46e5">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -2277,7 +2279,7 @@ function renderFollowUpPanel(){
       : open.map(taskRowHtml).join('');
     html = (open.length ? openHtml : `<div class="text-xs text-slate-400 py-3">ไม่มีงานค้าง${sharedBrand ? 'ของ ' + fuEsc(sharedBrand) : ''} 🎉</div>`) +
       (done.length ? `<div class="mt-3 text-xs text-slate-500 cursor-pointer" onclick="fuDoneOpen=!fuDoneOpen;renderFollowUpPanel()">${fuDoneOpen?'▾':'▸'} เสร็จแล้ว 14 วันล่าสุด (${done.length})</div>${fuDoneOpen ? done.map(taskRowHtml).join('') : ''}` : '');
-    if (!clientMode) html += `<div class="mt-3 text-[11px] text-slate-400">งานทั้งหมดอยู่ใน GEM Task Hub · กดชื่องานเพื่อเปิด · หน้า v14-12c</div>`;
+    if (!clientMode) html += `<div class="mt-3 text-[11px] text-slate-400">งานทั้งหมดอยู่ใน GEM Task Hub · กดชื่องานเพื่อเปิด · หน้า v14-12d</div>`;
   }
   if (legacy.length) {
     html += `<div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-2">
@@ -2366,6 +2368,27 @@ function refreshAll(){
   renderReport();
 }
 
+// Add to Home Screen for a client's own link: icon + "GEM · <brand>" name, and the app opens
+// on the same signed link. iOS reads the meta tags; Android/Chrome also gets a per-brand manifest.
+function setupClientHomeScreen(){
+  if (!isRealClientLink()) return;
+  try {
+    const name = ('GEM · ' + sharedBrand).slice(0, 40);
+    document.title = name;
+    const meta = (n, v) => { let m = document.querySelector('meta[name="' + n + '"]'); if (!m) { m = document.createElement('meta'); m.name = n; document.head.appendChild(m); } m.content = v; };
+    meta('apple-mobile-web-app-capable', 'yes');
+    meta('apple-mobile-web-app-title', name);
+    meta('apple-mobile-web-app-status-bar-style', 'default');
+    const abs = f => new URL(f, location.href).href;
+    const manifest = { name: name, short_name: name.slice(0, 12), lang: 'th', start_url: location.href, scope: new URL('./', location.href).href, display: 'standalone',
+      background_color: '#f3f4f6', theme_color: '#4f46e5',
+      icons: [{ src: abs('icons/icon-192.png'), sizes: '192x192', type: 'image/png' }, { src: abs('icons/icon-512.png'), sizes: '512x512', type: 'image/png' },
+        { src: abs('icons/icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
+    let l = document.querySelector('link[rel="manifest"]'); if (!l) { l = document.createElement('link'); l.rel = 'manifest'; document.head.appendChild(l); }
+    l.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+  } catch (e) { /* home-screen metadata is optional */ }
+}
+
 async function initApp(){
   const params = new URLSearchParams(location.search);
   if (params.get('client') === '1') {
@@ -2382,6 +2405,7 @@ async function initApp(){
   }
   const sigParam = params.get('t');
   if (sigParam) clientSig = sigParam;
+  setupClientHomeScreen();
 
   if (API_URL) {
     const ok = await loadFromApi();
