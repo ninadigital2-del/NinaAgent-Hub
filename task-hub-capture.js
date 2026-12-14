@@ -701,15 +701,23 @@
     var at = ' data-p="' + pi + '" data-s="' + si + '"';
     // ให้ลูกค้าเห็น: follow-ups only, off unless a person ticks it, needs the card's brand (Content Planner shows tasks per brand).
     var cv = target === 'taskhub' && !s.synced && !isNote(s) && !isSkip(s) ?
-      '<label class="cv' + (brand ? '' : ' off') + '"><input type="checkbox" data-act="cv"' + at + (brand && s.client_visible ? ' checked' : '') + (brand ? '' : ' disabled') + '> ให้ลูกค้าเห็น' + (brand ? '' : ' <small>(เลือกแบรนด์ก่อน)</small>') + '</label>' : '';
+      '<label class="cv' + (brand ? '' : ' off') + '"><input type="checkbox" data-act="cv"' + at + (brand && (s.client_visible || s.waiting_on_client) ? ' checked' : '') + (brand && !s.waiting_on_client ? '' : ' disabled') + '> ให้ลูกค้าเห็น' + (brand ? '' : ' <small>(เลือกแบรนด์ก่อน)</small>') + '</label>' : '';
+    // ลูกค้าเป็นผู้ทำ (D-070): the AI only suggests (client_ask/client_by); a person ticks it. Needs the card's brand.
+    var cwOn = !!(brand && s.waiting_on_client);
+    var cw = target === 'taskhub' && !s.synced && !isNote(s) && !isSkip(s) ?
+      '<label class="cv' + (brand ? '' : ' off') + '"><input type="checkbox" data-act="cw"' + at + (cwOn ? ' checked' : '') + (brand ? '' : ' disabled') + '> ลูกค้าเป็นผู้ทำ' + (brand ? '' : ' <small>(เลือกแบรนด์ก่อน)</small>') + '</label>' +
+        (brand && s.client_ask && !cwOn ? '<span class="gtag">AI เห็นว่าลูกค้าเป็นผู้ทำ — ตรวจก่อนติ๊ก</span>' : '') : '';
+    var cwBox = cwOn && cw ?
+      '<div class="cwbox"><label>ต้องการอะไรจากลูกค้า <input class="sel" data-sf="client_ask"' + at + ' value="' + esc(s.client_ask || '') + '" maxlength="300" placeholder="เช่น ไฟล์โลโก้ .ai"></label>' +
+      '<label>ต้องการภายใน <input class="sel" type="date" data-sf="client_by"' + at + ' value="' + esc(s.client_by || '') + '"></label></div>' : '';
     var p0 = S.tasks[pi];
     var link = target === 'taskhub' && !s.notion_page_id && !s.synced && !isNote(s) && !isSkip(s) && p0 && p0.match_status !== 'none' ?
       '<label class="cv lnk"><input type="checkbox" data-act="link"' + at + (s.link_project === false ? '' : ' checked') + '> ผูก Project นี้' + (s.link_project === false ? ' <small>(ผูกแค่แบรนด์' + (brand ? ' ' + esc(brand) : '') + ')</small>' : '') + '</label>' : '';
     var qtag = link + rowQuotaTag(s, calc);
-    var hint = who + cv + qtag + done;
+    var hint = who + cv + cw + qtag + done;
     return '<div class="trow' + (s.synced ? ' okrow' : '') + (s.checked && !th && !isSkip(s) ? '' : ' off') + (isNote(s) ? ' merged' : '') + '">' +
       '<input type="checkbox" data-act="check"' + at + (s.checked && !th ? ' checked' : '') + dis + ' aria-label="เลือกงานนี้">' +
-      '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>' +
+      '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + cwBox + '</div>' +
       '<div class="tctl">' +
         '<select class="sel" data-sf="work_type"' + at + dis + ' aria-label="ประเภทงาน">' + optionList(wts, s.work_type, self, self) + '</select>' +
         '<input class="sel" type="date" data-sf="due_date"' + at + ' value="' + esc(s.due_date || '') + '"' + dis + ' aria-label="กำหนดส่ง">' +
@@ -792,7 +800,8 @@
           var th = !x.notion_page_id && effectiveTarget(x) === 'taskhub';
           return { _syncId: x._syncId, notion_page_id: x.notion_page_id || null, name: String(x.name || '').trim(), work_type: x.work_type || 'General',
             target: x.notion_page_id ? '' : effectiveTarget(x), owner_id: th ? rowOwner(p, x) : '',
-            client_visible: !!(x.client_visible && p.brand && effectiveTarget(x) === 'taskhub'), owner_hint: x.owner_hint || '', due_date: x.due_date || '', status: x.status || 'Not started' };
+            client_visible: !!((x.client_visible || x.waiting_on_client) && p.brand && effectiveTarget(x) === 'taskhub'),
+            waiting_on_client: !!(x.waiting_on_client && p.brand && effectiveTarget(x) === 'taskhub'), client_ask: x.client_ask || '', client_by: x.client_by || '', owner_hint: x.owner_hint || '', due_date: x.due_date || '', status: x.status || 'Not started' };
         });
       if (!subs.length) return;
       taken += subs.length;
@@ -952,6 +961,7 @@
       if (a === 'link') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].link_project = t.checked; renderReview(); return; }
       if (a === 'cardowner') { var cp = S.tasks[+t.getAttribute('data-i')]; cp.owner_id = t.value; cp._ownerManual = true; renderReview(); return; }
       if (a === 'rowowner') { var rs = S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')]; rs.owner_id = t.value; rs._ownerManual = true; renderReview(); return; }
+      if (a === 'cw') { var cs = S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')]; cs.waiting_on_client = t.checked; if (t.checked) cs.client_visible = true; renderReview(); return; }
       if (a === 'cv') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].client_visible = t.checked; return; }
       if (a === 'check') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].checked = t.checked; renderReview(); return; }
       if (a === 'scope') {
@@ -977,6 +987,7 @@
       if (t.id === 'aiText') S.text = t.value;
       else if (t.id === 'aiTitle') S.title = t.value;
       else if (t.getAttribute('data-sf') === 'name') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].name = t.value; updateSummary(); }
+      else if (t.getAttribute('data-sf') === 'client_ask' || t.getAttribute('data-sf') === 'client_by') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')][t.getAttribute('data-sf')] = t.value; }
       else if (t.getAttribute('data-f') === 'project_name') { S.tasks[+t.getAttribute('data-i')].project_name = t.value; updateSummary(); }
     });
     el.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'aiDrive') { e.preventDefault(); addDrive(e.target.value); } });

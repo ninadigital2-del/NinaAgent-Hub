@@ -294,6 +294,35 @@ test('ให้ลูกค้าเห็น: sent only when the person ticked 
   assert.strictEqual(hub.find(d => d.subject === 'ไม่มีแบรนด์').clientVisible, undefined);
 });
 
+test('ลูกค้าเป็นผู้ทำ: sent only when a person ticked it; needs brand + ask + date; AI suggestion alone changes nothing', () => {
+  const { ctx, calls } = load(hubHandler());
+  const r = ctx.meetingCreate_({ meeting: { title: 'x' }, projects: [
+    { project_id: 'p-1', project_name: 'AIS - Q4', brand: 'AIS', sub_tasks: [
+      { name: 'ขอโลโก้', work_type: 'General', waiting_on_client: true, client_ask: 'ไฟล์โลโก้ .ai', client_by: '2026-12-18', _syncId: 'w1' },
+      { name: 'AI เสนอแต่ไม่ติ๊ก', work_type: 'General', client_ask: 'ไฟล์', client_by: '2026-12-18', _syncId: 'w2' },
+      { name: 'ติ๊กแต่ไม่มีวัน', work_type: 'General', waiting_on_client: true, client_ask: 'ไฟล์', client_by: '', _syncId: 'w3' }] },
+    { no_project: true, project_id: '', brand: '', sub_tasks: [{ name: 'ไม่มีแบรนด์', work_type: 'General', waiting_on_client: true, client_ask: 'x', client_by: '2026-12-18', _syncId: 'w4' }] }] }, ME, SESSION);
+  const hub = hubCalls(calls).map(c => c.body.data);
+  const w1 = hub.find(d => d.subject === 'ขอโลโก้');
+  assert.strictEqual(w1.waitingOnClient, true); assert.strictEqual(w1.waitingFor, 'ไฟล์โลโก้ .ai');
+  assert.strictEqual(w1.followUpDate, '2026-12-18'); assert.strictEqual(w1.clientVisible, true);
+  const w2 = hub.find(d => d.subject === 'AI เสนอแต่ไม่ติ๊ก');
+  assert.strictEqual(w2.waitingOnClient, undefined); assert.strictEqual(w2.waitingFor, undefined);
+  assert.ok(!hub.some(d => d.subject === 'ติ๊กแต่ไม่มีวัน' || d.subject === 'ไม่มีแบรนด์'), 'incomplete rows are refused, not sent');
+  assert.strictEqual(r.errors.length, 2);
+});
+
+test('AI analysis: client_ask/client_by are normalised (bad date dropped, no ask → no date)', () => {
+  const { ctx } = load(hubHandler());
+  const out = ctx.meetingNormalize_({ projects: [{ project_name: 'P', sub_tasks: [
+    { name: 'a', client_ask: 'ไฟล์โลโก้', client_by: '2026-12-18' }, { name: 'b', client_ask: 'x', client_by: 'ศุกร์หน้า' },
+    { name: 'c', client_ask: '', client_by: '2026-12-18' }] }] }, CTX);
+  const subs = out.projects[0].sub_tasks;
+  assert.deepStrictEqual([subs[0].client_ask, subs[0].client_by], ['ไฟล์โลโก้', '2026-12-18']);
+  assert.strictEqual(subs[1].client_by, '');
+  assert.strictEqual(subs[2].client_by, '');
+});
+
 test('no_project card: follow-ups go to Task Hub with no Project (Brand optional); production refused; no project created', () => {
   const { ctx, calls } = load(hubHandler());
   const r = ctx.meetingCreate_({ meeting: { title: 'ประชุมภายใน' }, projects: [

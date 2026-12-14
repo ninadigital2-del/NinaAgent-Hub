@@ -77,6 +77,13 @@ function meetingCreateFollowUp_(sub, ctx) {
   if (ctx.brandId) data.brandId = ctx.brandId;
   // "ให้ลูกค้าเห็น" is ticked by a person on the review page, never by the AI; Task Hub needs a brand for it.
   if (sub.client_visible === true && ctx.brandId) data.clientVisible = true;
+  // "ลูกค้าเป็นผู้ทำ" (D-070): only when a person ticked it on the review page (the AI just suggests client_ask/client_by).
+  if (sub.waiting_on_client === true) {
+    const ask = String(sub.client_ask || '').trim().slice(0, 300), by = String(sub.client_by || '').trim();
+    if (!ctx.brandId) return { ok: false, error: 'ลูกค้าเป็นผู้ทำ: ต้องเลือกแบรนด์ของการ์ดก่อน' };
+    if (!ask || !/^\d{4}-\d{2}-\d{2}$/.test(by)) return { ok: false, error: 'ลูกค้าเป็นผู้ทำ: ต้องระบุสิ่งที่ต้องการจากลูกค้าและวันที่ต้องการ' };
+    data.waitingOnClient = true; data.waitingFor = ask; data.followUpDate = by; data.clientVisible = true;
+  }
   if (ctx.sourceRef) data.sourceRef = ctx.sourceRef;
 
   const requestId = meetingFollowUpRequestId_(ctx.createdById, sub._syncId, sub.name, ownerId !== ctx.createdById ? ownerId : '');
@@ -91,6 +98,7 @@ function meetingCreateFollowUp_(sub, ctx) {
     console.log(JSON.stringify({ tool: 'meeting', action: 'followUpRetryWithoutLinks', code: code }));
     const plain = Object.assign({}, data);
     delete plain.projectId; delete plain.brandId; delete plain.clientVisible;
+    if (plain.waitingOnClient) { plain.context += '\nรอลูกค้า: ' + plain.waitingFor + ' (ภายใน ' + plain.followUpDate + ')'; delete plain.waitingOnClient; delete plain.waitingFor; delete plain.followUpDate; }
     if (ctx.projectName) plain.context = data.context + '\nProject: ' + ctx.projectName;
     res = meetingTaskHubCall_('createTask', ctx.session, requestId.slice(0, 40) + '-nolink', plain);
     if (res && res.ok) linkWarning = 'งาน "' + sub.name + '" เข้า Task Hub แล้ว แต่ผูก Project/Brand ไม่ได้ — ใส่ชื่อ Project ไว้ในรายละเอียดงานแทน' + (data.clientVisible ? ' (ลูกค้ายังไม่เห็นงานนี้)' : '');
