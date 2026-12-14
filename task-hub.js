@@ -865,13 +865,8 @@
     if (t.url) body.appendChild(el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', text: 'เปิดใน Notion (อ่านอย่างเดียว)' }));
 
     if (t.can.write && !closed) {
-      var more = el('details', { class: 'more-edit' }, [el('summary', { text: 'แก้ไขอื่น ๆ — มอบหมาย · แบรนด์ · วันที่ · รายละเอียด' })]);
-      more.appendChild(assignGroup(t));
-      more.appendChild(brandGroup(t));
-      more.appendChild(formGroup('เปลี่ยนวัน', [['dueDate', 'date', 'Due Date', t.dueDate && t.dueDate.slice(0, 10)], ['reason', 'input', 'เหตุผล (ไม่บังคับ)']],
-        'เปลี่ยน Due Date', function (d) { return ['changeDueDate', { taskId: id, date: d.dueDate || null, reason: d.reason || undefined, expectedVersion: v }]; }));
-      more.appendChild(formGroup('แก้รายละเอียด', [['subject', 'input', 'หัวข้อ', t.subject], ['nextAction', 'input', 'Next Action', t.nextAction], ['context', 'textarea', 'รายละเอียด', t.context]],
-        'บันทึกการแก้', function (d) { return ['updateTask', { taskId: id, subject: d.subject, nextAction: d.nextAction, context: d.context, expectedVersion: v }]; }));
+      var more = el('details', { class: 'more-edit' }, [el('summary', { text: 'แก้ไข — มอบหมาย · แบรนด์ · วันที่ · รายละเอียด' })]);
+      more.appendChild(editForm(t));
       body.appendChild(more);
     }
     if (t.can.write && t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(formGroup('ยืนยันการตรวจการแก้ใน Notion', [['note', 'input', 'ตรวจแล้ว เห็นว่า…']],
@@ -933,44 +928,106 @@
     input.style.height = (input.scrollHeight + 2) + 'px';
   }
 
-  // Brand + "ให้ลูกค้าเห็น" (the checkbox works only once a brand is picked).
-  function brandGroup(t) {
-    var sel = el('select', {}, [opt('', 'กำลังโหลด...')]);
-    sel.disabled = true;
-    var cb = el('input', { type: 'checkbox' });
-    var lab = el('label', { class: 'client-visible' }, [el('span', { class: 'cv-box' }, [cb, el('span', { class: 'cv-text', text: 'ให้ลูกค้าเห็น' }),
-      el('small', { class: 'cv-hint', text: '(เลือกแบรนด์ก่อน)' })])]);
-    function sync() { var on = !!sel.value; cb.disabled = !on; if (!on) cb.checked = false; lab.classList.toggle('is-disabled', !on); }
-    cb.checked = !!t.clientVisible;
-    sel.addEventListener('change', sync);
+  // One edit form, one Save: only the fields that changed are sent. Behind it the Hub still
+  // calls one action per kind (details / due date / assign) and chains the version between them.
+  function editForm(t) {
+    var orig = { ownerId: t.ownerId || '', brandId: t.brandId || '', clientVisible: !!t.clientVisible,
+      dueDate: (t.dueDate || '').slice(0, 10), subject: t.subject || '', nextAction: t.nextAction || '', context: t.context || '' };
+    function field(label, ctl) { return el('label', { text: label }, [ctl]); }
+    var owner = el('select', {}, [opt('', '— เลือกผู้รับผิดชอบ —')].concat(state.members.map(function (m) { return opt(m.id, m.name); })));
+    owner.value = orig.ownerId;
+    var brand = el('select', {}, [opt('', 'กำลังโหลด...')]); brand.disabled = true;
+    var cv = el('input', { type: 'checkbox' }); cv.checked = orig.clientVisible;
+    var cvLab = el('label', { class: 'client-visible' }, [el('span', { class: 'cv-box' }, [cv, el('span', { class: 'cv-text', text: 'ให้ลูกค้าเห็น' }), el('small', { class: 'cv-hint', text: '(เลือกแบรนด์ก่อน)' })])]);
+    var due = el('input', { type: 'date' }); due.value = orig.dueDate;
+    var reason = el('input', { type: 'text', placeholder: 'เหตุผลที่เลื่อน (ไม่บังคับ)', maxlength: 500 });
+    var reasonRow = el('label', { text: 'เหตุผลที่เปลี่ยน Due Date' }, [reason]); reasonRow.hidden = true;
+    var subject = el('input', { type: 'text', maxlength: 500 }); subject.value = orig.subject;
+    var next = el('input', { type: 'text', maxlength: 500 }); next.value = orig.nextAction;
+    var ctx = el('textarea', { rows: 2, maxlength: 2000, class: 'edit-context' }); ctx.value = orig.context;
+    ctx.addEventListener('input', function () { fitEditContext(ctx); });
+    var cnt = el('span', { class: 'edit-count' }), msg = el('div', { class: 'edit-result', hidden: true });
+    var save = el('button', { class: 'btn btn-primary', type: 'button', text: 'บันทึกการแก้ไข' });
+    var reset = el('button', { class: 'btn', type: 'button', text: 'ยกเลิกการแก้' });
+    var brandReady = false;
+    function cvSync() { var on = !!brand.value; cv.disabled = !on; if (!on) cv.checked = false; cvLab.classList.toggle('is-disabled', !on); }
+    function changes() {
+      var c = {};
+      if (owner.value && owner.value !== orig.ownerId) c.owner = true;
+      if (brandReady && (brand.value !== orig.brandId || cv.checked !== orig.clientVisible)) c.brand = true;
+      if (due.value !== orig.dueDate) c.due = true;
+      if (subject.value.trim() !== orig.subject) c.subject = true;
+      if (next.value.trim() !== orig.nextAction) c.next = true;
+      if (ctx.value.trim() !== orig.context) c.context = true;
+      return c;
+    }
+    var marks = [[owner, 'owner'], [brand, 'brand'], [cv, 'brand'], [due, 'due'], [subject, 'subject'], [next, 'next'], [ctx, 'context']];
+    function refresh() {
+      var c = changes(), n = Object.keys(c).length;
+      marks.forEach(function (m) { (m[0].parentNode.classList.contains('cv-box') ? m[0].parentNode : m[0]).classList.toggle('changed', !!c[m[1]]); });
+      reasonRow.hidden = !c.due;
+      save.disabled = !n; reset.disabled = !n;
+      cnt.textContent = n ? '● แก้ ' + n + ' รายการ' : 'ยังไม่ได้แก้อะไร';
+    }
+    [owner, brand, cv, due, subject, next, ctx].forEach(function (x) { x.addEventListener('input', refresh); x.addEventListener('change', refresh); });
+    brand.addEventListener('change', cvSync);
     loadBrands().then(function (items) {
-      clear(sel).appendChild(opt('', '— ไม่ระบุ —'));
-      items.forEach(function (i) { sel.appendChild(opt(i.id, i.name)); });
-      sel.value = t.brandId || ''; sel.disabled = false; sync();
-    }, function () { clear(sel).appendChild(opt('', 'โหลดรายการไม่สำเร็จ')); });
-    sync();
-    var btn = el('button', { class: 'btn btn-primary', type: 'button', text: 'บันทึกแบรนด์' });
-    btn.addEventListener('click', function () {
-      if (sel.disabled) return;
-      var data = { taskId: t.taskId, expectedVersion: t.version, clientVisible: !!(sel.value && cb.checked) };
-      if ((sel.value || null) !== (t.brandId || null)) data.brandId = sel.value || '';
-      var done = busy(btn, 'กำลังบันทึก...');
-      write('updateTask', data, 'บันทึกแบรนด์ ' + t.taskId).then(function (r) { done(); afterWrite(r); });
+      clear(brand).appendChild(opt('', '— ไม่ระบุ —'));
+      items.forEach(function (i) { brand.appendChild(opt(i.id, i.name)); });
+      brand.value = orig.brandId; brand.disabled = false; brandReady = true; cvSync(); refresh();
+    }, function () { clear(brand).appendChild(opt('', 'โหลดรายการแบรนด์ไม่สำเร็จ')); });
+    reset.addEventListener('click', function () {
+      owner.value = orig.ownerId; brand.value = orig.brandId; cv.checked = orig.clientVisible; due.value = orig.dueDate; reason.value = '';
+      subject.value = orig.subject; next.value = orig.nextAction; ctx.value = orig.context; cvSync(); refresh(); msg.hidden = true;
     });
-    return group('แบรนด์ / การแสดงให้ลูกค้า', [el('div', { class: 'row brand-row' }, [el('label', { text: 'แบรนด์' }, [sel]), lab]), btn]);
-  }
-
-  function assignGroup(t) {
-    var sel = el('select', {}, [opt('', '— เลือกผู้รับผิดชอบ —')].concat(state.members.map(function (m) { return opt(m.id, m.name); })));
-    if (t.ownerId) sel.value = t.ownerId;
-    var btn = el('button', { class: 'btn btn-primary', type: 'button', text: 'มอบหมาย' });
-    btn.addEventListener('click', function () {
-      if (!sel.value) { sel.focus(); return; }
-      var done = busy(btn, 'กำลังมอบหมาย...');
-      write('assignTask', { taskId: t.taskId, ownerId: sel.value, expectedVersion: t.version }, 'มอบหมาย ' + t.taskId + ' ให้ ' + memberName(sel.value))
-        .then(function (r) { done(); afterWrite(r); });
+    save.addEventListener('click', function () {
+      var c = changes();
+      if (c.subject && !subject.value.trim()) { toast('หัวข้องานต้องไม่ว่าง', true); subject.focus(); return; }
+      var ver = t.version, steps = [];
+      if (c.subject || c.next || c.context || c.brand) {
+        var d = { taskId: t.taskId };
+        if (c.subject) d.subject = subject.value.trim();
+        if (c.next) d.nextAction = next.value.trim();
+        if (c.context) d.context = ctx.value.trim();
+        if (c.brand) { d.brandId = brand.value; d.clientVisible = !!(brand.value && cv.checked); }
+        var names = [c.subject && 'หัวข้อ', c.next && 'Next Action', c.context && 'รายละเอียด', c.brand && 'แบรนด์/ลูกค้าเห็น'].filter(Boolean).join(', ');
+        steps.push({ names: names, keys: ['subject', 'next', 'context', 'brand'], action: 'updateTask', data: d });
+      }
+      if (c.due) steps.push({ names: 'Due Date', keys: ['due'], action: 'changeDueDate', data: { taskId: t.taskId, date: due.value || null, reason: reason.value.trim() || undefined } });
+      if (c.owner) steps.push({ names: 'ผู้รับผิดชอบ', keys: ['owner'], action: 'assignTask', data: { taskId: t.taskId, ownerId: owner.value } });
+      var done = busy(save, 'กำลังบันทึก...'); reset.disabled = true;
+      var ok = [], failed = [], last = null;
+      (function run(i) {
+        if (i >= steps.length || failed.length) {
+          done(); msg.hidden = false; clear(msg);
+          if (ok.length) msg.appendChild(el('div', { class: 'ok', text: '✓ บันทึกแล้ว: ' + ok.join(', ') }));
+          if (failed.length) msg.appendChild(el('div', { class: 'bad', text: '✗ ไม่สำเร็จ: ' + failed.join(' ') }));
+          if (failed.length) { msg.appendChild(el('div', { class: 'hint', text: 'ช่องที่ไม่สำเร็จยังค้างอยู่ แก้แล้วกดบันทึกอีกครั้ง' })); if (last) { loadBoard(); loadList(); } refresh(); }
+          else if (last) afterWrite(last);
+          return;
+        }
+        var st = steps[i]; st.data.expectedVersion = ver;
+        write(st.action, st.data, 'แก้ ' + st.names + ' ' + t.taskId).then(function (r) {
+          if (r && r.ok) { ok.push(st.names); last = r; if (r.data && r.data.task) { ver = r.data.task.version; orig = origAfter(st, r.data.task); } run(i + 1); }
+          else { failed.push(st.names + ' — ' + ((r && r.error && r.error.message) || 'ไม่สำเร็จ')); run(i + 1); }
+        });
+      })(0);
     });
-    return group('มอบหมาย / เปลี่ยนผู้รับผิดชอบ', [sel, btn]);
+    // After a step succeeds its fields are the new baseline, so a retry only resends what still differs.
+    function origAfter(st, nt) {
+      var o = Object.assign({}, orig);
+      if (st.action === 'updateTask') { o.subject = nt.subject || ''; o.nextAction = nt.nextAction || ''; o.context = nt.context || ''; o.brandId = nt.brandId || ''; o.clientVisible = !!nt.clientVisible; }
+      if (st.action === 'changeDueDate') o.dueDate = (nt.dueDate || '').slice(0, 10);
+      if (st.action === 'assignTask') o.ownerId = nt.ownerId || '';
+      return o;
+    }
+    var form = el('div', { class: 'edit-form' }, [
+      el('div', { class: 'row' }, [field('ผู้รับผิดชอบ', owner), field('แบรนด์', brand)]), cvLab,
+      el('div', { class: 'row' }, [field('Due Date', due), reasonRow]),
+      field('หัวข้อ', subject), field('Next Action', next), field('รายละเอียด', ctx), msg,
+      el('div', { class: 'edit-bar' }, [cnt, el('span', { class: 'edit-btns' }, [reset, save])])]);
+    refresh();
+    return form;
   }
 
   // ---------- quick capture ----------

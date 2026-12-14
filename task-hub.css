@@ -546,3 +546,17 @@ tr.busy .load i { background: var(--red); }
 .ai .cwbox { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0 8px; padding: 8px; border-radius: 8px; background-color: #fff7ed; color: #c2410c; font-size: 12px; }
 .ai .cwbox label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ai .cwbox input { min-width: 0; }
+.edit-form { display: grid; gap: 8px; margin-top: 8px; }
+.edit-form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.edit-form label { display: grid; gap: 3px; font-size: 11px; color: var(--text-2); min-width: 0; }
+.edit-form input[type=text], .edit-form input[type=date], .edit-form select, .edit-form textarea { min-width: 0; }
+.edit-form .changed { background-color: #fef3c7; border-color: #d97706; }
+.edit-form .cv-box.changed { background-color: #fef3c7; }
+.edit-bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 0 2px; background-color: #fff; border-top: 1px solid var(--line); }
+.edit-count { font-size: 12px; color: #b45309; }
+.edit-btns { display: inline-flex; gap: 8px; }
+.edit-btns .btn[disabled] { opacity: .4; cursor: not-allowed; }
+.edit-result { font-size: 12px; background-color: #fef3c7; border-radius: 8px; padding: 8px; display: grid; gap: 4px; }
+.edit-result .ok { color: #047857; } .edit-result .bad { color: #b91c1c; }
+@media (max-width: 480px) { .edit-form .row { grid-template-columns: 1fr; } }
+.edit-form input, .edit-form select, .edit-form textarea { font-size: 14px; }
