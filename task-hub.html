@@ -93,7 +93,9 @@
       <div class="row brand-row">
         <label>แบรนด์<select name="brandId"><option value="">— ไม่ระบุ —</option></select></label>
         <label class="client-visible is-disabled" id="cvLabel"><span class="cv-box"><input type="checkbox" name="clientVisible" disabled><span class="cv-text">ให้ลูกค้าเห็น</span><small class="cv-hint">(เลือกแบรนด์ก่อน)</small></span></label>
+        <label class="client-visible is-disabled" id="cwLabel"><span class="cv-box"><input type="checkbox" name="waitingOnClient" disabled><span class="cv-text">ลูกค้าเป็นผู้ทำ</span><small class="cv-hint">(เลือกแบรนด์ก่อน)</small></span></label>
       </div>
+      <label id="cwAskRow" hidden>ต้องการอะไรจากลูกค้า<input name="waitingFor" maxlength="500" placeholder="เช่น ไฟล์โลโก้ .ai / อนุมัติแบบ — ใส่วันที่ต้องการที่ช่อง Follow-up"></label>
       <div class="row">
         <label>ผู้รับผิดชอบ<select name="ownerId"><option value="">— ยังไม่ระบุ (Inbox) —</option></select></label>
         <label>Due Date<input name="dueDate" type="date"></label>

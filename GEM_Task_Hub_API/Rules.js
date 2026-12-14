@@ -116,21 +116,44 @@ var Rules = (function () {
     return !isClosed(t) && !!t.ownerId && t.ownerId !== t.assignedById && !t.acknowledgedAt;
   }
 
+  // Ball is in the client's court: Waiting + "Waiting On Client". The team's own
+  // clocks (overdue / stale / follow-up) pause; chase steps count from the
+  // follow-up ("needed by") date. Due dates are never shifted automatically (D-070).
+  function isClientWait(t) {
+    return !!t.waitingOnClient && t.status === STATUS.WAITING && !isClosed(t);
+  }
+
+  function clientChaseFlag(t, now, cfg) {
+    if (blank(t.followUpDate)) return null;
+    if (!isFollowUpDue(t.followUpDate, now, cfg)) return null;
+    var d0 = ms(t.followUpDate);
+    if (d0 !== null && ms(now) - d0 >= 14 * 86400000) return 'clientStalled';
+    if (windowExpired(t.followUpDate, 5, now, cfg)) return 'clientEscalate';
+    if (windowExpired(t.followUpDate, 2, now, cfg)) return 'clientLate';
+    return 'clientChase';
+  }
+
   function computeFlags(t, now, cfg) {
     var f = [];
     var closed = isClosed(t);
+    var cw = isClientWait(t);
     if (!closed && !t.ownerId) f.push('unassigned');
     if (t.status === STATUS.INBOX && windowExpired(t.createdAt, cfg.INBOX_THRESHOLD_BD, now, cfg)) f.push('staleInbox');
     if (acknowledgementPending(t)) {
       f.push('acknowledgementPending');
       if (windowExpired(t.assignedAt || t.createdAt, cfg.ACK_THRESHOLD_BD, now, cfg)) f.push('unacknowledged');
     }
-    if (isActive(t) && blank(t.nextAction)) f.push('missingNextAction');
+    if (!cw && isActive(t) && blank(t.nextAction)) f.push('missingNextAction');
     if (t.status === STATUS.WAITING && (blank(t.followUpDate) || blank(t.waitingFor))) f.push('missingFollowUp');
-    if (!closed && isOverdue(t.dueDate, now, cfg)) f.push('overdue');
-    if (!closed && isDueToday(t.dueDate, now, cfg)) f.push('dueToday');
-    if (!closed && isFollowUpDue(t.followUpDate, now, cfg)) f.push('followUpDue');
-    if (isActive(t) && windowExpired(t.lastProgressAt || t.assignedAt || t.createdAt, cfg.STALE_THRESHOLD_BD, now, cfg)) f.push('stale');
+    if (!closed && !cw && isOverdue(t.dueDate, now, cfg)) f.push('overdue');
+    if (!closed && !cw && isDueToday(t.dueDate, now, cfg)) f.push('dueToday');
+    if (!closed && !cw && isFollowUpDue(t.followUpDate, now, cfg)) f.push('followUpDue');
+    if (!cw && isActive(t) && windowExpired(t.lastProgressAt || t.assignedAt || t.createdAt, cfg.STALE_THRESHOLD_BD, now, cfg)) f.push('stale');
+    if (cw) {
+      f.push('waitingClient');
+      var ch = clientChaseFlag(t, now, cfg);
+      if (ch) f.push(ch);
+    }
     if (closed && blank(t.completionNote)) f.push('invalidClosure');
     if (editedOutsideHub(t)) f.push('editedOutsideHub');
     if (t.possibleDuplicate) f.push('possibleDuplicate');
@@ -141,7 +164,8 @@ var Rules = (function () {
   // active-task compliance (SPEC §17).
   var CARD_KEYS = ['open', 'inbox', 'overdue', 'dueToday', 'waiting', 'followUpDue', 'stale',
     'unassigned', 'acknowledgementPending', 'unacknowledged', 'missingNextAction',
-    'missingFollowUp', 'staleInbox', 'invalidClosure', 'editedOutsideHub'];
+    'missingFollowUp', 'staleInbox', 'invalidClosure', 'editedOutsideHub',
+    'waitingClient', 'clientChase', 'clientLate', 'clientEscalate', 'clientStalled'];
 
   function emptyCounts() {
     var c = {};
@@ -220,6 +244,7 @@ var Rules = (function () {
     computeFlags: computeFlags,
     summarize: summarize,
     CARD_KEYS: CARD_KEYS,
+    isClientWait: isClientWait,
     initialStatus: initialStatus,
     normalizeText: normalizeText,
     isMeaningfulNote: isMeaningfulNote,
