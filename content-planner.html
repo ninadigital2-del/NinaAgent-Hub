@@ -202,6 +202,8 @@ body[data-client-theme] .cp-theme-bar {
 body[data-client-theme] #cp-theme-dashboard-link { color: var(--cp-accent) !important; }
 
 .fu-panel{position:sticky;bottom:0;z-index:30}
+/* Open on a phone: flow under the calendar instead of floating over it (a sticky sheet taller than the screen hid the calendar and could not be scrolled). */
+.fu-panel.fu-open{position:relative;bottom:auto}
 @media (min-width:1024px){.fu-panel{position:relative;bottom:auto}}
 .fu-pill-us{background:#eef2ff;color:#4338ca}.fu-pill-client{background:#fff7ed;color:#c2410c}
 /* Today highlight in the calendar: a brand-colored 2px frame instead of the
@@ -2249,6 +2251,7 @@ function renderFollowUpPanel(){
   const legacy = visibleLegacy();
   document.getElementById('fu-badge').textContent = followUpBadgeCount();
   document.getElementById('fu-body').classList.toggle('hidden', !fuPanelOpen);
+  document.getElementById('fu-panel').classList.toggle('fu-open', fuPanelOpen);
   document.getElementById('fu-chevron').className = 'fa-solid text-slate-400 lg:hidden ' + (fuPanelOpen ? 'fa-chevron-down' : 'fa-chevron-up');
   const add = document.getElementById('fu-add-btn');
   add.classList.toggle('hidden', clientMode);
