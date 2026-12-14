@@ -147,5 +147,21 @@ function task(o) {
     assert.strictEqual(s.cards.waiting, 1);
     assert.strictEqual(s.byOwner.m2.followUpDue, 1);
   });
+  console.log('Rules — waiting on client (D-070)');
+  await test('client wait pauses the team clocks and ladders chase flags from the needed-by date', () => {
+    const cw = o => task(Object.assign({ status: 'Waiting', waitingOnClient: true, waitingFor: 'ไฟล์', followUpDate: '2026-12-01', nextAction: '', dueDate: '2026-11-20' }, o));
+    const at = s => Rules.computeFlags(cw({}), BKK(s), cfg);
+    const f = at('2026-12-01T10:00:00'); // Tue, date reached
+    assert.ok(f.includes('waitingClient') && f.includes('clientChase'));
+    ['overdue', 'dueToday', 'followUpDue', 'stale', 'missingNextAction'].forEach(k => assert.ok(!f.includes(k), k));
+    const one = x => ['clientChase', 'clientLate', 'clientEscalate', 'clientStalled'].filter(k => x.includes(k));
+    assert.deepStrictEqual(one(at('2026-11-30T10:00:00')), [], 'before the date: no chase');
+    assert.deepStrictEqual(one(at('2026-12-04T10:00:00')), ['clientLate'], '>2 business days');
+    assert.deepStrictEqual(one(at('2026-12-09T10:00:00')), ['clientEscalate'], '>5 business days');
+    assert.deepStrictEqual(one(at('2026-12-16T10:00:00')), ['clientStalled'], '>=14 days');
+    const plain = Rules.computeFlags(task({ status: 'Waiting', waitingFor: 'x', followUpDate: '2026-12-01', dueDate: '2026-11-20' }), BKK('2026-12-02T10:00:00'), cfg);
+    assert.ok(plain.includes('overdue') && plain.includes('followUpDue') && !plain.includes('waitingClient'));
+  });
+
   done();
 })();

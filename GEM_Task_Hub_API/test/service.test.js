@@ -450,6 +450,42 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     t = coo('updateTask', { taskId: t.taskId, brandId: '', expectedVersion: t.version }).data.task;
     assert.strictEqual(t.clientVisible, false, 'clearing the brand hides the task from the client');
   });
+  await test('Waiting on client: needs brand, our owner, what + needed-by; client sees the ask, not internal fields', () => {
+    const { env, AIS, planner } = brandEnv(); const coo = env.as(IDS.coo);
+    const base = { subject: 'ขอไฟล์โลโก้', waitingOnClient: true, waitingFor: 'ไฟล์โลโก้ .ai', followUpDate: '2026-12-20', ownerId: IDS.pm };
+    assert.strictEqual(coo('createTask', base).error.code, 'VALIDATION', 'no brand');
+    assert.strictEqual(coo('createTask', Object.assign({}, base, { brandId: AIS, ownerId: '' })).error.code, 'VALIDATION', 'no owner');
+    assert.strictEqual(coo('createTask', Object.assign({}, base, { brandId: AIS, waitingFor: '' })).error.code, 'VALIDATION', 'no ask');
+    assert.strictEqual(coo('createTask', Object.assign({}, base, { brandId: AIS, followUpDate: '' })).error.code, 'VALIDATION', 'no date');
+    const t = coo('createTask', Object.assign({}, base, { brandId: AIS, context: 'ภายใน: ลูกค้าตอบช้า' })).data.task;
+    assert.strictEqual(t.status, 'Waiting');
+    assert.strictEqual(t.waitingOnClient, true);
+    assert.strictEqual(t.clientVisible, true);
+    assert.ok(t.flags.includes('waitingClient') && !t.flags.includes('missingNextAction'));
+    coo('createTask', { subject: 'งานปกติ', brandId: AIS, clientVisible: true, ownerId: IDS.pm, nextAction: 'x' });
+    const w = coo('createTask', { subject: 'รอภายใน', brandId: AIS, clientVisible: true, ownerId: IDS.pm, nextAction: 'x' }).data.task;
+    coo('setWaiting', { taskId: w.taskId, waitingFor: 'ซัพพลายเออร์ภายใน', followUpDate: '2026-12-22', expectedVersion: w.version });
+    const client = planner({ brand: 'AIS', clientOnly: true }).data.tasks;
+    const ask = client.find(x => x.subject === 'ขอไฟล์โลโก้');
+    assert.deepStrictEqual(Object.keys(ask).sort(), ['ask', 'closedAt', 'needBy', 'status', 'subject', 'taskId', 'waitingOnClient']);
+    assert.strictEqual(ask.ask, 'ไฟล์โลโก้ .ai');
+    assert.strictEqual(client.find(x => x.subject === 'รอภายใน').status, 'In Progress', 'internal waits read as in progress');
+    assert.ok(!JSON.stringify(client).includes('ซัพพลายเออร์') && !JSON.stringify(client).includes('ภายใน:'));
+  });
+  await test('Waiting on client: setWaiting sets/resets the flag; leaving Waiting clears it', () => {
+    const { env, AIS } = brandEnv(); const coo = env.as(IDS.coo);
+    let t = coo('createTask', { subject: 'z', brandId: AIS, ownerId: IDS.pm, nextAction: 'x' }).data.task;
+    assert.strictEqual(coo('setWaiting', { taskId: t.taskId, waitingFor: 'a', followUpDate: '2026-12-20', waitingOnClient: true, expectedVersion: t.version }).ok, true);
+    t = coo('getTask', { taskId: t.taskId }).data.task;
+    assert.strictEqual(t.waitingOnClient, true); assert.strictEqual(t.clientVisible, true);
+    t = coo('setWaiting', { taskId: t.taskId, waitingFor: 'b', followUpDate: '2026-12-21', expectedVersion: t.version }).data.task;
+    assert.strictEqual(t.waitingOnClient, false, 'a plain wait resets the flag');
+    t = coo('setWaiting', { taskId: t.taskId, waitingFor: 'a', followUpDate: '2026-12-20', waitingOnClient: true, expectedVersion: t.version }).data.task;
+    t = coo('updateProgress', { taskId: t.taskId, note: 'ลูกค้าส่งไฟล์มาแล้ว เริ่มทำต่อ', status: 'In Progress', expectedVersion: t.version }).data.task;
+    assert.strictEqual(t.waitingOnClient, false);
+    const noBrand = coo('createTask', { subject: 'nb', ownerId: IDS.pm, nextAction: 'x' }).data.task;
+    assert.strictEqual(coo('setWaiting', { taskId: noBrand.taskId, waitingFor: 'a', followUpDate: '2026-12-20', waitingOnClient: true, expectedVersion: noBrand.version }).error.code, 'VALIDATION');
+  });
   await test('Content Planner feed: team sees every brand task, a client link only Client Visible ones, without internal fields', () => {
     const { env, AIS, BK, planner } = brandEnv(); const coo = env.as(IDS.coo);
     coo('createTask', { subject: 'ส่งแบนเนอร์', brandId: AIS, clientVisible: true, dueDate: '2026-12-05', context: 'ภายใน: ลูกค้าจ่ายช้า', ownerId: IDS.pm });

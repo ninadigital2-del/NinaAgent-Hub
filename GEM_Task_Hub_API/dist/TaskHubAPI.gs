@@ -220,21 +220,44 @@ var Rules = (function () {
     return !isClosed(t) && !!t.ownerId && t.ownerId !== t.assignedById && !t.acknowledgedAt;
   }
 
+  // Ball is in the client's court: Waiting + "Waiting On Client". The team's own
+  // clocks (overdue / stale / follow-up) pause; chase steps count from the
+  // follow-up ("needed by") date. Due dates are never shifted automatically (D-070).
+  function isClientWait(t) {
+    return !!t.waitingOnClient && t.status === STATUS.WAITING && !isClosed(t);
+  }
+
+  function clientChaseFlag(t, now, cfg) {
+    if (blank(t.followUpDate)) return null;
+    if (!isFollowUpDue(t.followUpDate, now, cfg)) return null;
+    var d0 = ms(t.followUpDate);
+    if (d0 !== null && ms(now) - d0 >= 14 * 86400000) return 'clientStalled';
+    if (windowExpired(t.followUpDate, 5, now, cfg)) return 'clientEscalate';
+    if (windowExpired(t.followUpDate, 2, now, cfg)) return 'clientLate';
+    return 'clientChase';
+  }
+
   function computeFlags(t, now, cfg) {
     var f = [];
     var closed = isClosed(t);
+    var cw = isClientWait(t);
     if (!closed && !t.ownerId) f.push('unassigned');
     if (t.status === STATUS.INBOX && windowExpired(t.createdAt, cfg.INBOX_THRESHOLD_BD, now, cfg)) f.push('staleInbox');
     if (acknowledgementPending(t)) {
       f.push('acknowledgementPending');
       if (windowExpired(t.assignedAt || t.createdAt, cfg.ACK_THRESHOLD_BD, now, cfg)) f.push('unacknowledged');
     }
-    if (isActive(t) && blank(t.nextAction)) f.push('missingNextAction');
+    if (!cw && isActive(t) && blank(t.nextAction)) f.push('missingNextAction');
     if (t.status === STATUS.WAITING && (blank(t.followUpDate) || blank(t.waitingFor))) f.push('missingFollowUp');
-    if (!closed && isOverdue(t.dueDate, now, cfg)) f.push('overdue');
-    if (!closed && isDueToday(t.dueDate, now, cfg)) f.push('dueToday');
-    if (!closed && isFollowUpDue(t.followUpDate, now, cfg)) f.push('followUpDue');
-    if (isActive(t) && windowExpired(t.lastProgressAt || t.assignedAt || t.createdAt, cfg.STALE_THRESHOLD_BD, now, cfg)) f.push('stale');
+    if (!closed && !cw && isOverdue(t.dueDate, now, cfg)) f.push('overdue');
+    if (!closed && !cw && isDueToday(t.dueDate, now, cfg)) f.push('dueToday');
+    if (!closed && !cw && isFollowUpDue(t.followUpDate, now, cfg)) f.push('followUpDue');
+    if (!cw && isActive(t) && windowExpired(t.lastProgressAt || t.assignedAt || t.createdAt, cfg.STALE_THRESHOLD_BD, now, cfg)) f.push('stale');
+    if (cw) {
+      f.push('waitingClient');
+      var ch = clientChaseFlag(t, now, cfg);
+      if (ch) f.push(ch);
+    }
     if (closed && blank(t.completionNote)) f.push('invalidClosure');
     if (editedOutsideHub(t)) f.push('editedOutsideHub');
     if (t.possibleDuplicate) f.push('possibleDuplicate');
@@ -245,7 +268,8 @@ var Rules = (function () {
   // active-task compliance (SPEC §17).
   var CARD_KEYS = ['open', 'inbox', 'overdue', 'dueToday', 'waiting', 'followUpDue', 'stale',
     'unassigned', 'acknowledgementPending', 'unacknowledged', 'missingNextAction',
-    'missingFollowUp', 'staleInbox', 'invalidClosure', 'editedOutsideHub'];
+    'missingFollowUp', 'staleInbox', 'invalidClosure', 'editedOutsideHub',
+    'waitingClient', 'clientChase', 'clientLate', 'clientEscalate', 'clientStalled'];
 
   function emptyCounts() {
     var c = {};
@@ -324,6 +348,7 @@ var Rules = (function () {
     computeFlags: computeFlags,
     summarize: summarize,
     CARD_KEYS: CARD_KEYS,
+    isClientWait: isClientWait,
     initialStatus: initialStatus,
     normalizeText: normalizeText,
     isMeaningfulNote: isMeaningfulNote,
@@ -1400,7 +1425,7 @@ var P = {
   ASSIGNED_AT: 'Assigned At', ACK_AT: 'Acknowledged At', LAST_PROGRESS: 'Last Progress Update',
   PROJECT: 'Related Project', TASKS: 'Related Tasks', COMPLETION: 'Completion Note',
   REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write', CLOSED_AT: 'Closed At',
-  CLIENT_VISIBLE: 'Client Visible'
+  CLIENT_VISIBLE: 'Client Visible', WAITING_ON_CLIENT: 'Waiting On Client'
 };
 
 var NotionRepo = (function () {
@@ -1499,6 +1524,7 @@ var NotionRepo = (function () {
       lastHubWrite: dateStart(pr[P.LAST_HUB_WRITE]),
       closedAt: dateStart(pr[P.CLOSED_AT]),
       clientVisible: !!(pr[P.CLIENT_VISIBLE] && pr[P.CLIENT_VISIBLE].checkbox),
+      waitingOnClient: !!(pr[P.WAITING_ON_CLIENT] && pr[P.WAITING_ON_CLIENT].checkbox),
       lastEditedTime: page.last_edited_time || null,
       lastEditedByBot: !!(page.last_edited_by && (page.last_edited_by.id === botId)),
       lastEditedById: (page.last_edited_by && page.last_edited_by.id) || '',
@@ -1730,10 +1756,11 @@ var Drafts = (function () {
 var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
 var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
 var ATTENTION_FLAGS = ['overdue', 'followUpDue', 'stale', 'unassigned', 'staleInbox', 'acknowledgementPending', 'unacknowledged',
-  'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate', 'ownerInactive'];
+  'missingNextAction', 'missingFollowUp', 'invalidClosure', 'editedOutsideHub', 'possibleDuplicate', 'ownerInactive',
+  'clientLate', 'clientEscalate', 'clientStalled'];
 // Fields safe to copy into the Activity log (no free text).
 var SAFE_LOG_FIELDS = ['status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType',
-  'brandId', 'companyId', 'projectId', 'acknowledgedAt', 'clientVisible'];
+  'brandId', 'companyId', 'projectId', 'acknowledgedAt', 'clientVisible', 'waitingOnClient'];
 // Same lists and filters as the Capacity Board create-task form.
 var SERVICE_TYPE_BRAND_MANAGEMENT_ID = '2f09dccd-181d-8059-b2a6-cfa7b4a18b1e';
 var LOOKUP_DBS = {
@@ -1804,7 +1831,7 @@ var TaskService = (function () {
       taskType: t.taskType, priority: t.priority, companyId: t.companyId, brandId: t.brandId, projectId: t.projectId,
       relatedTaskIds: t.relatedTaskIds, context: t.context, nextAction: t.nextAction, dueDate: t.dueDate,
       followUpDate: t.followUpDate, waitingFor: t.waitingFor, completionNote: t.completionNote,
-      source: t.source, sourceRef: t.sourceRef, clientVisible: !!t.clientVisible, version: t.version, flags: flags,
+      source: t.source, sourceRef: t.sourceRef, clientVisible: !!t.clientVisible, waitingOnClient: !!t.waitingOnClient, version: t.version, flags: flags,
       editedBy: flags.indexOf('editedOutsideHub') !== -1 ? (names[t.lastEditedById] || 'Notion') : '',
       can: { write: Permissions.canWrite(p, t), acknowledge: Permissions.canAcknowledge(p, t) && Rules.acknowledgementPending(t) }
     };
@@ -2063,9 +2090,14 @@ var TaskService = (function () {
       if (clientOnly) return t.clientVisible && t.status !== STATUS.CANCELLED;
       return true;
     }).map(function (t) {
-      if (clientOnly) return { taskId: t.taskId, subject: t.subject, status: t.status, dueDate: t.dueDate, closedAt: t.closedAt };
+      if (clientOnly) {
+        // Ball in the client's court: show what we need and by when. Any other
+        // Waiting task reads as "In Progress" to the client (internal reason stays internal).
+        if (Rules.isClientWait(t)) return { taskId: t.taskId, subject: t.subject, status: STATUS.WAITING, waitingOnClient: true, ask: t.waitingFor, needBy: t.followUpDate, closedAt: t.closedAt };
+        return { taskId: t.taskId, subject: t.subject, status: t.status === STATUS.WAITING ? STATUS.IN_PROGRESS : t.status, dueDate: t.dueDate, closedAt: t.closedAt };
+      }
       return { taskId: t.taskId, subject: t.subject, status: t.status, brand: brandNames[t.brandId] || '', dueDate: t.dueDate, followUpDate: t.followUpDate,
-        waitingFor: t.waitingFor, ownerName: names[t.ownerId] || '', clientVisible: !!t.clientVisible,
+        waitingFor: t.waitingFor, ownerName: names[t.ownerId] || '', clientVisible: !!t.clientVisible, waitingOnClient: !!t.waitingOnClient,
         createdAt: t.createdAt, closedAt: t.closedAt, flags: Rules.computeFlags(t, now, cfg()) };
     });
     return { brandFound: true, tasks: tasks };
@@ -2204,7 +2236,7 @@ var TaskService = (function () {
 
   function diffFields(before, after) {
     var keys = ['subject', 'status', 'ownerId', 'assignedById', 'dueDate', 'followUpDate', 'priority', 'taskType', 'brandId',
-      'companyId', 'projectId', 'context', 'nextAction', 'waitingFor', 'completionNote', 'acknowledgedAt', 'lastProgressAt', 'sourceRef', 'clientVisible'];
+      'companyId', 'projectId', 'context', 'nextAction', 'waitingFor', 'completionNote', 'acknowledgedAt', 'lastProgressAt', 'sourceRef', 'clientVisible', 'waitingOnClient'];
     return keys.filter(function (k) { return JSON.stringify((before || {})[k]) !== JSON.stringify((after || {})[k]); });
   }
 
@@ -2344,6 +2376,13 @@ var TaskService = (function () {
     var companyId = d.companyId || (d.brandId ? companyOfBrand(d.brandId) : null);
     var now = nowIso();
     var status = Rules.initialStatus(d);
+    if (d.waitingOnClient) {
+      if (!d.brandId) throw apiError('VALIDATION', 'ต้องเลือกแบรนด์ก่อน จึงจะระบุว่าลูกค้าเป็นผู้ทำได้');
+      if (!d.ownerId) throw apiError('VALIDATION', 'ต้องมีผู้ติดตามฝั่งเรา (ผู้รับผิดชอบ)');
+      var cwErrs = Rules.validateWaiting(d.waitingFor, d.followUpDate);
+      if (cwErrs.length) throw apiError('VALIDATION', cwErrs.join(' · '));
+      status = STATUS.WAITING;
+    }
     var props = {};
     props[P.SUBJECT] = W.title(subject);
     props[P.STATUS] = W.status(status);
@@ -2367,9 +2406,13 @@ var TaskService = (function () {
     if (d.dueDate) props[P.DUE] = W.date(d.dueDate);
     if (d.followUpDate) props[P.FOLLOW_UP] = W.date(d.followUpDate);
     if (d.sourceRef) props[P.SOURCE_REF] = W.url(String(d.sourceRef).slice(0, 2000));
-    if (d.clientVisible) {
+    if (d.clientVisible || d.waitingOnClient) {
       if (!d.brandId) throw apiError('VALIDATION', NEED_BRAND);
       props[P.CLIENT_VISIBLE] = W.check(true);
+    }
+    if (d.waitingOnClient) {
+      props[P.WAITING_FOR] = W.text(String(d.waitingFor).trim());
+      props[P.WAITING_ON_CLIENT] = W.check(true);
     }
     return props;
   }
@@ -2458,6 +2501,7 @@ var TaskService = (function () {
       if (visible && !brandAfter) throw apiError('VALIDATION', NEED_BRAND);
       props[P.CLIENT_VISIBLE] = W.check(visible); intended.clientVisible = visible;
     }
+    if (d.waitingOnClient === false && t.waitingOnClient) { props[P.WAITING_ON_CLIENT] = W.check(false); intended.waitingOnClient = false; }
     // "Reviewed" clears editedOutsideHub (new Last Hub Write) — needs a note.
     if (d.markReviewed) {
       if (blank(d.note)) throw apiError('VALIDATION', 'ต้องระบุบันทึกการตรวจ');
@@ -2517,6 +2561,7 @@ var TaskService = (function () {
     var status = d.status || (t.status === STATUS.WAITING ? STATUS.WAITING : t.status);
     status = maybePromote(status, t.ownerId, t.dueDate, d.nextAction !== undefined ? d.nextAction : t.nextAction);
     if (status !== t.status) { props[P.STATUS] = W.status(status); intended.status = status; }
+    if (status !== STATUS.WAITING && t.waitingOnClient) { props[P.WAITING_ON_CLIENT] = W.check(false); intended.waitingOnClient = false; }
     return { task: applyPatch(t, props, intended), before: t, warnings: counts ? [] : ['NOTE_NOT_COUNTED_AS_PROGRESS'] };
   });
 
@@ -2531,6 +2576,13 @@ var TaskService = (function () {
     props[P.STATUS] = W.status(STATUS.WAITING);
     props[P.WAITING_FOR] = W.text(String(d.waitingFor).trim());
     props[P.FOLLOW_UP] = W.date(d.followUpDate);
+    var onClient = !!d.waitingOnClient;
+    if (onClient) {
+      if (!t.brandId) throw apiError('VALIDATION', 'ต้องเลือกแบรนด์ก่อน จึงจะระบุว่าลูกค้าเป็นผู้ทำได้');
+      if (!t.ownerId) throw apiError('VALIDATION', 'ต้องมีผู้ติดตามฝั่งเรา (ผู้รับผิดชอบ)');
+      props[P.CLIENT_VISIBLE] = W.check(true); intended.clientVisible = true;
+    }
+    props[P.WAITING_ON_CLIENT] = W.check(onClient); intended.waitingOnClient = onClient;
     var warnings = [];
     if (!blank(d.note)) {
       var counts = Rules.isMeaningfulNote(d.note, previousNote(t), cfg());

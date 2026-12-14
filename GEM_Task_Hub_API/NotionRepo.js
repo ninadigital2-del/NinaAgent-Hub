@@ -13,7 +13,7 @@ var P = {
   ASSIGNED_AT: 'Assigned At', ACK_AT: 'Acknowledged At', LAST_PROGRESS: 'Last Progress Update',
   PROJECT: 'Related Project', TASKS: 'Related Tasks', COMPLETION: 'Completion Note',
   REQUEST_ID: 'Request ID', LAST_HUB_WRITE: 'Last Hub Write', CLOSED_AT: 'Closed At',
-  CLIENT_VISIBLE: 'Client Visible'
+  CLIENT_VISIBLE: 'Client Visible', WAITING_ON_CLIENT: 'Waiting On Client'
 };
 
 var NotionRepo = (function () {
@@ -112,6 +112,7 @@ var NotionRepo = (function () {
       lastHubWrite: dateStart(pr[P.LAST_HUB_WRITE]),
       closedAt: dateStart(pr[P.CLOSED_AT]),
       clientVisible: !!(pr[P.CLIENT_VISIBLE] && pr[P.CLIENT_VISIBLE].checkbox),
+      waitingOnClient: !!(pr[P.WAITING_ON_CLIENT] && pr[P.WAITING_ON_CLIENT].checkbox),
       lastEditedTime: page.last_edited_time || null,
       lastEditedByBot: !!(page.last_edited_by && (page.last_edited_by.id === botId)),
       lastEditedById: (page.last_edited_by && page.last_edited_by.id) || '',

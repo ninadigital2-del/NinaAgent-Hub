@@ -31,16 +31,20 @@
     overdue: 'เลยกำหนด', dueToday: 'ครบวันนี้', followUpDue: 'ถึงวันติดตาม', stale: 'ไม่มีความคืบหน้า',
     unassigned: 'ยังไม่มีเจ้าของ', staleInbox: 'Inbox ค้าง', acknowledgementPending: 'รอรับทราบ',
     unacknowledged: 'ยังไม่รับทราบเกินกำหนด', missingNextAction: 'ไม่มี Next Action', missingFollowUp: 'Waiting ไม่ครบ',
-    invalidClosure: 'ปิดงานไม่มีผลลัพธ์', ownerInactive: 'เจ้าของงานไม่ได้ใช้งานแล้ว — มอบหมายใหม่', editedOutsideHub: 'ถูกแก้ใน Notion', possibleDuplicate: 'อาจซ้ำ'
+    invalidClosure: 'ปิดงานไม่มีผลลัพธ์', ownerInactive: 'เจ้าของงานไม่ได้ใช้งานแล้ว — มอบหมายใหม่', editedOutsideHub: 'ถูกแก้ใน Notion', possibleDuplicate: 'อาจซ้ำ',
+    waitingClient: '⏳ รอลูกค้า', clientChase: 'ถึงวันตามลูกค้า', clientLate: 'ลูกค้าเงียบ >2 วันทำการ — โทร/สรุปส่ง',
+    clientEscalate: 'ลูกค้าเงียบ >5 วันทำการ — PM ยกระดับ', clientStalled: 'ลูกค้าเงียบ ≥14 วัน — PM ตัดสินใจพัก/ยกเลิก'
   };
-  var HOT_FLAGS = ['overdue', 'unacknowledged', 'staleInbox', 'invalidClosure', 'missingFollowUp'];
+  var HOT_FLAGS = ['overdue', 'unacknowledged', 'staleInbox', 'invalidClosure', 'missingFollowUp', 'clientEscalate', 'clientStalled'];
   var CARDS = [
     ['open', 'งานเปิดอยู่', ''], ['overdue', 'เลยกำหนด', 'alert'], ['dueToday', 'ครบวันนี้', 'warn'],
     ['waiting', 'รออยู่', ''], ['followUpDue', 'ถึงวันติดตาม', 'warn'], ['stale', 'ไม่มีความคืบหน้า', 'warn'],
     ['inbox', 'Inbox', ''], ['staleInbox', 'Inbox ค้าง', 'alert'], ['unassigned', 'ยังไม่มีเจ้าของ', 'warn'],
     ['acknowledgementPending', 'รอรับทราบ', 'warn'], ['unacknowledged', 'ไม่รับทราบเกินกำหนด', 'alert'],
     ['missingNextAction', 'ไม่มี Next Action', 'warn'], ['missingFollowUp', 'Waiting ไม่ครบ', 'alert'],
-    ['invalidClosure', 'ปิดไม่มีผลลัพธ์', 'alert'], ['editedOutsideHub', 'แก้ใน Notion', 'warn']
+    ['invalidClosure', 'ปิดไม่มีผลลัพธ์', 'alert'], ['editedOutsideHub', 'แก้ใน Notion', 'warn'],
+    ['waitingClient', 'รอลูกค้า', ''], ['clientChase', 'ถึงวันตามลูกค้า', 'warn'], ['clientLate', 'ลูกค้าเงียบ >2 วัน', 'warn'],
+    ['clientEscalate', 'PM ยกระดับ', 'alert'], ['clientStalled', 'ลูกค้าเงียบ ≥14 วัน', 'alert']
   ];
   // Attention → Responsibility → Delegation → Organization → History. Filters per view unchanged.
   var TABS = [['attention', 'ต้องจัดการ'], ['my', 'งานของฉัน'], ['delegated', 'ที่ฉันมอบหมาย'], ['inbox', 'Inbox'],
@@ -811,8 +815,8 @@
     if (t.can.write && !closed) panels = [
       ['prog', '▶', 'อัปเดตงาน', formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
         'บันทึกความคืบหน้า', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; if (t.status !== 'In Progress') data.status = 'In Progress'; return ['updateProgress', data]; })],
-      ['wait', '⏳', 'รอติดตาม', formGroup('รอติดตาม (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม', t.followUpDate], ['note', 'input', 'note (ไม่บังคับ)']],
-        'บันทึกเป็นรอติดตาม', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, note: d.note || undefined, expectedVersion: v }]; })],
+      ['wait', '⏳', 'รอติดตาม', formGroup('รอติดตาม (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม (ถ้ารอลูกค้า = วันที่ต้องการ)', t.followUpDate], ['waitingOnClient', 'check', 'ลูกค้าเป็นผู้ทำ (ลูกค้าเห็นว่าต้องส่งอะไร)', t.waitingOnClient, !t.brandId], ['note', 'input', 'note (ไม่บังคับ)']],
+        'บันทึกเป็นรอติดตาม', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, waitingOnClient: d.waitingOnClient === true, note: d.note || undefined, expectedVersion: v }]; })],
       ['done', '✅', 'เสร็จแล้ว', formGroup('ปิดงาน', [['completionNote', 'textarea', 'ผลลัพธ์ของงาน (บังคับ)']],
         'ปิดงาน (Done)', function (d) { return ['completeTask', { taskId: id, completionNote: d.completionNote, expectedVersion: v }]; })],
       ['more', '⋯', '', formGroup('ยกเลิกงาน', [['reason', 'textarea', 'เหตุผลที่ยกเลิก (บังคับ)']],
@@ -899,6 +903,11 @@
   function formGroup(title, fields, btnLabel, build, danger) {
     var inputs = {};
     var kids = fields.map(function (f) {
+      if (f[1] === 'check') {
+        var cbx = el('input', { type: 'checkbox' }); cbx.checked = !!f[3]; cbx.disabled = !!f[4];
+        inputs[f[0]] = cbx;
+        return el('label', { class: 'check-row' }, [cbx, el('span', { text: ' ' + f[2] })]);
+      }
       var inp = f[1] === 'textarea' ? el('textarea', { rows: 2, placeholder: f[2], maxlength: 2000 }) : el('input', { type: f[1] === 'date' ? 'date' : 'text', placeholder: f[2], maxlength: 2000 });
       if (f[3]) inp.value = f[3];
       if (f[0] === 'context' && f[1] === 'textarea') {
@@ -911,7 +920,7 @@
     });
     var btn = el('button', { class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), type: 'button', text: btnLabel });
     btn.addEventListener('click', function () {
-      var d = {}; Object.keys(inputs).forEach(function (k) { d[k] = inputs[k].value.trim(); });
+      var d = {}; Object.keys(inputs).forEach(function (k) { d[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value.trim(); });
       var call = build(d);
       var done = busy(btn, 'กำลังบันทึก...');
       write(call[0], call[1], btnLabel + ' ' + state.current.taskId).then(function (r) { done(); afterWrite(r); });
@@ -1005,6 +1014,14 @@
     f.clientVisible.disabled = !on;
     if (!on) f.clientVisible.checked = false;
     $('cvLabel').classList.toggle('is-disabled', !on);
+    // "ลูกค้าเป็นผู้ทำ" also needs a brand; it forces client-visible and asks what we need from them.
+    f.waitingOnClient.disabled = !on;
+    if (!on) f.waitingOnClient.checked = false;
+    $('cwLabel').classList.toggle('is-disabled', !on);
+    var cw = on && f.waitingOnClient.checked;
+    if (cw) { f.clientVisible.checked = true; }
+    f.clientVisible.disabled = !on || cw;
+    $('cwAskRow').hidden = !cw;
   }
   function closeCapture() {
     var was = !$('captureModal').hidden;
@@ -1029,6 +1046,11 @@
     });
     if (data.priority === 'Normal') delete data.priority;
     if (data.brandId && f.clientVisible.checked) data.clientVisible = true;
+    if (data.brandId && f.waitingOnClient.checked) {
+      var ask = f.waitingFor.value.trim();
+      if (!ask || !data.followUpDate || !data.ownerId) { $('captureMsg').textContent = 'ลูกค้าเป็นผู้ทำ: ต้องระบุผู้รับผิดชอบฝั่งเรา, สิ่งที่ต้องการจากลูกค้า และวันที่ต้องการ (Follow-up)'; return; }
+      data.waitingOnClient = true; data.waitingFor = ask; data.clientVisible = true;
+    }
     var done = busy($('captureSubmit'), 'กำลังบันทึก...');
     $('captureMsg').textContent = '';
     write('createTask', data, 'งานใหม่: ' + subject.slice(0, 40)).then(function (r) {
@@ -1222,6 +1244,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!$('captureModal').hidden) cancelCapture(); requestCloseDrawer(); } });
     if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.body);
     $('captureForm').brandId.addEventListener('change', syncClientVisible);
+    $('captureForm').waitingOnClient.addEventListener('change', syncClientVisible);
     // Another tab signed in or out: follow it.
     window.addEventListener('storage', function (e) {
       if (e.key !== 'th_session') return;
