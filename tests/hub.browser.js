@@ -135,7 +135,7 @@ function serve() {
       await mobile.waitForFunction(() => document.querySelector('.hub-account-msg').textContent.includes('Content Planner'));
       if (SHOTS) await mobile.screenshot({ path: path.join(SHOTS, 'hub-iphone-login.png') });
       await mobile.click('#hub-gsi button');
-      await mobile.waitForFunction(() => location.hash === '#content-planner' && document.querySelector('#tool-frame').src.endsWith('/content-planner.html'));
+      await mobile.waitForFunction(() => location.hash === '#content-planner' && /\/content-planner\.html(\?|$)/.test(document.querySelector('#tool-frame').src));
       assert.strictEqual(phone.pages().length, 1);
       assert.ok(await mobile.locator('#sidebar').evaluate(el => !el.classList.contains('open')));
     } finally {

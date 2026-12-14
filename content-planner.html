@@ -2262,7 +2262,7 @@ function renderFollowUpPanel(){
   } else {
     html = (open.length ? open.map(taskRowHtml).join('') : `<div class="text-xs text-slate-400 py-3">ไม่มีงานค้าง${sharedBrand ? 'ของ ' + fuEsc(sharedBrand) : ''} 🎉</div>`) +
       (done.length ? `<div class="mt-3 text-xs text-slate-500 cursor-pointer" onclick="fuDoneOpen=!fuDoneOpen;renderFollowUpPanel()">${fuDoneOpen?'▾':'▸'} เสร็จแล้ว 14 วันล่าสุด (${done.length})</div>${fuDoneOpen ? done.map(taskRowHtml).join('') : ''}` : '');
-    if (!clientMode) html += `<div class="mt-3 text-[11px] text-slate-400">งานทั้งหมดอยู่ใน GEM Task Hub · กดชื่องานเพื่อเปิด</div>`;
+    if (!clientMode) html += `<div class="mt-3 text-[11px] text-slate-400">งานทั้งหมดอยู่ใน GEM Task Hub · กดชื่องานเพื่อเปิด · หน้า v14-12b</div>`;
   }
   if (legacy.length) {
     html += `<div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-2">
@@ -2273,7 +2273,15 @@ function renderFollowUpPanel(){
   }
   document.getElementById('fu-body').innerHTML = html;
 }
-function toggleFollowUpPanel(){ fuPanelOpen = !fuPanelOpen; renderFollowUpPanel(); }
+function toggleFollowUpPanel(){
+  fuPanelOpen = !fuPanelOpen; renderFollowUpPanel();
+  // On a phone the open panel sits under the calendar, so bring it into view
+  // (otherwise the tap looks like it did nothing). Not on desktop (side panel).
+  if (fuPanelOpen && window.innerWidth < 1024) {
+    const el = document.getElementById('fu-panel');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+}
 
 // Opens GEM Task Hub (same login, no second sign-in) inside a modal on this
 // page instead of a new tab -- the iframe shows the exact same page, so a
