@@ -873,7 +873,15 @@
   }
   var TIERS = ['ต้องจัดการก่อน', 'กำลังทำ', 'กำลังรอ'];
   function shortDate(day) { var y = new Date().getFullYear(); return thaiDate(day, Number(day.slice(0, 4)) !== y); }
-  function initial(name) { return String(name || '?').trim().charAt(0).toUpperCase(); }
+  // Owner = thin person icon + nickname (no initial-letter circle: the first letter of a Thai name says nothing).
+  function personIcon() {
+    var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'pi'); svg.setAttribute('aria-hidden', 'true');
+    var c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', '12'); c.setAttribute('cy', '8'); c.setAttribute('r', '4');
+    var p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6');
+    svg.appendChild(c); svg.appendChild(p); return svg;
+  }
+  function ownerLabel(name) { return name ? el('span', { class: 'own' }, [personIcon(), name]) : el('span', { class: 'own none', text: 'ยังไม่มีเจ้าของ' }); }
 
   function taskRow(t) {
     var due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate), today = bkkDay(new Date().toISOString());
@@ -884,7 +892,8 @@
     var late = !closed && due && due < today, dueNow = !closed && due === today;
     var urgentPri = t.priority === 'High' || t.priority === 'Urgent';
     var sub = [brandTag(t.brandId),
-      t.ownerName ? el('span', { class: 'own' }, [el('i', { class: 'av', text: initial(t.ownerName) }), t.ownerName]) : el('span', { class: 'own none', text: 'ยังไม่มีเจ้าของ' }),
+      // In งานของฉัน every row is mine: say nothing (an unowned task would still be flagged, but that cannot be in this tab).
+      state.view === 'my' && !state.card && t.ownerName ? null : ownerLabel(t.ownerName),
       fu && !closed ? el('span', { class: 'fu', text: 'ติดตาม ' + shortDate(fu) }) : null,
       ['Inbox', 'Waiting', 'Done', 'Cancelled'].indexOf(t.status) !== -1 ? el('span', { class: 'st', text: t.status }) : null,
       t.clientVisible ? el('span', { class: 'client-pill', text: 'ลูกค้าเห็น' }) : null,
@@ -1015,7 +1024,7 @@
     var closedNow = t.status === 'Done' || t.status === 'Cancelled';
     body.appendChild(el('h2', {}, [t.priority === 'High' || t.priority === 'Urgent' ? el('b', { class: 'pri', title: t.priority, text: '!' }) : null, document.createTextNode(t.subject)]));
     body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
-      t.ownerName ? el('span', { class: 'own' }, [el('i', { class: 'av', text: initial(t.ownerName) }), t.ownerName]) : el('span', { class: 'own none', text: 'ยังไม่มีเจ้าของ' }),
+      ownerLabel(t.ownerName),
       t.brandId ? brandTag(t.brandId) : null].concat(flagChips(t.flags))));
     body.appendChild(nextActionBlock(t, closedNow));
     // Client is the one to act: say so right at the top (no need to open รอติดตาม to find out).

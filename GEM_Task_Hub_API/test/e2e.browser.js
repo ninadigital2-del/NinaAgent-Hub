@@ -604,6 +604,25 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('owner label: person icon + name (no initial circle); hidden in งานของฉัน, shown elsewhere', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'ของฉัน', ownerId: IDS.coo, nextAction: 'x' });
+    coo('createTask', { subject: 'ของคนอื่น', ownerId: IDS.pm, nextAction: 'x' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url); await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 1);
+    assert.strictEqual(await page.locator('.task .own').count(), 0, 'no owner in งานของฉัน');
+    await page.click('.tab:has-text("ที่ฉันมอบหมาย")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length >= 1 && document.querySelector('.task .own'));
+    assert.strictEqual(await page.locator('.task .own svg.pi').count() > 0, true, 'person icon');
+    assert.strictEqual(await page.locator('.av').count(), 0, 'no initial circle');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'owner-icon.png') });
+    await page.locator('.task').first().click();
+    await page.waitForSelector('.drawer-body .meta .own svg.pi');
+    assert.strictEqual(await page.locator('.drawer-body .av').count(), 0);
+    await ctx.close();
+  });
+
   await test('UX-03 open card: the row shows that card\'s flag as its top flag; every flag is in the hover title', async () => {
     const env = setup(); const coo = env.as(IDS.coo);
     coo('createTask', { subject: 'เลย', ownerId: IDS.coo, dueDate: '2026-11-20' });

@@ -605,7 +605,6 @@ tr.busy .load i { background: var(--red); }
 .task .meta .btag::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .task .meta .btag.none { border: 0; color: var(--muted); } .task .meta .btag.none::before { background: transparent; border: 1px solid var(--muted); box-sizing: border-box; }
 .task .own { display: inline-flex; align-items: center; gap: 5px; } .task .own.none { color: var(--amber); }
-.task .av { width: 16px; height: 16px; border-radius: 50%; background: #e2e8f0; color: #334155; font-style: normal; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .task .st { color: var(--text-2); }
 .task .more-flags { color: var(--muted); }
 .task .flag { margin-left: auto; }
@@ -654,7 +653,6 @@ tr.busy .load i { background: var(--red); }
 .drawer-body h2 .pri { color: var(--red); margin-right: 6px; }
 .drawer-body .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .drawer-body .meta .own { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text-2); } .drawer-body .meta .own.none { color: var(--amber); }
-.drawer-body .meta .av { width: 18px; height: 18px; border-radius: 50%; background: #e2e8f0; color: #334155; font-style: normal; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .drawer-body .meta .btag { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; background: transparent; padding: 0; }
 .drawer-body .meta .btag::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .nx-focus { margin: 12px 0; padding: 4px 0 4px 14px; border-left: 4px solid var(--primary); }
@@ -675,3 +673,5 @@ tr.busy .load i { background: var(--red); }
 .fold > summary::before { content: '▸'; font-size: 11px; } .fold[open] > summary::before { content: '▾'; }
 .fold[open] > summary { margin-bottom: 8px; color: var(--text); font-weight: 500; }
 .fold.notes p { margin: 4px 0; font-size: 13px; }
+
+.own .pi { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
