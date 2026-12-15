@@ -59,7 +59,7 @@
   var INSIGHTS_TAB = ['insights', '📊 ภาพรวมทีม'];
   var DOW = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   // xf = extra list filters set by clicking a day or a number in ภาพรวมทีม (xfLabel says what they are).
-  var state = { me: null, view: 'my', card: null, xf: null, xfLabel: '', members: [], board: null, current: null, insights: null };
+  var state = { hiddenSeq: 0, me: null, view: 'my', card: null, xf: null, xfLabel: '', members: [], board: null, current: null, insights: null };
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------- small DOM helpers (textContent only) ----------
@@ -407,6 +407,7 @@
     state.xf = o.xf || null; state.xfLabel = o.label || '';
     $('searchInput').value = ''; $('fStatus').value = ''; $('fPriority').value = ''; if ($('fBrand')) $('fBrand').value = '';
     $('fOwner').value = o.ownerId || '';
+    renderFilterUi();
     renderTabs(); loadBoardHighlight(); loadList();
     window.scrollTo(0, 0);
   }
@@ -663,9 +664,67 @@
     var m = document.querySelector('.more-menu'); if (m && !m.hidden) { m.hidden = true; var b = document.querySelector('.tab-more'); if (b) b.setAttribute('aria-expanded', 'false'); }
   });
 
+  // ---------- UX-04: filter panel, active chips, hidden-work warning, sorting ----------
+  var PRI_RANK = { Urgent: 0, High: 1, Normal: 2, Low: 3 };
+  function sortMode() { return $('fSort') ? $('fSort').value : 'due'; }
+  // 'due' = the server's order. Tier order (needs action → doing → waiting) is applied after this and always wins.
+  function sortList(tasks) {
+    var m = sortMode();
+    if (m === 'due') return tasks;
+    var idx = tasks.map(function (t, i) { return { t: t, i: i }; });
+    idx.sort(function (a, b) {
+      if (m === 'priority') { var d = (PRI_RANK[a.t.priority] != null ? PRI_RANK[a.t.priority] : 2) - (PRI_RANK[b.t.priority] != null ? PRI_RANK[b.t.priority] : 2); if (d) return d; return a.i - b.i; }
+      var ca = a.t.createdAt || '', cb = b.t.createdAt || ''; if (ca !== cb) return ca < cb ? 1 : -1; return a.i - b.i;
+    });
+    return idx.map(function (x) { return x.t; });
+  }
+  function selLabel(id) { var s = $(id); return s.value ? s.options[s.selectedIndex].text : ''; }
+  function activeFilters() {
+    var out = [];
+    [['fStatus', 'สถานะ'], ['fPriority', 'Priority'], ['fOwner', 'ผู้รับผิดชอบ'], ['fBrand', 'แบรนด์']].forEach(function (x) {
+      if ($(x[0]).value) out.push({ id: x[0], label: x[1] + ': ' + selLabel(x[0]) });
+    });
+    if (sortMode() !== 'due') out.push({ id: 'fSort', label: 'เรียง: ' + $('fSort').options[$('fSort').selectedIndex].text });
+    return out;
+  }
+  function renderFilterUi() {
+    var act = activeFilters(), chips = clear($('activeChips'));
+    $('fpCount').hidden = !act.length; $('fpCount').textContent = String(act.length);
+    chips.hidden = !act.length;
+    if (!act.length) return;
+    chips.appendChild(el('span', { class: 'muted', text: 'กำลังใช้:' }));
+    act.forEach(function (a) {
+      chips.appendChild(el('button', { class: 'chip', type: 'button', title: 'เอาออก', 'aria-label': 'เอา ' + a.label + ' ออก',
+        onclick: function () { $(a.id).value = a.id === 'fSort' ? 'due' : ''; loadList(); } }, [el('span', { text: a.label }), el('b', { text: '×' })]));
+    });
+    chips.appendChild(el('button', { class: 'link-btn', type: 'button', text: 'ล้างทั้งหมด', onclick: clearAllFilters }));
+  }
+  function clearAllFilters() { ['fStatus', 'fPriority', 'fOwner', 'fBrand'].forEach(function (id) { $(id).value = ''; }); $('fSort').value = 'due'; loadList(); }
+  function setPanel(open) {
+    $('fPanel').hidden = !open; $('fpShade').hidden = !open; $('fpBtn').setAttribute('aria-expanded', String(open));
+  }
+  // Filters must never hide work that needs action without saying so: compare with the same list, unfiltered.
+  function checkHidden(shown) {
+    var bar = $('warnBar'), mine = ++state.hiddenSeq;
+    bar.hidden = true;
+    var f = filters();
+    if (!['status', 'priority', 'ownerId', 'brandId'].some(function (k) { return f[k]; })) return;
+    if ($('searchInput').value.trim().length >= 2) return;
+    var xf = state.xf ? { onDate: state.xf.onDate } : null;
+    api('listTasks', { view: state.view, card: state.card, filters: xf || {}, pageSize: 100 }, null, { quiet: true }).then(function (r) {
+      if (!r.ok || mine !== state.hiddenSeq) return;
+      var ids = {}; shown.forEach(function (t) { ids[t.taskId] = true; });
+      var n = r.data.tasks.filter(function (t) { return !ids[t.taskId] && (t.flags || []).some(function (x) { return NEEDS_ACTION.indexOf(x) !== -1; }); }).length;
+      if (!n) return;
+      clear(bar).appendChild(document.createTextNode('ตัวกรองกำลังซ่อนงานที่ต้องจัดการ ' + n + ' งาน · '));
+      bar.appendChild(el('button', { class: 'link-btn', type: 'button', text: 'ล้างตัวกรองเพื่อดูทั้งหมด', onclick: clearAllFilters }));
+      bar.hidden = false;
+    });
+  }
+
   function filters() {
     var f = {};
-    if ($('fStatus').value) f.status = $('fStatus').value;
+    if ($('fStatus').value) f.status = $('fStatus').value === 'Waiting:client' ? 'Waiting' : $('fStatus').value;
     if ($('fPriority').value) f.priority = $('fPriority').value;
     if ($('fOwner').value) f.ownerId = $('fOwner').value;
     if ($('fBrand') && $('fBrand').value) f.brandId = $('fBrand').value;
@@ -692,8 +751,12 @@
       clear(list);
       list.classList.remove('is-loading');
       if (!r.ok) { $('listInfo').textContent = 'โหลดรายการไม่สำเร็จ: ' + r.error.message; return; }
-      var tasks = r.data.tasks;
-      $('listInfo').textContent = tasks.length ? ((r.data.total || tasks.length) + ' รายการ') : 'ไม่มีงานในมุมมองนี้';
+      var tasks = r.data.tasks, total = r.data.total;
+      // "Waiting — เฉพาะรอลูกค้า" is a screen filter (the server already narrowed to Waiting).
+      if ($('fStatus').value === 'Waiting:client') { tasks = tasks.filter(function (t) { return t.waitingOnClient; }); total = tasks.length; }
+      tasks = sortList(tasks);
+      renderFilterUi(); checkHidden(tasks);
+      $('listInfo').textContent = tasks.length ? ((total || tasks.length) + ' รายการ') : 'ไม่มีงานในมุมมองนี้';
       var allBrands = !$('fBrand').value && q.length < 2;
       $('groupBrand').hidden = !allBrands;
       $('expandAll').hidden = true;
@@ -1303,7 +1366,7 @@
   }
   // ---------- boot ----------
   function fillStatic() {
-    STATUSES.forEach(function (s) { $('fStatus').appendChild(opt(s, s)); });
+    STATUSES.forEach(function (s) { $('fStatus').appendChild(opt(s, s)); if (s === 'Waiting') $('fStatus').appendChild(opt('Waiting:client', 'Waiting — เฉพาะรอลูกค้า')); });
     PRIORITIES.forEach(function (p) { $('fPriority').appendChild(opt(p, p)); $('captureForm').priority.appendChild(opt(p, p)); });
     $('captureForm').priority.value = 'Normal';
     TASK_TYPES.forEach(function (t) { $('captureForm').taskType.appendChild(opt(t, t)); });
@@ -1413,9 +1476,14 @@
       store.set('openGroups', n); loadList(true);
     });
     $('groupBrand').addEventListener('click', function () { store.set('groupBrand', !groupOn()); loadList(); });
-    ['fStatus', 'fPriority', 'fOwner', 'fBrand'].forEach(function (id) { if ($(id)) $(id).addEventListener('change', loadList); });
+    ['fStatus', 'fPriority', 'fOwner', 'fBrand', 'fSort'].forEach(function (id) { if ($(id)) $(id).addEventListener('change', loadList); });
+    $('fpBtn').addEventListener('click', function (e) { e.stopPropagation(); setPanel($('fPanel').hidden); });
+    $('fpDone').addEventListener('click', function () { setPanel(false); });
+    $('fpShade').addEventListener('click', function () { setPanel(false); });
+    $('fpClear').addEventListener('click', clearAllFilters);
+    document.addEventListener('click', function (e) { if (!$('fPanel').hidden && !$('fPanel').contains(e.target) && e.target !== $('fpBtn')) setPanel(false); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!$('captureModal').hidden) cancelCapture(); requestCloseDrawer(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!$('fPanel').hidden) { setPanel(false); return; } if (!$('captureModal').hidden) cancelCapture(); requestCloseDrawer(); } });
     if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.body);
     $('captureForm').brandId.addEventListener('change', syncClientVisible);
     $('captureForm').waitingOnClient.addEventListener('change', syncClientVisible);

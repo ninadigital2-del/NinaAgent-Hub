@@ -37,6 +37,7 @@ function serve() {
   });
 }
 
+async function openFP(page) { if (await page.locator('#fPanel').isHidden()) await page.click('#fpBtn'); await page.waitForSelector('#fPanel', { state: 'visible' }); }
 async function newPage(browser, env, memberId, opts) {
   opts = opts || {};
   const ctx = await browser.newContext(opts.device ? devices[opts.device] : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
@@ -429,13 +430,13 @@ async function newPage(browser, env, memberId, opts) {
     assert.match(await page.locator('.brand-grp').last().textContent(), /ภายใน/, 'internal last');
     const cls = await page.locator('.task .btag:not(.none)').first().getAttribute('class');
     assert.match(cls, /\bb[0-7]\b/, 'brand tag has a colour class');
-    await page.click('#groupBrand');
+    await openFP(page); await page.click('#groupBrand'); await page.click('#fpDone');
     await page.waitForFunction(() => !document.querySelector('.brand-grp'));
     await page.reload(); await page.waitForSelector('.task');
     assert.strictEqual(await page.locator('.brand-grp').count(), 0, 'toggle off is remembered');
-    await page.click('#groupBrand');
+    await openFP(page); await page.click('#groupBrand'); await page.click('#fpDone');
     await page.waitForSelector('.brand-grp');
-    await page.selectOption('#fBrand', BK);
+    await openFP(page); await page.selectOption('#fBrand', BK); await page.click('#fpDone');
     await page.waitForFunction(() => document.querySelector('#groupBrand').hidden);
     assert.strictEqual(await page.locator('.brand-grp').count(), 0, 'one brand = no groups');
     await ctx.close();
@@ -569,6 +570,84 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('UX-04 filters: one button with a count, active chips (× removes, ล้างทั้งหมด clears), Waiting — เฉพาะรอลูกค้า', async () => {
+    const env = setup(); const coo = env.as(IDS.coo); addBrands(env);
+    const mk = (subject, extra) => { const t = coo('createTask', { subject, ownerId: IDS.coo, nextAction: 'x', brandId: BK }).data.task;
+      coo('setWaiting', Object.assign({ taskId: t.taskId, waitingFor: 'ไฟล์', followUpDate: '2026-12-20', expectedVersion: t.version }, extra)); };
+    mk('รอไฟล์ลูกค้า', { waitingOnClient: true }); mk('รอผู้ผลิต', {});
+    coo('createTask', { subject: 'งานเปิด', ownerId: IDS.coo, nextAction: 'x' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url); await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 3);
+    assert.strictEqual(await page.locator('#fpCount').isHidden(), true);
+    assert.strictEqual(await page.locator('#fStatus').isVisible(), false, 'selects live in the panel');
+    await openFP(page);
+    await page.selectOption('#fStatus', 'Waiting:client');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 1);
+    assert.match(await page.locator('.task').textContent(), /รอไฟล์ลูกค้า/);
+    assert.strictEqual(await page.locator('#fpCount').textContent(), '1');
+    assert.match(await page.locator('#activeChips').textContent(), /Waiting — เฉพาะรอลูกค้า/);
+    await page.selectOption('#fStatus', 'Waiting');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    await page.click('#fpDone');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'filters-chips.png') });
+    await page.click('.chip');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 3);
+    await openFP(page); await page.selectOption('#fPriority', 'Normal'); await page.selectOption('#fSort', 'created');
+    await page.waitForFunction(() => document.getElementById('fpCount').textContent === '2');
+    await page.click('#fpClear');
+    await page.waitForFunction(() => document.getElementById('fpCount').hidden && document.getElementById('activeChips').hidden);
+    await ctx.close();
+  });
+
+  await test('UX-04 a filter that hides work needing action says so (and ล้างตัวกรอง restores it)', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เลยกำหนด', ownerId: IDS.coo, nextAction: 'x', dueDate: '2026-11-20', priority: 'Low' });
+    coo('createTask', { subject: 'ปกติ', ownerId: IDS.coo, nextAction: 'x', priority: 'High' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url); await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    assert.strictEqual(await page.locator('#warnBar').isHidden(), true, 'no filter, no warning');
+    await openFP(page); await page.selectOption('#fPriority', 'High'); await page.click('#fpDone');
+    await page.waitForSelector('#warnBar:not([hidden])');
+    assert.match(await page.locator('#warnBar').textContent(), /ตัวกรองกำลังซ่อนงานที่ต้องจัดการ 1 งาน/);
+    assert.strictEqual(await page.locator('.task').count(), 1);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'filters-warn.png') });
+    await page.click('#warnBar .link-btn');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2 && document.getElementById('warnBar').hidden);
+    await ctx.close();
+  });
+
+  await test('UX-04 sorting never breaks tier order: work needing action stays on top', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เลยกำหนด-ต่ำ', ownerId: IDS.coo, nextAction: 'x', dueDate: '2026-11-20', priority: 'Low' });
+    coo('createTask', { subject: 'ปกติ-สูง', ownerId: IDS.coo, nextAction: 'x', priority: 'Urgent' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url); await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    await openFP(page);
+    for (const m of ['priority', 'created', 'due']) {
+      await page.selectOption('#fSort', m);
+      await page.waitForFunction(() => !document.querySelector('#taskList.is-loading') && document.querySelectorAll('.task').length === 2);
+      const order = await page.$$eval('.task .subj', els => els.map(e => e.textContent.replace('!', '')));
+      assert.deepStrictEqual(order, ['เลยกำหนด-ต่ำ', 'ปกติ-สูง'], 'sort ' + m);
+    }
+    await ctx.close();
+  });
+
+  await test('UX-04 phone: the filter panel is a bottom sheet inside the screen', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
+    await page.goto(url); await page.waitForSelector('.card');
+    await page.click('#fpBtn'); await page.waitForSelector('#fPanel', { state: 'visible' });
+    const b = await page.locator('#fPanel').boundingBox(), vp = page.viewportSize();
+    assert.ok(b.x >= 0 && b.x + b.width <= vp.width + 1 && b.y + b.height <= vp.height + 1, 'sheet inside viewport ' + JSON.stringify(b));
+    assert.ok(Math.abs(b.y + b.height - vp.height) <= 2, 'docked at the bottom');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'filters-phone-sheet.png') });
+    await page.click('#fpDone'); await page.waitForSelector('#fPanel', { state: 'hidden' });
+    await ctx.close();
+  });
+
   console.log('E2E — brand & client visible');
   await test('list: brand tag in front of each name (ภายใน when none) and a brand filter', async () => {
     const env = setup(); addBrands(env);
@@ -585,10 +664,10 @@ async function newPage(browser, env, memberId, opts) {
     const opts = await page.$$eval('#fBrand option', o => o.map(x => x.textContent));
     assert.deepStrictEqual(opts, ['ทุกแบรนด์', 'ภายใน (ไม่มีแบรนด์)', 'AIS', 'BURGER KING']);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-list.png') });
-    await page.selectOption('#fBrand', BK);
+    await openFP(page); await page.selectOption('#fBrand', BK); await page.click('#fpDone');
     await page.waitForFunction(() => document.querySelectorAll('#taskList .task').length === 1);
     assert.match(await page.textContent('#taskList'), /ตามรูปเมนูใหม่/);
-    await page.selectOption('#fBrand', 'none');
+    await openFP(page); await page.selectOption('#fBrand', 'none'); await page.click('#fpDone');
     await page.waitForFunction(() => /จองห้องประชุมทีม/.test(document.getElementById('taskList').textContent) && document.querySelectorAll('#taskList .task').length === 1);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-filter-none.png') });
     assert.deepStrictEqual(errors, []);

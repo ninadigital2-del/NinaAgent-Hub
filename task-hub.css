@@ -622,3 +622,30 @@ tr.busy .load i { background: var(--red); }
 
 .client-box { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; padding: 10px 12px; background: var(--blue-bg); border: 1px solid #c7d2fe; border-left: 4px solid #1d4ed8; border-radius: 8px; color: #1e3a8a; }
 .client-box b { font-weight: 600; } .client-box .need { margin-left: auto; font-weight: 500; white-space: nowrap; }
+
+/* UX-04: one "ตัวกรอง" button + panel (desktop popover, phone bottom sheet), active chips, hidden-work warning. */
+.filters { align-items: center; position: relative; }
+.fp-btn { min-height: 36px; padding: 6px 14px; }
+.fp-count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--primary); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.fpanel { position: absolute; right: 0; z-index: 40; width: min(520px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .16); padding: 16px; margin-top: -4px; }
+.fpanel[hidden], .fp-shade[hidden] { display: none; }
+.fp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fp-grid label, .fp-group { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.fp-grid select { font: inherit; font-size: 14px; color: var(--text); padding: 8px 32px 8px 10px; border: 1px solid var(--line); border-radius: 8px; background-color: var(--card); min-height: 38px; width: 100%; }
+.fp-grid small { font-size: 11px; color: var(--muted); }
+.fp-actions { display: flex; justify-content: space-between; margin-top: 14px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; font-size: 13px; }
+.chip { font: inherit; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid #c7d2fe; background: var(--blue-bg); color: var(--primary); cursor: pointer; }
+.chip b { font-weight: 600; opacity: .7; }
+.link-btn { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+.warnbar { margin: 0 0 8px; padding: 9px 12px; border-radius: 8px; background: var(--red-bg); border: 1px solid #fecaca; color: var(--red); font-size: 13px; font-weight: 500; }
+.warnbar[hidden], .chips[hidden] { display: none; }
+.list-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.list-bar .btn { min-height: 30px; padding: 2px 10px; font-size: 13px; }
+@media (max-width: 640px) {
+  .fp-shade { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 60; }
+  .fpanel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; z-index: 61; margin: 0; border-radius: 16px 16px 0 0; max-height: 85vh; overflow: auto; padding: 18px 16px 20px; }
+  .fp-grid { grid-template-columns: 1fr; }
+  .filters input { flex: 1 1 100%; }
+}
+.tasks { position: relative; }
