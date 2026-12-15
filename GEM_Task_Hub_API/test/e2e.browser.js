@@ -56,7 +56,7 @@ async function newPage(browser, env, memberId, opts) {
   const role = memberId === IDS.coo ? 'COO' : memberId === IDS.ceo ? 'CEO' : 'PM';
   const me = { memberId, nickname: memberId === IDS.coo ? 'COO' : memberId === IDS.ceo ? 'CEO' : 'ยู้', roles: [role],
     permissions: role === 'PM' ? [] : ['task.read.all', 'summary.team'] };
-  if (!opts.noSession) await ctx.addInitScript(([s, m]) => { if (!sessionStorage.getItem('th_seeded')) { sessionStorage.setItem('th_seeded', '1'); localStorage.setItem('th_session', JSON.stringify(s)); localStorage.setItem('th_me', JSON.stringify(m)); } }, [session, me]);
+  if (!opts.noSession) await ctx.addInitScript(([s, m, g]) => { if (!sessionStorage.getItem('th_seeded')) { sessionStorage.setItem('th_seeded', '1'); localStorage.setItem('th_session', JSON.stringify(s)); localStorage.setItem('th_me', JSON.stringify(m)); if (!g) localStorage.setItem('th_groupBrand', 'false'); } }, [session, me, !!opts.group]);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -403,10 +403,18 @@ async function newPage(browser, env, memberId, opts) {
     const env = setup(); addBrands(env);
     env.as(IDS.coo)('createTask', { subject: 'งานแบรนด์', brandId: BK, ownerId: IDS.coo, nextAction: 'โทร', dueDate: '2026-12-30' });
     env.as(IDS.coo)('createTask', { subject: 'งานภายใน', ownerId: IDS.coo, nextAction: 'โทร', dueDate: '2026-12-30' });
-    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    const { page, ctx } = await newPage(browser, env, IDS.coo, { group: true });
     await page.goto(url);
-    await page.waitForSelector('.task');
+    await page.waitForSelector('.brand-grp');
     assert.strictEqual(await page.locator('.brand-grp').count(), 2, 'brand group + internal group');
+    assert.strictEqual(await page.locator('.task:visible').count(), 0, 'groups start collapsed');
+    await page.locator('.brand-grp').first().click();
+    assert.strictEqual(await page.locator('.task:visible').count(), 1, 'one group opened');
+    await page.reload(); await page.waitForSelector('.brand-grp');
+    assert.strictEqual(await page.locator('.task:visible').count(), 1, 'open group remembered');
+    await page.click('#expandAll');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length && [].every.call(document.querySelectorAll('.brand-rows'), r => !r.hidden));
+    assert.strictEqual(await page.locator('#expandAll').textContent(), 'ย่อทั้งหมด');
     assert.match(await page.locator('.brand-grp').last().textContent(), /ภายใน/, 'internal last');
     const cls = await page.locator('.task .btag:not(.none)').first().getAttribute('class');
     assert.match(cls, /\bb[0-7]\b/, 'brand tag has a colour class');
