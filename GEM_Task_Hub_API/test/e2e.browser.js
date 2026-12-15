@@ -156,7 +156,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.waitForSelector('.card');
     await page.click('#newTaskBtn');
     await page.fill('input[name=subject]', 'ส่งราคาโฆษณา Q1 ให้คุณเอ');
-    if (SHOTS) { await page.click('details summary'); await page.waitForTimeout(800); await page.screenshot({ path: path.join(SHOTS, 'capture-form.png') }); await page.click('details summary'); }
+    if (SHOTS) { await page.click('#captureForm details summary'); await page.waitForTimeout(800); await page.screenshot({ path: path.join(SHOTS, 'capture-form.png') }); await page.click('#captureForm details summary'); }
     await page.click('#captureSubmit');
     await page.waitForSelector('#toast:not([hidden])');
     assert.match(await page.textContent('#toast'), /บันทึกแล้ว HUBSTG-1/);
@@ -270,6 +270,7 @@ async function newPage(browser, env, memberId, opts) {
     coo('createTask', { subject: 'งานวันอื่น', ownerId: IDS.coo, dueDate: '2026-12-06' });
     const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
     await page.goto(url);
+    await page.click('#upcomingWrap summary');
     await page.waitForSelector('#upStrip .day');
     assert.strictEqual(await page.locator('#upStrip .day').count(), 7);
     assert.ok(await page.locator('#upToggle .seg-btn').count() === 2, 'COO gets the ของฉัน/ทั้งทีม toggle');
@@ -302,6 +303,7 @@ async function newPage(browser, env, memberId, opts) {
     const env = setup();
     const { page, ctx } = await newPage(browser, env, IDS.pm);
     await page.goto(url);
+    await page.click('#upcomingWrap summary');
     await page.waitForSelector('#upStrip .day');
     assert.strictEqual(await page.locator('.tab:has-text("ภาพรวมทีม")').count(), 1);
     assert.ok(await page.locator('#upToggle').isVisible());
@@ -379,11 +381,20 @@ async function newPage(browser, env, memberId, opts) {
     const { page, ctx } = await newPage(browser, env, IDS.coo);
     await page.goto(url);
     await page.waitForSelector('.card');
-    const names = await page.$$eval('#tabs .tab:not(.tab-insights) > span:first-child', els => els.map(e => e.textContent));
-    assert.deepStrictEqual(names, ['งานของฉัน', 'ต้องจัดการ', 'ที่ฉันมอบหมาย', 'Inbox', 'รอติดตาม', 'ทั้งหมด', 'ปิดแล้ว (7 วัน)']);
+    const names = await page.$$eval('#tabs .tab:not(.tab-insights) > span:first-child', els => els.map(e => (e.querySelector('.lbl-full') || e).textContent));
+    // Inbox is a direct tab only while there is something to triage; otherwise it sits in เพิ่มเติม.
+    assert.deepStrictEqual(names, ['งานของฉัน', 'ต้องจัดการ', 'ที่ฉันมอบหมาย', 'เพิ่มเติม']);
+    await page.click('.tab-more');
+    const more = await page.$$eval('.more-item > span:first-child', els => els.map(e => e.textContent));
+    assert.deepStrictEqual(more, ['Inbox', 'ทั้งหมด', 'ปิดแล้ว (7 วัน)']);
+    await page.keyboard.press('Escape'); await page.click('h1, .brand');
+    env.as(IDS.coo)('createTask', { subject: 'ยังไม่มีเจ้าของ' });
+    await page.click('#refreshBtn'); await page.waitForSelector('#tabs .tab:has-text("Inbox")');
+    const names2 = await page.$$eval('#tabs .tab:not(.tab-insights) > span:first-child', els => els.map(e => (e.querySelector('.lbl-full') || e).textContent));
+    assert.deepStrictEqual(names2, ['งานของฉัน', 'ต้องจัดการ', 'Inbox', 'ที่ฉันมอบหมาย', 'เพิ่มเติม']);
     const ins = page.locator('#tabs .tab-insights');
     assert.strictEqual(await ins.count(), 1);
-    const [last, insBox] = await Promise.all([page.locator('#tabs .tab:has-text("ปิดแล้ว")').boundingBox(), ins.boundingBox()]);
+    const [last, insBox] = await Promise.all([page.locator('#tabs .tab-more').boundingBox(), ins.boundingBox()]);
     assert.ok(insBox.x > last.x + last.width + 40, 'set apart on the right');
     await ctx.close();
   });
@@ -459,46 +470,40 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
-  await test('cards: always one row on desktop, however many show; no sideways page scroll', async () => {
-    const env = setup(); const coo = env.as(IDS.coo);
-    let board = await (async () => {
-      const { page, ctx } = await newPage(browser, env, IDS.coo);
-      await page.goto(url); await page.waitForSelector('.card');
-      const n = await page.locator('.card').count();
-      const tops = await page.$$eval('.card', els => [...new Set(els.map(e => e.getBoundingClientRect().top))]);
-      await ctx.close();
-      return { n, tops };
-    })();
-    assert.strictEqual(board.n, 5); assert.strictEqual(board.tops.length, 1);
-    // Conditional cards appear: ack pending, no next action, waiting incomplete, unacknowledged.
-    const t = coo('createTask', { subject: 'x', ownerId: IDS.pm, dueDate: '2026-11-20' }).data.task;
-    coo('setWaiting', { taskId: t.taskId, waitingFor: 'ลูกค้า', followUpDate: '2026-12-10', expectedVersion: t.version });
-    env.clock.now += 5 * 86400000;
-    const { page, ctx } = await newPage(browser, env, IDS.coo);
-    await page.goto(url); await page.waitForSelector('.card');
-    const n = await page.locator('.card').count();
-    assert.ok(n >= 7, 'conditional cards shown: ' + n);
-    const tops = await page.$$eval('.card', els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().top)))]);
-    assert.strictEqual(tops.length, 1, 'one row');
-    const widths = await page.$$eval('.card', els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().width)))]);
-    assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, 'equal widths ' + widths);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'cards-one-row.png') });
-    await ctx.close();
-  });
-
-  await test('phone: cards stay one row that swipes; cards with work come first; page never scrolls sideways', async () => {
+  await test('UX-01 board: exactly 4 numbers (overdue, due today, follow-up due, waiting to acknowledge), one row on desktop AND phone, no sideways scroll', async () => {
     const env = setup(); const coo = env.as(IDS.coo);
     coo('createTask', { subject: 'เลย', ownerId: IDS.coo, dueDate: '2026-11-20' });
-    const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
+    for (const dev of [null, 'iPhone 13']) {
+      const { page, ctx } = await newPage(browser, env, IDS.coo, dev ? { device: dev } : undefined);
+      await page.goto(url); await page.waitForSelector('.card');
+      const labels = await page.$$eval('.card .l', els => els.map(e => e.textContent));
+      assert.deepStrictEqual(labels, ['เลยกำหนด', 'ครบวันนี้', 'ถึงวันติดตาม', 'รอรับทราบ']);
+      const tops = await page.$$eval('.card', els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().top)))]);
+      assert.strictEqual(tops.length, 1, 'one row ' + (dev || 'desktop'));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scroll');
+      assert.strictEqual(await page.locator('#summaryLine').count(), 0);
+      assert.ok(await page.evaluate(() => { const t = document.getElementById('tabs'); return t.scrollWidth <= t.clientWidth + 1; }), 'all tabs fit without sideways scroll ');
+      await page.click('.tab-more');
+      const mb = await page.locator('.more-menu').boundingBox();
+      assert.ok(mb.x >= 0 && mb.x + mb.width <= (await page.viewportSize()).width, 'เพิ่มเติม menu stays on screen');
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, dev ? 'more-phone.png' : 'more-desktop.png') });
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, dev ? 'cards-phone.png' : 'cards-one-row.png') });
+      await ctx.close();
+    }
+  });
+
+  await test('UX-01 board number = rows shown when clicked (4 cards)', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เลย1', ownerId: IDS.coo, dueDate: '2026-11-20' });
+    coo('createTask', { subject: 'เลย2', ownerId: IDS.pm, dueDate: '2026-11-21' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
     await page.goto(url); await page.waitForSelector('.card');
-    const cards = await page.$$eval('.card', els => els.map(e => ({ top: Math.round(e.getBoundingClientRect().top), x: e.getBoundingClientRect().x, zero: e.classList.contains('zero') })));
-    assert.strictEqual(new Set(cards.map(c => c.top)).size, 1, 'one row');
-    const first = cards.slice().sort((a, b) => a.x - b.x)[0];
-    assert.strictEqual(first.zero, false, 'a card with work is first on the left');
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-    assert.ok(await page.evaluate(() => document.getElementById('cards').classList.contains('fade-right')), 'fade hints more cards');
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'cards-phone.png') });
+    for (let i = 0; i < 4; i++) {
+      const n = Number(await page.locator('.card .n').nth(i).textContent());
+      await page.locator('.card').nth(i).click();
+      await page.waitForFunction(() => !document.querySelector('#taskList.is-loading') && !/กำลังโหลด/.test(document.getElementById('listInfo').textContent));
+      assert.strictEqual(await page.locator('.task').count(), n, 'card ' + i);
+    }
     await ctx.close();
   });
 

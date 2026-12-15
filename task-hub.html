@@ -8,9 +8,9 @@
   <meta name="referrer" content="no-referrer">
   <title>GEM Task Hub</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=23">
+  <link rel="stylesheet" href="task-hub.css?v=24">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=26" defer></script>
+  <script src="task-hub.js?v=27" defer></script>
   <script src="task-hub-capture.js?v=9" defer></script>
 </head>
 <body>
@@ -43,17 +43,16 @@
           <h2>Morning Board</h2>
           <span id="boardTime" class="board-time"></span>
         </div>
-        <div id="summaryLine" class="summary-line"></div>
         <div id="cards" class="cards"></div>
         <div id="boardError" class="error-box" hidden></div>
-        <div id="upcomingWrap" class="upcoming" hidden>
+        <details id="upcomingWrap" class="upcoming" hidden>
+          <summary>7 วันข้างหน้า</summary>
           <div class="up-head">
-            <h3>7 วันข้างหน้า</h3>
             <div id="upToggle" class="seg" role="group" aria-label="มุมมอง" hidden></div>
             <span class="muted up-hint">สีส้ม = วันที่งานกระจุก (≥ 3 งานต่อคน) · กดวันเพื่อดูรายการ</span>
           </div>
           <div id="upStrip" class="up-strip"></div>
-        </div>
+        </details>
       </section>
 
       <section class="tasks">

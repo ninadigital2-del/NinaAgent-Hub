@@ -37,22 +37,19 @@ h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
 .error-box { background: var(--red-bg); border: 1px solid #fecaca; color: var(--red); border-radius: 8px; padding: 12px; margin-top: 8px; }
 
 .section-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-/* Cards: ALWAYS one row. Desktop = equal widths across the row; tablet/phone =
-   the row scrolls sideways (cards with work come first on phones). */
-.cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
-.cards .card { min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; } /* numbers line up even when a label wraps */
-.cards .l { overflow-wrap: anywhere; }
-.cards.many .card { padding: 12px; }
-.cards.many .card .n { font-size: 28px; }
-.cards.many .card .l { font-size: 12px; }
-@media (max-width: 1023px) {
-  .cards { grid-auto-columns: minmax(128px, 1fr); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
-  .cards .card { scroll-snap-align: start; }
-  .cards.fade-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
-}
+/* UX-01: four short, soft tiles in one row (phones too). Red only for real risk. */
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cards .card { min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 10px 14px; border: 0; background: var(--hover, #f1f5f9); }
+.cards .card .n { font-size: 26px; line-height: 1.1; display: inline; }
+.cards .card .l { font-size: 13px; overflow-wrap: anywhere; }
+.cards .card.alert { background: rgba(220, 38, 38, .08); }
+.cards .card.warn .n { color: var(--amber); }
+.cards .card.zero .n { color: var(--muted); }
 @media (max-width: 639px) {
-  .cards { grid-auto-columns: 128px; }
-  .cards .card.zero { order: 1; }
+  .cards { gap: 6px; }
+  .cards .card { flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 10px; }
+  .cards .card .n { font-size: 22px; }
+  .cards .card .l { font-size: 11px; }
 }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 .card:hover { border-color: var(--primary); }
@@ -577,3 +574,19 @@ tr.busy .load i { background: var(--red); }
 .brand-grp .btag.none { border: 1px dashed var(--line); color: var(--muted); font-weight: 500; }
 .group-toggle.on { background: var(--primary); color: #fff; border-color: var(--primary); }
 .group-toggle.on:active { transform: scale(.97); }
+
+/* UX-02: flat tabs with an underline on the active one; เพิ่มเติม ▾ menu. */
+.tabs { gap: 2px; flex-wrap: nowrap; align-items: stretch; }
+.tab { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.tab .chev { font-size: 11px; opacity: .7; }
+.more-wrap { position: relative; display: inline-flex; }
+.more-menu { position: absolute; top: 100%; left: 0; z-index: 30; min-width: 190px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); padding: 4px; }
+.more-menu[hidden] { display: none; }
+.more-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; font: inherit; text-align: left; background: none; border: 0; padding: 9px 12px; border-radius: 8px; cursor: pointer; color: var(--text); }
+.more-item:hover { background: var(--hover, #f1f5f9); }
+.more-item.on { color: var(--primary); font-weight: 500; }
+.upcoming > summary { cursor: pointer; font-weight: 500; color: var(--text-2); padding: 4px 0; }
+.upcoming[open] > summary { margin-bottom: 8px; }
+@media (max-width: 640px) { .tab { padding: 8px 5px; font-size: 13px; gap: 4px; } .tabs { gap: 0; } .tabs { overflow-x: auto; } .more-menu { position: fixed; left: 12px; right: 12px; top: auto; min-width: 0; } }
+.lbl-short { display: none; }
+@media (max-width: 640px) { .lbl-full { display: none; } .lbl-short { display: inline; } }

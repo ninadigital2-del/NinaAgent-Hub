@@ -47,8 +47,11 @@
     ['clientEscalate', 'PM ยกระดับ', 'alert'], ['clientStalled', 'ลูกค้าเงียบ ≥14 วัน', 'alert']
   ];
   // Attention → Responsibility → Delegation → Organization → History. Filters per view unchanged.
-  var TABS = [['my', 'งานของฉัน'], ['attention', 'ต้องจัดการ'], ['delegated', 'ที่ฉันมอบหมาย'], ['inbox', 'Inbox'],
-    ['waiting', 'รอติดตาม'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
+  // UX-02 (D-072/D-073): งานของฉัน · ต้องจัดการ · [Inbox when there is work to triage] · ที่ฉันมอบหมาย · เพิ่มเติม ▾.
+  // "รอติดตาม" is now the Status = Waiting filter.
+  var MAIN_TABS = [['my', 'งานของฉัน'], ['attention', 'ต้องจัดการ'], ['inbox', 'Inbox'], ['delegated', 'ที่ฉันมอบหมาย']];
+  var MORE_TABS = [['inbox', 'Inbox'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
+  var TABS = [['my', 'งานของฉัน'], ['attention', 'ต้องจัดการ'], ['delegated', 'ที่ฉันมอบหมาย'], ['inbox', 'Inbox'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
   var STATUSES = ['Inbox', 'Open', 'In Progress', 'Waiting', 'Done', 'Cancelled'];
   var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
   var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
@@ -303,47 +306,20 @@
     });
   }
 
-  // Big cards = things to act on this morning. Context counts (open / waiting /
-  // inbox) sit on one small summary line above them.
-  var ACTION_CARDS = ['overdue', 'dueToday', 'followUpDue', 'stale'];
-  var TRIAGE_CARDS = ['staleInbox'];
-  var SUMMARY = [['open', 'เปิดอยู่'], ['waiting', 'รออยู่'], ['inbox', 'Inbox']];
-  function pickCard(key) { if (key === 'inbox' || key === 'staleInbox') markInboxSeen(); state.card = key; state.xf = null; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
+  // UX-01: four numbers, always shown. Everything else lives in ต้องจัดการ / ภาพรวมทีม.
+  var BOARD_CARDS = ['overdue', 'dueToday', 'followUpDue', 'acknowledgementPending'];
+  function pickCard(key) { state.card = key; state.xf = null; state.view = 'all'; renderTabs(); loadBoardHighlight(); loadList(); }
 
   function renderCards() {
     var cards = clear($('cards'));
-    var sum = clear($('summaryLine'));
     var data = state.board;
     if (!data) return;
-    SUMMARY.forEach(function (x, i) {
-      if (x[0] === 'inbox' && !data.canTriage) return;
-      if (i) sum.appendChild(el('span', { class: 'sum-sep', text: '·' }));
-      sum.appendChild(el('button', { class: 'sum-item' + (state.card === x[0] ? ' active' : ''), type: 'button', onclick: function () { pickCard(x[0]); } },
-        [el('span', { text: x[1] + ' ' }), el('b', { text: String(data.cards[x[0]] || 0) }),
-          x[0] === 'inbox' && inboxBadge() ? el('span', { class: 'badge', title: 'งานใหม่ที่ยังไม่ได้เปิดดู', text: 'ใหม่ ' + inboxBadge() }) : null]));
-    });
-    // "No owner" outside Inbox only happens when an owner was removed in Notion: show it then.
-    var strayUnassigned = (data.cards.unassigned || 0) - (data.cards.inbox || 0);
-    CARDS.forEach(function (c) {
-      var key = c[0], n = data.cards[key] || 0;
-      if (key === 'open' || key === 'waiting' || key === 'inbox') return;
-      if (key === 'unassigned') n = Math.max(0, strayUnassigned);
-      var alwaysShow = ACTION_CARDS.indexOf(key) !== -1 || (data.canTriage && TRIAGE_CARDS.indexOf(key) !== -1);
-      if (!n && !alwaysShow) return;
+    BOARD_CARDS.forEach(function (key) {
+      var n = data.cards[key] || 0, c = CARDS.filter(function (x) { return x[0] === key; })[0];
       cards.appendChild(el('button', { class: 'card ' + (n ? c[2] : 'zero') + (state.card === key ? ' active' : ''), type: 'button',
         onclick: function () { pickCard(key); } },
         [el('span', { class: 'n', text: String(n) }), el('span', { class: 'l', text: c[1] })]));
     });
-    // Always one row, however many cards show; more than 8 → compact type.
-    cards.classList.toggle('many', cards.children.length > 8);
-    cardFade();
-  }
-
-  // Phone/tablet: the row scrolls sideways; a soft fade on the right says "more →".
-  function cardFade() {
-    var c = $('cards');
-    var more = c.scrollWidth - c.clientWidth - c.scrollLeft > 4;
-    c.classList.toggle('fade-right', more);
   }
 
   function loadBoardHighlight() {
@@ -646,22 +622,46 @@
     renderTabs(); loadBoardHighlight(); loadList();
   }
 
+  function inboxDirect() { return !!(state.board && state.board.canTriage && ((state.board.cards.inbox || 0) > 0 || state.view === 'inbox')); }
+  function tabBadge(k) { return k === 'attention' ? (state.attentionCount || 0) : k === 'inbox' ? inboxBadge() : k === 'my' ? (state.myNew || 0) : 0; }
   function renderTabs() {
     var tabs = clear($('tabs'));
-    TABS.forEach(function (t) {
-      // Red badges: ต้องจัดการ = tasks needing action · Inbox = new tasks not seen yet (clears on open)
-      // · งานของฉัน = handed to me, not acknowledged yet.
-      var n = t[0] === 'attention' ? (state.attentionCount || 0) : t[0] === 'inbox' ? inboxBadge() : t[0] === 'my' ? (state.myNew || 0) : 0;
+    var direct = inboxDirect();
+    MAIN_TABS.forEach(function (t) {
+      if (t[0] === 'inbox' && !direct) return;
+      var n = tabBadge(t[0]);
       tabs.appendChild(el('button', { class: 'tab' + (state.view === t[0] && !state.card ? ' active' : ''), type: 'button',
         onclick: function () { chooseView(t[0]); } },
-        [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
+        [t[0] === 'delegated' ? el('span', {}, [el('span', { class: 'lbl-full', text: t[1] }), el('span', { class: 'lbl-short', text: 'มอบหมาย' })]) : el('span', { text: t[1] })]
+          .concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
     });
+    // เพิ่มเติม: Inbox (when not a direct tab and the person may triage) · ทั้งหมด · ปิดแล้ว.
+    var more = MORE_TABS.filter(function (t) { return t[0] !== 'inbox' || (!direct && state.board && state.board.canTriage); });
+    var inMore = !state.card && more.some(function (t) { return t[0] === state.view; });
+    var moreN = more.some(function (t) { return t[0] === 'inbox'; }) ? inboxBadge() : 0;
+    var wrap = el('div', { class: 'more-wrap' });
+    var btn = el('button', { class: 'tab tab-more' + (inMore ? ' active' : ''), type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
+      [el('span', { text: 'เพิ่มเติม' })].concat(moreN ? [el('span', { class: 'badge', text: String(moreN) })] : []).concat([el('span', { class: 'chev', 'aria-hidden': 'true', text: '▾' })]));
+    var menu = el('div', { class: 'more-menu', role: 'menu', hidden: 'hidden' });
+    more.forEach(function (t) {
+      var n = t[0] === 'inbox' ? inboxBadge() : 0;
+      menu.appendChild(el('button', { class: 'more-item' + (!state.card && state.view === t[0] ? ' on' : ''), type: 'button', role: 'menuitem',
+        onclick: function () { chooseView(t[0]); } }, [el('span', { text: t[1] })].concat(n ? [el('span', { class: 'badge', text: String(n) })] : [])));
+    });
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = menu.hidden; menu.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+    });
+    wrap.appendChild(btn); wrap.appendChild(menu); tabs.appendChild(wrap);
     // ภาพรวมทีม is a management view, not a list filter: its own button on the right.
     if (canInsights()) {
       tabs.appendChild(el('button', { class: 'tab tab-insights' + (state.view === INSIGHTS_TAB[0] ? ' active' : ''), type: 'button',
-        onclick: function () { chooseView(INSIGHTS_TAB[0]); } }, [el('span', { text: INSIGHTS_TAB[1] })]));
+        onclick: function () { chooseView(INSIGHTS_TAB[0]); } }, [el('span', {}, [el('span', { class: 'lbl-full', text: INSIGHTS_TAB[1] }), el('span', { class: 'lbl-short', text: '📊 ทีม' })])]));
     }
   }
+  document.addEventListener('click', function () {
+    var m = document.querySelector('.more-menu'); if (m && !m.hidden) { m.hidden = true; var b = document.querySelector('.tab-more'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  });
 
   function filters() {
     var f = {};
@@ -1341,8 +1341,6 @@
     $('clearCard').addEventListener('click', function () { state.card = null; state.xf = null; state.view = store.get('view') || defaultView(); $('fOwner').value = ''; renderTabs(); loadBoardHighlight(); loadList(); });
     setInterval(renderBoardTime, 60000);
     setInterval(checkForChanges, POLL_MS);
-    $('cards').addEventListener('scroll', cardFade, { passive: true });
-    window.addEventListener('resize', cardFade);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
     $('expandAll').addEventListener('click', function () {
       var o = openGroups(), all = (state.groupIds || []).every(function (x) { return o[x]; }), n = {};
