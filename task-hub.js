@@ -709,7 +709,7 @@
         state.groupIds = gs.map(function (g) { return g.id || '_'; });
         gs.forEach(function (g) {
           var k = g.id || '_', isOpen = !!open[k];
-          var rows = el('div', { class: 'brand-rows' }, g.tasks.map(taskRow));
+          var rows = el('div', { class: 'brand-rows' }, tierSort(g.tasks).map(taskRow));
           rows.hidden = !isOpen;
           var head = el('button', { class: 'brand-grp' + (isOpen ? ' open' : ''), type: 'button', 'aria-expanded': isOpen ? 'true' : 'false',
             onclick: function () {
@@ -721,7 +721,8 @@
           head.addEventListener('click', function () { head.querySelector('.chev').textContent = head.classList.contains('open') ? '▾' : '▸'; });
           list.appendChild(head); list.appendChild(rows);
         });
-      } else tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
+      } else if (q.length >= 2 || state.view === 'completed' || state.view === 'inbox') tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
+      else renderTiered(list, tasks);
     });
   }
 
@@ -787,14 +788,67 @@
   function openGroups() { var o = store.get('openGroups'); return o && typeof o === 'object' ? o : {}; }
   function groupOn() { return store.get('groupBrand') !== false; }
 
+  // UX-03: title first, Next Action second, one quiet supporting line, ONE top flag (all flags: in the task view).
+  // Task ID / created date / age / status chip moved out of the row (hover title + task view).
+  var TOP_FLAG_ORDER = ['overdue', 'unacknowledged', 'staleInbox', 'invalidClosure', 'missingFollowUp', 'clientEscalate', 'clientStalled',
+    'dueToday', 'followUpDue', 'acknowledgementPending', 'clientLate', 'clientChase', 'missingNextAction', 'stale', 'ownerInactive',
+    'editedOutsideHub', 'possibleDuplicate', 'waitingClient'];
+  var NEEDS_ACTION = ['overdue', 'dueToday', 'followUpDue', 'stale', 'staleInbox', 'acknowledgementPending', 'unacknowledged', 'missingNextAction',
+    'missingFollowUp', 'invalidClosure', 'ownerInactive', 'clientChase', 'clientLate', 'clientEscalate', 'clientStalled'];
+  function shownFlags(flags) { return (flags || []).filter(function (f) { return FLAG_LABELS[f] && f !== 'unassigned'; }); }
+  // The flag of the card that is open comes first, so the row says why it is in this list.
+  function topFlag(flags) {
+    var f = shownFlags(flags);
+    if (!f.length) return null;
+    if (state.card && f.indexOf(state.card) !== -1) return state.card;
+    for (var i = 0; i < TOP_FLAG_ORDER.length; i++) if (f.indexOf(TOP_FLAG_ORDER[i]) !== -1) return TOP_FLAG_ORDER[i];
+    return f[0];
+  }
+  function tierOf(t) {
+    var needs = (t.flags || []).some(function (f) { return NEEDS_ACTION.indexOf(f) !== -1; });
+    return needs ? 0 : t.status === 'Waiting' ? 2 : 1;
+  }
+  var TIERS = ['ต้องจัดการก่อน', 'กำลังทำ', 'กำลังรอ'];
+  function shortDate(day) { var y = new Date().getFullYear(); return thaiDate(day, Number(day.slice(0, 4)) !== y); }
+  function initial(name) { return String(name || '?').trim().charAt(0).toUpperCase(); }
+
   function taskRow(t) {
-    return el('button', { class: 'task', type: 'button', onclick: function () { openTask(t.taskId); } }, [
-      el('span', { class: 'subj' }, [brandTag(t.brandId), document.createTextNode(t.subject)]),
-      rowDates(t),
-      el('span', { class: 'meta' }, [el('span', { class: 'task-id', text: t.taskId }), el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
-        el('span', { text: t.ownerName ? '👤 ' + t.ownerName : 'ยังไม่มีเจ้าของ' }),
-        t.clientVisible ? el('span', { class: 'client-pill', text: 'ให้ลูกค้าเห็น' }) : null].concat(flagChips(t.flags)))
+    var due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate), today = bkkDay(new Date().toISOString());
+    var tf = topFlag(t.flags), all = shownFlags(t.flags), more = all.length - (tf ? 1 : 0);
+    var closed = t.status === 'Done' || t.status === 'Cancelled';
+    var late = !closed && due && due < today, dueNow = !closed && due === today;
+    var urgentPri = t.priority === 'High' || t.priority === 'Urgent';
+    var sub = [brandTag(t.brandId),
+      t.ownerName ? el('span', { class: 'own' }, [el('i', { class: 'av', text: initial(t.ownerName) }), t.ownerName]) : el('span', { class: 'own none', text: 'ยังไม่มีเจ้าของ' }),
+      fu && !closed ? el('span', { class: 'fu', text: 'ติดตาม ' + shortDate(fu) }) : null,
+      ['Inbox', 'Waiting', 'Done', 'Cancelled'].indexOf(t.status) !== -1 ? el('span', { class: 'st', text: t.status }) : null,
+      t.clientVisible ? el('span', { class: 'client-pill', text: 'ลูกค้าเห็น' }) : null,
+      tf ? el('span', { class: 'flag' + (HOT_FLAGS.indexOf(tf) !== -1 ? ' hot' : ''), title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '),
+        text: FLAG_LABELS[tf] }) : null,
+      more > 0 ? el('span', { class: 'more-flags', title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '), text: '+' + more }) : null];
+    return el('button', { class: 'task', type: 'button', title: t.taskId, onclick: function () { openTask(t.taskId); } }, [
+      el('span', { class: 'subj' }, [urgentPri ? el('b', { class: 'pri', title: t.priority, text: '!' }) : null, document.createTextNode(t.subject)]),
+      el('span', { class: 'due' + (late ? ' late' : dueNow ? ' now' : '') + (due ? '' : ' none'), text: due ? 'ครบ ' + shortDate(due) : 'ไม่มี Due' }),
+      t.nextAction ? el('span', { class: 'nx', text: t.nextAction }) : null,
+      el('span', { class: 'meta' }, sub)
     ]);
+  }
+  // Stable order by urgency tier; headers only when the list is not grouped by brand.
+  function tierSort(tasks) {
+    return tasks.map(function (t, i) { return { t: t, i: i, k: tierOf(t) }; })
+      .sort(function (a, b) { return a.k - b.k || a.i - b.i; }).map(function (x) { return x.t; });
+  }
+  function renderTiered(list, tasks) {
+    var sorted = tierSort(tasks), last = -1, count = [0, 0, 0];
+    sorted.forEach(function (t) { count[tierOf(t)]++; });
+    sorted.forEach(function (t) {
+      var k = tierOf(t);
+      if (k !== last) {
+        last = k;
+        list.appendChild(el('div', { class: 'tier t' + k }, [el('i', { class: 'td' }), el('b', { text: TIERS[k] }), el('span', { text: count[k] + ' งาน' })]));
+      }
+      list.appendChild(taskRow(t));
+    });
   }
 
   // ---------- drawer ----------

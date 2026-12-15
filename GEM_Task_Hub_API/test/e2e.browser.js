@@ -507,25 +507,40 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
-  await test('rows show Due in Thai plus when the task was created; the task view shows สร้างเมื่อ', async () => {
+  await test('UX-03 row: title first, Next Action second, Due in Thai, one top flag (+N), no Task ID/created in the row; the task view still shows สร้างเมื่อ', async () => {
     const env = setup(); const coo = env.as(IDS.coo);
-    coo('createTask', { subject: 'มีกำหนด', ownerId: IDS.coo, nextAction: 'x', dueDate: '2026-12-05' });
+    coo('createTask', { subject: 'มีกำหนด', ownerId: IDS.coo, nextAction: 'โทรหาลูกค้า', dueDate: '2026-12-05', priority: 'High' });
     coo('createTask', { subject: 'ไม่มีกำหนด', ownerId: IDS.coo, nextAction: 'x' });
     const { page, ctx } = await newPage(browser, env, IDS.coo);
     await page.goto(url);
     await page.click('.tab:has-text("งานของฉัน")');
     await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
-    const rows = await page.$$eval('.task', els => els.map(e => ({ due: e.querySelector('.due').textContent, made: (e.querySelector('.made') || {}).textContent || '' })));
-    const withDue = rows.find(r => /Due/.test(r.due));
-    assert.strictEqual(withDue.due, 'Due 5 ธ.ค. 2569');
+    const rows = await page.$$eval('.task', els => els.map(e => ({ subj: e.querySelector('.subj').textContent, due: e.querySelector('.due').textContent,
+      nx: (e.querySelector('.nx') || {}).textContent || '', flags: e.querySelectorAll('.meta .flag').length, text: e.textContent, border: getComputedStyle(e).borderTopWidth })));
+    const withDue = rows.find(r => /ครบ/.test(r.due));
+    assert.strictEqual(withDue.due, 'ครบ 5 ธ.ค.');
+    assert.strictEqual(withDue.subj, '!มีกำหนด', 'High priority gets a ! mark');
+    assert.strictEqual(withDue.nx, 'โทรหาลูกค้า');
     assert.ok(rows.some(r => r.due === 'ไม่มี Due'));
-    rows.forEach(r => assert.match(r.made, /^สร้าง/));
-    const heights = await page.$$eval('.task', els => els.map(e => Math.round(e.getBoundingClientRect().height)));
-    assert.ok(Math.max(...heights) <= 72, 'rows stay compact: ' + heights);
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-created.png') });
+    rows.forEach(r => { assert.ok(r.flags <= 1, 'one top flag'); assert.ok(!/HUBSTG-\d|สร้าง /.test(r.text), 'no task id / created in the row'); assert.strictEqual(r.border, '0px', 'no card border'); });
+    assert.ok(await page.locator('.tier').count() >= 1, 'urgency tier headers');
+    assert.strictEqual(await page.locator('.task').first().getAttribute('title'), 'HUBSTG-1', 'task id on hover');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-ux03.png') });
     await page.click('.task');
     await page.waitForSelector('.drawer-body h2');
     assert.match(await page.locator('.kv').textContent(), /สร้างเมื่อ\d+ [ก-๙.]+ 25\d\d \d\d:\d\d/);
+    await ctx.close();
+  });
+
+  await test('UX-03 open card: the row shows that card\'s flag as its top flag; every flag is in the hover title', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    coo('createTask', { subject: 'เลย', ownerId: IDS.coo, dueDate: '2026-11-20' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url); await page.waitForSelector('.card');
+    await page.click('.tab:has-text("ต้องจัดการ")');
+    await page.waitForSelector('.task .flag');
+    assert.match(await page.locator('.task .flag').first().textContent(), /เลยกำหนด/);
+    assert.match(await page.locator('.task .flag').first().getAttribute('title'), /เลยกำหนด/);
     await ctx.close();
   });
 
@@ -541,7 +556,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.click('.tab:has-text("งานของฉัน")');
     await page.waitForFunction(() => document.querySelectorAll('#taskList .task').length === 3);
     const tags = async () => page.$$eval('#taskList .task', rows => rows.map(r => r.querySelector('.btag').textContent + '|' + r.querySelector('.subj').textContent));
-    assert.deepStrictEqual((await tags()).sort(), ['AIS|AISส่งราคาโฆษณา Q1', 'BURGER KING|BURGER KINGตามรูปเมนูใหม่', 'ภายใน|ภายในจองห้องประชุมทีม'].sort());
+    assert.deepStrictEqual((await tags()).sort(), ['AIS|ส่งราคาโฆษณา Q1', 'BURGER KING|ตามรูปเมนูใหม่', 'ภายใน|จองห้องประชุมทีม'].sort());
     const opts = await page.$$eval('#fBrand option', o => o.map(x => x.textContent));
     assert.deepStrictEqual(opts, ['ทุกแบรนด์', 'ภายใน (ไม่มีแบรนด์)', 'AIS', 'BURGER KING']);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-list.png') });
