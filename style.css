@@ -587,6 +587,8 @@ body.sidebar-collapsed .sidebar-footer {
 .desktop-only { display: flex !important; }
 .menu-hidden { display: none !important; }
 .access-hidden { display: none !important; }
+/* Hidden from the menu on purpose (COO 2026-12-15); remove the class in index.html to bring it back. */
+.menu-off { display: none !important; }
 
 /* Responsive Design */
 @media (max-width: 1024px) {

@@ -10,7 +10,7 @@
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=19">
+    <link rel="stylesheet" href="style.css?v=20">
     <!-- Installable Hub (Add to Home Screen) — needed for notifications on iPhone -->
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -93,7 +93,7 @@
                             <i class="fa-solid fa-list-check" style="color: #3b82f6;"></i> GEM คิวงาน
                         </a>
 
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="meeting" onclick="openToolAdaptive(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-off" data-tool="meeting" onclick="openToolAdaptive(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
                             <i class="fa-solid fa-briefcase" style="color: #3b82f6;"></i> Meeting Agent
                         </a>
 
@@ -236,8 +236,8 @@
                             </div>
                         </div>
 
-                        <!-- Tool Card: Meeting → Notion Agent Pro -->
-                        <div class="glass-card tool-card" data-tool="meeting">
+                        <!-- Tool Card: Meeting → Notion Agent Pro (ซ่อนจากเมนูตาม COO 2026-12-15: เอา class menu-off ออกเพื่อเปิดกลับ) -->
+                        <div class="glass-card tool-card menu-off" data-tool="meeting">
                             <div class="card-top">
                                 <div class="card-icon gradient-blue">
                                     <i class="fa-solid fa-briefcase"></i>

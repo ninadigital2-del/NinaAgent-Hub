@@ -26,7 +26,8 @@
 - **Web Push — หลักฐานจริง (D1 production, 2026-12-15):** "สรุปเช้า" **พิสูจน์แล้ว** — ส่งถึงเครื่องจริง 2 วันติด (14 ธ.ค. = 3 ครั้งถึง 2 คน, 15 ธ.ค. = 2 ครั้ง, HTTP 201 ครบ, 0 ล้มเหลว) · "แจ้งงานที่ถูกมอบหมาย" **ยังไม่เคยถึงเครื่องคนจริง** (14 ธ.ค. 18:20 มีเหตุการณ์ 4 + กลุ่ม 1 แต่ผู้รับไม่มีเครื่องลงทะเบียน → 0 deliveries) · **พบ:** เครื่อง iPhone ของ COO หายจาก D1 ระหว่าง 14→15 ธ.ค. (เหลือ 2 เครื่อง) → ต้องเปิด 🔔 บน iPhone ใหม่
 - **ยังไม่เริ่ม:** LINE (L-1…L-3) · POC ลายมือ/PDF/เสียงมือถือ (รอ B-7) · SOP แนะนำขั้นตอน (D-047/D-049) · หน้า user-admin ของ Access Management (backend MVP deployed แล้ว, หน้าเว็บรอ mock)
 - **ติดอะไร (COO):** ลอง Persistent Draft + ยืนยันคิว "งานรอ assign" (ปิด Core Capture Gate) · paste Meeting Agent เฟส 2 · B-7 ตัวอย่าง PDF/ลายมือ · เทส Meeting Agent 6 ข้อ (ปิด SEC-4)
-- **Apps Script re-paste ค้างอยู่:** **Meeting Agent** — `MeetingAnalyze.js` + `MeetingFollowUp.js` (D-070 เฟส 2, ยังไม่ยืนยัน) → Deploy → Manage deployments → Edit → New version · Task Hub API: ไม่มีค้าง · งานเก็บกวาด: **ลบไฟล์ `MoveMeetingTasks` ใน Apps Script** (สคริปต์ครั้งเดียว รันเสร็จแล้ว)
+- **COO UAT 2026-12-15:** Web Push เข้า iPhone ✅ · งานผลิตขึ้นคิว "งานรอ assign" ✅ · งานที่ลูกค้าเป็นผู้ทำ ✅ · **ซ่อนเมนู Meeting Agent จากหน้า Hub** (class `menu-off` ใน `index.html`, เปิดกลับได้) · ยังไม่ได้ยืนยัน: Persistent Draft UAT
+- **Apps Script re-paste: ไม่มีค้าง** — Meeting Agent (`MeetingAnalyze.js` + `MeetingFollowUp.js`, D-070 เฟส 2) COO ยืนยัน "paste แล้ว" 2026-12-15 · Task Hub API: ไม่มีค้าง · งานเก็บกวาด: **ลบไฟล์ `MoveMeetingTasks` ใน Apps Script** (สคริปต์ครั้งเดียว รันเสร็จแล้ว)
 
 ### ตารางภาพรวม (CC / DP / TS / PR)
 | รายการ (อ้าง Roadmap) | CC | DP | TS | PR | สรุปสั้น |
@@ -216,7 +217,7 @@
 | 2 | Goodnotes 65 งาน (Acceptance Evidence) | **สร้างงาน ✅ · ความแม่นยำ ⬜ ยังไม่วัด** | ดูตารางด้านล่าง |
 | 3 | Persistent Draft | Deployed ✅ · **UAT ⬜ รอ COO** | merge PR #137 + Task Hub API re-paste หลายรอบ (COO ยืนยัน "paste แล้ว" 2026-12-14 ซึ่งรวมแถบเตือน 7 วัน) · ยังไม่มีผลลอง 4 ขั้นจาก COO |
 | 4 | Production Routing | Unit ✅ · **COO ยืนยันระบบจริง ⬜** | `meetingCreate` ไม่ตั้ง Graphic Assignee, สถานะ Not started (unit) · ยังไม่มีการยืนยันว่าขึ้นคิว "งานรอ assign" จริง |
-| 5 | Access Management + D-070 deployment | Access backend ✅ Deployed · หน้า user-admin ⬜ · D-070 เฟส 1 ✅ Deployed · **เฟส 2 ⬜ รอ paste Meeting Agent** | Access: D-032/D-069 อนุมัติ, PR #138 + Task Hub API re-paste แล้ว · D-070 เฟส 1: PR #141 + paste แล้ว 2026-12-14 · เฟส 2: PR #142 — `MeetingAnalyze.js` + `MeetingFollowUp.js` ยังไม่ยืนยัน · หน้าเว็บ (Add to Home Screen #143, ปุ่มบันทึกเดียว #144) Deployed ผ่าน Pages แต่ยังไม่ทดสอบบนมือถือจริง |
+| 5 | Access Management + D-070 deployment | Access backend ✅ Deployed · หน้า user-admin ⬜ · D-070 เฟส 1 ✅ Deployed · **เฟส 2 ✅ Deployed (COO paste Meeting Agent แล้ว 2026-12-15) · ✅ COO ทดสอบงานที่ลูกค้าเป็นผู้ทำแล้ว 2026-12-15** | Access: D-032/D-069 อนุมัติ, PR #138 + Task Hub API re-paste แล้ว · D-070 เฟส 1: PR #141 + paste แล้ว 2026-12-14 · เฟส 2: PR #142 — `MeetingAnalyze.js` + `MeetingFollowUp.js` paste แล้ว 2026-12-15 · หน้าเว็บ (Add to Home Screen #143, ปุ่มบันทึกเดียว #144) Deployed ผ่าน Pages แต่ยังไม่ทดสอบบนมือถือจริง |
 | 6 | **Core Capture Gate → เริ่ม SOP Intelligence ได้หรือยัง** | **ยังไม่ได้** | Gate = (ก) Persistent Draft ปิด [Deployed ✅ + COO UAT ⬜] และ (ข) Intelligent Capture acceptance [ยืนยันคิว "งานรอ assign" ⬜] · LINE / staging / Permission Matrix / Web Push 4 แพลตฟอร์ม / B-7 ไม่ใช่เงื่อนไข |
 | 7 | LINE OA readiness | **ยังไม่พร้อม** | B-4 อนุมัติแล้ว (D-032 + D-069) แต่ยังไม่มีโค้ด L-1…L-3 · ต้อง: route `line/` ใน `gem-edge`, re-paste Task Hub สำหรับ `edge-line`, ตัดสิน staging/rate limit (ข้อ 6 ใน §10), D-035 Queues · ไม่ใช่ Gate ของ SOP |
 | 8 | ข้อความ/ตารางเก่าที่ขัด Decision Log | ✅ แก้แล้วในไฟล์นี้ | วันที่หัวไฟล์, สรุปสรุปเช้า/assigned, รายการ re-paste, §7 เพิ่ม D-064…D-070, §6.3, ข้อ 14, ข้อความ re-paste ของร่างถาวร |
@@ -249,7 +250,7 @@
 **👤 ต้องให้ COO ดำเนินการ**
 1. ลอง Persistent Draft 4 ขั้น (AI อ่าน → ขึ้น "บันทึกร่างอัตโนมัติ" → ปิดแท็บเปิดใหม่ → เห็นแถบร่างค้าง → เปิดต่อ ไม่สร้างซ้ำ) → ปิดครึ่งแรกของ Gate
 2. ยืนยันงานผลิตจากแท็บ AI ขึ้นคิว "งานรอ assign" ใน Capacity Board จริง → ปิดครึ่งหลังของ Gate
-3. **Re-paste Meeting Agent**: `MeetingAnalyze.js` + `MeetingFollowUp.js` → Deploy → Manage deployments → Edit → New version (ปลดล็อก D-070 เฟส 2)
+3. ~~Re-paste Meeting Agent~~ ✅ COO paste แล้ว 2026-12-15 · COO ทดสอบแล้ว ✅
 4. เปิด 🔔 บน iPhone ใหม่ · มอบงาน 1 งานให้คนที่มีเครื่อง แล้วกดแจ้งเตือนเพื่อทดสอบ deep link
 5. สุ่ม 20 งานจาก 65 ตรวจความแม่นยำ (หรือส่งหน้า Goodnotes + PDF ตัวอย่างตาม B-7)
 6. เพิ่ม Notion select `Access Level` (ไม่บังคับ — เมื่อพร้อม) · ลบไฟล์ `MoveMeetingTasks` ใน Apps Script
