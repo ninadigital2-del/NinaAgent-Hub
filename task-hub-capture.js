@@ -259,7 +259,7 @@
     var drive = S.driveOpen ? '<div class="drive"><input id="aiDrive" placeholder="วางลิงก์หรือ ID ไฟล์จาก Google Drive" autocomplete="off"><button type="button" class="btn" data-act="adddrive">เพิ่ม</button></div>' : '';
     pane().innerHTML =
       '<div class="composer" id="aiDrop">' +
-        '<textarea id="aiText" placeholder="วางข้อความประชุม แชท LINE หรือโน้ต — หรือแนบไฟล์เสียง รูป PDF Word ด้านล่าง">' + esc(S.text) + '</textarea>' +
+        '<textarea id="aiText" placeholder="วางข้อความประชุม แชท LINE หรือโน้ต — หรือแนบไฟล์เสียง รูป PDF Word ด้านล่าง (วางรูปจากคลิปบอร์ดด้วย Ctrl/Cmd+V ได้)">' + esc(S.text) + '</textarea>' +
         (files ? '<div class="files">' + files + '</div>' : '') + drive +
         '<div class="tools"><div class="l">' +
           '<button type="button" class="ib" data-act="pick">' + IC.clip + 'แนบไฟล์</button>' +
@@ -994,6 +994,20 @@
     ['dragenter', 'dragover'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (S.view !== 'input') return; e.preventDefault(); var z = $('aiDrop'); if (z) z.classList.add('over'); }); });
     ['dragleave', 'drop'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (S.view !== 'input') return; e.preventDefault(); var z = $('aiDrop'); if (z) z.classList.remove('over'); }); });
     el.addEventListener('drop', function (e) { if (S.view === 'input' && e.dataTransfer) addFiles(e.dataTransfer.files); });
+    // Ctrl/Cmd+V with a screenshot or copied file on the clipboard → attach it (plain text still pastes into the box).
+    el.addEventListener('paste', function (e) {
+      if (S.view !== 'input' || !e.clipboardData) return;
+      var files = Array.prototype.filter.call(e.clipboardData.files || [], function (f) { return f && f.size > 0; });
+      if (!files.length) return;
+      e.preventDefault();
+      files = files.map(function (f, i) {
+        if (f.name && f.name !== 'image.png') return f;       // a copied file keeps its own name
+        var ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        return new File([f], 'รูปที่วาง ' + (S.sources.length + i + 1) + '.' + ext, { type: f.type });
+      });
+      addFiles(files);
+      host.toast('แนบ ' + files.length + ' ไฟล์จากคลิปบอร์ดแล้ว');
+    });
   }
 
   window.THCapture = {

@@ -611,7 +611,7 @@ async function newPage(browser, env, memberId, opts) {
     assert.match(await f.locator('.edit-count').textContent(), /แก้ 3 รายการ/);
     if (SHOTS) await f.screenshot({ path: path.join(SHOTS, 'drawer-edit-form.png') });
     await save.click();
-    await page.waitForFunction(() => /ชื่อใหม่/.test(document.querySelector('.drawer-body h2').textContent));
+    await page.waitForFunction(() => /ชื่อใหม่/.test((document.querySelector('.drawer-body h2') || {}).textContent || ''));
     const pg = hubPages(env)[0].properties;
     assert.strictEqual(pg['Due Date'].date.start.slice(0, 10), '2026-12-31');
     assert.strictEqual(pg['Owner'].relation[0].id, IDS.pm);
@@ -791,6 +791,31 @@ async function newPage(browser, env, memberId, opts) {
     });
     return calls;
   }
+
+  await test('AI tab: Ctrl+V of a screenshot attaches it (named, not duplicated); plain text still pastes into the box', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await fakeMeeting(ctx, { delayMs: 50 });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.click('#capMode [data-mode=ai]');
+    const fire = (withFile) => page.evaluate((withFile) => {
+      const dt = new DataTransfer();
+      if (withFile) dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], 'image.png', { type: 'image/png' }));
+      else dt.setData('text/plain', 'ข้อความ');
+      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      document.querySelector('#aiText').dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }, withFile);
+    assert.strictEqual(await fire(false), false, 'text paste is left alone');
+    assert.strictEqual(await fire(true), true, 'image paste is taken');
+    await fire(true);
+    await page.waitForSelector('.files');
+    const names = await page.$$eval('.files', els => els.map(e => e.textContent).join('|'));
+    assert.match(names, /รูปที่วาง 1\.png/); assert.match(names, /รูปที่วาง 2\.png/);
+    await ctx.close();
+  });
 
   await test('AI tab: text → review (card per Project) → create; button says what is missing; login sent on every call', async () => {
     const env = setup();
