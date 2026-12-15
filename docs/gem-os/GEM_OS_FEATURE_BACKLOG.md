@@ -59,3 +59,4 @@
 | F-41 | นำ QT จาก FlowAccount เข้า Scope Baseline อัตโนมัติ (ปัจจุบัน COO ทำเองผ่าน Claude connector) — ต้องใช้ FlowAccount API key แยก · ระบบ **เสนอ** ให้คนยืนยัน ไม่เขียนเอง | 2 | ทำเมื่อปริมาณ QT ทำให้การนำเข้ามือเป็นคอขวด | กลาง |
 | F-42 | SOP ที่ยังไม่มี: **Client Onboarding** (+ แยก Marketplace Store Setup ถ้าใช้บ่อย) — COO/PM เขียนใน Service Type SOPs แล้ว AI ใช้ได้ทันทีไม่ต้องแก้โค้ด | — | COO | เล็ก (เนื้อหา) |
 | F-43 | Relation **Scope Item ใน Tasks DB** — ให้ Task นับเข้าบรรทัด QT ที่ถูกต้องเมื่อ Project ผูกหลายบรรทัด (ตอนนี้ 4/119 Project, Deliverable ทั้งหมด) · เปลี่ยน schema ต้อง COO อนุมัติ | 2 | ทำเมื่อมี Retainer ผูกหลายบรรทัด หรือ PM ต้องการ progress ต่อบรรทัด | เล็ก–กลาง |
+| F-50 | **Task Hub UX/UI Refinement V1 (UX-01…UX-05)** — Board 4 ตัวเลข, เมนู 3+เพิ่มเติม, แถวสะอาด, แผงตัวกรอง, หน้าต่างงาน Action-first (D-072) | — | Design Direction อนุมัติ · Mockup รอ Review · ไม่ Block Phase 1 · [12](12_TASK_HUB_UX_V1_REVIEW.md) |
