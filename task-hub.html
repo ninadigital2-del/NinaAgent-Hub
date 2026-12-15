@@ -8,9 +8,9 @@
   <meta name="referrer" content="no-referrer">
   <title>GEM Task Hub</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=27">
+  <link rel="stylesheet" href="task-hub.css?v=28">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=30" defer></script>
+  <script src="task-hub.js?v=31" defer></script>
   <script src="task-hub-capture.js?v=9" defer></script>
 </head>
 <body>
@@ -60,15 +60,25 @@
         <div id="insightsView" class="insights" hidden></div>
         <div class="filters" id="filtersBar">
           <input id="searchInput" type="search" placeholder="ค้นหา Task ID หรือคำในหัวข้อ" maxlength="100">
-          <select id="fStatus"><option value="">ทุกสถานะ</option></select>
-          <select id="fPriority"><option value="">ทุก Priority</option></select>
-          <select id="fOwner"><option value="">ทุกผู้รับผิดชอบ</option></select>
-          <select id="fBrand"><option value="">ทุกแบรนด์</option><option value="none">ภายใน (ไม่มีแบรนด์)</option></select>
-          <button id="groupBrand" class="btn btn-ghost group-toggle" type="button" aria-pressed="true" hidden>จัดกลุ่มตามแบรนด์</button>
-          <button id="expandAll" class="btn btn-ghost" type="button" hidden>ขยายทั้งหมด</button>
+          <button id="fpBtn" class="btn btn-ghost fp-btn" type="button" aria-expanded="false" aria-controls="fPanel">ตัวกรอง <span id="fpCount" class="fp-count" hidden></span></button>
           <button id="clearCard" class="btn btn-ghost" hidden>ล้างตัวกรองการ์ด</button>
         </div>
-        <div id="listInfo" class="muted"></div>
+        <div id="fpShade" class="fp-shade" hidden></div>
+        <div id="fPanel" class="fpanel" hidden role="dialog" aria-label="ตัวกรอง">
+          <div class="fp-grid">
+            <label>สถานะ<select id="fStatus"><option value="">ทุกสถานะ</option></select></label>
+            <label>Priority<select id="fPriority"><option value="">ทุก Priority</option></select></label>
+            <label>ผู้รับผิดชอบ<select id="fOwner"><option value="">ทุกผู้รับผิดชอบ</option></select></label>
+            <label>แบรนด์<select id="fBrand"><option value="">ทุกแบรนด์</option><option value="none">ภายใน (ไม่มีแบรนด์)</option></select></label>
+            <label>เรียงตาม<select id="fSort"><option value="due">ครบกำหนดใกล้สุด</option><option value="priority">Priority สูงสุดก่อน</option><option value="created">สร้างล่าสุด</option></select>
+              <small>งานที่ต้องจัดการยังอยู่บนสุดเสมอ — การเรียงมีผลภายในแต่ละกลุ่ม</small></label>
+            <div class="fp-group"><span>จัดกลุ่ม</span><button id="groupBrand" class="btn btn-ghost group-toggle" type="button" aria-pressed="true" hidden>จัดกลุ่มตามแบรนด์</button></div>
+          </div>
+          <div class="fp-actions"><button id="fpClear" class="btn btn-ghost" type="button">ล้างทั้งหมด</button><button id="fpDone" class="btn btn-primary" type="button">เสร็จสิ้น</button></div>
+        </div>
+        <div id="activeChips" class="chips" hidden></div>
+        <div id="warnBar" class="warnbar" role="alert" hidden></div>
+        <div class="list-bar"><div id="listInfo" class="muted"></div><button id="expandAll" class="btn btn-ghost" type="button" hidden>ขยายทั้งหมด</button></div>
         <div id="taskList" class="task-list"></div>
       </section>
     </main>
