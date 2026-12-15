@@ -544,6 +544,16 @@ async function newPage(browser, env, memberId, opts) {
     assert.deepStrictEqual(rows.sort((a, b) => a.s.localeCompare(b.s, 'th')).map(r => r.s + ':' + r.b), ['รอผู้ผลิต:0', 'รอไฟล์จากลูกค้า:1']);
     assert.strictEqual(await page.locator('.client-wait').first().getAttribute('title'), 'รอ: ไฟล์โลโก้');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-client-wait.png') });
+    await page.locator('.task').filter({ has: page.locator('.client-wait') }).click();
+    await page.waitForSelector('.drawer-body .client-box');
+    const box = await page.locator('.client-box').textContent();
+    assert.match(box, /ลูกค้าเป็นผู้ทำ/); assert.match(box, /รอ: ไฟล์โลโก้/); assert.match(box, /ต้องการภายใน 20 ธ\.ค\. 2569/);
+    assert.strictEqual(await page.locator('.client-box').isVisible(), true, 'visible without opening รอติดตาม');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'drawer-client-box.png') });
+    await page.click('#drawerClose'); await page.waitForSelector('#drawer', { state: 'hidden' });
+    await page.locator('.task').filter({ hasNot: page.locator('.client-wait') }).click();
+    await page.waitForSelector('.drawer-body h2');
+    assert.strictEqual(await page.locator('.client-box').count(), 0, 'plain Waiting has no client box');
     await ctx.close();
   });
 

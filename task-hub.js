@@ -911,6 +911,14 @@
     var body = clear($('drawerBody'));
     body.appendChild(el('h2', { text: t.subject }));
     body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status })].concat(flagChips(t.flags))));
+    // Client is the one to act: say so right at the top (no need to open รอติดตาม to find out).
+    if (t.waitingOnClient && t.status !== 'Done' && t.status !== 'Cancelled') {
+      var need = bkkDay(t.followUpDate);
+      body.appendChild(el('div', { class: 'client-box' }, [
+        el('b', { text: 'ลูกค้าเป็นผู้ทำ' }),
+        el('span', { text: t.waitingFor ? 'รอ: ' + t.waitingFor : 'รอให้ลูกค้าดำเนินการ' }),
+        need ? el('span', { class: 'need', text: 'ต้องการภายใน ' + thaiDate(need, true) }) : null]));
+    }
     if (t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(el('div', { class: 'banner', text: 'งานนี้ถูกแก้ใน Notion โดย ' + (t.editedBy || 'ไม่ทราบ') + ' — ตรวจแล้วกด "ยืนยันการตรวจ" ด้านล่าง' }));
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var v = t.version, id = t.taskId;
