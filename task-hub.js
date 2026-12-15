@@ -814,7 +814,9 @@
 
   function taskRow(t) {
     var due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate), today = bkkDay(new Date().toISOString());
-    var tf = topFlag(t.flags), all = shownFlags(t.flags), more = all.length - (tf ? 1 : 0);
+    // "ลูกค้าเป็นผู้ทำ" has its own badge, so the plain ⏳ flag is not repeated as the top flag.
+    var rowFlags = t.waitingOnClient ? (t.flags || []).filter(function (f) { return f !== 'waitingClient'; }) : t.flags;
+    var tf = topFlag(rowFlags), all = shownFlags(rowFlags), more = all.length - (tf ? 1 : 0);
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var late = !closed && due && due < today, dueNow = !closed && due === today;
     var urgentPri = t.priority === 'High' || t.priority === 'Urgent';
@@ -823,6 +825,7 @@
       fu && !closed ? el('span', { class: 'fu', text: 'ติดตาม ' + shortDate(fu) }) : null,
       ['Inbox', 'Waiting', 'Done', 'Cancelled'].indexOf(t.status) !== -1 ? el('span', { class: 'st', text: t.status }) : null,
       t.clientVisible ? el('span', { class: 'client-pill', text: 'ลูกค้าเห็น' }) : null,
+      t.waitingOnClient && !closed ? el('span', { class: 'client-wait', title: t.waitingFor ? 'รอ: ' + t.waitingFor : 'ลูกค้าเป็นผู้ทำ', text: 'รอลูกค้า' }) : null,
       tf ? el('span', { class: 'flag' + (HOT_FLAGS.indexOf(tf) !== -1 ? ' hot' : ''), title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '),
         text: FLAG_LABELS[tf] }) : null,
       more > 0 ? el('span', { class: 'more-flags', title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '), text: '+' + more }) : null];
@@ -908,6 +911,14 @@
     var body = clear($('drawerBody'));
     body.appendChild(el('h2', { text: t.subject }));
     body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status })].concat(flagChips(t.flags))));
+    // Client is the one to act: say so right at the top (no need to open รอติดตาม to find out).
+    if (t.waitingOnClient && t.status !== 'Done' && t.status !== 'Cancelled') {
+      var need = bkkDay(t.followUpDate);
+      body.appendChild(el('div', { class: 'client-box' }, [
+        el('b', { text: 'ลูกค้าเป็นผู้ทำ' }),
+        el('span', { text: t.waitingFor ? 'รอ: ' + t.waitingFor : 'รอให้ลูกค้าดำเนินการ' }),
+        need ? el('span', { class: 'need', text: 'ต้องการภายใน ' + thaiDate(need, true) }) : null]));
+    }
     if (t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(el('div', { class: 'banner', text: 'งานนี้ถูกแก้ใน Notion โดย ' + (t.editedBy || 'ไม่ทราบ') + ' — ตรวจแล้วกด "ยืนยันการตรวจ" ด้านล่าง' }));
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var v = t.version, id = t.taskId;

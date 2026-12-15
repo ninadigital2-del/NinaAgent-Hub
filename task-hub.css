@@ -617,3 +617,8 @@ tr.busy .load i { background: var(--red); }
 .tier.t0 .td { background: var(--amber); } .tier.t0 b { color: var(--amber); }
 .tier b { font-weight: 600; color: var(--text-2); } .tier span { color: var(--muted); }
 @media (max-width: 640px) { .task .flag { margin-left: 0; } }
+
+.task .client-wait { background: var(--blue-bg); color: #1d4ed8; border: 1px solid #c7d2fe; border-radius: 6px; padding: 0 7px; font-size: 11px; font-weight: 600; line-height: 18px; }
+
+.client-box { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 8px 0; padding: 10px 12px; background: var(--blue-bg); border: 1px solid #c7d2fe; border-left: 4px solid #1d4ed8; border-radius: 8px; color: #1e3a8a; }
+.client-box b { font-weight: 600; } .client-box .need { margin-left: auto; font-weight: 500; white-space: nowrap; }
