@@ -102,7 +102,7 @@
   // Content Planner on the same site — shares it until it expires on the
   // server (4 h idle / 12 h max) or someone signs out. Everything else stays
   // per tab in sessionStorage.
-  var SHARED_KEYS = ['session', 'me'];
+  var SHARED_KEYS = ['session', 'me', 'groupBrand', 'openGroups'];
   function bucket(k) {
     try { return SHARED_KEYS.indexOf(k) !== -1 ? localStorage : sessionStorage; } catch (e) { return null; }
   }
@@ -696,14 +696,30 @@
       $('listInfo').textContent = tasks.length ? ((r.data.total || tasks.length) + ' รายการ') : 'ไม่มีงานในมุมมองนี้';
       var allBrands = !$('fBrand').value && q.length < 2;
       $('groupBrand').hidden = !allBrands;
+      $('expandAll').hidden = true;
       $('groupBrand').classList.toggle('on', groupOn());
       $('groupBrand').setAttribute('aria-pressed', groupOn() ? 'true' : 'false');
       if (allBrands && groupOn() && tasks.length) {
         var gs = groupByBrand(tasks);
         $('listInfo').textContent += ' · ' + gs.length + ' กลุ่ม';
+        var open = openGroups();
+        $('expandAll').hidden = false;
+        var allOpen = gs.every(function (g) { return open[g.id || '_']; });
+        $('expandAll').textContent = allOpen ? 'ย่อทั้งหมด' : 'ขยายทั้งหมด';
+        state.groupIds = gs.map(function (g) { return g.id || '_'; });
         gs.forEach(function (g) {
-          list.appendChild(el('div', { class: 'brand-grp' }, [brandTag(g.id), el('span', { class: 'n', text: g.tasks.length + ' งาน' })]));
-          g.tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
+          var k = g.id || '_', isOpen = !!open[k];
+          var rows = el('div', { class: 'brand-rows' }, g.tasks.map(taskRow));
+          rows.hidden = !isOpen;
+          var head = el('button', { class: 'brand-grp' + (isOpen ? ' open' : ''), type: 'button', 'aria-expanded': isOpen ? 'true' : 'false',
+            onclick: function () {
+              var o = openGroups(); o[k] = !o[k]; if (!o[k]) delete o[k];
+              store.set('openGroups', o);
+              rows.hidden = !o[k]; head.classList.toggle('open', !!o[k]); head.setAttribute('aria-expanded', o[k] ? 'true' : 'false');
+              $('expandAll').textContent = state.groupIds.every(function (x) { return o[x]; }) ? 'ย่อทั้งหมด' : 'ขยายทั้งหมด';
+            } }, [el('span', { class: 'chev', text: isOpen ? '▾' : '▸' }), brandTag(g.id), el('span', { class: 'n', text: g.tasks.length + ' งาน' })]);
+          head.addEventListener('click', function () { head.querySelector('.chev').textContent = head.classList.contains('open') ? '▾' : '▸'; });
+          list.appendChild(head); list.appendChild(rows);
         });
       } else tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
     });
@@ -768,6 +784,7 @@
     });
     return order.map(function (k) { return { id: k, tasks: map[k] }; });
   }
+  function openGroups() { var o = store.get('openGroups'); return o && typeof o === 'object' ? o : {}; }
   function groupOn() { return store.get('groupBrand') !== false; }
 
   function taskRow(t) {
@@ -1327,6 +1344,11 @@
     $('cards').addEventListener('scroll', cardFade, { passive: true });
     window.addEventListener('resize', cardFade);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
+    $('expandAll').addEventListener('click', function () {
+      var o = openGroups(), all = (state.groupIds || []).every(function (x) { return o[x]; }), n = {};
+      if (!all) (state.groupIds || []).forEach(function (x) { n[x] = true; });
+      store.set('openGroups', n); loadList(true);
+    });
     $('groupBrand').addEventListener('click', function () { store.set('groupBrand', !groupOn()); loadList(); });
     ['fStatus', 'fPriority', 'fOwner', 'fBrand'].forEach(function (id) { if ($(id)) $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
