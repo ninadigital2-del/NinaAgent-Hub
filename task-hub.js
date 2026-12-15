@@ -814,7 +814,9 @@
 
   function taskRow(t) {
     var due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate), today = bkkDay(new Date().toISOString());
-    var tf = topFlag(t.flags), all = shownFlags(t.flags), more = all.length - (tf ? 1 : 0);
+    // "ลูกค้าเป็นผู้ทำ" has its own badge, so the plain ⏳ flag is not repeated as the top flag.
+    var rowFlags = t.waitingOnClient ? (t.flags || []).filter(function (f) { return f !== 'waitingClient'; }) : t.flags;
+    var tf = topFlag(rowFlags), all = shownFlags(rowFlags), more = all.length - (tf ? 1 : 0);
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var late = !closed && due && due < today, dueNow = !closed && due === today;
     var urgentPri = t.priority === 'High' || t.priority === 'Urgent';
@@ -823,6 +825,7 @@
       fu && !closed ? el('span', { class: 'fu', text: 'ติดตาม ' + shortDate(fu) }) : null,
       ['Inbox', 'Waiting', 'Done', 'Cancelled'].indexOf(t.status) !== -1 ? el('span', { class: 'st', text: t.status }) : null,
       t.clientVisible ? el('span', { class: 'client-pill', text: 'ลูกค้าเห็น' }) : null,
+      t.waitingOnClient && !closed ? el('span', { class: 'client-wait', title: t.waitingFor ? 'รอ: ' + t.waitingFor : 'ลูกค้าเป็นผู้ทำ', text: 'รอลูกค้า' }) : null,
       tf ? el('span', { class: 'flag' + (HOT_FLAGS.indexOf(tf) !== -1 ? ' hot' : ''), title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '),
         text: FLAG_LABELS[tf] }) : null,
       more > 0 ? el('span', { class: 'more-flags', title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '), text: '+' + more }) : null];

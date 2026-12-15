@@ -532,6 +532,21 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  await test('badge "รอลูกค้า" on rows where the client is the one to act; plain Waiting has none', async () => {
+    const env = setup(); const coo = env.as(IDS.coo); addBrands(env);
+    const mk = (subject, extra) => { const t = coo('createTask', { subject, ownerId: IDS.coo, nextAction: 'x', brandId: BK }).data.task;
+      return coo('setWaiting', Object.assign({ taskId: t.taskId, waitingFor: 'ไฟล์โลโก้', followUpDate: '2026-12-20', expectedVersion: t.version }, extra)); };
+    mk('รอไฟล์จากลูกค้า', { waitingOnClient: true }); mk('รอผู้ผลิต', {});
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url); await page.click('.tab:has-text("งานของฉัน")');
+    await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
+    const rows = await page.$$eval('.task', els => els.map(e => ({ s: e.querySelector('.subj').textContent, b: e.querySelectorAll('.client-wait').length })));
+    assert.deepStrictEqual(rows.sort((a, b) => a.s.localeCompare(b.s, 'th')).map(r => r.s + ':' + r.b), ['รอผู้ผลิต:0', 'รอไฟล์จากลูกค้า:1']);
+    assert.strictEqual(await page.locator('.client-wait').first().getAttribute('title'), 'รอ: ไฟล์โลโก้');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-client-wait.png') });
+    await ctx.close();
+  });
+
   await test('UX-03 open card: the row shows that card\'s flag as its top flag; every flag is in the hover title', async () => {
     const env = setup(); const coo = env.as(IDS.coo);
     coo('createTask', { subject: 'เลย', ownerId: IDS.coo, dueDate: '2026-11-20' });
