@@ -554,7 +554,53 @@ async function newPage(browser, env, memberId, opts) {
     await page.click('#drawerClose'); await page.waitForSelector('#drawer', { state: 'hidden' });
     await page.locator('.task').filter({ hasNot: page.locator('.client-wait') }).click();
     await page.waitForSelector('.drawer-body h2');
-    assert.strictEqual(await page.locator('.client-box').count(), 0, 'plain Waiting has no client box');
+    assert.strictEqual(await page.locator('.client-box:not(.plain)').count(), 0, 'plain Waiting has no client box');
+    assert.match(await page.locator('.client-box.plain').textContent(), /กำลังรอ.*รอ: ไฟล์โลโก้/, 'plain Waiting shows what it waits for');
+    await ctx.close();
+  });
+
+  await test('UX-05 task view: Next Action is the focus (inline edit, validated), Due and Follow-up are separate, details/history are folded', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'ส่งใบเสนอราคา', ownerId: IDS.coo, nextAction: 'โทรหาลูกค้า', dueDate: '2026-12-20', followUpDate: '2026-12-18', priority: 'High' }).data.task;
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.drawer-body .nx-focus');
+    assert.strictEqual((await page.locator('.nx-text').textContent()).trim(), 'โทรหาลูกค้า');
+    assert.match(await page.locator('.drawer-body h2').textContent(), /^!ส่งใบเสนอราคา/);
+    const cells = await page.$$eval('.dcell', els => els.map(e => e.textContent));
+    assert.deepStrictEqual(cells, ['Due Date20 ธ.ค. 2569', 'Follow-up18 ธ.ค. 2569']);
+    assert.strictEqual(await page.locator('details.more-info').getAttribute('open'), null, 'details folded');
+    assert.strictEqual(await page.locator('details.notes').getAttribute('open'), null, 'history folded');
+    // Order on screen: Next Action → dates → action buttons → folded details
+    const ys = await page.evaluate(() => ['.nx-focus', '.dates', '.sbar', '.more-info'].map(s => document.querySelector(s).getBoundingClientRect().top));
+    assert.deepStrictEqual(ys.slice().sort((a, b) => a - b), ys, 'order nx → dates → actions → details');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'drawer-ux05.png') });
+    // inline edit: empty is refused, a new value saves and shows
+    await page.click('.nx-edit');
+    await page.fill('.nx-focus input', '   ');
+    await page.click('.nx-focus .btn-primary');
+    assert.match(await page.textContent('#toast'), /ต้องไม่ว่าง/);
+    await page.fill('.nx-focus input', 'ส่งอีเมลใบเสนอราคา');
+    await page.click('.nx-focus .btn-primary');
+    await page.waitForFunction(() => /ส่งอีเมลใบเสนอราคา/.test((document.querySelector('.nx-text') || {}).textContent || ''));
+    assert.strictEqual(env.as(IDS.coo)('getTask', { taskId: t.taskId }).data.task.nextAction, 'ส่งอีเมลใบเสนอราคา');
+    // no Next Action → amber prompt to add
+    const t2 = coo('createTask', { subject: 'ไม่มีขั้นต่อไป', ownerId: IDS.coo }).data.task;
+    await page.goto(url + '&task=' + t2.taskId);
+    await page.waitForSelector('.nx-focus.empty');
+    assert.match(await page.locator('.nx-focus').textContent(), /ยังไม่มี Next Action/);
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('UX-05 phone: the task view fits the screen, Next Action first', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'งานบนมือถือ', ownerId: IDS.coo, nextAction: 'โทรหาลูกค้า', dueDate: '2026-12-20' }).data.task;
+    const { page, ctx } = await newPage(browser, env, IDS.coo, { device: 'iPhone 13' });
+    await page.goto(url + '&task=' + t.taskId);
+    await page.waitForSelector('.drawer-body .nx-focus');
+    assert.ok(await page.evaluate(() => document.getElementById('drawer').scrollWidth <= document.getElementById('drawer').clientWidth + 1), 'no sideways scroll in the task view');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'drawer-ux05-phone.png') });
     await ctx.close();
   });
 
