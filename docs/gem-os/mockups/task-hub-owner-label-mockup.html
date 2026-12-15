@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Owner label options</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
+<style>
+:root{--bg:#f8fafc;--card:#fff;--line:#e2e8f0;--text:#0f172a;--text-2:#475569;--muted:#94a3b8;--primary:#4f46e5;--red:#dc2626;--amber:#b45309;--amber-bg:#fffbeb}
+@media (prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#f1f5f9;--text-2:#cbd5e1;--muted:#94a3b8;--primary:#818cf8;--amber-bg:#3a2a08}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Prompt,system-ui,sans-serif;padding:24px 16px}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.opt{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.opt h2{margin:0 0 2px;font-size:15px}.opt p{margin:0 0 10px;font-size:12px;color:var(--text-2)}
+.tag{display:inline-block;font-size:11px;background:var(--primary);color:#fff;border-radius:6px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+.row{padding:12px 4px;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.t{font-weight:600;font-size:15px;display:flex;justify-content:space-between}.t span{font-size:13px;font-weight:400;color:var(--text-2)}
+.nx{font-size:13px;color:var(--text-2)}
+.m{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:2px}
+.b{color:#3730a3;font-weight:500;display:inline-flex;align-items:center;gap:5px}.b:before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+@media (prefers-color-scheme:dark){.b{color:#a5b4fc}}
+.fl{margin-left:auto;background:#fef2f2;color:var(--red);border:1px solid #fecaca;border-radius:6px;padding:1px 6px;font-weight:500}
+svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.own{display:inline-flex;align-items:center;gap:4px}
+.lbl{color:var(--muted)}.nm{color:var(--text-2);font-weight:500}
+.av{width:16px;height:16px;border-radius:50%;background:#e2e8f0;color:#334155;font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.cur .own{opacity:.9}
+</style></head><body><div class="wrap">
+<section class="opt cur"><h2>ปัจจุบัน — วงกลมตัวย่อ</h2><p>ตัวอักษรแรกของชื่อไทยอ่านไม่รู้เรื่อง (เช่น "ย" จาก "ยู้")</p>
+<div class="row"><div class="t">ส่งใบเสนอราคา Q1<span>ครบ 14 ธ.ค.</span></div><div class="nx">ส่งอีเมลถึงลูกค้า</div><div class="m"><span class="b">แบรนด์ A</span><span class="own"><i class="av">ย</i>ยู้</span><span>ติดตาม 17 ธ.ค.</span><span class="fl">เลยกำหนด</span></div></div>
+<div class="row"><div class="t">ทบทวน SOP ประจำเดือน<span>ครบ 22 ธ.ค.</span></div><div class="nx">อ่านร่างและส่งความเห็น</div><div class="m"><span class="b">แบรนด์ B</span><span class="own"><i class="av">ก</i>เก๋</span></div></div></section>
+
+<section class="opt"><h2>A. ไอคอนคนเส้นบาง + ชื่อเล่น <span class="tag">แนะนำ</span></h2><p>ไม่มีตัวอักษร ภาษาไทยอ่านลื่น สีเทาเงียบ · ในแท็บ "งานของฉัน" ซ่อนชื่อ (ทุกแถวเป็นของเราอยู่แล้ว)</p>
+<div class="row"><div class="t">ส่งใบเสนอราคา Q1<span>ครบ 14 ธ.ค.</span></div><div class="nx">ส่งอีเมลถึงลูกค้า</div><div class="m"><span class="b">แบรนด์ A</span><span class="own"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/></svg>ยู้</span><span>ติดตาม 17 ธ.ค.</span><span class="fl">เลยกำหนด</span></div></div>
+<div class="row"><div class="t">ทบทวน SOP ประจำเดือน<span>ครบ 22 ธ.ค.</span></div><div class="nx">อ่านร่างและส่งความเห็น</div><div class="m"><span class="b">แบรนด์ B</span><span class="own"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6"/></svg>เก๋</span></div></div></section>
+
+<section class="opt"><h2>B. คำนำหน้า "ผู้ทำ:" + ชื่อ</h2><p>ชัดที่สุดว่าเป็นใคร แต่แถวยาวขึ้นเล็กน้อย</p>
+<div class="row"><div class="t">ส่งใบเสนอราคา Q1<span>ครบ 14 ธ.ค.</span></div><div class="nx">ส่งอีเมลถึงลูกค้า</div><div class="m"><span class="b">แบรนด์ A</span><span class="own"><span class="lbl">ผู้ทำ</span><span class="nm">ยู้</span></span><span>ติดตาม 17 ธ.ค.</span><span class="fl">เลยกำหนด</span></div></div>
+<div class="row"><div class="t">ทบทวน SOP ประจำเดือน<span>ครบ 22 ธ.ค.</span></div><div class="nx">อ่านร่างและส่งความเห็น</div><div class="m"><span class="b">แบรนด์ B</span><span class="own"><span class="lbl">ผู้ทำ</span><span class="nm">เก๋</span></span></div></div></section>
+
+<section class="opt"><h2>C. ชื่ออย่างเดียว (ไม่มีไอคอน)</h2><p>เรียบที่สุด แต่แยกจากข้อความอื่นยากกว่า</p>
+<div class="row"><div class="t">ส่งใบเสนอราคา Q1<span>ครบ 14 ธ.ค.</span></div><div class="nx">ส่งอีเมลถึงลูกค้า</div><div class="m"><span class="b">แบรนด์ A</span><span class="nm">ยู้</span><span>ติดตาม 17 ธ.ค.</span><span class="fl">เลยกำหนด</span></div></div>
+<div class="row"><div class="t">ทบทวน SOP ประจำเดือน<span>ครบ 22 ธ.ค.</span></div><div class="nx">อ่านร่างและส่งความเห็น</div><div class="m"><span class="b">แบรนด์ B</span><span class="nm">เก๋</span></div></div></section>
+</div></body></html>

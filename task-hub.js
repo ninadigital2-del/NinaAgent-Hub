@@ -873,7 +873,15 @@
   }
   var TIERS = ['ต้องจัดการก่อน', 'กำลังทำ', 'กำลังรอ'];
   function shortDate(day) { var y = new Date().getFullYear(); return thaiDate(day, Number(day.slice(0, 4)) !== y); }
-  function initial(name) { return String(name || '?').trim().charAt(0).toUpperCase(); }
+  // Owner = thin person icon + nickname (no initial-letter circle: the first letter of a Thai name says nothing).
+  function personIcon() {
+    var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'pi'); svg.setAttribute('aria-hidden', 'true');
+    var c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', '12'); c.setAttribute('cy', '8'); c.setAttribute('r', '4');
+    var p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M4 21c1-4.5 4.5-6 8-6s7 1.5 8 6');
+    svg.appendChild(c); svg.appendChild(p); return svg;
+  }
+  function ownerLabel(name) { return name ? el('span', { class: 'own' }, [personIcon(), name]) : el('span', { class: 'own none', text: 'ยังไม่มีเจ้าของ' }); }
 
   function taskRow(t) {
     var due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate), today = bkkDay(new Date().toISOString());
@@ -884,7 +892,8 @@
     var late = !closed && due && due < today, dueNow = !closed && due === today;
     var urgentPri = t.priority === 'High' || t.priority === 'Urgent';
     var sub = [brandTag(t.brandId),
-      t.ownerName ? el('span', { class: 'own' }, [el('i', { class: 'av', text: initial(t.ownerName) }), t.ownerName]) : el('span', { class: 'own none', text: 'ยังไม่มีเจ้าของ' }),
+      // In งานของฉัน every row is mine: say nothing (an unowned task would still be flagged, but that cannot be in this tab).
+      state.view === 'my' && !state.card && t.ownerName ? null : ownerLabel(t.ownerName),
       fu && !closed ? el('span', { class: 'fu', text: 'ติดตาม ' + shortDate(fu) }) : null,
       ['Inbox', 'Waiting', 'Done', 'Cancelled'].indexOf(t.status) !== -1 ? el('span', { class: 'st', text: t.status }) : null,
       t.clientVisible ? el('span', { class: 'client-pill', text: 'ลูกค้าเห็น' }) : null,
@@ -969,11 +978,55 @@
 
   function memberName(id) { var m = state.members.filter(function (x) { return x.id === id; })[0]; return m ? m.name : '—'; }
 
+  // Next Action is the focus of the task view; one-line inline edit (single field, saved on its own).
+  function nextActionBlock(t, closed) {
+    var box = el('div', { class: 'nx-focus' + (t.nextAction ? '' : ' empty') });
+    function show() {
+      clear(box);
+      box.appendChild(el('div', { class: 'nx-head' }, [el('span', { class: 'nx-label', text: 'Next Action' })]));
+      box.appendChild(el('div', { class: 'nx-text', text: t.nextAction || (closed ? '—' : 'ยังไม่มี Next Action — ระบุสิ่งที่ต้องทำต่อ') }));
+      if (t.can.write && !closed) box.firstChild.appendChild(el('button', { class: 'link-btn nx-edit', type: 'button', text: t.nextAction ? 'แก้ไข' : '+ เพิ่ม', onclick: edit }));
+    }
+    function edit() {
+      clear(box);
+      var inp = el('input', { type: 'text', maxlength: 500, 'aria-label': 'Next Action', placeholder: 'ขั้นตอนถัดไปที่ต้องทำ' });
+      inp.value = t.nextAction || '';
+      var save = el('button', { class: 'btn btn-primary', type: 'button', text: 'บันทึก' });
+      var cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: 'ยกเลิก', onclick: show });
+      save.addEventListener('click', function () {
+        var v = inp.value.trim();
+        if (!v) { toast('Next Action ต้องไม่ว่าง', true); inp.focus(); return; }
+        if (v === (t.nextAction || '')) { show(); return; }
+        var done = busy(save, 'กำลังบันทึก...');
+        write('updateTask', { taskId: t.taskId, nextAction: v, expectedVersion: t.version }, 'Next Action ' + t.taskId).then(function (r) { done(); afterWrite(r); });
+      });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
+      box.appendChild(el('div', { class: 'nx-head' }, [el('span', { class: 'nx-label', text: 'Next Action' })]));
+      box.appendChild(inp); box.appendChild(el('div', { class: 'nx-btns' }, [save, cancel]));
+      inp.focus();
+    }
+    show();
+    return box;
+  }
+  // Due and Follow-up are different questions ("when is it due" vs "when do I check again"): never one merged field.
+  function datesRow(t, closed) {
+    var today = bkkDay(new Date().toISOString()), due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate);
+    function cell(label, day, cls) { return el('div', { class: 'dcell' }, [el('span', { class: 'dl', text: label }), el('span', { class: 'dv ' + (day ? cls : 'none'), text: day ? thaiDate(day, true) : '—' })]); }
+    return el('div', { class: 'dates' }, [
+      cell('Due Date', due, !closed && due && due < today ? 'late' : !closed && due === today ? 'now' : ''),
+      cell('Follow-up', fu, !closed && fu && fu <= today ? 'now' : '')]);
+  }
+
   function renderDrawer(t) {
     state.drawerSnap = null;
     var body = clear($('drawerBody'));
-    body.appendChild(el('h2', { text: t.subject }));
-    body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status })].concat(flagChips(t.flags))));
+    // UX-05: action-first. Title → who/what → Next Action (the focus) → waiting box → Due vs Follow-up → actions → details (folded).
+    var closedNow = t.status === 'Done' || t.status === 'Cancelled';
+    body.appendChild(el('h2', {}, [t.priority === 'High' || t.priority === 'Urgent' ? el('b', { class: 'pri', title: t.priority, text: '!' }) : null, document.createTextNode(t.subject)]));
+    body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
+      ownerLabel(t.ownerName),
+      t.brandId ? brandTag(t.brandId) : null].concat(flagChips(t.flags))));
+    body.appendChild(nextActionBlock(t, closedNow));
     // Client is the one to act: say so right at the top (no need to open รอติดตาม to find out).
     if (t.waitingOnClient && t.status !== 'Done' && t.status !== 'Cancelled') {
       var need = bkkDay(t.followUpDate);
@@ -981,7 +1034,13 @@
         el('b', { text: 'ลูกค้าเป็นผู้ทำ' }),
         el('span', { text: t.waitingFor ? 'รอ: ' + t.waitingFor : 'รอให้ลูกค้าดำเนินการ' }),
         need ? el('span', { class: 'need', text: 'ต้องการภายใน ' + thaiDate(need, true) }) : null]));
+    } else if (t.status === 'Waiting') {
+      var fu0 = bkkDay(t.followUpDate);
+      body.appendChild(el('div', { class: 'client-box plain' }, [
+        el('b', { text: 'กำลังรอ' }), el('span', { text: t.waitingFor ? 'รอ: ' + t.waitingFor : 'ยังไม่ได้ระบุว่ารออะไร' }),
+        fu0 ? el('span', { class: 'need', text: 'ติดตาม ' + thaiDate(fu0, true) }) : null]));
     }
+    body.appendChild(datesRow(t, closedNow));
     if (t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(el('div', { class: 'banner', text: 'งานนี้ถูกแก้ใน Notion โดย ' + (t.editedBy || 'ไม่ทราบ') + ' — ตรวจแล้วกด "ยืนยันการตรวจ" ด้านล่าง' }));
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var v = t.version, id = t.taskId;
@@ -1033,12 +1092,12 @@
     kv.appendChild(el('dd', { class: t.clientVisible ? 'cv-yes' : '', text: t.clientVisible ? 'ใช่ — แสดงในลิงก์ Content Planner ของแบรนด์' : 'ไม่' }));
     [['ผู้รับผิดชอบ', t.ownerName || '—'], ['มอบหมายโดย', t.assignedByName || '—'], ['สร้างโดย', t.createdByName || '—'],
       ['สร้างเมื่อ', t.createdAt ? thaiDate(bkkDay(t.createdAt), true) + ' ' + bkkTime(t.createdAt) : '—'],
-      ['Next Action', t.nextAction || '—'], ['Due Date', fmtDate(t.dueDate)], ['Follow-up', fmtDate(t.followUpDate)],
-      ['รออะไร', t.waitingFor || '—'], ['Priority', t.priority], ['Task Type', t.taskType || '—'], ['รายละเอียด', t.context || '—'],
+      ['Priority', t.priority], ['Task Type', t.taskType || '—'], ['รายละเอียด', t.context || '—'],
       ['รับทราบเมื่อ', fmtDate(t.acknowledgedAt)], ['ความคืบหน้าล่าสุด', fmtDate(t.lastProgressAt)], ['ผลลัพธ์ / เหตุผล', t.completionNote || '—']
     ].forEach(function (x) { kv.appendChild(el('dt', { text: x[0] })); kv.appendChild(el('dd', { text: x[1] })); });
-    body.appendChild(kv);
-    if (t.url) body.appendChild(el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', text: 'เปิดใน Notion (อ่านอย่างเดียว)' }));
+    var info = el('details', { class: 'fold more-info' }, [el('summary', { text: 'รายละเอียดเพิ่มเติม' }), kv]);
+    if (t.url) info.appendChild(el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', text: 'เปิดใน Notion (อ่านอย่างเดียว)' }));
+    body.appendChild(info);
 
     if (t.can.write && !closed) {
       var more = el('details', { class: 'more-edit' }, [el('summary', { text: 'แก้ไข — มอบหมาย · แบรนด์ · วันที่ · รายละเอียด' })]);
@@ -1048,9 +1107,10 @@
     if (t.can.write && t.flags.indexOf('editedOutsideHub') !== -1) body.appendChild(formGroup('ยืนยันการตรวจการแก้ใน Notion', [['note', 'input', 'ตรวจแล้ว เห็นว่า…']],
       'ยืนยันการตรวจ', function (d) { return ['updateTask', { taskId: id, markReviewed: true, note: d.note, expectedVersion: v }]; }));
 
-    var notes = el('div', { class: 'notes' }, [el('h4', { text: 'บันทึกความคืบหน้า' })]);
-    (t.progressNotes || []).slice().reverse().forEach(function (n) { notes.appendChild(el('p', { text: n })); });
-    if (!(t.progressNotes || []).length) notes.appendChild(el('p', { text: 'ยังไม่มี' }));
+    var pn = t.progressNotes || [];
+    var notes = el('details', { class: 'fold notes' }, [el('summary', { text: 'ประวัติความคืบหน้า (' + pn.length + ')' })]);
+    pn.slice().reverse().forEach(function (n) { notes.appendChild(el('p', { text: n })); });
+    if (!pn.length) notes.appendChild(el('p', { text: 'ยังไม่มี' }));
     body.appendChild(notes);
   }
 
