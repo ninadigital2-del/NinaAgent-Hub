@@ -560,3 +560,15 @@ tr.busy .load i { background: var(--red); }
 .edit-result .ok { color: #047857; } .edit-result .bad { color: #b91c1c; }
 @media (max-width: 480px) { .edit-form .row { grid-template-columns: 1fr; } }
 .edit-form input, .edit-form select, .edit-form textarea { font-size: 14px; }
+
+/* Brand colours (8, fixed per brand) + grouped list */
+.task .btag.b0,.brand-grp .btag.b0{background:#e0e7ff;color:#3730a3}.task .btag.b1,.brand-grp .btag.b1{background:#fce7f3;color:#9d174d}
+.task .btag.b2,.brand-grp .btag.b2{background:#dcfce7;color:#166534}.task .btag.b3,.brand-grp .btag.b3{background:#ffedd5;color:#9a3412}
+.task .btag.b4,.brand-grp .btag.b4{background:#cffafe;color:#155e75}.task .btag.b5,.brand-grp .btag.b5{background:#ede9fe;color:#5b21b6}
+.task .btag.b6,.brand-grp .btag.b6{background:#fef9c3;color:#854d0e}.task .btag.b7,.brand-grp .btag.b7{background:#fee2e2;color:#991b1b}
+.brand-grp { display: flex; align-items: center; gap: 8px; margin: 14px 2px 6px; font-weight: 600; }
+.brand-grp .n { font-size: 12px; color: var(--muted); font-weight: 500; }
+.brand-grp .btag { display: inline-block; font-size: 13px; font-weight: 600; line-height: 18px; padding: 2px 8px; border-radius: 5px; margin: 0; }
+.brand-grp .btag.none { border: 1px dashed var(--line); color: var(--muted); font-weight: 500; }
+.group-toggle.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.group-toggle.on:active { transform: scale(.97); }
