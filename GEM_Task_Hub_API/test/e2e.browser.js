@@ -380,7 +380,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.goto(url);
     await page.waitForSelector('.card');
     const names = await page.$$eval('#tabs .tab:not(.tab-insights) > span:first-child', els => els.map(e => e.textContent));
-    assert.deepStrictEqual(names, ['ต้องจัดการ', 'งานของฉัน', 'ที่ฉันมอบหมาย', 'Inbox', 'รอติดตาม', 'ทั้งหมด', 'ปิดแล้ว (7 วัน)']);
+    assert.deepStrictEqual(names, ['งานของฉัน', 'ต้องจัดการ', 'ที่ฉันมอบหมาย', 'Inbox', 'รอติดตาม', 'ทั้งหมด', 'ปิดแล้ว (7 วัน)']);
     const ins = page.locator('#tabs .tab-insights');
     assert.strictEqual(await ins.count(), 1);
     const [last, insBox] = await Promise.all([page.locator('#tabs .tab:has-text("ปิดแล้ว")').boundingBox(), ins.boundingBox()]);
@@ -388,15 +388,38 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
-  await test('default tab by role: COO and CEO open on ต้องจัดการ, PM on งานของฉัน', async () => {
+  await test('default tab: งานของฉัน for everyone, COO/CEO included (2026-12-15)', async () => {
     const env = setup();
-    for (const [id, want] of [[IDS.coo, 'ต้องจัดการ'], [IDS.ceo, 'ต้องจัดการ'], [IDS.pm, 'งานของฉัน']]) {
+    for (const [id, want] of [[IDS.coo, 'งานของฉัน'], [IDS.ceo, 'งานของฉัน'], [IDS.pm, 'งานของฉัน']]) {
       const { page, ctx } = await newPage(browser, env, id);
       await page.goto(url);
       await page.waitForSelector('.tab.active');
       assert.match(await page.locator('.tab.active').textContent(), new RegExp(want), 'role default for ' + id);
       await ctx.close();
     }
+  });
+
+  await test('brand tags: one fixed colour per brand; ทุกแบรนด์ groups by brand (toggle, remembered); one brand or search = no groups', async () => {
+    const env = setup(); addBrands(env);
+    env.as(IDS.coo)('createTask', { subject: 'งานแบรนด์', brandId: BK, ownerId: IDS.coo, nextAction: 'โทร', dueDate: '2026-12-30' });
+    env.as(IDS.coo)('createTask', { subject: 'งานภายใน', ownerId: IDS.coo, nextAction: 'โทร', dueDate: '2026-12-30' });
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    await page.goto(url);
+    await page.waitForSelector('.task');
+    assert.strictEqual(await page.locator('.brand-grp').count(), 2, 'brand group + internal group');
+    assert.match(await page.locator('.brand-grp').last().textContent(), /ภายใน/, 'internal last');
+    const cls = await page.locator('.task .btag:not(.none)').first().getAttribute('class');
+    assert.match(cls, /\bb[0-7]\b/, 'brand tag has a colour class');
+    await page.click('#groupBrand');
+    await page.waitForFunction(() => !document.querySelector('.brand-grp'));
+    await page.reload(); await page.waitForSelector('.task');
+    assert.strictEqual(await page.locator('.brand-grp').count(), 0, 'toggle off is remembered');
+    await page.click('#groupBrand');
+    await page.waitForSelector('.brand-grp');
+    await page.selectOption('#fBrand', BK);
+    await page.waitForFunction(() => document.querySelector('#groupBrand').hidden);
+    assert.strictEqual(await page.locator('.brand-grp').count(), 0, 'one brand = no groups');
+    await ctx.close();
   });
 
   await test('the chosen tab survives a page refresh and the in-page refresh', async () => {

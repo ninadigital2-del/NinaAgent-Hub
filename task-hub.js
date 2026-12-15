@@ -47,7 +47,7 @@
     ['clientEscalate', 'PM ยกระดับ', 'alert'], ['clientStalled', 'ลูกค้าเงียบ ≥14 วัน', 'alert']
   ];
   // Attention → Responsibility → Delegation → Organization → History. Filters per view unchanged.
-  var TABS = [['attention', 'ต้องจัดการ'], ['my', 'งานของฉัน'], ['delegated', 'ที่ฉันมอบหมาย'], ['inbox', 'Inbox'],
+  var TABS = [['my', 'งานของฉัน'], ['attention', 'ต้องจัดการ'], ['delegated', 'ที่ฉันมอบหมาย'], ['inbox', 'Inbox'],
     ['waiting', 'รอติดตาม'], ['all', 'ทั้งหมด'], ['completed', 'ปิดแล้ว (7 วัน)']];
   var STATUSES = ['Inbox', 'Open', 'In Progress', 'Waiting', 'Done', 'Cancelled'];
   var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
@@ -628,8 +628,7 @@
   // CEO/COO start on ต้องจัดการ, everyone else on งานของฉัน. A tab the person
   // picks is remembered for this browser tab, so a refresh keeps it.
   function defaultView() {
-    var roles = (state.me && state.me.roles) || [];
-    return roles.indexOf('CEO') !== -1 || roles.indexOf('COO') !== -1 ? 'attention' : 'my';
+    return 'my';   // งานของฉัน is the first tab for everyone (COO 2026-12-15)
   }
   function canInsights() {
     if (state.board) return !!state.board.canInsights;
@@ -695,7 +694,18 @@
       if (!r.ok) { $('listInfo').textContent = 'โหลดรายการไม่สำเร็จ: ' + r.error.message; return; }
       var tasks = r.data.tasks;
       $('listInfo').textContent = tasks.length ? ((r.data.total || tasks.length) + ' รายการ') : 'ไม่มีงานในมุมมองนี้';
-      tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
+      var allBrands = !$('fBrand').value && q.length < 2;
+      $('groupBrand').hidden = !allBrands;
+      $('groupBrand').classList.toggle('on', groupOn());
+      $('groupBrand').setAttribute('aria-pressed', groupOn() ? 'true' : 'false');
+      if (allBrands && groupOn() && tasks.length) {
+        var gs = groupByBrand(tasks);
+        $('listInfo').textContent += ' · ' + gs.length + ' กลุ่ม';
+        gs.forEach(function (g) {
+          list.appendChild(el('div', { class: 'brand-grp' }, [brandTag(g.id), el('span', { class: 'n', text: g.tasks.length + ' งาน' })]));
+          g.tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
+        });
+      } else tasks.forEach(function (t) { list.appendChild(taskRow(t)); });
     });
   }
 
@@ -736,8 +746,29 @@
 
   // Brand in front of the name; no brand = internal GEM work (COO 2026-12-10).
   function brandTag(id) {
-    return el('span', { class: 'btag' + (id ? '' : ' none'), text: id ? (brandName(id) || 'แบรนด์') : 'ภายใน' });
+    return el('span', { class: 'btag ' + (id ? 'b' + brandHue(id) : 'none'), text: id ? (brandName(id) || 'แบรนด์') : 'ภายใน' });
   }
+  // Each brand keeps one of 8 colours: same id → same colour for everyone (no stored setting).
+  function brandHue(id) {
+    var h = 0, k = String(id);
+    for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+    return h % 8;
+  }
+  // "ทุกแบรนด์" + toggle on: rows grouped under a brand header (internal last, brands A→Z).
+  function groupByBrand(tasks) {
+    var map = {}, order = [];
+    tasks.forEach(function (t) {
+      var k = t.brandId || '';
+      if (!map[k]) { map[k] = []; order.push(k); }
+      map[k].push(t);
+    });
+    order.sort(function (a, b) {
+      if (!a) return 1; if (!b) return -1;
+      return (brandName(a) || '').localeCompare(brandName(b) || '', 'th');
+    });
+    return order.map(function (k) { return { id: k, tasks: map[k] }; });
+  }
+  function groupOn() { return store.get('groupBrand') !== false; }
 
   function taskRow(t) {
     return el('button', { class: 'task', type: 'button', onclick: function () { openTask(t.taskId); } }, [
@@ -1296,6 +1327,7 @@
     $('cards').addEventListener('scroll', cardFade, { passive: true });
     window.addEventListener('resize', cardFade);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
+    $('groupBrand').addEventListener('click', function () { store.set('groupBrand', !groupOn()); loadList(); });
     ['fStatus', 'fPriority', 'fOwner', 'fBrand'].forEach(function (id) { if ($(id)) $(id).addEventListener('change', loadList); });
     var t; $('searchInput').addEventListener('input', function () { clearTimeout(t); t = setTimeout(loadList, 400); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!$('captureModal').hidden) cancelCapture(); requestCloseDrawer(); } });
