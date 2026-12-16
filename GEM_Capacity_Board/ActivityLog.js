@@ -16,13 +16,18 @@
 const CB_LOG_TAB = 'Activity';
 const CB_LOG_HEADER = ['time', 'memberId', 'ชื่อ', 'ทางเข้า', 'action', 'ผล', 'งาน', 'รายละเอียด'];
 
+let cbLogStep_ = '';
+
 function cbLogSheet_() {
+  cbLogStep_ = 'read-property';
   const props = PropertiesService.getScriptProperties();
   let id = props.getProperty('ACTIVITY_LOG_SHEET_ID');
   let ss;
   if (id) {
+    cbLogStep_ = 'open-by-id';
     ss = SpreadsheetApp.openById(id);
   } else {
+    cbLogStep_ = 'create';
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
@@ -35,6 +40,7 @@ function cbLogSheet_() {
       }
     } finally { lock.releaseLock(); }
   }
+  cbLogStep_ = 'get-tab';
   let sh = ss.getSheetByName(CB_LOG_TAB);
   if (!sh) {
     sh = ss.insertSheet(CB_LOG_TAB);
@@ -77,12 +83,18 @@ function cbOutcome_(res, err) {
 
 function cbLog_(p, action, body, outcome) {
   try {
-    cbLogSheet_().appendRow([
+    const sheet = cbLogSheet_();
+    cbLogStep_ = 'append-row';
+    sheet.appendRow([
       new Date(), p.memberId || '', p.nickname || '', p.via || 'session', action, outcome,
       cbLogTarget_(action, body), cbLogDetail_(action, body),
     ]);
   } catch (e) {
-    console.error('Activity log failed: ' + e.message);
+    // Diagnostics only (no ids, no emails): which step failed and where.
+    let who = '';
+    try { who = Session.getEffectiveUser().getEmail() === Session.getActiveUser().getEmail() ? 'same' : 'different'; } catch (e2) { who = 'unknown'; }
+    console.error('Activity log failed at step "' + cbLogStep_ + '" (effective vs active user: ' + who + '): ' + e.message +
+      ' | ' + String(e.stack || '').split('\n').slice(0, 3).join(' / '));
   }
 }
 
