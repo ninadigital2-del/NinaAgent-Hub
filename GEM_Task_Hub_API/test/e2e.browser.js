@@ -1256,9 +1256,11 @@ async function newPage(browser, env, memberId, opts) {
     assert.strictEqual(await page.locator('.ai .tag.t-ok', { hasText: 'สร้างใน Capacity Board แล้ว' }).count(), 2);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'abc-2-after-part.png'), fullPage: true });
     // closing now asks first; deleting a card that still has work asks first
-    let asked = 0;
-    page.once('dialog', d => { asked++; d.dismiss(); });
+    let asked = 0, closeMsg = '';
+    await page.waitForSelector('.autosave.ok');            // draft saved → the calm wording
+    page.once('dialog', d => { asked++; closeMsg = d.message(); d.dismiss(); });
     await page.click('#capClose');
+    assert.ok(/บันทึกเป็นร่างไว้แล้ว/.test(closeMsg) && !/หายไป/.test(closeMsg), 'saved draft → says it is kept: ' + closeMsg);
     assert.ok(await page.isVisible('#captureModal'), 'kept open after ยกเลิก');
     page.once('dialog', d => { asked++; d.dismiss(); });
     await page.click('.ai .pcard >> nth=1 >> [data-act=delproj]');

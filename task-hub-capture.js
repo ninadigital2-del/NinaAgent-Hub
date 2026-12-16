@@ -1018,6 +1018,8 @@
     show: function () { render(); if (S.view === 'input') loadDrafts(); },
     hide: function () { setWide(false); },
     left: function () { return S && S.view === 'review' ? selection().left : 0; },
+    // true only when the latest edit is already saved as a draft (nothing waiting, nothing failed)
+    draftSaved: function () { return !!S && S.draftSave === 'ok' && !saveTimer && !saving && !saveAgain; },
     busy: function () { return !!S && (S.busy || S.view === 'reading' || S.sources.some(function (s) { return s.status === 'working'; })); }
   };
 })();

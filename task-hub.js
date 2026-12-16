@@ -1320,7 +1320,14 @@
     var was = !$('captureModal').hidden;
     if (was && window.THCapture && THCapture.busy()) { toast('AI กำลังทำงานอยู่ — รอให้เสร็จก่อนปิด', true); return; }
     var left = was && window.THCapture && THCapture.left ? THCapture.left() : 0;
-    if (left && !window.confirm('ยังมีงานที่ AI อ่านมาแต่ยังไม่ได้สร้าง ' + left + ' รายการ — ปิดแล้วงานเหล่านี้จะหายไป ปิดเลยไหม?')) return;
+    if (left) {
+      // D-067: when the draft is saved nothing is lost — say so; otherwise keep the strong warning.
+      var saved = window.THCapture.draftSaved && THCapture.draftSaved();
+      var msg = saved
+        ? 'ยังมีงานที่ AI อ่านมา ' + left + ' รายการที่ยังไม่ได้สร้าง — บันทึกเป็นร่างไว้แล้ว เปิดต่อได้ภายหลังที่แท็บ "ให้ AI อ่าน" → "ร่างที่ยังไม่ยืนยัน" ปิดเลยไหม?'
+        : 'ยังมีงานที่ AI อ่านมา ' + left + ' รายการที่ยังไม่ได้สร้าง และร่างยังไม่ถูกบันทึก (กำลังบันทึกหรือบันทึกไม่สำเร็จ) — ปิดตอนนี้งานเหล่านี้อาจหายไป ปิดเลยไหม?';
+      if (!window.confirm(msg)) return;
+    }
     $('captureModal').hidden = true; if (was) afterFormClosed();
   }
 
