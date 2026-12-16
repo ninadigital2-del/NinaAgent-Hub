@@ -14,7 +14,7 @@
 :root{--bg:#f8fafc;--card:#fff;--surf:#f1f5f9;--line:#e5eaf1;--ink:#0f172a;--mut:#64748b;--pri:#4f46e5;--pri-bg:#eef2ff;--red:#dc2626;--red-bg:#fef2f2;--amb:#b45309;--amb-bg:#fffbeb;--grn:#15803d;--grn-bg:#f0fdf4;--blu:#0369a1;--blu-bg:#f0f9ff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1020;--card:#111830;--surf:#18213a;--line:#222c45;--ink:#e5e7eb;--mut:#94a3b8;--pri-bg:#1e1b4b;--red:#f87171;--red-bg:#2c1416;--amb:#fbbf24;--amb-bg:#2b2208;--grn:#4ade80;--grn-bg:#0f2416;--blu:#7dd3fc;--blu-bg:#0c2233;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0b1020;--card:#111830;--surf:#18213a;--line:#222c45;--ink:#e5e7eb;--mut:#94a3b8;--pri-bg:#1e1b4b;--red:#f87171;--red-bg:#2c1416;--amb:#fbbf24;--amb-bg:#2b2208;--grn:#4ade80;--grn-bg:#0f2416;--blu:#7dd3fc;--blu-bg:#0c2233;color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Prompt',system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 24px}
 button{font:inherit;color:inherit;cursor:pointer}button:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){button:active{transform:none}}
@@ -36,6 +36,7 @@ h2{margin:0;font-size:18px;font-weight:600}.sub{color:var(--mut);font-size:13px;
 .tag{display:inline-block;font-size:12px;border-radius:999px;padding:1px 9px;white-space:nowrap}
 .t-draft{background:var(--amb-bg);color:var(--amb)}.t-core{background:var(--red-bg);color:var(--red)}.t-cond{background:var(--blu-bg);color:var(--blu)}.t-ok{background:var(--grn-bg);color:var(--grn)}.t-n{background:var(--surf);color:var(--mut)}
 .guard{margin-top:10px;border-radius:10px;padding:9px 12px;background:var(--grn-bg);color:var(--grn);font-size:13.5px}
+.guard.q2{background:var(--surf);color:var(--ink)}
 .guard.q{background:var(--surf);color:var(--ink)}
 .grp{margin-top:18px}
 .gh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid var(--line)}
@@ -55,12 +56,20 @@ h2{margin:0;font-size:18px;font-weight:600}.sub{color:var(--mut);font-size:13px;
 .dec{margin:14px 0 0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .dec h3{margin:0 0 8px;font-size:15px}.dec ol{margin:0;padding-left:20px}.dec li{margin:6px 0}
 .fake{font-size:12px;color:var(--mut);margin-top:10px}
+.pstrip{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.pline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pname{font-weight:600}
+.src{font-size:12.5px;color:var(--mut)}
+.note{margin-top:8px;font-size:12.5px;color:var(--mut)}
+.q{background:var(--amb-bg);border-radius:10px;padding:10px 12px;color:var(--amb);font-size:13.5px;margin-top:10px}
+.seg button.warn{box-shadow:inset 0 0 0 2px var(--amb)}
+.closed{margin-top:12px;background:var(--surf);border-radius:10px;padding:12px 14px;font-size:14px}
+.closed .btn{margin-top:8px}
 </style>
 
 <div class="lab">
   <b style="color:var(--ink);font-weight:600">Mockup · SOP Intelligence (ข้อมูลสมมติ)</b>
   <span>อุปกรณ์</span><span class="seg" id="segDev"><button class="on" data-v="desk">คอม</button><button data-v="mob">มือถือ</button></span>
-  <span>บริบทของการ์ด</span><span class="seg" id="segCtx"><button class="on" data-v="pitch">ก่อนขาย (Pitch)</button><button data-v="deliver">ส่งมอบ</button></span>
+  <span>กรณีที่ดู</span><span class="seg" id="segCtx"><button class="on" data-v="leadNew">Lead ใหม่</button><button data-v="leadOld">Lead เดิม</button><button data-v="normal">Project ปกติ</button><button data-v="closed">Lead ปิดแล้ว</button><button data-v="unsure">AI ไม่แน่ใจ</button></span>
 </div>
 
 <div class="stage"><div class="dev" id="dev">
@@ -68,81 +77,92 @@ h2{margin:0;font-size:18px;font-weight:600}.sub{color:var(--mut);font-size:13px;
     <h2>ตรวจรายการที่ AI อ่านได้</h2>
     <p class="sub">จากบันทึกประชุม "ประชุมแคมเปญปีใหม่ · ลูกค้าตัวอย่าง Lumi" · ตรวจก่อนสร้างทุกครั้ง</p>
 
-    <div class="ctx"><span class="lbl">งานนี้อยู่ในขั้น</span>
-      <span class="seg" id="segCtx2"><button class="on" data-v="pitch">ก่อนขาย (Pitch)</button><button data-v="deliver">ส่งมอบ</button></span>
-      <span class="lbl" id="ctxHint">AI เลือก SOP ให้แล้ว เปลี่ยนได้</span></div>
-
-    <div class="sop" id="sopBox"></div>
-    <div class="guard" id="guard"></div>
-
-    <div class="grp"><div class="gh"><h3>ลูกค้าสั่ง</h3><span class="c" id="cA"></span><span class="hint">ติ๊กไว้ให้ · มาจากบันทึกประชุม</span></div><div id="listA"></div></div>
-    <div class="grp"><div class="gh"><h3>AI แนะนำตาม SOP</h3><span class="c" id="cB"></span><span class="hint">ยังไม่ติ๊ก · เลือกเองเท่านั้น</span></div><div id="listB"></div></div>
+    <div class="pstrip"><div class="pline"><span class="pname" id="pname"></span><span id="pnew"></span></div>
+      <div class="ctx"><span class="lbl">ชนิดของ Project</span><span class="seg" id="segKind"><button data-v="lead">Lead Project</button><button data-v="normal">Project ปกติ</button></span><span class="src" id="src"></span></div>
+      <div class="note" id="kindNote"></div></div>
+    <div id="body"></div>
   </div>
   <div class="bar"><span class="info" id="info"></span><span style="display:flex;gap:8px"><button class="btn sm" id="selAll" type="button">เลือกที่แนะนำทั้งหมด</button><button class="btn pri" id="go" type="button"></button></span></div>
 </div></div>
-
 <div class="dec">
-  <h3>ขอให้ตัดสินใจ 2 ข้อก่อนลงโค้ด</h3>
+  <h3>สิ่งที่ปรับในรอบนี้ (ยังไม่ยืนยัน)</h3>
   <ol>
-    <li><b>ค่าเริ่มต้นของรายการที่ AI แนะนำ = ไม่ติ๊ก</b> (ตาม D-047) · ปุ่ม "เลือกที่แนะนำทั้งหมด" ให้เลือกเองทีเดียวได้ · งานบังคับ (Core) ติดป้ายแดง เพื่อไม่ให้พลาด แต่ยังไม่ติ๊กให้</li>
-    <li><b>ตัวเลือก "ก่อนขาย / ส่งมอบ" อยู่เหนือรายการ ใต้หัวข้อ</b> · AI เดาให้จากบันทึก (เช่น มีคำว่า Pitch, พรีเซนต์) แล้วคุณเปลี่ยนได้ · เลือก "ก่อนขาย" = ใช้ Pitching SOP, ซ่อนช่องเลือก QT และไม่นับโควตา</li>
+    <li><b>ใช้คำว่า "Lead Project" และ "Project ปกติ"</b> แทน ก่อนขาย/ส่งมอบ · ป้ายอยู่ที่ส่วนหัวของการ์ด Project แต่ละใบ (บรรทัดเดียว)</li>
+    <li><b>ระบบไม่เขียนทับ Lead Status ของ Project เดิม</b> · เขียนเฉพาะตอน "สร้าง Project ใหม่" เป็น Lead - Initial Brief เมื่อเลือก Lead Project · Project เดิมที่ผู้ใช้สลับป้าย ใช้ผลเฉพาะการประชุมนั้น ไม่บันทึกลง Notion</li>
+    <li><b>ตัดสินจาก Lead Status:</b> Lead - … = Lead Project · ว่าง/"-" = Project ปกติ · Won/Lost = ปิดแล้ว ไม่แนะนำ Pitching SOP · ไม่แน่ใจ = ต้องเลือกก่อน</li>
+    <li><b>ทุกจุดที่สร้าง Project ต้องมีตัวเลือกนี้</b> · รอบนี้ทำที่แท็บ "ให้ AI อ่าน" · Capacity Board ทำเป็นเฟสถัดไป</li>
   </ol>
   <p class="fake">รายการและรหัสทั้งหมดในหน้านี้เป็นข้อมูลสมมติเพื่อแสดงรูปแบบ ไม่ใช่เนื้อหา SOP จริง</p>
 </div>
 
 <script>
-var DATA={
- pitch:{
-  sop:{name:'Pitching & Proposal (ตัวอย่าง)',status:'Draft',meta:'Company-Level SOP · อ่านจาก Notion เมื่อสักครู่ · ใช้ได้แม้เป็น Draft',ctx:'AI เดาว่าเป็น Pitch จากคำว่า "พรีเซนต์" และ "ส่งข้อเสนอ"'},
-  guard:{cls:'guard',txt:'ก่อนขาย: งานชุดนี้ไม่ผูกโควตา QT ใด ๆ · ช่องเลือก QT ถูกซ่อน · ถ้าชนะ จะสร้าง Project ส่งมอบใหม่ให้แยกต่างหาก'},
-  A:[['ส่งไอเดียแคมเปญให้ลูกค้าดูภายในวันศุกร์','ยู้ (PM)','ติดตามงาน','ครบ ศ. 19 ธ.ค.'],['ขอตัวอย่างงานเดิมของ Lumi จากฝ่ายกราฟิก','วิว','งานผลิต · กราฟิก','ครบ พ. 17 ธ.ค.'],['นัดพรีเซนต์กับคุณมะลิ (ตัวอย่าง)','ยู้ (PM)','ติดตามงาน','ครบ อ. 6 ม.ค.']],
-  B:[
-   ['PIT-01','สรุปบรีฟและเป้าหมายของลูกค้าเป็น 1 หน้า','Core','Task Hub','PM','ในที่ประชุมยังไม่มีใครสรุปเป้าหมายไว้','บรีฟ 1 หน้า ที่ลูกค้าตอบรับว่าตรงแล้ว'],
-   ['PIT-03','ตั้งทีมและกรอบเวลาทำ Pitch','Core','Task Hub','PM','มีเดดไลน์พรีเซนต์ แต่ยังไม่มีผู้รับผิดชอบรายคน','รายชื่อทีม + วันส่งงานแต่ละส่วนตกลงกันแล้ว'],
-   ['PIT-05','ร่างโครงไอเดีย (Concept) สำหรับพรีเซนต์','Core','งานผลิต','Creative','ที่ประชุมพูดถึงไอเดียแคมเปญ แต่ยังไม่มีงานร่างโครง','โครง 5–8 สไลด์ พร้อมตรวจโดย PM'],
-   ['PIT-07','เตรียมราคาและ QT ฉบับร่าง','เงื่อนไข','Task Hub','CEO (ผู้เคาะราคา)','ลูกค้าถามเรื่องงบในที่ประชุม','ราคาที่ CEO เคาะแล้ว + QT ร่าง'],
-   ['PIT-09','ซ้อมพรีเซนต์ก่อนนัดจริง','เงื่อนไข','Task Hub','PM','มีนัดพรีเซนต์ต่อหน้า วันที่ 6 ม.ค.','ซ้อมครบ 1 รอบ มีบันทึกข้อแก้'],
-   ['PIT-12','อนุมัติ Go / No-go ก่อนส่งข้อเสนอ','Core','Task Hub','CEO','ทุก Pitch ต้องผ่านจุดอนุมัตินี้ (D-075)','CEO ตอบ Go หรือ No-go พร้อมเหตุผลสั้น ๆ']
-  ],
-  go:'สร้างงาน'
- },
- deliver:{
-  sop:{name:'Content / Video Production (ตัวอย่าง)',status:'Draft',meta:'Service Type SOP · ผูกกับ Service Type ของ Project · ไม่มี AI Task Recipe → ใช้ Core Steps / Critical Points',ctx:'AI เดาว่าเป็นงานส่งมอบ จากการอ้างถึง QT และวันส่งงาน'},
-  guard:{cls:'guard q',txt:'ส่งมอบ: งานจะนับโควตาตามบรรทัด QT ที่เลือก · ตัวอย่าง QT-0412 บรรทัด "โพสต์ Feed" เหลือ 6 จาก 12'},
-  A:[['โพสต์ปีใหม่ ×3 (Feed)','วิว','งานผลิต · กราฟิก','ครบ จ. 22 ธ.ค.'],['คลิปสั้นสวัสดีปีใหม่ 15 วินาที','บอส','งานผลิต · วิดีโอ','ครบ พ. 24 ธ.ค.'],['ส่งไฟล์งานให้ลูกค้าอนุมัติ','ยู้ (PM)','ติดตามงาน','ครบ ศ. 26 ธ.ค.']],
-  B:[
-   ['CS-02','ตรวจลิขสิทธิ์ภาพ/เสียงก่อนส่งงาน','Core','Task Hub','PM','งานชุดนี้มีคลิปวิดีโอและภาพสต็อก','ลิสต์แหล่งที่มาครบทุกชิ้น ไม่มีของไม่มีสิทธิ์'],
-   ['CS-05','เตรียมไฟล์ส่งออกหลายขนาด (Feed / Story)','เงื่อนไข','งานผลิต','Graphic','ลูกค้าเอ่ยถึงการลงทั้ง Feed และ Story','ส่งออกครบตามขนาดที่ตกลง'],
-   ['CS-08','สรุปงานที่ส่งและเก็บเข้าคลังผลงาน','Core','Task Hub','PM','ทุกงานส่งมอบต้องปิดด้วยขั้นนี้','ลิงก์ผลงานในคลัง + แจ้งลูกค้าแล้ว']
-  ],
-  go:'สร้างงาน'
- }
+var LEAD={
+ sop:{name:'Pitching & Proposal (ตัวอย่าง)',status:'Draft',meta:'Company-Level SOP · อ่านจาก Notion เมื่อสักครู่ · ใช้ได้แม้เป็น Draft'},
+ guard:'Lead Project: ไม่ผูกโควตา QT ใด ๆ · ช่องเลือก QT ถูกซ่อน · ถ้าชนะ สร้าง Project ปกติใหม่ให้แยกต่างหาก',
+ A:[['ส่งไอเดียแคมเปญให้ลูกค้าดูภายในวันศุกร์','ยู้ (PM)','ติดตามงาน','ครบ ศ. 19 ธ.ค.'],['ขอตัวอย่างงานเดิมของ Lumi จากฝ่ายกราฟิก','วิว','งานผลิต · กราฟิก','ครบ พ. 17 ธ.ค.'],['นัดพรีเซนต์กับคุณมะลิ (ตัวอย่าง)','ยู้ (PM)','ติดตามงาน','ครบ อ. 6 ม.ค.']],
+ B:[['PIT-01','สรุปบรีฟและเป้าหมายของลูกค้าเป็น 1 หน้า','Core','Task Hub','PM','ในที่ประชุมยังไม่มีใครสรุปเป้าหมายไว้','บรีฟ 1 หน้า ที่ลูกค้าตอบรับว่าตรงแล้ว'],
+  ['PIT-03','ตั้งทีมและกรอบเวลาทำ Pitch','Core','Task Hub','PM','มีเดดไลน์พรีเซนต์ แต่ยังไม่มีผู้รับผิดชอบรายคน','รายชื่อทีม + วันส่งงานแต่ละส่วนตกลงกันแล้ว'],
+  ['PIT-05','ร่างโครงไอเดีย (Concept) สำหรับพรีเซนต์','Core','งานผลิต','Creative','ที่ประชุมพูดถึงไอเดียแคมเปญ แต่ยังไม่มีงานร่างโครง','โครง 5–8 สไลด์ พร้อมตรวจโดย PM'],
+  ['PIT-07','เตรียมราคาและ QT ฉบับร่าง','เงื่อนไข','Task Hub','CEO (ผู้เคาะราคา)','ลูกค้าถามเรื่องงบในที่ประชุม','ราคาที่ CEO เคาะแล้ว + QT ร่าง'],
+  ['PIT-09','ซ้อมพรีเซนต์ก่อนนัดจริง','เงื่อนไข','Task Hub','PM','มีนัดพรีเซนต์ต่อหน้า วันที่ 6 ม.ค.','ซ้อมครบ 1 รอบ มีบันทึกข้อแก้'],
+  ['PIT-12','อนุมัติ Go / No-go ก่อนส่งข้อเสนอ','Core','Task Hub','CEO','ทุก Lead Project ต้องผ่านจุดอนุมัตินี้ (D-075)','CEO ตอบ Go หรือ No-go พร้อมเหตุผลสั้น ๆ']]
 };
-var ctx='pitch',picked={};
+var NORMAL={
+ sop:{name:'Content / Video Production (ตัวอย่าง)',status:'Draft',meta:'Service Type SOP · ไม่มี AI Task Recipe → ใช้ Core Steps / Critical Points'},
+ guard:'Project ปกติ: งานจะนับโควตาตามบรรทัด QT ที่เลือก · ตัวอย่าง QT-0412 บรรทัด "โพสต์ Feed" เหลือ 6 จาก 12',
+ A:[['โพสต์ปีใหม่ ×3 (Feed)','วิว','งานผลิต · กราฟิก','ครบ จ. 22 ธ.ค.'],['คลิปสั้นสวัสดีปีใหม่ 15 วินาที','บอส','งานผลิต · วิดีโอ','ครบ พ. 24 ธ.ค.'],['ส่งไฟล์งานให้ลูกค้าอนุมัติ','ยู้ (PM)','ติดตามงาน','ครบ ศ. 26 ธ.ค.']],
+ B:[['CS-02','ตรวจลิขสิทธิ์ภาพ/เสียงก่อนส่งงาน','Core','Task Hub','PM','งานชุดนี้มีคลิปวิดีโอและภาพสต็อก','ลิสต์แหล่งที่มาครบทุกชิ้น ไม่มีของไม่มีสิทธิ์'],
+  ['CS-05','เตรียมไฟล์ส่งออกหลายขนาด (Feed / Story)','เงื่อนไข','งานผลิต','Graphic','ลูกค้าเอ่ยถึงการลงทั้ง Feed และ Story','ส่งออกครบตามขนาดที่ตกลง'],
+  ['CS-08','สรุปงานที่ส่งและเก็บเข้าคลังผลงาน','Core','Task Hub','PM','ทุกงานส่งมอบต้องปิดด้วยขั้นนี้','ลิงก์ผลงานในคลัง + แจ้งลูกค้าแล้ว']]
+};
+// situations: project line, new?, kind (lead|normal|null), source text, note, closed?
+var SIT={
+ leadNew:{pname:'แคมเปญปีใหม่ · Lumi (ตัวอย่าง)',isNew:true,kind:'lead',src:'AI เดาจากบันทึกประชุม · เปลี่ยนได้',note:'เมื่อสร้าง Project นี้ ระบบจะบันทึก Lead Status = Lead - Initial Brief ให้'},
+ leadOld:{pname:'พรีเซนต์ Pitch · Nara (ตัวอย่าง)',isNew:false,kind:'lead',src:'จาก Lead Status ใน Notion: Lead - Presented',note:'ระบบไม่แก้ Lead Status ของ Project เดิม · ถ้าสลับป้าย ใช้เฉพาะการประชุมนี้ ไม่บันทึกลง Notion'},
+ normal:{pname:'โพสต์เทศกาล ธ.ค. · Lumi (ตัวอย่าง)',isNew:false,kind:'normal',src:'Lead Status ว่าง → ถือเป็น Project ปกติ',note:'ระบบไม่แก้ Lead Status ของ Project เดิม · ถ้าสลับป้าย ใช้เฉพาะการประชุมนี้ ไม่บันทึกลง Notion'},
+ closed:{pname:'พรีเซนต์ Pitch · Kaya (ตัวอย่าง)',isNew:false,kind:'lead',src:'Lead Status = Won (ปิดแล้ว)',note:'ประวัติ Lead เก็บไว้ครบ ไม่ถูกแก้',closed:true},
+ unsure:{pname:'งานปีใหม่ · Sora (ตัวอย่าง)',isNew:false,kind:null,src:'',note:'Lead Status ว่าง แต่ที่ประชุมพูดถึงการเสนองานให้ลูกค้า',unsure:true}
+};
+var st='leadNew',kindOv=null,picked={};
 function $(i){return document.getElementById(i)}
 function tag(c,t){return '<span class="tag '+c+'">'+t+'</span>'}
+function kindNow(){var S=SIT[st];return kindOv||S.kind}
 function render(){
-  var d=DATA[ctx];
-  $('sopBox').innerHTML='<span><b>ใช้ SOP: '+d.sop.name+'</b> '+tag('t-draft',d.sop.status)+'<span class="m">'+d.sop.meta+'</span></span><button class="btn sm" type="button">เปลี่ยน SOP</button>';
-  $('ctxHint').textContent=d.sop.ctx;
-  var g=$('guard');g.className=d.guard.cls;g.textContent=d.guard.txt;
-  $('listA').innerHTML=d.A.map(function(a){return '<div class="row"><input type="checkbox" checked aria-label="เลือก"><div><div class="nm">'+a[0]+'</div><div class="meta"><span>'+a[1]+'</span>'+tag('t-n',a[2])+'<span>'+a[3]+'</span></div></div></div>'}).join('');
-  $('listB').innerHTML=d.B.map(function(b,i){var on=picked[ctx+i];
-    return '<div class="row ai"><input type="checkbox" data-i="'+i+'"'+(on?' checked':'')+' aria-label="เลือก"><div><div class="nm"><span class="code">'+b[0]+'</span>'+b[1]+'</div><div class="meta">'+tag(b[2]==='Core'?'t-core':'t-cond',b[2]==='Core'?'Core':'ตามเงื่อนไข')+tag('t-n',b[3])+'<span>ผู้รับ: '+b[4]+'</span></div></div><div class="why"><b>แนะนำเพราะ:</b> '+b[5]+'</div><details class="dod"><summary>เกณฑ์ที่ถือว่าเสร็จ</summary><p>'+b[6]+'</p></details></div>'}).join('');
-  $('cA').textContent=d.A.length+' รายการ';$('cB').textContent=d.B.length+' รายการ';
-  count();
+  var S=SIT[st],k=kindNow(),D=k==='lead'?LEAD:NORMAL;
+  $('pname').textContent=S.pname;$('pnew').innerHTML=S.isNew?tag('t-ok','Project ใหม่'):tag('t-n','Project เดิม');
+  [].forEach.call($('segKind').children,function(b){b.classList.toggle('on',b.dataset.v===k);b.classList.toggle('warn',S.unsure&&!k)});
+  $('src').textContent=kindOv?'เลือกเองสำหรับการประชุมนี้':S.src;
+  $('kindNote').textContent=S.note;
+  var h='';
+  if(S.closed&&!kindOv){
+    h='<div class="closed"><b>Lead Project นี้ปิดแล้ว (Won)</b><br>ไม่แนะนำ Pitching SOP · ถ้าเป็นงานส่งมอบหลังชนะ ให้สร้าง Project ปกติใหม่ ไม่ใช่ใช้ Project นี้<br><button class="btn sm" type="button">สร้าง Project ปกติใหม่</button></div>';
+    $('listWrap')&&0;set(h,0,0,'');return;
+  }
+  if(!k){
+    h='<div class="q"><b>AI ไม่แน่ใจ:</b> เลือกชนิดของ Project ก่อน เพื่อให้เลือก SOP และกติกาโควตาให้ถูก (ยังไม่แนะนำรายการจาก SOP)</div>'
+     +group('ลูกค้าสั่ง',LEAD.A.concat([]).slice(0,2),true,'ติ๊กไว้ให้ · มาจากบันทึกประชุม');
+    set(h,2,0,'รอเลือกชนิด');return;
+  }
+  h='<div class="sop"><span><b>ใช้ SOP: '+D.sop.name+'</b> '+tag('t-draft',D.sop.status)+'<span class="m">'+D.sop.meta+'</span></span><button class="btn sm" type="button">เปลี่ยน SOP</button></div>'
+   +'<div class="guard'+(k==='normal'?' q2':'')+'">'+D.guard+'</div>'
+   +group('ลูกค้าสั่ง',D.A,true,'ติ๊กไว้ให้ · มาจากบันทึกประชุม')+groupB(D,k);
+  set(h,D.A.length,D.B.length,k);
 }
+function group(t,A,chk,hint){return '<div class="grp"><div class="gh"><h3>'+t+'</h3><span class="c">'+A.length+' รายการ</span><span class="hint">'+hint+'</span></div>'+A.map(function(a){return '<div class="row"><input type="checkbox" checked aria-label="เลือก"><div><div class="nm">'+a[0]+'</div><div class="meta"><span>'+a[1]+'</span>'+tag('t-n',a[2])+'<span>'+a[3]+'</span></div></div></div>'}).join('')+'</div>'}
+function groupB(D,k){return '<div class="grp"><div class="gh"><h3>AI แนะนำตาม SOP</h3><span class="c">'+D.B.length+' รายการ</span><span class="hint">ยังไม่ติ๊ก · เลือกเองเท่านั้น</span></div>'+D.B.map(function(b,i){var on=picked[k+i];return '<div class="row ai"><input type="checkbox" data-i="'+i+'"'+(on?' checked':'')+' aria-label="เลือก"><div><div class="nm"><span class="code">'+b[0]+'</span>'+b[1]+'</div><div class="meta">'+tag(b[2]==='Core'?'t-core':'t-cond',b[2]==='Core'?'Core':'ตามเงื่อนไข')+tag('t-n',b[3])+'<span>ผู้รับ: '+b[4]+'</span></div></div><div class="why"><b>แนะนำเพราะ:</b> '+b[5]+'</div><details class="dod"><summary>เกณฑ์ที่ถือว่าเสร็จ</summary><p>'+b[6]+'</p></details></div>'}).join('')+'</div>'}
+var cur={nA:0,nB:0,k:''};
+function set(h,nA,nB,k){$('body').innerHTML=h;cur={nA:nA,nB:nB,k:k};count()}
 function count(){
-  var d=DATA[ctx],n=d.A.length,k=0;d.B.forEach(function(b,i){if(picked[ctx+i])k++});
-  $('go').textContent=d.go+' '+(n+k)+' รายการ';
-  $('info').innerHTML='ลูกค้าสั่ง <b>'+n+'</b> · AI แนะนำที่เลือก <b>'+k+'</b> จาก '+d.B.length;
+  var n=cur.nA,c=0;for(var i=0;i<cur.nB;i++)if(picked[cur.k+i])c++;
+  $('go').textContent='สร้างงาน '+(n+c)+' รายการ';$('go').disabled=!cur.nA&&!cur.nB;
+  $('info').innerHTML='ลูกค้าสั่ง <b>'+n+'</b> · AI แนะนำที่เลือก <b>'+c+'</b> จาก '+cur.nB;
+  $('selAll').hidden=!cur.nB;
 }
-$('listB').addEventListener('change',function(e){if(e.target.dataset.i!==undefined){picked[ctx+e.target.dataset.i]=e.target.checked;count()}});
-$('selAll').onclick=function(){DATA[ctx].B.forEach(function(b,i){picked[ctx+i]=true});render()};
-function seg(id,fn){$(id).addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;[].forEach.call($(id).children,function(x){x.classList.toggle('on',x===b)});fn(b.dataset.v)})}
-function setCtx(v){ctx=v;['segCtx','segCtx2'].forEach(function(id){[].forEach.call($(id).children,function(x){x.classList.toggle('on',x.dataset.v===v)})});render()}
-seg('segCtx',setCtx);seg('segCtx2',setCtx);
-seg('segDev',function(v){$('dev').classList.toggle('mob',v==='mob')});
+$('body').addEventListener('change',function(e){if(e.target.dataset.i!==undefined){picked[cur.k+e.target.dataset.i]=e.target.checked;count()}});
+$('selAll').onclick=function(){for(var i=0;i<cur.nB;i++)picked[cur.k+i]=true;render()};
+$('segKind').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;kindOv=b.dataset.v===SIT[st].kind&&!SIT[st].closed?null:b.dataset.v;if(SIT[st].unsure)kindOv=b.dataset.v;render()});
+$('segCtx').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;st=b.dataset.v;kindOv=null;[].forEach.call($('segCtx').children,function(x){x.classList.toggle('on',x===b)});render()});
+$('segDev').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;[].forEach.call($('segDev').children,function(x){x.classList.toggle('on',x===b)});$('dev').classList.toggle('mob',b.dataset.v==='mob')});
 render();
 </script>
 </body>
