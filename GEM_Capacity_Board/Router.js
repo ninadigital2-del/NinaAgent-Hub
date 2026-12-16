@@ -44,8 +44,14 @@ function doGet(e) {
 // (AuthClient.html: gets the Task Hub session from NinaAgent Hub).
 function withAuthClient_(html) {
   const client = HtmlService.createHtmlOutputFromFile('AuthClient').getContent();
-  if (html.indexOf('<!--CB_AUTH-->') === -1) throw new Error('page is missing <!--CB_AUTH-->');
-  return html.replace('<!--CB_AUTH-->', () => client);
+  if (html.indexOf('<!--CB_AUTH-->') !== -1) return html.replace('<!--CB_AUTH-->', () => client);
+  // Pages read through HtmlService can come back without their HTML comments
+  // (the marker is a comment). The login script belongs right after <body>,
+  // which is exactly where the marker sits in both pages.
+  const body = /<body[^>]*>/i.exec(html);
+  if (!body) throw new Error('page has no <!--CB_AUTH--> marker and no <body>');
+  const at = body.index + body[0].length;
+  return html.slice(0, at) + '\n' + client + '\n' + html.slice(at);
 }
 
 // Every action needs a Task Hub session (or the edge-production key for
