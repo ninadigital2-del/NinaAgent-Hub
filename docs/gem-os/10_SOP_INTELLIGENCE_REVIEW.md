@@ -87,7 +87,7 @@ Test ที่ต้องมีตอนลงมือ: SOP ไม่มีต
 ## 7. คำตอบของ COO (2026-12-13)
 1. อนุมัติ D-068 ✅
 2. Pitch = Project แยกไม่ผูก QT · Win → สร้าง Project ส่งมอบใหม่ ✅
-3. **ผู้เคาะราคา = CEO** · ผู้อนุมัติ Go/No-go ยังไม่ระบุ (ระบบจะไม่เดา — งานอนุมัติ Go/No-go ปล่อยว่างให้ PM เลือกจนกว่าจะระบุ)
+3. **ผู้เคาะราคา = CEO** · **ผู้อนุมัติ Go/No-go = CEO** ✅ (COO ตอบ 2026-12-16, D-075) — งานอนุมัติ Go/No-go กำหนดผู้รับผิดชอบเริ่มต้นเป็น CEO
 4. ใช้ฟิลด์ **Lead Status** ของ Project (ค่า: Lead - Initial Brief / Planning / Awaiting Presentaion / Presented / Pending Decision / Won / Lost) เป็นตัวระบุ Pitch แทน prefix `[Pitch]` — ไม่แก้ schema · ก่อนลงมือต้องเช็กว่าทีมใช้ฟิลด์นี้ความหมายเดียวกันอยู่แล้ว
 5. แชร์ SOP Library ให้ integration แบบอ่านอย่างเดียว ✅ (ต้องทำก่อนทดสอบจริง)
 

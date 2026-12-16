@@ -253,9 +253,9 @@
 2. ยืนยันงานผลิตจากแท็บ AI ขึ้นคิว "งานรอ assign" ใน Capacity Board จริง → ปิดครึ่งหลังของ Gate
 3. ~~Re-paste Meeting Agent~~ ✅ COO paste แล้ว 2026-12-15 · COO ทดสอบแล้ว ✅
 4. เปิด 🔔 บน iPhone ใหม่ · มอบงาน 1 งานให้คนที่มีเครื่อง แล้วกดแจ้งเตือนเพื่อทดสอบ deep link
-5. สุ่ม 20 งานจาก 65 ตรวจความแม่นยำ (หรือส่งหน้า Goodnotes + PDF ตัวอย่างตาม B-7)
+5. ~~สุ่ม 20 งานจาก 65 ตรวจความแม่นยำ~~ ✅ COO ตรวจแล้ว 2026-12-16 (COO ยืนยันว่าตรวจแล้ว ยังไม่ได้ส่งผลเป็นตัวเลข % — ถ้าต้องการปิด P-8 ≥ 85% ให้แจ้งจำนวนถูก/ผิด/ขาด)
 6. เพิ่ม Notion select `Access Level` (ไม่บังคับ — เมื่อพร้อม) · ลบไฟล์ `MoveMeetingTasks` ใน Apps Script
-7. ผู้อนุมัติ Go/No-go ของ Pitching SOP · แชร์ SOP Library ให้ Notion integration แบบอ่านอย่างเดียว
+7. ~~ผู้อนุมัติ Go/No-go ของ Pitching SOP~~ ✅ = **CEO (D-075)** · แชร์ SOP Library ให้ Notion integration แบบอ่านอย่างเดียว
 8. ผู้ทดสอบ Android ≥ 1 + Safari macOS · ตัดสิน staging/rate limit ก่อน LINE · D-035 · D-023
 
 **Persistent Draft — สิ่งที่ทำจริง (D-067, อนุมัติ 3 ข้อโดย COO 2026-12-13):**
