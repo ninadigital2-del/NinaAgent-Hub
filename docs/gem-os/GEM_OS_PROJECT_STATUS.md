@@ -27,6 +27,7 @@
 - **ยังไม่เริ่ม:** LINE (L-1…L-3) · POC ลายมือ/PDF/เสียงมือถือ (รอ B-7) · SOP แนะนำขั้นตอน (D-047/D-049) · หน้า user-admin ของ Access Management (backend MVP deployed แล้ว, หน้าเว็บรอ mock)
 - **ติดอะไร (COO):** ลอง Persistent Draft + ยืนยันคิว "งานรอ assign" (ปิด Core Capture Gate) · paste Meeting Agent เฟส 2 · B-7 ตัวอย่าง PDF/ลายมือ · เทส Meeting Agent 6 ข้อ (ปิด SEC-4)
 - **COO UAT 2026-12-15:** Web Push เข้า iPhone ✅ · งานผลิตขึ้นคิว "งานรอ assign" ✅ · งานที่ลูกค้าเป็นผู้ทำ ✅ · **ซ่อนเมนู Meeting Agent จากหน้า Hub** (class `menu-off` ใน `index.html`, เปิดกลับได้) · ยังไม่ได้ยืนยัน: Persistent Draft UAT
+- **เหตุการณ์ 2026-12-16 — PM Task Status Board เปิดไม่ได้ (แก้แล้ว):** ขึ้น `page is missing <!--CB_AUTH-->` ทั้งที่ไฟล์มี marker ครบ · สาเหตุที่น่าจะเป็น (อนุมาน): `HtmlService` ตัด HTML comment ตอนอ่านไฟล์ HTML → หน้านี้เป็นหน้าเดียวที่โหลดจากไฟล์ + ใช้ marker (Capacity Board หลักสร้างจาก string ใน `Code.js` จึงไม่โดน) · แก้ใน `GEM_Capacity_Board/Router.js` `withAuthClient_`: ไม่เจอ marker → แทรกสคริปต์ล็อกอินหลัง `<body>` · COO re-paste `Router.js` แล้ว เปิดได้ ✅ · **เช็กลิสต์หลัง paste Capacity Board:** เปิดทั้ง Capacity Board และ PM Task Status Board บน Hub จริงทุกครั้ง (auth.test ตรวจแค่ข้อความในไฟล์ ไม่ได้รันบน Apps Script)
 - **Apps Script re-paste: ไม่มีค้าง** — Meeting Agent (`MeetingAnalyze.js` + `MeetingFollowUp.js`, D-070 เฟส 2) COO ยืนยัน "paste แล้ว" 2026-12-15 · Task Hub API: ไม่มีค้าง · งานเก็บกวาด: **ลบไฟล์ `MoveMeetingTasks` ใน Apps Script** (สคริปต์ครั้งเดียว รันเสร็จแล้ว)
 
 ### ตารางภาพรวม (CC / DP / TS / PR)
