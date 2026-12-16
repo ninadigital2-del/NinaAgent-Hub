@@ -128,6 +128,13 @@ function meetingAnalyze(session, input) {
   return meetingAnalyze_(input);
 }
 
+// SOP Intelligence step 1: can this project read the SOP databases? (read-only, counts only)
+function sopProbe(session) {
+  const p = maPrincipal_(session);
+  maLog_(p, 'sopProbe', '');
+  return sopProbe_();
+}
+
 // Who created the tasks — always from the login, never from what the page sent.
 function meetingCreate(session, payload) {
   const p = maPrincipal_(session);

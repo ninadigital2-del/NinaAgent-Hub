@@ -48,6 +48,7 @@ const MA_API_ACTIONS = {
   analyze: (s, d) => meetingAnalyze(s, d.input),
   quota: (s, d) => meetingQuota(s, d),
   create: (s, d) => meetingCreate(s, d.payload),
+  sopProbe: (s, d) => sopProbe(s),
 };
 const MA_API_MAX_BODY = 40 * 1024 * 1024;
 
