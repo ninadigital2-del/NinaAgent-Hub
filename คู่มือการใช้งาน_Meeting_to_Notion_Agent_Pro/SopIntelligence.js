@@ -64,3 +64,140 @@ function sopNotionMessage_(res) {
   if (code === 'object_not_found' || code === 'restricted_resource') return 'integration ยังไม่ได้รับสิทธิ์เข้าฐานนี้';
   return 'อ่านจาก Notion ไม่สำเร็จ' + (code ? ' (' + code + ')' : '');
 }
+
+// ============================================================
+// Step 2: read one SOP page body and turn it into a structure (read-only)
+// ============================================================
+// Reads the page's blocks (and the rows of its tables) and returns:
+//   coreSteps      [{ title, steps[] }]   from "Core Steps" (one group per sub-heading)
+//   criticalPoints [text]                 from "Critical Points" (check-list)
+//   recipe         [{ key, name, level, trigger, destination, role, doneWhen }]
+//                  from the "AI Task Recommendation" table; level = Core | Conditional | Optional
+//   guardrails     [text]                 from the "AI guardrails" list under that section
+//   warnings       [text]                 what is missing (e.g. a Draft SOP with no recipe yet)
+// Nothing here writes to Notion. The page text is returned to the caller only;
+// it is never logged. Step 3 (prompt + validator) consumes this structure.
+
+const SOP_MAX_PAGES = 5;          // 5 x 100 blocks
+const SOP_MAX_TABLE_FETCHES = 6;
+
+function sopLoadBlocks_(pageId, key) {
+  const out = [];
+  let cursor = null, pages = 0, tableFetches = 0, truncated = false;
+  do {
+    const q = 'blocks/' + pageId + '/children?page_size=100' + (cursor ? '&start_cursor=' + cursor : '');
+    const res = notionFetch_(q, 'GET', null, key);
+    if (!res || res.object === 'error' || !Array.isArray(res.results)) {
+      return { ok: false, message: sopNotionMessage_(res), blocks: out, truncated: truncated };
+    }
+    res.results.forEach(function (b) {
+      if (b.type === 'table' && tableFetches < SOP_MAX_TABLE_FETCHES) {
+        tableFetches++;
+        const rows = notionFetch_('blocks/' + b.id + '/children?page_size=100', 'GET', null, key);
+        b.rows = (rows && Array.isArray(rows.results)) ? rows.results : [];
+      }
+      out.push(b);
+    });
+    cursor = res.has_more ? res.next_cursor : null;
+    pages++;
+    if (cursor && pages >= SOP_MAX_PAGES) { truncated = true; cursor = null; }
+  } while (cursor);
+  return { ok: true, blocks: out, truncated: truncated };
+}
+
+function sopText_(block) {
+  const body = block && block[block.type];
+  return sopPlainTitle_(body && body.rich_text).replace(/\s+/g, ' ').trim();
+}
+
+function sopSection_(text) {
+  const t = String(text || '').toLowerCase();
+  if (/core steps|ขั้นตอนหลัก/.test(t)) return 'core';
+  if (/critical points|จุดสำคัญ|จุดควบคุม/.test(t)) return 'critical';
+  if (/ai task recommendation|task recipe/.test(t)) return 'recipe';
+  return 'other';
+}
+
+function sopLevel_(text) {
+  const m = /^\s*(core|conditional|optional)\b/i.exec(String(text || ''));
+  return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() : '';
+}
+
+function sopColumnMap_(headerCells) {
+  const map = {};
+  headerCells.forEach(function (h, i) {
+    const t = String(h || '').toLowerCase();
+    if (/^key$|task key/.test(t)) map.key = i;
+    else if (/suggested work|task name|งานที่แนะนำ/.test(t)) map.name = i;
+    else if (/trigger|level/.test(t)) map.trigger = i;
+    else if (/destination|ปลายทาง/.test(t)) map.destination = i;
+    else if (/role|owner/.test(t)) map.role = i;
+    else if (/definition of done|\bdod\b/.test(t)) map.doneWhen = i;
+  });
+  return map;
+}
+
+function sopRowCells_(row) {
+  const cells = (row && row.table_row && row.table_row.cells) || [];
+  return cells.map(function (c) { return sopPlainTitle_(c).replace(/\s+/g, ' ').trim(); });
+}
+
+function sopParseBlocks_(blocks) {
+  const r = { coreSteps: [], criticalPoints: [], recipe: [], guardrails: [], warnings: [] };
+  let section = 'other', group = null, inGuardrails = false;
+
+  (blocks || []).forEach(function (b) {
+    const text = sopText_(b);
+    if (b.type === 'heading_1') {
+      section = sopSection_(text); group = null; inGuardrails = false;
+      return;
+    }
+    if (b.type === 'heading_2' || b.type === 'heading_3') {
+      if (section === 'core') { group = { title: text, steps: [] }; r.coreSteps.push(group); }
+      else if (section === 'recipe') { inGuardrails = /guardrail/i.test(text); }
+      return;
+    }
+    const isItem = b.type === 'numbered_list_item' || b.type === 'bulleted_list_item' || b.type === 'to_do';
+    if (section === 'core' && isItem && text) {
+      if (!group) { group = { title: 'ทั่วไป', steps: [] }; r.coreSteps.push(group); }
+      group.steps.push(text);
+    } else if (section === 'critical' && isItem && text) {
+      r.criticalPoints.push(text);
+    } else if (section === 'recipe' && inGuardrails && isItem && text) {
+      r.guardrails.push(text);
+    } else if (section === 'recipe' && b.type === 'table' && Array.isArray(b.rows) && b.rows.length > 1) {
+      const rows = b.rows.map(sopRowCells_);
+      const map = sopColumnMap_(rows[0]);
+      if (map.key === undefined || map.name === undefined) return;
+      rows.slice(1).forEach(function (cells) {
+        const key = cells[map.key] || '';
+        if (!key) return;
+        const trig = map.trigger !== undefined ? cells[map.trigger] : '';
+        r.recipe.push({
+          key: key,
+          name: cells[map.name] || '',
+          level: sopLevel_(trig),
+          trigger: trig || '',
+          destination: map.destination !== undefined ? cells[map.destination] || '' : '',
+          role: map.role !== undefined ? cells[map.role] || '' : '',
+          doneWhen: map.doneWhen !== undefined ? cells[map.doneWhen] || '' : '',
+        });
+      });
+    }
+  });
+
+  if (!r.coreSteps.length) r.warnings.push('ไม่พบหัวข้อ Core Steps');
+  if (!r.criticalPoints.length) r.warnings.push('ไม่พบ Critical Points');
+  if (!r.recipe.length) r.warnings.push('ยังไม่มี AI Task Recipe — ใช้ Core Steps เป็นแนวทางเท่านั้น');
+  return r;
+}
+
+// One call for the caller: load a page and parse it.
+function sopReadStructure_(pageId, key) {
+  const loaded = sopLoadBlocks_(pageId, key);
+  if (!loaded.ok) return { ok: false, message: loaded.message };
+  const parsed = sopParseBlocks_(loaded.blocks);
+  if (loaded.truncated) parsed.warnings.push('SOP ยาวเกิน 500 บล็อก — อ่านเฉพาะส่วนแรก');
+  parsed.ok = true;
+  return parsed;
+}
