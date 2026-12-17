@@ -660,8 +660,9 @@ body[data-client-theme] .day-num.today-badge {
     <div class="p-4">
       <div id="client-link-stage-list">
         <div class="text-sm text-slate-500 mb-3">เลือกแบรนด์ที่จะส่งลิงก์ให้ลูกค้า</div>
-        <input id="client-link-search" class="form-input mb-3" placeholder="ค้นหาแบรนด์..." oninput="renderClientLinkList()">
-        <div id="client-link-list" class="space-y-1 max-h-72 overflow-y-auto overscroll-contain"></div>
+        <select id="client-link-select" class="form-input" onchange="if(this.value) selectClientBrand(this.value)">
+          <option value="">— เลือกแบรนด์ —</option>
+        </select>
         <div class="border-t border-slate-100 mt-3 pt-3">
           <button onclick="closeClientLinkModal();toggleClientMode()" class="text-xs text-slate-500 hover:text-slate-700">
             <i class="fa-regular fa-eye"></i> หรือดูตัวอย่างโหมดลูกค้าในหน้านี้เลย (ไม่ล็อกแบรนด์)
@@ -1031,7 +1032,6 @@ function toggleClientMode(){
   refreshAll();
 }
 function openClientLinkModal(){
-  document.getElementById('client-link-search').value = '';
   showClientLinkListStage();
   document.getElementById('client-link-modal').classList.remove('hidden');
   document.getElementById('client-link-modal').classList.add('flex');
@@ -1043,7 +1043,7 @@ function closeClientLinkModal(){
 function showClientLinkListStage(){
   document.getElementById('client-link-stage-list').classList.remove('hidden');
   document.getElementById('client-link-stage-result').classList.add('hidden');
-  renderClientLinkList();
+  populateClientLinkSelect();
 }
 function backToClientBrandList(){
   showClientLinkListStage();
@@ -1056,20 +1056,15 @@ function clientLinkBrandList(){
 function buildClientLink(brand, t){
   return `${location.origin}${location.pathname}?client=1&brand=${encodeURIComponent(brand)}&t=${encodeURIComponent(t)}`;
 }
-function renderClientLinkList(){
-  const search = document.getElementById('client-link-search').value.trim().toLowerCase();
-  const brands = clientLinkBrandList().filter(b => !search || b.toLowerCase().includes(search));
-  const wrap = document.getElementById('client-link-list');
-  if (!brands.length) {
-    wrap.innerHTML = '<div class="text-xs text-slate-400 text-center py-4">ไม่พบแบรนด์</div>';
-    return;
-  }
-  wrap.innerHTML = brands.map(b => `
-    <button onclick="selectClientBrand('${b.replace(/'/g,"\\'")}')" class="w-full flex items-center justify-between gap-2 border-b border-slate-50 last:border-0 py-2.5 px-1 text-left hover:bg-slate-50 rounded-lg">
-      <span class="text-sm font-medium">${b}</span>
-      <i class="fa-solid fa-chevron-right text-slate-300 text-xs"></i>
-    </button>
-  `).join('');
+// Native <select> instead of a custom scrollable list -- the mobile OS
+// handles its own scrolling/search-by-typing, sidestepping the nested
+// scroll-container conflict a custom list had on some mobile browsers.
+// clientLinkBrandList() already returns brands alphabetically sorted.
+function populateClientLinkSelect(){
+  const brands = clientLinkBrandList();
+  const sel = document.getElementById('client-link-select');
+  sel.innerHTML = '<option value="">— เลือกแบรนด์ —</option>' +
+    brands.map(b => `<option value="${b.replace(/"/g,'&quot;')}">${b}</option>`).join('');
 }
 let currentClientLinkBrand = '';
 function updateClientLinkToggleBtn(disabled){
