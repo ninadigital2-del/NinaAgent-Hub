@@ -49,6 +49,23 @@ body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
 .platform-badges { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
 
 .modal-mask { background: rgba(15, 23, 42, 0.5); }
+
+/* iOS-style bottom sheet, mobile only (same breakpoint as the follow-up
+   panel and calendar). Desktop keeps the existing centered modal --
+   nothing here applies above 1023px. The panel starts translated fully
+   off-screen and slides up when .sheet-open is added a frame after
+   .hidden is removed (so the transition actually has something to
+   animate from); closing reverses it before re-adding .hidden. */
+@media (max-width: 1023px) {
+  .sheet-mobile { align-items: flex-end !important; }
+  .sheet-mobile .sheet-panel {
+    width: 100% !important; max-width: 100% !important;
+    border-radius: 20px 20px 0 0 !important;
+    transform: translateY(100%);
+    transition: transform .28s cubic-bezier(.32,.72,0,1);
+  }
+  .sheet-mobile.sheet-open .sheet-panel { transform: translateY(0); }
+}
 .form-input { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; width: 100%; font-family: inherit; font-size: 14px; }
 .form-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.1); }
 select.form-input {
@@ -125,23 +142,24 @@ select.form-input {
 .cal-more { font-size: 10px; font-weight: 600; color: #6366f1; padding: 2px 6px; cursor: pointer; }
 .cal-more:hover { text-decoration: underline; }
 
-/* Narrow phones: 7 columns of full event pills don't fit and forcing a
-   min-width forced a horizontal scroll that fought the page's own vertical
-   scroll (iOS routes ambiguous diagonal drags to whichever axis it guesses,
-   so both ended up feeling broken). Shrink the grid to fit instead -- drop
-   the event title down to just its status dot so every column stays
-   tappable without needing any horizontal scroll at all. */
-@media (max-width: 640px) {
-  .cal-weekday { font-size: 9px; padding: 2px 0 4px; }
-  .day-cell { min-height: 46px; padding: 4px 2px; gap: 2px; border-radius: 8px; }
-  .day-num { font-size: 10.5px; }
-  .day-num.today-badge { width: 17px; height: 17px; font-size: 10px; }
-  .cal-item { padding: 2px; justify-content: center; border-radius: 999px; }
+/* Below 1024px (the same breakpoint the follow-up panel switches on):
+   tapping a day shows its content as an inline list below the grid
+   instead of fitting event titles into the cell, so cells only ever need
+   to hold a day number and a few status dots -- freed-up room goes into
+   making the grid itself bigger and easier to read/tap, Apple-Calendar
+   style, rather than cramming in chips that no longer need to fit. */
+@media (max-width: 1023px) {
+  .cal-weekday { font-size: 11px; padding: 4px 0 6px; }
+  .day-cell { min-height: 64px; padding: 6px 4px; gap: 4px; border-radius: 10px; align-items: center; }
+  .day-num { font-size: 15px; font-weight: 700; }
+  .day-num.today-badge { width: 26px; height: 26px; font-size: 14px; }
+  .cal-item { padding: 0; justify-content: center; border-radius: 999px; background: none; border: none; }
   .cal-item .truncate { display: none; }
-  .cal-item .cal-dot { width: 7px; height: 7px; }
-  .cal-item .cal-missing-link-icon { display: none; } /* keep the tiny mobile pill to just its status dot */
-  .cal-more { font-size: 8.5px; padding: 1px 2px; text-align: center; }
+  .cal-item .cal-dot { width: 6px; height: 6px; }
+  .cal-item .cal-missing-link-icon { display: none; }
+  .cal-more { display: none; } /* tapping the day shows everything in the inline list instead */
   .day-empty-hint { display: none; }
+  .day-cell.selected { border-color: #4f46e5; box-shadow: 0 0 0 2px rgba(79,70,229,0.2); }
 }
 
 /* ---------- Client brand theming (client mode only) ----------
@@ -203,10 +221,13 @@ body[data-client-theme] .cp-theme-bar {
 }
 body[data-client-theme] #cp-theme-dashboard-link { color: var(--cp-accent) !important; }
 
-.fu-panel{position:sticky;bottom:0;z-index:30}
-/* Open on a phone: flow under the calendar instead of floating over it (a sticky sheet taller than the screen hid the calendar and could not be scrolled). */
-.fu-panel.fu-open{position:relative;bottom:auto}
-@media (min-width:1024px){.fu-panel{position:relative;bottom:auto}}
+/* Flows in normal document order on a phone now -- calendar, then the
+   selected day's content list, then this panel, all in one continuous
+   scroll (Apple-Calendar-style). It used to float pinned to the bottom of
+   the screen while collapsed, which overlapped the calendar once the new
+   day-list section pushed more content below the fold. Collapse/expand
+   (the #fu-body hidden toggle) is unaffected -- only its position is. */
+.fu-panel{position:relative;bottom:auto}
 .fu-pill-us{background:#eef2ff;color:#4338ca}.fu-pill-client{background:#fff7ed;color:#c2410c}
 /* Today highlight in the calendar: a brand-colored 2px frame instead of the
    default indigo background wash, so it stays legible against any brand's
@@ -358,6 +379,9 @@ body[data-client-theme] .day-num.today-badge {
     <div class="flex-1 min-w-0">
     <div id="cal-body" class="grid grid-cols-7 gap-1 md:gap-2"></div>
     </div>
+    <!-- Selected day's content, mobile only (desktop shows items as chips
+         in the cell itself and "+N เพิ่มเติม" opens a popup instead). -->
+    <div id="cal-day-list" class="lg:hidden mb-3"></div>
     <!-- Follow-up (งานค้าง): side panel on desktop, sticky collapsible bar on mobile -->
     <aside id="fu-panel" class="fu-panel lg:w-80 lg:shrink-0 bg-indigo-50/40 border-2 border-indigo-200 rounded-t-2xl lg:rounded-2xl shadow-lg lg:shadow-none">
      <div class="lg:absolute lg:inset-0 lg:flex lg:flex-col">
@@ -523,8 +547,8 @@ body[data-client-theme] .day-num.today-badge {
 </div>
 
 <!-- ============ DETAIL / COPY MODAL ============ -->
-<div id="detail-modal" class="fixed inset-0 modal-mask hidden items-center justify-center z-50 p-4">
-  <div class="bg-white rounded-2xl w-full max-w-lg max-h-[85vh] relative overflow-hidden">
+<div id="detail-modal" class="fixed inset-0 modal-mask hidden items-center justify-center z-50 p-4 sheet-mobile">
+  <div class="bg-white rounded-2xl w-full max-w-lg max-h-[85vh] relative overflow-hidden sheet-panel">
     <button onclick="closeDetail()" class="absolute top-3 right-3 text-slate-400 hover:text-slate-700 bg-white rounded-full w-7 h-7 flex items-center justify-center shadow-sm border border-slate-100 z-10"><i class="fa-solid fa-xmark"></i></button>
     <div id="detail-body" class="p-5 overflow-y-auto max-h-[85vh]"></div>
   </div>
@@ -674,6 +698,21 @@ body[data-client-theme] .day-num.today-badge {
 </div>
 
 <script>
+// Shared open/close for the iOS-style bottom sheet (mobile only -- the
+// .sheet-open class has no effect above 1023px, see the .sheet-mobile CSS).
+// Both modals that use this (#detail-modal, #taskhub-modal) already toggle
+// 'hidden'/'flex' themselves; these just layer the slide animation on top.
+function openModalSheet(id){
+  const el = document.getElementById(id);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('sheet-open')));
+}
+function closeModalSheet(id, afterHidden){
+  const el = document.getElementById(id);
+  el.classList.remove('sheet-open');
+  const isMobile = window.matchMedia('(max-width: 1023px)').matches;
+  if (isMobile) setTimeout(afterHidden, 280); else afterHidden();
+}
+
 const PLATFORMS = ['Facebook', 'Instagram', 'TikTok', 'LINE', 'YouTube'];
 let __igIconSeq = 0;
 const PLATFORM_ICON_SVG = {
@@ -1409,13 +1448,55 @@ function fmtDate(d){
 // ---------- Calendar ----------
 const MAX_CAL_ITEMS = 3;
 function shiftMonth(n){ calCursor.setMonth(calCursor.getMonth()+n); populateSharedFilter(); renderCalendar(); renderFollowUpPanel(); }
+// Below 1024px, a dot never opens its item directly -- it lets the tap
+// bubble up to the day cell's own onclick (selectDay), which is how every
+// item for that day ends up in the list below instead. Desktop is
+// unchanged: stopPropagation + open the item straight away.
 function calItemChip(i){
   const missing = computeFlags(i).includes('missingLink');
-  return `<div class="cal-item cal-item-${i.status}" ${clientMode?'':`draggable="true" ondragstart="onCalDragStart(event, '${i.id}')"`} onclick="event.stopPropagation();viewDetail('${i.id}')" title="${i.title}${missing?' (ยังไม่มีลิงก์โพสต์จริง)':''}">
+  return `<div class="cal-item cal-item-${i.status}" ${clientMode?'':`draggable="true" ondragstart="onCalDragStart(event, '${i.id}')"`} onclick="handleCalItemClick(event, '${i.id}')" title="${i.title}${missing?' (ยังไม่มีลิงก์โพสต์จริง)':''}">
     <span class="cal-dot cal-dot-${i.status}"></span><span class="truncate">${i.title}</span>${missing?' <i class="fa-solid fa-link-slash cal-missing-link-icon" style="color:#dc2626;font-size:8px"></i>':''}
   </div>`;
 }
+function handleCalItemClick(event, id){
+  if (window.matchMedia('(max-width: 1023px)').matches) return;
+  event.stopPropagation();
+  viewDetail(id);
+}
+let selectedDayISO = null;
+function selectDay(isoDate){
+  selectedDayISO = isoDate;
+  document.querySelectorAll('#cal-body .day-cell').forEach(el => el.classList.toggle('selected', el.dataset.date === isoDate));
+  renderSelectedDayList();
+}
+// Shared by the inline mobile day list and the desktop "+N เพิ่มเติม" popup.
+function dayItemsRowsHtml(dayItems){
+  return dayItems.map(i => `
+    <div class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 cursor-pointer" onclick="${window.matchMedia('(max-width: 1023px)').matches ? '' : 'closeDayModal();'}viewDetail('${i.id}')">
+      <div class="min-w-0">
+        <div class="text-sm font-medium truncate">${i.title}</div>
+        <div class="text-xs text-slate-400">${i.brand} · ${i.owner}</div>
+      </div>
+      ${statusPillHtml(i.status)}
+    </div>
+  `).join('') || '<div class="text-xs text-slate-400 p-2">ไม่มีรายการ</div>';
+}
+function renderSelectedDayList(){
+  const container = document.getElementById('cal-day-list');
+  if (!container) return;
+  if (!selectedDayISO) { container.innerHTML = ''; return; }
+  const d = new Date(selectedDayISO);
+  const dayItems = visibleItems().filter(i=>i.scheduledAt.toDateString()===d.toDateString());
+  container.innerHTML = `
+    <div class="text-xs font-semibold text-slate-500 px-1 mb-1">${d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long'})}</div>
+    ${dayItemsRowsHtml(dayItems)}
+  `;
+}
 function renderCalendar(){
+  // Default to today selected the first time the calendar ever renders
+  // (matching native Calendar apps); later renders (month navigation) keep
+  // whatever day is already selected.
+  if (selectedDayISO === null) selectedDayISO = new Date().toISOString();
   const y = calCursor.getFullYear(), m = calCursor.getMonth();
   document.getElementById('cal-title').textContent = calCursor.toLocaleDateString('th-TH', { month:'long', year:'numeric' });
   const first = new Date(y,m,1);
@@ -1436,33 +1517,28 @@ function renderCalendar(){
     const shown = dayItems.slice(0, MAX_CAL_ITEMS);
     const overflow = dayItems.length - shown.length;
 
-    html += `<div class="day-cell ${inMonth?'in-month':'out-month'} ${isToday?'today':''} ${isWeekend?'weekend':''}"
+    const isSelected = inMonth && selectedDayISO && cellDate.toDateString() === new Date(selectedDayISO).toDateString();
+    html += `<div class="day-cell ${inMonth?'in-month':'out-month'} ${isToday?'today':''} ${isWeekend?'weekend':''} ${isSelected?'selected':''}"
       data-date="${cellDate.toISOString()}"
+      ${inMonth ? `onclick="selectDay('${cellDate.toISOString()}')"` : ''}
       ${inMonth && !clientMode ? `ondragover="onCalDragOver(event)" ondragenter="onCalDragEnter(event)" ondragleave="onCalDragLeave(event)" ondrop="onCalDrop(event, '${cellDate.toISOString()}')"` : ''}>
       <div class="day-num-row">
         <span class="day-num cp-theme-num ${isToday?'today-badge':''}">${cellDate.getDate()}</span>
       </div>
       ${shown.map(calItemChip).join('')}
-      ${overflow>0 ? `<div class="cal-more" onclick="openDayModal('${cellDate.toISOString()}')">+${overflow} เพิ่มเติม</div>` : ''}
+      ${overflow>0 ? `<div class="cal-more" onclick="event.stopPropagation();openDayModal('${cellDate.toISOString()}')">+${overflow} เพิ่มเติม</div>` : ''}
       ${inMonth && dayItems.length===0 ? `<div class="day-empty-hint"><i class="fa-solid fa-plus"></i></div>` : ''}
     </div>`;
   }
   document.getElementById('cal-body').innerHTML = html;
   document.getElementById('cal-hint').classList.toggle('hidden', clientMode);
+  renderSelectedDayList();
 }
 function openDayModal(isoDate){
   const d = new Date(isoDate);
   const dayItems = visibleItems().filter(i=>i.scheduledAt.toDateString()===d.toDateString());
   document.getElementById('day-modal-title').textContent = d.toLocaleDateString('th-TH', { day:'numeric', month:'long', year:'numeric' });
-  document.getElementById('day-modal-body').innerHTML = dayItems.map(i => `
-    <div class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 cursor-pointer" onclick="closeDayModal();viewDetail('${i.id}')">
-      <div class="min-w-0">
-        <div class="text-sm font-medium truncate">${i.title}</div>
-        <div class="text-xs text-slate-400">${i.brand} · ${i.owner}</div>
-      </div>
-      ${statusPillHtml(i.status)}
-    </div>
-  `).join('') || '<div class="text-xs text-slate-400 p-2">ไม่มีรายการ</div>';
+  document.getElementById('day-modal-body').innerHTML = dayItemsRowsHtml(dayItems);
   document.getElementById('day-modal').classList.remove('hidden');
   document.getElementById('day-modal').classList.add('flex');
 }
@@ -1900,6 +1976,7 @@ function viewDetail(id){
   `;
   document.getElementById('detail-modal').classList.remove('hidden');
   document.getElementById('detail-modal').classList.add('flex');
+  openModalSheet('detail-modal');
 }
 async function addComment(id){
   const input = document.getElementById('comment-input');
@@ -1938,8 +2015,10 @@ async function deleteContentItem(id){
   refreshAll();
 }
 function closeDetail(){
-  document.getElementById('detail-modal').classList.add('hidden');
-  document.getElementById('detail-modal').classList.remove('flex');
+  closeModalSheet('detail-modal', () => {
+    document.getElementById('detail-modal').classList.add('hidden');
+    document.getElementById('detail-modal').classList.remove('flex');
+  });
 }
 async function changeDetailStatus(id, status){
   const item = items.find(x=>x.id===id);
@@ -2316,6 +2395,7 @@ function toggleFollowUpPanel(){
 function openTaskHub(query){
   document.getElementById('taskhub-modal-iframe').src = 'task-hub.html?embed=1' + (query ? '&' + query : '');
   document.getElementById('taskhub-modal').classList.remove('hidden');
+  openModalSheet('taskhub-modal');
 }
 function closeTaskHubModal(){
   // The iframe's own embedRequestClose() guards against discarding an
@@ -2325,9 +2405,11 @@ function closeTaskHubModal(){
     const win = document.getElementById('taskhub-modal-iframe').contentWindow;
     if (win && win.embedRequestClose && !win.embedRequestClose()) return;
   } catch (e) { /* cross-origin or not loaded yet -- fall through and close */ }
-  document.getElementById('taskhub-modal').classList.add('hidden');
-  document.getElementById('taskhub-modal-iframe').src = 'about:blank';
-  loadFollowUps().then(renderFollowUpPanel);
+  closeModalSheet('taskhub-modal', () => {
+    document.getElementById('taskhub-modal').classList.add('hidden');
+    document.getElementById('taskhub-modal-iframe').src = 'about:blank';
+    loadFollowUps().then(renderFollowUpPanel);
+  });
 }
 window.addEventListener('message', e => {
   const frame = document.getElementById('taskhub-modal-iframe');
@@ -2543,9 +2625,9 @@ initApp();
   setTimeout(reportHeight, 1200);
 })();
 </script>
-<div id="taskhub-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-2 sm:p-6">
-  <div class="bg-white w-full h-full sm:rounded-2xl sm:w-[min(560px,96vw)] sm:h-[90vh] shadow-2xl flex flex-col overflow-hidden">
-    <div class="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50 sm:rounded-t-2xl">
+<div id="taskhub-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-2 lg:p-6 sheet-mobile">
+  <div class="bg-white w-full h-full lg:rounded-2xl lg:w-[min(560px,96vw)] lg:h-[90vh] shadow-2xl flex flex-col overflow-hidden sheet-panel">
+    <div class="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50 lg:rounded-t-2xl">
       <span class="text-sm font-semibold text-slate-600"><i class="fa-solid fa-list-check text-indigo-600"></i> GEM Task Hub</span>
       <button type="button" onclick="closeTaskHubModal()" aria-label="ปิดหน้าต่าง Task Hub" class="min-h-11 min-w-11 text-slate-400 hover:text-slate-700 text-lg px-2 active:scale-95"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     </div>
