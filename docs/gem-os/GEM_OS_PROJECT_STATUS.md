@@ -27,7 +27,9 @@
 - **ยังไม่เริ่ม:** LINE (L-1…L-3) · POC ลายมือ/PDF/เสียงมือถือ (รอ B-7) · SOP แนะนำขั้นตอน (D-047/D-049) · หน้า user-admin ของ Access Management (backend MVP deployed แล้ว, หน้าเว็บรอ mock)
 - **ติดอะไร (COO):** ลอง Persistent Draft + ยืนยันคิว "งานรอ assign" (ปิด Core Capture Gate) · paste Meeting Agent เฟส 2 · B-7 ตัวอย่าง PDF/ลายมือ · เทส Meeting Agent 6 ข้อ (ปิด SEC-4)
 - **COO UAT 2026-12-15:** Web Push เข้า iPhone ✅ · งานผลิตขึ้นคิว "งานรอ assign" ✅ · งานที่ลูกค้าเป็นผู้ทำ ✅ · **ซ่อนเมนู Meeting Agent จากหน้า Hub** (class `menu-off` ใน `index.html`, เปิดกลับได้) · **Persistent Draft UAT ผ่าน 2026-12-16** (ข้อสังเกตเดียว: ข้อความเตือนตอนกด "ปิด" ล้าสมัย → แก้เป็น "บันทึกเป็นร่างไว้แล้ว" เมื่อเซฟแล้ว, คงคำเตือนเดิมเมื่อยังไม่เซฟ/เซฟล้มเหลว · เว็บเท่านั้น)
+- **SOP Intelligence ขั้น 1 (probe) ✅ 2026-12-16:** `SopIntelligence.js` + `sopProbe` (Meeting Agent, อ่านอย่างเดียว) · COO re-paste + deploy แล้ว · ผลจริง: อ่านได้ 2 ฐาน SOP + body ของ Pitching SOP · ขั้นถัดไป: parser body → Mock การ์ด "AI แนะนำตาม SOP" (ยังไม่เริ่ม)
 - **เหตุการณ์ 2026-12-16 — PM Task Status Board เปิดไม่ได้ (แก้แล้ว):** ขึ้น `page is missing <!--CB_AUTH-->` ทั้งที่ไฟล์มี marker ครบ · สาเหตุที่น่าจะเป็น (อนุมาน): `HtmlService` ตัด HTML comment ตอนอ่านไฟล์ HTML → หน้านี้เป็นหน้าเดียวที่โหลดจากไฟล์ + ใช้ marker (Capacity Board หลักสร้างจาก string ใน `Code.js` จึงไม่โดน) · แก้ใน `GEM_Capacity_Board/Router.js` `withAuthClient_`: ไม่เจอ marker → แทรกสคริปต์ล็อกอินหลัง `<body>` · COO re-paste `Router.js` แล้ว เปิดได้ ✅ · **เช็กลิสต์หลัง paste Capacity Board:** เปิดทั้ง Capacity Board และ PM Task Status Board บน Hub จริงทุกครั้ง (auth.test ตรวจแค่ข้อความในไฟล์ ไม่ได้รันบน Apps Script)
+- **เหตุการณ์ 2026-12-16 (ค่ำ) — เปลี่ยนสถานะเป็นกลุ่มขึ้น error ทั้งที่ Notion เปลี่ยนสำเร็จ (แก้แล้ว):** Cloud logs ขึ้น `Activity log failed: You do not have permission to access the requested document` · ตรวจแล้ว: ชีต Log เป็นของบัญชีเจ้าของสคริปต์, Execute as = Me, ID ตรงไฟล์ — ไม่ใช่เรื่องแชร์ · หายหลัง re-paste `ActivityLog.js` (เพิ่ม log บอกขั้นที่พัง) + Deploy New version · สาเหตุจริงยืนยันไม่ได้ (น่าจะเป็นสถานะ authorization ของ deployment ที่ถูกรีเฟรชตอน New version) · **ข้อควรรู้:** ถ้าเจอซ้ำ ให้ดู Executions → Cloud logs (จะบอกขั้นที่พัง) · ตั้งชีต Log เป็น Restricted เสมอ (มีชื่อผู้ใช้) · **UX แจ้งผลจริง (อนุมัติ + ทำแล้ว 2026-12-17, รอ COO paste):** `PMTaskStatusBoard.html` — สำเร็จ "N จาก N งาน" / สำเร็จบางส่วนมีแถบค้าง + ลองใหม่เฉพาะงานที่ไม่ผ่าน / ถ้า error ระบบตรวจสถานะจริงจาก Notion ก่อนแจ้งผล · เทสต์ `GEM_Capacity_Board/test/statusboard.browser.js` 4/4
 - **Apps Script re-paste: ไม่มีค้าง** — Meeting Agent (`MeetingAnalyze.js` + `MeetingFollowUp.js`, D-070 เฟส 2) COO ยืนยัน "paste แล้ว" 2026-12-15 · Task Hub API: ไม่มีค้าง · งานเก็บกวาด: **ลบไฟล์ `MoveMeetingTasks` ใน Apps Script** (สคริปต์ครั้งเดียว รันเสร็จแล้ว)
 
 ### ตารางภาพรวม (CC / DP / TS / PR)
@@ -255,7 +257,7 @@
 4. เปิด 🔔 บน iPhone ใหม่ · มอบงาน 1 งานให้คนที่มีเครื่อง แล้วกดแจ้งเตือนเพื่อทดสอบ deep link
 5. ~~สุ่ม 20 งานจาก 65 ตรวจความแม่นยำ~~ ✅ COO ตรวจแล้ว 2026-12-16 (COO ยืนยันว่าตรวจแล้ว ยังไม่ได้ส่งผลเป็นตัวเลข % — ถ้าต้องการปิด P-8 ≥ 85% ให้แจ้งจำนวนถูก/ผิด/ขาด)
 6. เพิ่ม Notion select `Access Level` (ไม่บังคับ — เมื่อพร้อม) · ลบไฟล์ `MoveMeetingTasks` ใน Apps Script
-7. ~~ผู้อนุมัติ Go/No-go ของ Pitching SOP~~ ✅ = **CEO (D-075)** · แชร์ SOP Library ให้ Notion integration แบบอ่านอย่างเดียว
+7. ~~ผู้อนุมัติ Go/No-go ของ Pitching SOP~~ ✅ = **CEO (D-075)** · ~~แชร์ SOP Library ให้ Notion integration~~ ✅ COO แชร์แล้ว + `sopProbe` ยืนยันอ่านได้จริง 2026-12-16
 8. ผู้ทดสอบ Android ≥ 1 + Safari macOS · ตัดสิน staging/rate limit ก่อน LINE · D-035 · D-023
 
 **Persistent Draft — สิ่งที่ทำจริง (D-067, อนุมัติ 3 ข้อโดย COO 2026-12-13):**

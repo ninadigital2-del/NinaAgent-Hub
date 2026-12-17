@@ -20,7 +20,7 @@
 
 - **เนื้อหา SOP อยู่ใน body ของหน้า** (Core Steps, Critical Points, ตาราง AI Task Recipe) ไม่ใช่ property → ต้องอ่านผ่าน blocks API (หน้าเดียว ≈ 3–10 requests รวมแถวตาราง) หรือ fetch markdown
 - **AI Task Recipe มีแล้วเฉพาะ Pitching SOP** (PIT-01…PIT-12: Key · Suggested work · Trigger/Level (Core/Conditional) · Destination (Task Hub/Production) · Role · Definition of Done) · Service Type SOP ทั้ง 11 ยัง **ไม่มี** recipe (ตาม AI Task Recommendation Standard ที่ยังเป็น Draft)
-- **Access:** Meeting Agent เรียก Notion API ด้วย `NOTION_API_KEY` อยู่แล้ว และอ่านฐาน Service Type ได้จริง (`getServiceTypeOptions_`) · **ยังไม่ยืนยัน** ว่า integration ถูก "เชื่อมต่อ" กับหน้า GEM SOP Library (ต้องแชร์หน้าให้ integration) · วิธียืนยัน: เพิ่ม action อ่านอย่างเดียว `sopProbe` รายงานแค่จำนวนแถว/สถานะ (ไม่ส่งเนื้อหา) แล้ว COO กดครั้งเดียว — ถ้าไม่ผ่านให้เพิ่ม connection ที่หน้า SOP Library (ไม่ใช่การเปลี่ยน schema)
+- **Access:** Meeting Agent เรียก Notion API ด้วย `NOTION_API_KEY` อยู่แล้ว และอ่านฐาน Service Type ได้จริง (`getServiceTypeOptions_`) · **ยืนยันแล้ว 2026-12-16 (sopProbe):** integration ถูกแชร์เข้า SOP Library แล้ว — อ่านได้ทั้ง 2 ฐาน (Company-Level 13 แถว: Active 12 / Draft 1 · Service Type 11 แถว: Draft 9 / Review 2) และอ่าน body ของ Pitching SOP ได้ (60 blocks, มีตาราง) · วิธียืนยัน: เพิ่ม action อ่านอย่างเดียว `sopProbe` รายงานแค่จำนวนแถว/สถานะ (ไม่ส่งเนื้อหา) แล้ว COO กดครั้งเดียว — ถ้าไม่ผ่านให้เพิ่ม connection ที่หน้า SOP Library (ไม่ใช่การเปลี่ยน schema)
 - **ความสด:** อ่านจาก Notion ทุกครั้งที่ใช้ แต่แคชสั้น ๆ (CacheService ≈ 10 นาที, คีย์ = page id + `last_edited_time`) เพื่อไม่ชนโควตา UrlFetch · ไม่เก็บสำเนา SOP ที่ใดถาวร
 
 ## 2. รองรับ Company-Level SOP ร่วมกับ Service Type SOP

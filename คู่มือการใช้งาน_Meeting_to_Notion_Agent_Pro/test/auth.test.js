@@ -59,7 +59,7 @@ function load(opts) {
   return { ctx, calls, impl, logs };
 }
 
-const ENDPOINTS = ['maWhoami', 'meetingBootstrap', 'meetingBrandOptions', 'meetingQuota', 'meetingUploadFile', 'meetingConvertDriveFile', 'meetingAnalyze', 'meetingCreate'];
+const ENDPOINTS = ['maWhoami', 'meetingBootstrap', 'meetingBrandOptions', 'meetingQuota', 'meetingUploadFile', 'meetingConvertDriveFile', 'meetingAnalyze', 'meetingCreate', 'sopProbe'];
 
 function topLevelFunctions(src) {
   const out = []; const re = /^function\s+([A-Za-z0-9_$]+)\s*\(/gm; let m;
