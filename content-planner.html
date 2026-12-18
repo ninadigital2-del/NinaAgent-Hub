@@ -2472,6 +2472,12 @@ function setupClientHomeScreen(){
         { src: abs('icons/icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
     let l = document.querySelector('link[rel="manifest"]'); if (!l) { l = document.createElement('link'); l.rel = 'manifest'; document.head.appendChild(l); }
     l.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+    // Desktop Chrome won't offer "Install" without a registered service
+    // worker, even with a valid manifest (confirmed: no beforeinstallprompt
+    // fires otherwise) -- this is the same sw.js the Hub already uses for
+    // push, which has no fetch handler and no cache, so registering it here
+    // changes nothing about how this page loads or behaves.
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register(abs('sw.js')).catch(() => {});
   } catch (e) { /* home-screen metadata is optional */ }
 }
 
