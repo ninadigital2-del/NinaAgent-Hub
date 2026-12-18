@@ -91,5 +91,20 @@ test('sopSuggest_: no recipe -> empty list + warning; AI garbage -> warning, no 
   assert.strictEqual(miss.sop, null);
 });
 
+test('sopFindPage_: Service Type relation beats title; title is the fallback; Lead uses the Pitching page', () => {
+  const T = x => [{ plain_text: x }];
+  const pg = (id, title, rel) => ({ id, properties: { Name: { type: 'title', title: T(title) }, 'Service Type': { relation: rel.map(r => ({ id: r })) } } });
+  const c = load((e) => {
+    if (e === 'search') return { object: 'list', results: [{ id: 'dbS', title: T('Service Type SOPs') }, { id: 'dbC', title: T('Company-Level SOPs') }] };
+    if (e.indexOf('databases/dbS/query') === 0) return { object: 'list', results: [pg('a', 'E-Commerce Management - Standard SOP', ['aaaa1111-0000-0000-0000-000000000000']), pg('b', 'Other - Standard SOP', ['bbbb'])] };
+    if (e.indexOf('databases/dbC/query') === 0) return { object: 'list', results: [pg('c', 'Pitching & Proposal Development SOP', [])] };
+    return { object: 'error' };
+  });
+  assert.strictEqual(J(c.sopFindPage_('k', { serviceTypeId: 'aaaa1111000000000000000000000000', serviceType: 'zzz' })).pageId, 'a');
+  assert.strictEqual(J(c.sopFindPage_('k', { serviceType: 'Other' })).pageId, 'b');
+  assert.strictEqual(J(c.sopFindPage_('k', { isLead: true })).pageId, 'c');
+  assert.strictEqual(J(c.sopFindPage_('k', { serviceType: 'nothing here' })).ok, false);
+});
+
 if (failures) { console.log(failures + ' test(s) failed'); process.exit(1); }
 console.log('All tests passed');

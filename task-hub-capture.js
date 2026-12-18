@@ -179,9 +179,10 @@
       S.title = S.meetingTitle; S.savedFolderUrl = d.savedFolderUrl || ''; S.phase = d.phase === 'partial' ? 'partial' : 'review'; S.errors = [];
       S.tasks = Array.isArray(d.tasks) ? d.tasks : [];
       S.openingId = ''; S.draftSave = 'ok'; S.draftAt = clock(new Date(g.data.updatedAt));
+      S.tasks.forEach(function (p) { if (p._sop && p._sop.state === 'loading') p._sop = null; });
       var made = draftCounts().created;
       S.view = 'review'; renderReview();
-      S.tasks.forEach(loadQuota); checkDuplicates();
+      S.tasks.forEach(loadQuota); S.tasks.forEach(loadSop); checkDuplicates();
       if (made) host.toast('กลับมาจากร่างเดิม — ' + made + ' งานสร้างไปแล้ว (ล็อกไว้ ไม่สร้างซ้ำ)');
     }).catch(function (e) {
       if (mine !== S) return;
@@ -287,6 +288,7 @@
     pane().innerHTML = '<div class="reading"><div class="orb"></div><h3>AI กำลังอ่าน' + (n ? ' ' + n + ' ไฟล์และข้อความ' : 'ข้อความ') + '…</h3>' +
       '<div class="checks">' + (n ? '<div class="d">แปลงไฟล์เป็นข้อความ</div>' : '') + '<div class="n">แยกงาน + จับคู่ Project</div></div>' +
       '<span class="muted">ปกติไม่เกิน 1 นาที</span></div>';
+    S.meetingText = text;
     call('analyze', { input: { text: text, meetingDate: S.date, title: S.title } }, 370000).then(function (r) {
       restore();
       if (!r || !r.ok) throw new Error((r && r.error) || 'วิเคราะห์ไม่สำเร็จ');
@@ -306,6 +308,7 @@
       S.draftSave = '';
       S.view = 'review'; renderReview();
       S.tasks.forEach(loadQuota);
+      S.tasks.forEach(loadSop);
       checkDuplicates();
       saveDraftNow();
     }).catch(function (e) {
@@ -367,7 +370,7 @@
   }
   function pickProject(i, value) {
     var p = S.tasks[i]; if (!p) return;
-    p._picked = true;
+    p._picked = true; p._leadTouched = false;
     if (value === NO_PROJECT) { p.match_status = 'none'; p.project_id = ''; if (!hasBrand(p.brand)) p.brand = ''; }
     else if (value === NEW_PROJECT) {
       p.match_status = 'new'; p.project_id = ''; p.project_name = p._aiName || '';
@@ -377,7 +380,7 @@
     } else if (value) applyProjectMeta(p, value, false);
     else { p.match_status = 'uncertain'; p.project_id = ''; }
     p.scope_changed = false; p._qtEdit = false; if (value !== NEW_PROJECT) p.scopeItemIds = [];
-    loadQuota(p);
+    loadQuota(p); loadSop(p);
     renderReview();
   }
   // C: a follow-up in a card with a Project can be linked to the brand only (COO 2026-12-09).
@@ -413,6 +416,74 @@
   }
   function isTaskHubDone(s) { return String(s.notion_page_id || '').indexOf('th:') === 0; }
 
+  // ---------- Lead Project + tasks suggested from the SOP (D-076, SOP Intelligence block A) ----------
+  // A Lead Project is work still being pitched. Ticked = Pitching SOP and no QT quota; unticked = the
+  // Service Type SOP. Default: the Project's own Lead Status, or the AI's guess for a new one. The AI only
+  // suggests; every SOP row starts unticked and a person adds what they want (D-047).
+  var LEAD_RE = /^Lead -/;
+  function projectMeta(p) { return p.project_id ? S.boot.projects.filter(function (x) { return x.id === p.project_id; })[0] : null; }
+  function leadApplies(p) { return p.match_status === 'new' || !!p.project_id; }
+  function ensureLead(p) {
+    if (p._leadTouched) return;
+    var np = projectMeta(p);
+    p.is_lead = leadApplies(p) && LEAD_RE.test((np ? np.leadStatus : p.lead_status) || '');
+  }
+  function sopServiceId(p) { var np = projectMeta(p); return np && np.serviceTypeId || ''; }
+  function sopKey(p) { return p.is_lead ? 'lead' : 'svc:' + sopServiceId(p); }
+  var sopQueue = Promise.resolve();
+  function loadSop(p) {
+    ensureLead(p);
+    if (!leadApplies(p) || (!p.is_lead && !sopServiceId(p))) { p._sop = null; return; }
+    var key = sopKey(p);
+    if (p._sop && p._sop.key === key && p._sop.state !== 'error') return;
+    var mine = S, req = p._sop = { key: key, state: 'loading' };
+    sopQueue = sopQueue.then(function () {
+      if (mine !== S || p._sop !== req) return null;
+      var st = (S.boot.serviceTypes || []).filter(function (x) { return x.id === sopServiceId(p); })[0];
+      return call('sopSuggest', { input: { isLead: !!p.is_lead, serviceTypeId: sopServiceId(p), serviceType: st ? st.name : '', projectName: p.project_name || '',
+        meetingText: S.meetingText || '', meetingTasks: (p.sub_tasks || []).map(function (x) { return String(x.name || '').trim(); }).filter(Boolean) } }, 120000);
+    }).then(function (r) {
+      if (r === null || p._sop !== req) return;
+      if (!r || !r.ok) throw new Error((r && r.error) || 'ไม่สำเร็จ');
+      p._sop = Object.assign({ key: key, state: 'ok' }, r);
+    }).catch(function () { if (p._sop === req) p._sop = { key: key, state: 'error' }; })
+      .then(function () { if (mine === S && S.view === 'review') { renderReview(); scheduleSave(); } });
+  }
+  function sopPicked(p, key) { return (p.sub_tasks || []).some(function (x) { return x.from_sop === key; }); }
+  function toggleSop(p, key, on) {
+    var all = ((p._sop && p._sop.suggestions) || []).concat((p._sop && p._sop.optional) || []);
+    var r = all.filter(function (x) { return x.key === key; })[0];
+    if (!r) return;
+    if (!on) { p.sub_tasks = (p.sub_tasks || []).filter(function (x) { return x.from_sop !== key || x.synced; }); return; }
+    if (sopPicked(p, key)) return;
+    p.sub_tasks = (p.sub_tasks || []).concat([{ name: r.name, work_type: 'General', target: r.destination === 'production' ? 'production' : 'taskhub', status: 'Not started',
+      due_date: '', owner_hint: '', from_sop: r.key, _syncId: newId('t_'), checked: true, synced: false }]);
+  }
+  function leadBoxHTML(p, i) {
+    if (!leadApplies(p)) return '';
+    var locked = (p.sub_tasks || []).some(function (s) { return s.synced; });
+    return '<div class="leadbox"><label><input type="checkbox" data-act="lead" data-i="' + i + '"' + (p.is_lead ? ' checked' : '') + (locked ? ' disabled' : '') + '> เป็น Lead Project</label>' +
+      '<div class="why">งานที่อยู่ระหว่าง Pitching ยังไม่ได้งาน</div></div>';
+  }
+  function sopRowHTML(r, i, p) {
+    var tag = r.level === 'Core' ? '<span class="tag t-ok">หลัก</span>' : '<span class="tag t-fu">ตามเงื่อนไข</span>';
+    var sub = [r.reason, r.destination === 'production' ? 'Production' : 'Task Hub', r.role].filter(Boolean).map(esc).join(' · ');
+    return '<label class="sop-row"><input type="checkbox" data-act="sop" data-i="' + i + '" data-k="' + esc(r.key) + '"' + (sopPicked(p, r.key) ? ' checked' : '') + ' aria-label="' + esc(r.name) + '">' +
+      '<span><span class="t">' + esc(r.name) + '</span>' + tag + '<br><span class="sub">' + sub + '</span></span></label>';
+  }
+  function sopHTML(p, i) {
+    var s = p._sop; if (!s) return '';
+    if (s.state === 'loading') return '<div class="sopsec"><div class="sopmeta"><span class="spinner"></span> กำลังหางานจาก SOP…</div></div>';
+    if (s.state === 'error') return '<div class="sopsec"><div class="sopmeta">หางานจาก SOP ไม่สำเร็จ <button type="button" class="lk" data-act="sopretry" data-i="' + i + '">ลองใหม่</button></div></div>';
+    var rows = s.suggestions || [], extra = s.optional || [];
+    if (!s.sop || !s.sop.total) return '<div class="sopmeta quiet">ยังไม่มีสูตรงานจาก SOP สำหรับ Project นี้ ระบบจึงแสดงเฉพาะงานจากการประชุม</div>';
+    if (!rows.length && !extra.length) return '';
+    var draft = s.sop.status && s.sop.status !== 'Active' ? '<div class="soft">' + esc(s.sop.title) + ' ยังเป็น ' + esc(s.sop.status) + ' ใช้เป็นแนวทางเท่านั้น</div>' : '';
+    return '<div class="sopsec"><div class="sophead"><b>งานแนะนำจาก ' + esc(s.sop.title) + '</b><span>แนะนำ ' + rows.length + ' จาก ' + s.sop.total + ' งาน · ยังไม่ติ๊ก</span></div>' + draft +
+      rows.map(function (r) { return sopRowHTML(r, i, p); }).join('') +
+      (extra.length ? '<details><summary>งานเสริมจาก SOP (' + extra.length + ')</summary>' + extra.map(function (r) { return sopRowHTML(r, i, p); }).join('') + '</details>' : '') + '</div>';
+  }
+
   // ---------- QT quota (D-050 / D-057): numbers come from the Scope Baseline formulas ----------
   // The formulas count every task of every Project on the QT line, except Project
   // Management / Operation, by Due Date month (Retainer) or in total (Deliverable).
@@ -421,6 +492,7 @@
   var TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   function thMonth(ym) { return TH_MONTHS[+String(ym).slice(5, 7) - 1] || ym; }
   function quotaKey(p) {
+    if (p.is_lead) return '';
     if (p.match_status === 'none' || p.match_status === 'uncertain') return '';
     if (p.project_id && !p.scope_changed) return 'p:' + p.project_id;
     if (p.project_id || p.match_status === 'new') return 's:' + (p.scopeItemIds || []).slice().sort().join(',');
@@ -639,7 +711,8 @@
     var b = S.boot.brands.filter(function (x) { return x.name === p.brand; })[0];
     var opts = b ? S.brandOptions[b.id] : null;
     var qt = '<div class="muted">เลือกแบรนด์ก่อน</div>';
-    if (p._loadingBrand) qt = '<div class="muted"><span class="spinner"></span> กำลังโหลด...</div>';
+    if (p.is_lead) qt = '<div class="muted">Lead Project ยังไม่ต้องเลือกใบเสนอราคา — ผูกได้ตอนชนะงาน</div>';
+    else if (p._loadingBrand) qt = '<div class="muted"><span class="spinner"></span> กำลังโหลด...</div>';
     else if (opts && opts.error) qt = '<div class="muted err">โหลดไม่สำเร็จ: ' + esc(opts.error) + '</div>';
     else if (opts) qt = (opts.scopeItems || []).map(function (c) {
       return '<label class="pick"><input type="checkbox" data-act="scope" data-i="' + i + '" data-id="' + esc(c.id) + '"' + ((p.scopeItemIds || []).indexOf(c.id) !== -1 ? ' checked' : '') + '> ' + esc(c.item) + (c.qtNo ? ' · ' + esc(c.qtNo) : '') + '</label>';
@@ -714,7 +787,7 @@
     var link = target === 'taskhub' && !s.notion_page_id && !s.synced && !isNote(s) && !isSkip(s) && p0 && p0.match_status !== 'none' ?
       '<label class="cv lnk"><input type="checkbox" data-act="link"' + at + (s.link_project === false ? '' : ' checked') + '> ผูก Project นี้' + (s.link_project === false ? ' <small>(ผูกแค่แบรนด์' + (brand ? ' ' + esc(brand) : '') + ')</small>' : '') + '</label>' : '';
     var qtag = link + rowQuotaTag(s, calc);
-    var hint = who + cv + cw + qtag + done;
+    var hint = (s.from_sop ? '<span class="tag t-fu">จาก SOP</span>' : '') + who + cv + cw + qtag + done;
     return '<div class="trow' + (s.synced ? ' okrow' : '') + (s.checked && !th && !isSkip(s) ? '' : ' off') + (isNote(s) ? ' merged' : '') + '">' +
       '<input type="checkbox" data-act="check"' + at + (s.checked && !th ? ' checked' : '') + dis + ' aria-label="เลือกงานนี้">' +
       '<div class="tmain"><input class="tname" data-sf="name"' + at + ' value="' + esc(s.name) + '" placeholder="ชื่องาน" maxlength="500"' + dis + '>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + cwBox + '</div>' +
@@ -734,6 +807,7 @@
     if (S.view !== 'review') return;
     setWide(true);
     var body = $('aiCards'), keep = body ? body.scrollTop : 0;
+    S.tasks.forEach(ensureLead);
     var cards = S.tasks.length ? S.tasks.map(function (p, i) {
       var calc = quotaCalc(p), subs = p.sub_tasks || [], lastCounted = -1;
       var month = today().slice(0, 7);
@@ -743,8 +817,8 @@
         return esc(o.label) + ' เกินโควตา' + (o.kind === 'month' ? 'เดือนนี้ ' : 'รวม ') + (-o.after) + ' ชิ้น';
       }).join(' · ') + ' — สร้างได้ แต่ควรแจ้งลูกค้าหรือเสนอราคาเพิ่ม</span></div>' : '';
       var rows = subs.map(function (s, si) { return rowHTML(s, i, si, p.brand, calc, si === lastCounted ? over : ''); }).join('') || '<div class="notasks">ยังไม่มีงานใน Project นี้</div>';
-      return '<div class="pcard' + (p.match_status === 'uncertain' ? ' warn' : '') + '">' + headHTML(p, i, calc) +
-        (p.match_status === 'new' && !p.project_id ? newProjectHTML(p, i) : '') + rows +
+      return '<div class="pcard' + (p.match_status === 'uncertain' ? ' warn' : '') + '">' + headHTML(p, i, calc) + leadBoxHTML(p, i) +
+        (p.match_status === 'new' && !p.project_id ? newProjectHTML(p, i) : '') + rows + sopHTML(p, i) +
         '<div class="cfoot"><button type="button" class="add" data-act="addrow" data-i="' + i + '">' + IC.plus + 'เพิ่มงาน</button></div></div>';
     }).join('') : '<div class="notasks">ไม่มีงานในรายการ — กด “เพิ่ม Project” หรือกลับไปแก้ข้อมูลแล้วให้ AI อ่านใหม่</div>';
     var errs = S.errors.length ? '<div class="errbox"><b>สร้างไม่ครบ ' + S.errors.length + ' รายการ</b> — ที่สร้างสำเร็จแล้วถูกติ๊กออกให้ กด “ส่งที่ค้าง” เพื่อส่งเฉพาะที่เหลือ<ul>' +
@@ -815,11 +889,18 @@
       }
       payload.push({ _projSyncId: p._projSyncId, project_id: p.project_id || '', no_project: p.match_status === 'none' && !p.project_id,
         project_name: String(p.project_name || '').trim() || 'Untitled Project', brand: p.brand || '', owner: p.owner || '',
-        serviceTypeId: '', contactIds: [], scopeItemIds: p.scopeItemIds || [], scope_changed: !!(p.project_id && p.scope_changed), deadline: p.deadline || '', lead_status: p.lead_status || '-', sub_tasks: subs });
+        serviceTypeId: '', contactIds: [], scopeItemIds: p.is_lead && !p.project_id ? [] : (p.scopeItemIds || []), scope_changed: !!(p.project_id && p.scope_changed), deadline: p.deadline || '', lead_status: payloadLeadStatus(p), sub_tasks: subs });
     });
     return { payload: payload, count: taken };
   }
 
+  // Only a NEW Project gets a Lead Status written (the server ignores it for an existing one): ticked = the AI's
+  // Lead stage or Lead - Initial Brief; unticked = none.
+  function payloadLeadStatus(p) {
+    if (p.project_id) return p.lead_status || '-';
+    if (!p.is_lead) return '-';
+    return LEAD_RE.test(p.lead_status || '') ? p.lead_status : 'Lead - Initial Brief';
+  }
   function applyCreateResult(r, owners) {
     Object.keys(r.updatedProjects || {}).forEach(function (k) {
       S.tasks.forEach(function (p) { if (p._projSyncId === k) { p.project_id = r.updatedProjects[k]; p.match_status = 'exact'; p.scope_changed = false; } });
@@ -948,6 +1029,7 @@
           renderDrafts();
         });
       }
+      else if (a === 'sopretry') { var rp = S.tasks[+t.getAttribute('data-i')]; if (rp) { rp._sop = null; loadSop(rp); renderReview(); } }
       else if (a === 'retrysave') saveDraftNow();
       else if (a === 'again') { S = fresh(); render(); loadDrafts(); }
       else if (a === 'close') { S = fresh(); host.close(); }
@@ -958,6 +1040,12 @@
       if (t.id === 'aiDate') { S.date = t.value; return; }
       if (a === 'project') { pickProject(+t.getAttribute('data-i'), t.value); return; }
       if (a === 'move') { if (t.value) moveRow(+t.getAttribute('data-p'), +t.getAttribute('data-s'), t.value); return; }
+      if (a === 'lead') {
+        var lp = S.tasks[+t.getAttribute('data-i')]; lp.is_lead = t.checked; lp._leadTouched = true;
+        if (t.checked && !lp.project_id) lp.scopeItemIds = [];
+        loadQuota(lp); loadSop(lp); renderReview(); return;
+      }
+      if (a === 'sop') { toggleSop(S.tasks[+t.getAttribute('data-i')], t.getAttribute('data-k'), t.checked); renderReview(); return; }
       if (a === 'link') { S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')].link_project = t.checked; renderReview(); return; }
       if (a === 'cardowner') { var cp = S.tasks[+t.getAttribute('data-i')]; cp.owner_id = t.value; cp._ownerManual = true; renderReview(); return; }
       if (a === 'rowowner') { var rs = S.tasks[+t.getAttribute('data-p')].sub_tasks[+t.getAttribute('data-s')]; rs.owner_id = t.value; rs._ownerManual = true; renderReview(); return; }

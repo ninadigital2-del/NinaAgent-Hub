@@ -675,3 +675,22 @@ tr.busy .load i { background: var(--red); }
 .fold.notes p { margin: 4px 0; font-size: 13px; }
 
 .own .pi { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* Lead Project tick + tasks suggested from the SOP (review page of the AI tab) */
+.ai .leadbox { margin: 10px 14px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--bg); }
+.ai .leadbox label { display: flex; flex-direction: row; justify-content: flex-start; text-align: left; gap: 10px; align-items: center; font-weight: 600; font-size: 14px; cursor: pointer; }
+.ai .leadbox input { width: 18px; height: 18px; min-height: 0; accent-color: #5b3ba0; }
+.ai .leadbox .why { font-size: 12.5px; color: var(--text-2); padding-left: 28px; }
+.ai .sopsec { border-top: 1px solid var(--line); background: var(--bg); border-radius: 0 0 12px 12px; }
+.ai .sophead { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; padding: 10px 14px 4px; font-size: 13px; }
+.ai .sophead span { font-size: 12px; color: var(--muted); }
+.ai .sopsec .soft { margin: 4px 14px 6px; padding: 6px 10px; font-size: 12px; background: var(--amber-bg); color: var(--amber); border-radius: 8px; }
+.ai .sop-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line-2); align-items: start; cursor: pointer; }
+.ai .sop-row input { width: 18px; height: 18px; min-height: 0; margin-top: 3px; accent-color: var(--primary); }
+.ai .sop-row .t { font-weight: 600; font-size: 14px; }
+.ai .sop-row .sub { font-size: 12.5px; color: var(--text-2); }
+.ai .sop-row .tag { margin-left: 6px; }
+.ai .sopsec details { border-top: 1px solid var(--line-2); }
+.ai .sopsec summary { padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.ai .sopmeta { padding: 8px 14px; font-size: 12.5px; color: var(--text-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ai .sopmeta.quiet { color: var(--muted); }
