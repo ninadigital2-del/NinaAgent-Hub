@@ -182,15 +182,16 @@ test('getNotionProjects paginates and sends the Done/Archived filter', () => {
   assert.ok(f.includes('Done') && f.includes('Archived'));
 });
 
-test('getNotionProjects returns each project\'s Brand id and first Owner (review page shows them)', () => {
+test('getNotionProjects returns each project\'s Brand id, first Owner, Lead Status and Service Type (review page shows them)', () => {
   const { ctx } = load(() => ({ results: [{ id: 'p1', properties: {
     'Project Name': { title: [{ plain_text: 'AIS Plan' }] },
-    'Brand': { relation: [{ id: 'b-ais' }] }, 'Owner': { multi_select: [{ name: 'PM - ยู้' }] } } },
+    'Brand': { relation: [{ id: 'b-ais' }] }, 'Owner': { multi_select: [{ name: 'PM - ยู้' }] },
+    'Lead Status': { status: { name: 'Lead - Planning' } }, 'Service Type': { relation: [{ id: 'st-1' }] } } },
     { id: 'p2', properties: { 'Project Name': { title: [{ plain_text: 'Bare' }] } } }], has_more: false }));
   const list = ctx.getNotionProjects_();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(list)), [
-    { id: 'p1', name: 'AIS Plan', brandId: 'b-ais', owner: 'PM - ยู้' },
-    { id: 'p2', name: 'Bare', brandId: '', owner: '' }]);
+    { id: 'p1', name: 'AIS Plan', brandId: 'b-ais', owner: 'PM - ยู้', leadStatus: 'Lead - Planning', serviceTypeId: 'st-1' },
+    { id: 'p2', name: 'Bare', brandId: '', owner: '', leadStatus: '', serviceTypeId: '' }]);
 });
 
 test('meetingBootstrap fails loudly when Notion returns no projects (no made-up fallback list)', () => {

@@ -135,6 +135,13 @@ function sopProbe(session) {
   return sopProbe_();
 }
 
+// SOP Intelligence step 4: tasks suggested from the project's SOP recipe. Read-only; the person confirms.
+function sopSuggest(session, input) {
+  const p = maPrincipal_(session);
+  maLog_(p, 'sopSuggest', '');
+  return sopSuggest_(input);
+}
+
 // Who created the tasks — always from the login, never from what the page sent.
 function meetingCreate(session, payload) {
   const p = maPrincipal_(session);

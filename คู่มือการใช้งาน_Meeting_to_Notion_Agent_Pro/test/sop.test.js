@@ -80,3 +80,86 @@ test('no key / bad key are plain sentences', () => {
 
 if (failures) { console.log('\n' + failures + ' failed'); process.exit(1); }
 console.log('\nAll tests passed.');
+
+// ---------------- step 2: parse a SOP body (fake text only) ----------------
+const blk = (type, text, extra) => Object.assign({ type, id: 'b' + Math.random(), [type]: { rich_text: [{ plain_text: text }] } }, extra || {});
+const rowOf = cells => ({ type: 'table_row', table_row: { cells: cells.map(c => [{ plain_text: c }]) } });
+const sopBlocks = () => [
+  blk('paragraph', 'ข้อความนำ ไม่ใช้'),
+  blk('heading_1', '3. Owner'), blk('paragraph', 'ไม่ใช้'),
+  blk('heading_1', '4. Core Steps'),
+  blk('heading_2', '4.1 Brief'), blk('numbered_list_item', 'ยืนยันโจทย์'), blk('numbered_list_item', 'ตกลงผู้รับผิดชอบ'),
+  blk('heading_2', '4.2 Proposal'), blk('numbered_list_item', 'ทำ Deck'),
+  blk('heading_1', '5. Critical Points'),
+  blk('to_do', 'ตรวจ Scope'), blk('to_do', 'ตรวจตัวเลข'),
+  blk('heading_1', '7. AI Task Recommendation — MVP'),
+  blk('paragraph', 'อธิบายตาราง'),
+  { type: 'table', id: 't1', table: { has_column_header: true }, rows: [
+    rowOf(['Key', 'Suggested work', 'Trigger / Level', 'Destination', 'Role ที่เสนอ', 'Definition of Done']),
+    rowOf(['X-01', 'ยืนยัน Brief', 'Core: new pitch', 'Task Hub', 'PM', 'ยืนยันแล้ว']),
+    rowOf(['X-02', 'ประเมิน Go/No-go', 'Conditional: ต้องตัดสินใจ', 'Task Hub', 'PM', 'มีผลตัดสินใจ']),
+    rowOf(['X-03', 'ผลิต Deck', 'optional: ถ้ามี', 'Production', 'Creative', 'Deck พร้อม']),
+    rowOf(['', 'แถวไม่มี Key', 'Core', '', '', '']),
+  ] },
+  blk('heading_2', 'AI guardrails'),
+  blk('bulleted_list_item', 'เสนอ 5–8 งาน'), blk('bulleted_list_item', 'ไม่สร้างงานเองโดยไม่ยืนยัน'),
+  blk('heading_1', '8. Review'), blk('bulleted_list_item', 'ไม่ใช้ส่วนนี้'),
+];
+
+console.log('SOP Intelligence — parse body');
+
+test('Core Steps are grouped by sub-heading; Critical Points and guardrails are lists', () => {
+  const { ctx } = load(fake);
+  const r = JSON.parse(JSON.stringify(ctx.sopParseBlocks_(sopBlocks())));
+  assert.deepStrictEqual(r.coreSteps, [
+    { title: '4.1 Brief', steps: ['ยืนยันโจทย์', 'ตกลงผู้รับผิดชอบ'] },
+    { title: '4.2 Proposal', steps: ['ทำ Deck'] },
+  ]);
+  assert.deepStrictEqual(r.criticalPoints, ['ตรวจ Scope', 'ตรวจตัวเลข']);
+  assert.deepStrictEqual(r.guardrails, ['เสนอ 5–8 งาน', 'ไม่สร้างงานเองโดยไม่ยืนยัน']);
+});
+
+test('the recipe table becomes rows with Core / Conditional / Optional levels; rows without a Key are dropped', () => {
+  const { ctx } = load(fake);
+  const r = JSON.parse(JSON.stringify(ctx.sopParseBlocks_(sopBlocks())));
+  assert.deepStrictEqual(r.recipe.map(x => [x.key, x.level]), [['X-01', 'Core'], ['X-02', 'Conditional'], ['X-03', 'Optional']]);
+  assert.deepStrictEqual(r.recipe[0], { key: 'X-01', name: 'ยืนยัน Brief', level: 'Core', trigger: 'Core: new pitch', destination: 'Task Hub', role: 'PM', doneWhen: 'ยืนยันแล้ว' });
+  assert.deepStrictEqual(r.warnings, []);
+});
+
+test('a SOP without a recipe still parses and says so (Draft Service Type SOPs)', () => {
+  const { ctx } = load(fake);
+  const noRecipe = sopBlocks().filter(b => !(b.type === 'table'));
+  const r = JSON.parse(JSON.stringify(ctx.sopParseBlocks_(noRecipe)));
+  assert.strictEqual(r.recipe.length, 0);
+  assert.ok(r.warnings.some(w => /Recipe/.test(w)));
+  assert.strictEqual(r.coreSteps.length, 2);
+});
+
+test('an empty or odd page never throws', () => {
+  const { ctx } = load(fake);
+  const r = JSON.parse(JSON.stringify(ctx.sopParseBlocks_([])));
+  assert.strictEqual(r.coreSteps.length, 0);
+  assert.ok(r.warnings.length >= 2);
+  assert.doesNotThrow(() => ctx.sopParseBlocks_([{ type: 'unsupported' }, null, {}].filter(Boolean)));
+});
+
+test('loader: pages through blocks, fetches table rows, stays read-only, reports Notion errors', () => {
+  const calls = [];
+  const { ctx } = load((endpoint) => {
+    calls.push(endpoint);
+    if (endpoint.indexOf('blocks/pg/children') === 0 && endpoint.indexOf('start_cursor') === -1)
+      return { object: 'list', results: [blk('heading_1', '4. Core Steps'), { type: 'table', id: 'tb' }], has_more: true, next_cursor: 'c2' };
+    if (endpoint.indexOf('start_cursor=c2') !== -1) return { object: 'list', results: [blk('heading_1', '5. Critical Points')], has_more: false };
+    if (endpoint.indexOf('blocks/tb/children') === 0) return { object: 'list', results: [rowOf(['Key', 'Suggested work'])] };
+    return { object: 'error', code: 'object_not_found' };
+  });
+  const ok = JSON.parse(JSON.stringify(ctx.sopLoadBlocks_('pg', 'k')));
+  assert.strictEqual(ok.ok, true);
+  assert.strictEqual(ok.blocks.length, 3);
+  assert.strictEqual(ok.blocks[1].rows.length, 1);
+  calls.forEach(c => assert.ok(/^blocks\/.+\/children/.test(c), c));
+  const bad = JSON.parse(JSON.stringify(ctx.sopLoadBlocks_('missing', 'k')));
+  assert.strictEqual(bad.ok, false);
+  assert.ok(bad.message);
+});

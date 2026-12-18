@@ -46,7 +46,11 @@ function getNotionProjects_() {
     const b = p.properties['Brand'], o = p.properties['Owner'];
     const brandId = (b && b.relation && b.relation[0] && b.relation[0].id) || '';
     const owner = (o && o.multi_select && o.multi_select[0] && o.multi_select[0].name) || '';
-    return { id: p.id, name: name, brandId: brandId, owner: owner };
+    // leadStatus + serviceTypeId feed the "Lead Project" tick and the SOP lookup on the review page.
+    const ls = p.properties['Lead Status'], st = p.properties['Service Type'];
+    const leadStatus = (ls && ls.status && ls.status.name) || '';
+    const serviceTypeId = (st && st.relation && st.relation[0] && st.relation[0].id) || '';
+    return { id: p.id, name: name, brandId: brandId, owner: owner, leadStatus: leadStatus, serviceTypeId: serviceTypeId };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 

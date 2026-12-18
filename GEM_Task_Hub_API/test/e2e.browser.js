@@ -973,6 +973,7 @@ async function newPage(browser, env, memberId, opts) {
         data = { ok: true, scopeItemIds: ids, lines: all.filter(l => ids.includes(l.id)) };
       }
       else if (body.action === 'brandOptions') data = { ok: true, contacts: [], scopeItems: [{ id: 's1', item: 'Design Packaging', qtNo: 'QT2026120007' }].concat(opts.lines || []) };
+      else if (body.action === 'sopSuggest') data = typeof opts.sop === 'function' ? opts.sop(body.data.input) : (opts.sop || { ok: true, sop: null, suggestions: [], optional: [], questions: [], warnings: [] });
       else if (body.action === 'bootstrap') data = Object.assign({ ok: true, today: '2026-12-13' }, MA_BOOT);
       else if (body.action === 'uploadFile') data = { ok: true, id: 'drive-1', name: body.data.name };
       else if (body.action === 'convertDriveFile') data = { ok: true, name: 'brief.pdf', label: 'เอกสาร PDF', text: 'Brief: ทำโพสต์ปีใหม่' };
@@ -988,6 +989,77 @@ async function newPage(browser, env, memberId, opts) {
     });
     return calls;
   }
+
+  await test('AI tab: Lead Project tick (default from Lead Status) + tasks suggested from the SOP start unticked and join the card when ticked', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    const boot = Object.assign({}, MA_BOOT, {
+      projects: [{ id: 'p-lead', name: 'Lumi — Pitch Q1', brandId: 'b-lumi', owner: 'PM - ชัย', leadStatus: 'Lead - Planning', serviceTypeId: 'st-1' },
+                 { id: 'p-won', name: 'AIS - Q4 Campaign', brandId: 'b-ais', owner: 'PM - ยู้', leadStatus: 'Won', serviceTypeId: 'st-2' }],
+      serviceTypes: [{ id: 'st-1', name: 'Social Media' }, { id: 'st-2', name: 'Influencer & KOL' }] });
+    const analyze = { ok: true, meetingDate: '2026-12-05', boot, savedFolderUrl: '', projects: [
+      { project_name: 'Lumi — Pitch Q1', project_id: 'p-lead', match_status: 'exact', brand: 'Lumi', owner: 'PM - ชัย', sub_tasks: [{ name: 'ทำ Proposal ส่งลูกค้า', work_type: 'Content', owner_hint: '', due_date: '' }] },
+      { project_name: 'AIS - Q4 Campaign', project_id: 'p-won', match_status: 'exact', brand: 'AIS', owner: 'PM - ยู้', sub_tasks: [{ name: 'ส่งสินค้าให้ KOL', work_type: 'General', owner_hint: '', due_date: '' }] },
+      { project_name: 'แคมเปญใหม่', project_id: '', match_status: 'new', brand: 'Lumi', owner: 'PM - ชัย', lead_status: 'Lead - Presented', sub_tasks: [{ name: 'นัดพรีเซนต์', work_type: 'General', owner_hint: '', due_date: '' }] }] };
+    const sopSeen = [];
+    const calls = await fakeMeeting(ctx, { analyze, sop: (input) => {
+      sopSeen.push(input);
+      if (!input.isLead) return { ok: true, sop: null, suggestions: [], optional: [], questions: [], warnings: [] };
+      return { ok: true, sop: { title: 'Pitching SOP', status: 'Draft', total: 6 },
+        suggestions: [{ key: 'PIT-01', name: 'รวบรวม Brief จากลูกค้า', level: 'Core', destination: 'taskhub', role: 'PM', reason: 'ยังไม่มีสรุป Brief', defaultSelected: false },
+                      { key: 'PIT-05', name: 'ทำ Mockup', level: 'Conditional', destination: 'production', role: 'Designer', reason: 'ลูกค้าอยากเห็นภาพ', defaultSelected: false }],
+        optional: [{ key: 'PIT-09', name: 'แผนสำรอง', level: 'Optional', destination: 'taskhub', role: 'PM', reason: '', defaultSelected: false }], questions: [], warnings: [] };
+    } });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.click('#capMode [data-mode=ai]');
+    await page.fill('#aiText', 'ประชุม Pitch Lumi — ลูกค้าขอ Proposal');
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .pcard');
+    await page.waitForSelector('.ai .sop-row');
+    // defaults: Lead - Planning → ticked; Won → not ticked; new project with the AI's Lead stage → ticked
+    assert.deepStrictEqual(await page.$$eval('.ai [data-act=lead]', els => els.map(e => e.checked)), [true, false, true]);
+    assert.match(await page.textContent('.ai .leadbox .why'), /ระหว่าง Pitching ยังไม่ได้งาน/);
+    // the Service Type SOP lookup for the Won project found nothing: only a quiet line, no buttons
+    assert.match(await page.textContent('.ai .pcard >> nth=1'), /ยังไม่มีสูตรงานจาก SOP/);
+    // SOP rows start unticked; Optional is folded
+    assert.strictEqual(await page.locator('.ai .pcard >> nth=0 >> .sop-row [data-act=sop]:checked').count(), 0);
+    assert.match(await page.textContent('.ai .pcard >> nth=0 >> .sophead'), /แนะนำ 2 จาก 6 งาน/);
+    assert.match(await page.textContent('.ai .pcard >> nth=0 >> .sopsec .soft'), /Draft/);
+    assert.ok(await page.isVisible('.ai .pcard >> nth=0 >> .sopsec details summary'));
+    // the request carried the Lead flag, the task names already on the card and (for the real project) its Service Type
+    assert.strictEqual(sopSeen[0].isLead, true);
+    assert.deepStrictEqual(sopSeen[0].meetingTasks, ['ทำ Proposal ส่งลูกค้า']);
+    assert.match(sopSeen[0].meetingText, /Pitch Lumi/);
+    // tick one → it becomes a real row on the card (production target) and the count goes up; untick removes it again
+    const before = await page.locator('.ai .pcard >> nth=0 >> .trow').count();
+    await page.check('.ai .pcard >> nth=0 >> [data-k=PIT-05]');
+    assert.strictEqual(await page.locator('.ai .pcard >> nth=0 >> .trow').count(), before + 1);
+    assert.match(await page.textContent('.ai .pcard >> nth=0 >> .trow >> nth=-1'), /จาก SOP/);
+    await page.uncheck('.ai .pcard >> nth=0 >> [data-k=PIT-05]');
+    assert.strictEqual(await page.locator('.ai .pcard >> nth=0 >> .trow').count(), before);
+    // Lead off → the Service Type SOP is asked for; Lead on again → the Pitching SOP
+    await page.uncheck('.ai .pcard >> nth=0 >> [data-act=lead]');
+    await page.waitForFunction(() => document.querySelector('.ai .pcard .sopmeta.quiet'));
+    assert.strictEqual(sopSeen[sopSeen.length - 1].isLead, false);
+    assert.strictEqual(sopSeen[sopSeen.length - 1].serviceTypeId, 'st-1');
+    await page.check('.ai .pcard >> nth=0 >> [data-act=lead]');
+    await page.waitForSelector('.ai .pcard >> nth=0 >> .sop-row');
+    // a new Lead project hides the QT picker and writes Lead stage only on creation
+    await page.selectOption('.ai .pcard >> nth=2 >> .newproj select[data-f=owner]', 'PM - ชัย');
+    assert.match(await page.textContent('.ai .pcard >> nth=2 >> .newproj'), /ไม่ต้องเลือกใบเสนอราคา/);
+    await page.check('.ai .pcard >> nth=0 >> [data-k=PIT-01]');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'ai-lead-sop.png'), fullPage: true });
+    await page.click('#aiCreate');
+    await page.waitForSelector('.ai .done');
+    const proj = calls.find(c => c.action === 'create').data.payload.projects;
+    assert.strictEqual(proj[2].lead_status, 'Lead - Presented', 'new Lead project keeps the AI stage');
+    assert.deepStrictEqual(proj[2].scopeItemIds, []);
+    assert.ok(proj[0].sub_tasks.some(t => t.name === 'รวบรวม Brief จากลูกค้า' && t.target === 'taskhub'), 'ticked SOP row is created');
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
 
   await test('AI tab: Ctrl+V of a screenshot attaches it (named, not duplicated); plain text still pastes into the box', async () => {
     const env = setup();
