@@ -294,5 +294,44 @@ test('per-page ticks: board needs "capacity", status board needs "statusboard", 
   assert.ok(!impl.includes('getTasksForStatusBoard_') || impl.filter(x => x === 'getTasksForStatusBoard_').length === 1);
 });
 
+test('Lead Projects: reading needs the status-board tick; changes are PM/COO/CEO only and logged', () => {
+  const code = fn => { try { fn(); return 'ok'; } catch (e) { return (String(e.message).match(/AUTH_[A-Z_]+|FORBIDDEN/) || [e.message])[0]; } };
+  const { ctx, impl, rows } = load();
+  assert.strictEqual(code(() => ctx.getLeadProjects(BOARD_ONLY)), 'AUTH_NO_ACCESS');
+  assert.strictEqual(code(() => ctx.getLeadProjects(STATUS_ONLY)), 'ok');
+  assert.strictEqual(code(() => ctx.handleUpdateLeadStatus(DESIGNER, { pageId: 'p', status: 'Won' })), 'FORBIDDEN');
+  assert.strictEqual(code(() => ctx.handleCreateProjectFromLead(DESIGNER, { pageId: 'p' })), 'FORBIDDEN');
+  assert.strictEqual(code(() => ctx.handleCreateProjectFromLead(BOARD_ONLY, { pageId: 'p' })), 'AUTH_NO_ACCESS');
+  assert.deepStrictEqual(impl, ['getLeadProjects_']);
+  ctx.handleUpdateLeadStatus(PM, { pageId: 'p1', name: 'Lead ตัวอย่าง', status: 'Lead - Planning' });
+  ctx.handleCreateProjectFromLead(PM, { pageId: 'p1', name: 'Lead ตัวอย่าง' });
+  assert.deepStrictEqual(impl.slice(1), ['handleUpdateLeadStatus_', 'handleCreateProjectFromLead_']);
+  assert.ok(rows.some(r => r[4] === 'leadStatus' && r[5] === 'ok'));
+  assert.ok(rows.some(r => r[4] === 'leadWon' && r[5] === 'ok'));
+});
+
+test('new Lead Project from the create form: no Scope Item, Lead Status set; a failed tag only warns', () => {
+  const env = load({ keep: ['handleCreateTask_'] });
+  const sent = []; let leadFails = false;
+  env.ctx.notionFetch_ = (ep, method, payload) => {
+    sent.push({ ep, method, payload: JSON.parse(JSON.stringify(payload || {})) });
+    if (method === 'PATCH' && leadFails) return { object: 'error', message: 'nope' };
+    return { id: 'page-' + sent.length };
+  };
+  env.ctx.createNotionProject_ = (...a) => { sent.push({ project: JSON.parse(JSON.stringify(a)) }); return { ok: true, id: 'proj1' }; };
+  env.ctx.applyWorkTypeDefaults_ = () => {};
+  let r = env.ctx.handleCreateTask_({ taskName: 'A', newProjectName: 'Lead ใหม่', newProjectLead: true, newProjectScopeItemIds: ['scope1'] });
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.warning, undefined);
+  assert.deepStrictEqual(sent[0].project[3], [], 'no Scope Item for a Lead');
+  assert.strictEqual(sent[1].payload.properties['Lead Status'].status.name, 'Lead - Initial Brief');
+  sent.length = 0;
+  env.ctx.handleCreateTask_({ taskName: 'B', newProjectName: 'ปกติ', newProjectScopeItemIds: ['scope1'] });
+  assert.deepStrictEqual(sent[0].project[3], ['scope1']);
+  assert.ok(!sent.some(x => x.method === 'PATCH'), 'normal project: Lead Status untouched');
+  sent.length = 0; leadFails = true;
+  r = env.ctx.handleCreateTask_({ taskName: 'C', newProjectName: 'Lead 2', newProjectLead: true });
+  assert.strictEqual(r.ok, true); assert.match(r.warning, /Lead Project/);
+});
+
 if (failures) { console.log(failures + ' failing'); process.exit(1); }
 console.log('all passed');

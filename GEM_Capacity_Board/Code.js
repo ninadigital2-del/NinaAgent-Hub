@@ -1268,10 +1268,17 @@ function handleCreateTask_(body) {
 
   // 1) หา / สร้าง Project
   let projectId = body.projectId || '';
+  let leadWarning = '';
   if (!projectId && body.newProjectName) {
-    const created = createNotionProject_(body.newProjectName, body.newProjectBrand, body.newProjectOwner, body.newProjectScopeItemIds, body.newProjectServiceTypeId, body.newProjectContactIds, key);
+    // Lead Project ยังไม่มีใบเสนอราคา → ไม่ผูก Scope Item
+    const created = createNotionProject_(body.newProjectName, body.newProjectBrand, body.newProjectOwner, body.newProjectLead ? [] : body.newProjectScopeItemIds, body.newProjectServiceTypeId, body.newProjectContactIds, key);
     if (!created.ok) return { ok: false, error: 'สร้าง Project ไม่สำเร็จ: ' + created.error };
     projectId = created.id;
+    // Lead Project (D-076): ตั้ง Lead Status เฉพาะ Project ใหม่ที่ติ๊ก — ไม่แตะ Project เดิม
+    if (body.newProjectLead) {
+      const lr = notionFetch_('pages/' + projectId, 'PATCH', { properties: { 'Lead Status': { status: { name: 'Lead - Initial Brief' } } } }, key);
+      if (!lr || lr.object === 'error') leadWarning = 'สร้าง Project แล้ว แต่ตั้งเป็น Lead Project ไม่สำเร็จ: ' + ((lr && lr.message) || 'Notion API error');
+    }
   }
   // ไม่ระบุ Project เลย → จัดเข้า Bot Inbox ของ PM ที่เลือก (Project เดิมที่มีอยู่แล้ว
   // ต่อ PM แต่ละคน) แทนการปล่อยว่างไว้ ให้ Owner ถูกต้องตั้งแต่แรก
@@ -1330,11 +1337,13 @@ function handleCreateTask_(body) {
       briefLink: briefLink
     });
     if (!sheetRes.ok) {
-      return { ok: true, taskId: res.id, assigned: false, warning: 'สร้าง Task ใน Notion แล้ว แต่ลงชีตช่างไม่สำเร็จ: ' + sheetRes.error };
+      return { ok: true, taskId: res.id, assigned: false, warning: [leadWarning, 'สร้าง Task ใน Notion แล้ว แต่ลงชีตช่างไม่สำเร็จ: ' + sheetRes.error].filter(Boolean).join(' · ') };
     }
   }
 
-  return { ok: true, taskId: res.id, assigned: !!body.assignee };
+  const done = { ok: true, taskId: res.id, assigned: !!body.assignee };
+  if (leadWarning) done.warning = leadWarning;
+  return done;
 }
 
 // ============================================================
@@ -2330,6 +2339,10 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
     <div id="ct-newproject-box" style="display:none; padding:10px 12px; margin-bottom:12px; border-left:3px solid #22A06B; background:#f6fdf9;">
       <label for="ct-new-project-name" style="display:block; font-size:13px; font-weight:500; color:#555; margin-bottom:5px;">ชื่อ Project ใหม่</label>
       <input type="text" id="ct-new-project-name" placeholder="ชื่อโปรเจกต์" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; box-sizing:border-box;">
+      <label for="ct-new-project-lead" style="display:flex; align-items:flex-start; justify-content:flex-start; gap:8px; margin-top:10px; font-size:13px; color:#333; cursor:pointer; text-align:left;">
+        <input type="checkbox" id="ct-new-project-lead" onchange="onNewProjectLeadChange()" style="margin-top:3px; width:auto; flex:none;">
+        <span><b>เป็น Lead Project</b><br><span style="color:#888;">งานที่อยู่ระหว่าง Pitching ยังไม่ได้งาน</span></span>
+      </label>
       <label for="ct-new-project-brand" style="display:block; font-size:13px; font-weight:500; color:#555; margin:8px 0 5px;">แบรนด์ / ลูกค้า (ถ้ามีในระบบ)</label>
       <select id="ct-new-project-brand" onchange="onNewProjectBrandChange('ct')" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px; box-sizing:border-box;"><option value="">— ไม่ระบุ —</option></select>
       <div id="ct-contact-box" style="display:none; margin-top:10px;">
@@ -3178,6 +3191,7 @@ function openCreateModal() {
   document.getElementById('ct-task-name').value = '';
   document.getElementById('ct-due-date').value = '';
   document.getElementById('ct-new-project-name').value = '';
+  document.getElementById('ct-new-project-lead').checked = false;
   document.getElementById('ct-brief-link').value = '';
   document.getElementById('ct-newproject-box').style.display = 'none';
   document.getElementById('ct-pminbox-box').style.display = 'block';
@@ -3311,6 +3325,21 @@ function toggleContact(el) {
   st.selectedContactIds = selected;
   renderContactList_(p);
 }
+// Lead Project (D-076): มีช่องติ๊กเฉพาะฟอร์มสร้างงาน (prefix ct) — ไม่มีที่นำเข้าปฏิทิน (cal)
+function isNewProjectLead_(p) {
+  var el = document.getElementById(p + '-new-project-lead');
+  return !!(el && el.checked);
+}
+function onNewProjectLeadChange() {
+  var box = document.getElementById('ct-scope-item-box');
+  if (isNewProjectLead_('ct')) {
+    npState_('ct').selectedScopeItemIds = [];
+    box.style.display = 'none';
+  } else if (document.getElementById('ct-new-project-brand').value) {
+    box.style.display = 'block';
+    renderScopeItemList_('ct');
+  }
+}
 function onNewProjectBrandChange(p) {
   var brandName = document.getElementById(p + '-new-project-brand').value;
   var box = document.getElementById(p + '-scope-item-box');
@@ -3318,7 +3347,7 @@ function onNewProjectBrandChange(p) {
   resetNewProjectState_(p);
   var st = npState_(p);
   if (!brandName) { box.style.display = 'none'; contactBox.style.display = 'none'; return; }
-  box.style.display = 'block';
+  box.style.display = isNewProjectLead_(p) ? 'none' : 'block';
   contactBox.style.display = 'block';
   renderScopeItemEmpty_(p, 'กำลังโหลด...');
   renderContactEmpty_(p, 'กำลังโหลด...');
@@ -3356,7 +3385,8 @@ function readNewProjectForm_(p) {
   if (!serviceTypeId) { showToast('กรุณาเลือกประเภทงาน (Service Type)'); return null; }
   var selectedScopeIds = (st.selectedScopeItemIds || []).filter(function(id) { return id !== '__none__'; });
   var pickedNone = (st.selectedScopeItemIds || []).indexOf('__none__') >= 0;
-  if (!selectedScopeIds.length && !pickedNone) {
+  var isLead = isNewProjectLead_(p);
+  if (!isLead && !selectedScopeIds.length && !pickedNone) {
     if (!confirm('Project นี้ยังไม่ผูก Scope — งานจะไม่ถูกนับเข้าเป้าลูกค้า\\n\\nยืนยันสร้างต่อไหม?')) return null;
   }
   return {
@@ -3364,8 +3394,9 @@ function readNewProjectForm_(p) {
     brand: document.getElementById(p + '-new-project-brand').value,
     owner: projectOwner,
     serviceTypeId: serviceTypeId,
-    scopeItemIds: selectedScopeIds,
-    contactIds: st.selectedContactIds || []
+    scopeItemIds: isLead ? [] : selectedScopeIds,
+    contactIds: st.selectedContactIds || [],
+    lead: isLead
   };
 }
 function closeCreateModal() {
@@ -3405,6 +3436,7 @@ function submitCreateTask() {
     payload.newProjectServiceTypeId = np.serviceTypeId;
     payload.newProjectScopeItemIds = np.scopeItemIds;
     payload.newProjectContactIds = np.contactIds;
+    if (np.lead) payload.newProjectLead = true;
   } else if (projectSel) {
     payload.projectId = projectSel;
   } else {
