@@ -93,7 +93,7 @@
     }).then(function (sub) {
       return edge('/push/subscribe', { subscription: sub.toJSON() }).then(function (r) {
         if (!r.ok) throw new Error(failMsg(r));
-        set('hp_on', 1); set('hp_sync', new Date().toISOString().slice(0, 10));
+        set('hp_on', 1); set('hp_sync', Math.floor(Date.now() / 3600000));
         return r.data;
       });
     });
@@ -112,8 +112,11 @@
   // browser-renewed subscription or a different signed-in person stays right.
   function sync(force) {
     if (!EDGE_URL || !supported || !session() || !get('hp_on') || Notification.permission !== 'granted') return;
-    var today = new Date().toISOString().slice(0, 10);
-    if (!force && get('hp_sync') === today) return;
+    // Self-heal (D-078): re-send this device at most once an hour, so a device
+    // gem-edge dropped (expired/renewed subscription) comes back by itself
+    // the next time the Hub is opened — no second tap on 🔔.
+    var hour = Math.floor(Date.now() / 3600000);
+    if (!force && Number(get('hp_sync')) === hour) return;
     subscribeHere().catch(function () { /* try again next load */ });
   }
 
