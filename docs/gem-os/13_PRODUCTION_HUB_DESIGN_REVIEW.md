@@ -1,494 +1,440 @@
-# 13 — Production Hub: Design Review (Business Requirements 2026-12-20)
+# 13 — Production Hub: Design Review & Impact Assessment (v2)
 
-> **Supporting spec** ของ Phase 2 · Priority 4 (Roadmap §1) · **ทั้งเอกสารเป็น Proposed** ยกเว้นทิศทางธุรกิจ 2 ข้อที่ COO ยืนยันแล้ว (D-079, D-080)
-> **ขอบเขตงานรอบนี้:** Discovery · Requirements · Architecture & Data Model · Database Selection · (UX Mockup = รอบถัดไป) — **ไม่มี implementation ไม่แตะระบบจริง ไม่แก้ Notion schema**
-> แทนที่ข้อเสนอ data model ใน [06](06_GRAPHIC_PRODUCTION_REDESIGN.md) §2.1 **ถ้า COO อนุมัติ D-081** (06 ยังเก็บไว้เป็นบันทึก Discovery เดิม)
-> ข้อมูลในเอกสารนี้ใช้ตัวอย่างสมมติ ไม่มีชื่อคน/ลูกค้า/ID จริง
-
----
-
-## 0. สรุปสำหรับผู้บริหาร (อ่านส่วนนี้ส่วนเดียวพอ)
-
-**ข้อเสนอเดียว:** ทำ Production Hub เป็น **หน้าใหม่บน Hub (GitHub Pages)** ที่ใช้ **Notion Production Tasks DB เดิมเป็นแหล่งข้อมูลเดียว** โดย**เพิ่ม property** ใน DB เดิม และไม่สร้าง DB ใหม่ · backend = **ต่อยอด Apps Script ของ Capacity Board** (login, สร้างงาน, Project, assign มีอยู่แล้ว) · ประวัติการเปลี่ยนสถานะเก็บใน **Production Log** (รูปแบบเดียวกับ Activity Log ที่ Task Hub/Capacity Board ใช้อยู่) · การแจ้งเตือนใช้ **Web Push ผ่าน `gem-edge` เดิม** · **ไม่ใช้ D1 เก็บข้อมูลธุรกิจ** (คง D-018)
-
-| คำถาม | คำตอบที่เสนอ |
-|---|---|
-| Notion หรือ D1? | **Notion** — เปลี่ยนเป็น D1 เฉพาะเมื่อ POC วัดได้ว่ากดปุ่มช้าเกินเกณฑ์ (§5) |
-| ต้องสร้าง DB `Production Allocation` ตาม 06 ไหม? | **ไม่ต้องใน MVP** — ใช้ Tasks DB เดิม + ช่องวันที่วางแผน/ชั่วโมง (§6.1) ลด admin ของ Traffic และไม่มีข้อมูลสองที่ |
-| Graphic อัปเดตสถานะเองยังไง | 7 ปุ่มบน "My Production": เริ่มวัน · Start · Pause/Resume · Blocked · ส่งตรวจ · ว่างรับงาน · ปิดวัน — 1 คลิกต่อการกระทำ (§7) |
-| หลายงานพร้อมกัน | **Active ได้ 1 งานต่อคน** · กด Start งานใหม่ = งานเดิมพักให้อัตโนมัติ · งานเปิดค้างได้ไม่จำกัด (§7.3) |
-| ส่งงานก่อนเวลา | ส่งตรวจได้ทันที → ชั่วโมงที่เหลือ**คืน Capacity อัตโนมัติ** (คำนวณ ไม่ต้องมีใครกด) → ระบบเสนองานถัดไป (§8) |
-| ไม่พึ่งวินัยคน | กฎตรวจจับ 6 ข้อแบบ deterministic (ไม่ใช้ AI) เตือน Graphic ก่อน แล้วค่อยแจ้ง Traffic/PM (§9) |
-| ทำงานสองระบบนานแค่ไหน | **ไม่เกิน 3 สัปดาห์** (pilot 2 คน 2 สัปดาห์ + ทั้งทีม 1 สัปดาห์) แล้วชีทเป็นอ่านอย่างเดียว (§12) |
-| ขนาด MVP (ประมาณการ ไม่ใช่ตัววัด) | ≈ 12–15 วันทำงานของ Claude + เวลา UAT/pilot ของทีม |
-
-**ต้องให้ COO/CEO ตัดสิน 6 เรื่องก่อนทำ Mockup ละเอียด** — ดู §15 (สำคัญสุด: ใครคือ Traffic, ชั่วโมงทำงานต่อวัน, ชั้นรีวิว)
+> **v2 · 2026-12-20** · ใช้ **Production Hub Consolidated Requirements** ของ COO แทน requirement ฉบับก่อน · v1 (เช้าวันเดียวกัน) ถูกแทนทั้งฉบับ — ส่วนที่เกินขอบเขตสรุปไว้ใน §2
+> **Supporting spec** ของ Phase 2 · Priority 4 (Roadmap §1) · **Proposed ทั้งเอกสาร** ยกเว้น D-079/D-080 (Accepted) · **ยังไม่มี implementation ใด ๆ** (ไม่มีโค้ด ไม่แก้ Notion schema ไม่แตะระบบจริง) → ไม่มีอะไรต้องหยุดหรือ revert
+> ข้อมูลตัวอย่างทั้งหมดเป็นข้อมูลสมมติ · ไม่มี ID/อีเมล/ชื่อลูกค้าจริง
 
 ---
 
-## 1. Discovery — สิ่งที่มีอยู่จริง [Confirmed จากโค้ดใน `main` และ schema Notion ณ 2026-12-20]
+## 0. สรุปสำหรับผู้บริหาร
 
-### 1.1 Notion Production Tasks DB (ชื่อ DB: Tasks) — มีมากกว่าที่ 06 เข้าใจ
-| Property ที่มีแล้ว | ใช้ตอบ Requirement ข้อไหน |
-|---|---|
-| `Task ID` (auto-increment) | §9 "ทุก Production Task ต้องมี Unique Task ID" — **มีอยู่แล้ว** |
-| `Estimated Hour` (number) | Estimated Effort — มีแล้ว แต่ Capacity Board ไม่ได้ใช้ |
-| `Due Date` (date) | Delivery Deadline — มีแล้ว |
-| `Priority` (Low/Medium/High) | ลำดับคิว — มีแล้ว แต่ไม่ได้ใช้ในบอร์ด |
-| `Graphic Assignee` (select 7 ชื่อ) | ผู้รับงาน — **เป็น select ฮาร์ดโค้ด** (เพิ่มคน = แก้ schema + โค้ด) |
-| `Status` (Not started / In progress / Pending / Done) | สถานะรวม — **ใช้ร่วมกับงานทุกประเภท + Make.com + view ของ PM** → ห้ามเปลี่ยนความหมาย |
-| `Reminder Date`, `Parent item`/`Sub-item`, `Project`, `Work Type`, `Work By`, `Created By (Hub)`, `Job Number` | ใช้ต่อได้ตามเดิม |
-| **ไม่มี** | วันที่วางแผนลงมือ (Scheduled), เวลาเริ่ม/ส่ง, เหตุผล Blocked, เจ้าของ Blocker, รอบแก้, ผู้ตรวจ, สถานะละเอียดของงานผลิต |
+**ทิศทาง (ตาม Final Architecture Direction ของ COO):**
+| ส่วน | บทบาท | การตัดสิน |
+|---|---|---|
+| Notion Production Tasks DB | SoT ของ "งาน" | **KEEP** |
+| Capacity Board (GAS) | วางแผน · จัดสรร · Priority · Capacity | **KEEP** — แก้เฉพาะจุดที่ผูกกับชีท |
+| ชีทกราฟิก 7 ไฟล์ (หน้าที่ Graphic ใช้ทำงาน) | — | **REPLACE** ด้วย Production Hub |
+| Production Hub (หน้าใหม่บน Hub) | Execution Layer ของ Graphic | **NEW** |
+| Cloudflare D1 (ใน `gem-edge` เดิม) | Production Execution Data Store | **NEW tables ใน DB เดิม** |
+| `gem-edge` Worker | API ของ Production Hub + ตัวตรวจ exception + push | **REUSE** |
 
-ข้อสังเกต: มี **bot ของ Make.com แก้ไข DB นี้อยู่** (มี view "Make.com Edits") → การเพิ่ม property ไม่กระทบ แต่**ห้ามเปลี่ยนชื่อ/ค่าของ `Status` เดิม**
+**สิ่งที่ผมต้องรายงานก่อน (ขัด Approved Decision → ต้องอนุมัติ):**
+1. **D-018 (Accepted):** "D1 เก็บเฉพาะข้อมูลเทคนิค" — การเก็บ Execution Status / Availability / Audit ใน D1 **ขัดข้อความนี้** → ต้องอนุมัติ **D-081** ที่ supersede D-018 บางส่วน (เฉพาะข้อมูล execution · ห้ามเก็บข้อมูลงานซ้ำกับ Notion) — **ผมเห็นด้วยกับทิศทางนี้** เมื่อขอบเขตถูกแก้แล้ว (เหตุผล §5)
+2. **D-060 (Accepted):** Web Push มีแค่ "ถูกมอบหมาย + สรุปเช้า" → event งานผลิตใหม่ต้องอนุมัติ **D-087**
+3. **D-005/D-006:** ยังไม่มี Role "Traffic" — ถ้า Traffic ไม่ใช่ PM ต้อง supersede (**D-086**, Q1)
+4. **S-1 ไม่มี staging:** D1 มีแต่ production — ข้อมูล execution จะเป็นข้อมูลธุรกิจตัวแรกใน D1 → แนะนำตัดสิน staging ก่อน Go-live (ไม่ใช่ก่อน Mockup)
 
-### 1.2 Capacity Board (Apps Script) — ใช้ต่อได้
-| มีแล้ว | สถานะ |
-|---|---|
-| Login ด้วย Task Hub session + สิทธิ์รายหน้า + activity log (S-0) | ✅ reuse ทั้งหมด |
-| สร้างงาน/Project/Bot Inbox/Calendar Import, `WORK_TYPE_DEFAULTS_` | ✅ reuse (เป็นช่องทาง intake ที่อนุมัติแล้ว) |
-| คิว "งานรอ assign" = Notion task ที่ไม่มี assignee | ✅ reuse เป็นคิวของ Traffic |
-| `handleAssign_` / relocate / unassign / markDone | ◐ แก้ให้**ไม่เขียนชีท** (ตัด `writeToPersonSheet_`) |
-| Capacity = **นับจำนวนแถวในชีทส่วนตัว** (>3 เหลือง, >8 แดง) | ❌ แทนด้วยชั่วโมงจาก Notion |
-| รายชื่อดีไซเนอร์ + Sheet ID ฮาร์ดโค้ด | ❌ แทนด้วย GEM Team Member |
+**ผลจาก Legacy Dependency Audit (สำคัญ):** Capacity Board **ยังพึ่งชีทกราฟิกเป็น backend** — มุมมอง Capacity ต่อคนอ่านแถวจาก 7 ชีท และ assign/ย้าย/แก้/ลบ/Done เขียนลงชีท (6 ฟังก์ชัน) · Review Queue + LINE แจ้งรีวิวอ่านจากชีท Master → **ต้องย้ายแหล่งข้อมูลของ Capacity Board มาอ่าน Notion + D1 ก่อน** จึงจะปิดชีทได้ (ตามข้อ 15 ของ requirement) — โดย **คงกติกา capacity เดิม** (นับงานเปิด >3 เหลือง, >8 แดง) ไม่สร้างสูตรใหม่ใน MVP
 
-### 1.3 Review Queue (Apps Script แยก, `NinaAgent_Hub/GEM_Review_Queue`)
-อ่านชีท Master (IMPORTRANGE จาก 7 ชีท) → ตั้ง "รอรีวิว/มีปรับแก้" + นับ Round + ส่ง LINE เข้ากลุ่ม · ข้อมูลรีวิวอยู่ในชีท ไม่อยู่ใน Notion → **จะถูกแทนด้วยสถานะ In Review/Revision ใน Notion** และปิดเมื่อ cutover
-
-### 1.4 โครงที่ใช้ร่วมได้
-- **Access** (`GEM_Task_Hub_API/Access.js`): สิทธิ์รายหน้า `TOOLS` + Role → Access Level (Art Director = Manager แล้ว) → เพิ่มหน้า `production` 1 บรรทัด
-- **Web Push** (`gem-edge`): poll ฟีดทุก 2 นาที, quiet hours, dedupe — รองรับ event ใหม่ได้โดยเพิ่มแหล่งฟีด (D-023/D-029)
-- **Hub page pattern**: หน้า Pages + GAS JSON API ที่ตรวจ session ทุกคำสั่ง (แบบ Meeting Agent D-055) + UI rules (`ninaagent-ui-rules`)
+**ขนาด MVP (ประมาณการ ไม่ใช่ค่าวัด):** ≈ 14–16 วันทำงานของ Claude + pilot 2 สัปดาห์ + ทั้งทีม 1 สัปดาห์ (สองระบบคู่ขนาน ≤ 3 สัปดาห์)
 
 ---
 
-## 2. Gap Analysis — Requirement × Design ปัจจุบัน
+## 1. ตรวจกับ Approved Decisions
+| Decision | ผลต่อ Production Hub | สถานะ |
+|---|---|---|
+| D-001/D-004 Zero Invisible Work · ไม่บันทึกซ้ำ | ทุกงานอยู่ใน Notion · D1 อ้างด้วย Task ID เท่านั้น | ✅ สอดคล้อง |
+| D-002/D-003/D-040 งานผลิตอยู่ Production Tasks DB · Capture → รอ assign | Fast Capture ใช้เส้นทางเดียวกัน | ✅ |
+| D-005/D-006 CEO ตั้ง Creative owner · PM คุมคิว/งานด่วน | Capacity Board ยังเป็นที่จัดสรร · Traffic = ? | ⚠ Q1 / D-086 |
+| D-007 capacity ต่อคนรวมทุกบทบาท | Availability ต่อคน (ไม่ใช่ต่อบทบาท) | ✅ |
+| D-008 central DB + personal views | Notion = central · Production Hub = personal view · ชีทเลิก | ✅ **ตอบ Q-A1** |
+| D-009/D-010 Visibility ก่อน · ไม่ใช้ AI จัดสรร | กฎ deterministic · ไม่มี auto-allocation | ✅ |
+| **D-018 D1 = infra data เท่านั้น** | D1 เก็บ execution data | ❌ **ต้อง supersede บางส่วน (D-081)** |
+| D-021 identity = Task Hub session ผ่าน `whoami` | Production Hub ใช้ `auth/` ของ `gem-edge` เดิม | ✅ |
+| D-023 rules ที่ต้นทาง (Proposed) | ต้นทางของ execution = D1/Worker → กฎอยู่ที่ Worker | ✅ (แนะนำอนุมัติ D-023 พร้อมกัน) |
+| D-028 Worker เดียว module แยก | เพิ่ม module `production/` ใน `gem-edge` | ✅ |
+| D-029 polling + lease/dedupe | Worker ↔ Capacity Board ใช้รูปแบบเดียวกัน | ✅ |
+| **D-060/D-061 ขอบเขต push** | event ใหม่ 5 ชนิด | ⚠ ต้องอนุมัติ D-087 |
+| D-032/D-069 Access Level · deny-by-default | เพิ่มหน้า `production` ใน `TOOLS` | ✅ (เพิ่ม 1 บรรทัด) |
+| D-079/D-080 (Accepted วันนี้) | Graphic เป็นเจ้าของ execution · เลิกสร้างงานลงชีท | ✅ คงไว้ |
 
-ประเภท: **R** = Refinement (ปรับของที่มี) · **N** = New Feature · **A** = Architecture Change (ต้องผ่าน change control)
+---
 
-| # | Requirement | ปัจจุบันรองรับ | Gap | ประเภท |
+## 2. Scope Expansion Review — สิ่งที่ v1 เกินขอบเขต (ถอนแล้ว)
+| v1 เสนอ | ทำไมเกิน | v2 |
+|---|---|---|
+| Production Hub **แทน Capacity Board** (Traffic Board, assign, เรียงคิวในหน้าใหม่) | ขัด Scope Correction ข้อ 1 · สร้าง Capacity system ซ้ำ | Traffic ทำงานใน **Capacity Board เดิม** · Production Hub ไม่มีหน้าจัดสรร |
+| **สูตร capacity ใหม่เป็นชั่วโมง** ใน MVP | เปลี่ยน business logic ของ Capacity Board | **คงกติกาเดิม** (นับงานเปิด) แค่เปลี่ยนแหล่งข้อมูล · ชั่วโมง = Future refinement (D-084) |
+| Notion **+13 property** (Production Status, Started At, Blocker …) | ข้อมูล execution ควรอยู่ D1 ตาม Direction | Notion **+1 property** (`Scheduled Date`) เท่านั้น |
+| Production Log ใน Ops sheet + Notion เป็น execution store | ขัด Direction (D1) | D1 |
+| Operational Dashboard ใหม่ใน Production Hub | Dashboard ซ้ำ | แบ่งมุมมองไปที่ที่มีอยู่ (§12) |
+| D-081 "Notion ไม่ใช้ D1" · D-084 "ชั่วโมงวางแผน" | ทิศทางเปลี่ยน | แก้ข้อความ Proposed ใน Decision Log แล้ว (ยังไม่เคย Accepted) |
+**ไม่มีโค้ดที่เริ่มทำไปแล้ว** → ไม่มีอะไรต้องหยุด/รื้อ
+
+---
+
+## 3. Legacy Dependency Audit [Confirmed จากโค้ดใน `main`]
+
+| # | สิ่งที่พึ่งชีทกราฟิก | ใช้ทำอะไร | ถ้าปิดชีทโดยไม่แก้ | ต้องทำ |
 |---|---|---|---|---|
-| 1 | Unique Task ID | ✅ `Task ID` | ไม่มี — แสดงบนหน้าจอเท่านั้น | — |
-| 2 | ทุกงานผลิตเข้า Production Tasks DB | ◐ Capacity Board + Capture เขียน Notion · **แต่ PM ยังพิมพ์ลงชีทตรงได้** | ปิดช่องทางชีท (D-080) + ฟอร์ม "งานนอกระบบ" ให้ Graphic | R |
-| 3 | งานด่วน/งานจาก CEO ไม่ข้ามระบบ | ◐ ฟอร์มสร้างงานมี แต่ไม่มีโหมดด่วน | ปุ่ม "งานด่วน" (Priority High + แจ้ง Traffic) | R |
-| 4 | กันงานซ้ำหลายช่องทาง | ◐ Capture มี requestId + ตรวจงานคล้าย · Capacity Board ไม่มี | ใช้ตัวตรวจงานคล้ายตัวเดิมกับฟอร์มสร้างงาน | R |
-| 5 | Estimated / Scheduled / Deadline แยกกัน | ◐ มี Estimated + Due · **ไม่มี Scheduled** | เพิ่มช่อง Scheduled Start/End | R (schema) |
-| 6 | Graphic อัปเดตสถานะเอง | ❌ PM ติ๊กในชีท / markDone ใน Capacity Board | My Production + ปุ่ม 7 ปุ่ม | N |
-| 7 | Single Active + สลับงาน | ❌ | กติกา server-side (LockService) | N |
-| 8 | Blocked + เจ้าของ + คืน Capacity | ❌ | ช่อง Blocker + คำนวณ capacity ใหม่ | N |
-| 9 | ส่งตรวจทันที + แจ้ง Reviewer | ◐ Review Queue ผ่าน LINE (อิงชีท) | ย้ายเป็นสถานะใน Notion + Web Push | R (แทนของเดิม) |
-| 10 | Capacity เป็นชั่วโมง + คืนเมื่อส่งก่อน | ❌ นับแถว | สูตรใหม่ §8 | R |
-| 11 | ตรวจจับ Exception + Escalate | ❌ | กฎ 6 ข้อ + trigger ทุก 15 นาที | N |
-| 12 | Check-in / Check-out | ❌ | ปุ่ม เริ่มวัน / ปิดวัน + ตัด Active ค้างคืน | N |
-| 13 | Audit Trail + PM แก้แทนพร้อมเหตุผล | ◐ Activity log ของ Capacity Board | Production Log ต่อ transition | R |
-| 14 | Dashboard ตอบ 10 คำถาม | ❌ | Traffic Board + แผง Exception | N |
-| 15 | Traffic จัดสรร/ปรับ Capacity | ◐ assign/relocate มีอยู่ | ใช้ชั่วโมงแทนแถว · เรียงคิว | R |
-| 16 | รองรับ Role อื่นในอนาคต | ❌ select เฉพาะ Graphic | Assignee เป็น relation → Team Member + `Production Role` | R (schema) |
-| 17 | **Traffic เป็นบทบาทแยก** | ❌ ไม่มี Role นี้ · D-005/D-006 ให้ PM คุมคิว | ต้องตัดสินว่าใครเป็น Traffic | **A (decision)** ดู §15 Q1 |
-| 18 | Analytics (ส่งกระจุกเย็น, review wait, rework) | ❌ | เก็บ timestamp ตั้งแต่ MVP · รายงาน = Future | N (Future) |
-
-**สิ่งที่ห้ามสร้างซ้ำ (reuse):** login/สิทธิ์ · ฟอร์มสร้าง Project/Task · Bot Inbox · Calendar Import · คิวรอ assign · Activity log · Web Push · ตัวตรวจงานคล้าย · UI rules
+| L1 | Capacity Board `getCapacityData_` | อ่านแถวจาก 7 ชีท → การ์ดคน (วันนี้, -14…+7 วัน) + นับงานเปิด → สีเขียว/เหลือง/แดง | **มุมมอง Capacity ว่างทั้งหมด** | อ่าน Notion (งานที่มี assignee ยังไม่ Done) + สถานะจาก D1 · คงกติกานับเดิม |
+| L2 | `handleAssign_` → `writeToPersonSheet_` | assign = ตั้ง `Graphic Assignee` + เขียนแถวในชีท (วันที่ = Due Date) | ชีทหยุดได้งาน (ตั้งใจ) | ปิดการเขียนชีทด้วย flag (rollback ได้) |
+| L3 | `handleRelocate_`, `handleUnassignTask_`, `handleEditTask_`, `handleMarkDone_`, `handleDeleteTaskPermanently_` | แก้ทั้ง Notion + แถวชีท (อ้างด้วย rowIndex) | error เมื่อหาแถวไม่เจอ | ทำงานกับ Notion อย่างเดียว · อ้างงานด้วย Notion page id/Task ID แทน rowIndex |
+| L4 | `SHEET_IDS` / `NAMES` ฮาร์ดโค้ด 7 คน | รายชื่อคนบนบอร์ด | — | รายชื่อจาก option ของ `Graphic Assignee` (ช่วงแรก) → Team Member (Future) |
+| L5 | `getHeaders_` (`getHeaders.js`) | ฟังก์ชัน debug | ไม่มีผล | ลบตอน cleanup |
+| L6 | ชีท Master (IMPORTRANGE ~7.8k แถว) + VIEW/SUMMARY | รวมข้อมูล/รายงาน/ประวัติ 2024–2026 | รายงานหยุดอัปเดต | **archive อ่านอย่างเดียว** (benchmark) · รายงานใหม่ = Future |
+| L7 | Review Queue GAS (`NinaAgent_Hub/GEM_Review_Queue`) | อ่าน Check "Sent to …/มีปรับแก้" จาก Master → Review Status, Round, **LINE แจ้งกลุ่ม** · มีหน้าเว็บ (เมนู Hub "GEM คิวงาน") | แจ้งรีวิวหาย | แทนด้วย Submit/Review ใน Production Hub + Web Push · ปิด trigger + ซ่อนเมนูตอน cutover |
+| L8 | คอลัมน์ `Check` ในชีท (Not Start / In progress / Done / Sent to … / มีปรับแก้ / Cancelled) | **= Execution Status ปัจจุบัน** (Graphic/PM ติ๊ก) | — | ย้ายไป D1 (นี่คือสิ่งที่ Production Hub แทน) |
+| L9 | คอลัมน์ `Hr` / `Actual` / `ช่วงเวลา` | ชั่วโมงวางแผน/จริงรายแถว | — | `Estimated Hour` (Notion มีแล้ว) · Actual = ไม่ทำ timesheet (ตาม constraint) |
+| L10 | PM/Graphic **พิมพ์งานลงชีทตรง** | ช่องทางสร้างงานนอก Notion | — | ห้ามตาม D-080 · Inventory เก็บตกก่อน cutover |
+ตรวจแล้ว **ไม่พึ่งชีทกราฟิก:** Task Hub, Meeting Agent, Content Planner, Graphic Brief Creator, Social Media Assistant (ใช้ชีทของตัวเอง — ตรวจด้วยการเทียบ ID ในโค้ด), PM Task Status Board (อ่าน Notion)
 
 ---
 
-## 3. หลักการตีความ Requirement (ป้องกันออกแบบเกิน)
-1. **"จองไว้ ≠ กำลังทำ"** → Capacity ใช้ "แผน" (Estimated/Scheduled) · สถานะจริงใช้ "สิ่งที่ Graphic กด" · สองอย่างแยกช่องกัน
-2. **เวลาที่ได้จาก Start/Pause/Submit = เวลาตามสถานะที่รายงาน** ไม่ใช่ timesheet · ไม่ใช้วัด performance รายคนโดยลำพัง · ไม่แสดงเป็นนาที
-3. **สถานะ Unknown/Unconfirmed เป็นของระบบ** — เมื่อระบบยืนยันไม่ได้ ให้บอกว่า "ไม่ทราบ" ไม่เดา
-4. **กฎก่อน AI** (D-010) — ทุกการตรวจจับเป็นกฎเวลาที่ปรับค่าได้
-5. **ทุกฝ่ายมี accountability** — Graphic แจ้งว่าง แต่ไม่มีงานให้ = นาฬิกาเดินที่ Traffic ไม่ใช่ที่ Graphic
-
----
-
-## 4. Roles & Permissions (ข้อเสนอ — ต่อยอด D-032/D-069 ไม่สร้างระบบใหม่)
-
-| การกระทำ | Graphic (เจ้าของงาน) | Traffic | PM | Reviewer (CD/AD) | COO/CEO |
-|---|:-:|:-:|:-:|:-:|:-:|
-| ดู My Production ของตัวเอง | ✅ | — | — | — | — |
-| ดูบอร์ดทั้งทีม | ◐ เห็นว่าใครว่าง (ไม่เห็นรายละเอียดคนอื่น) | ✅ | ✅ | ✅ | ✅ |
-| Start / Pause / Blocked / ส่งตรวจ / ว่าง / ปิดวัน | ✅ เฉพาะงานตัวเอง | — | — | — | — |
-| สร้างงาน (ปกติ/ด่วน) | ◐ เฉพาะ "งานนอกระบบ" ให้ตัวเอง → รอ PM ยืนยัน | ✅ | ✅ | — | ✅ |
-| Assign / ย้ายคน / เรียงคิว / ตั้ง Scheduled | — | ✅ | ◐ งานด่วนของ Project ตัวเอง (D-006) | — | ✅ |
-| แก้ Blocker / ปิด Blocked | — | ✅ | ✅ | — | ✅ |
-| อนุมัติ / ขอแก้ | — | — | — | ✅ | ✅ |
-| **แก้สถานะแทน Graphic** | — | ✅ ต้องใส่เหตุผล | ✅ ต้องใส่เหตุผล | — | ✅ ต้องใส่เหตุผล |
-
-- การแก้แทนทุกครั้งบันทึก `actor ≠ owner` + เหตุผลใน Production Log และขึ้นเป็นตัวเลขใน Dashboard ("PM แก้แทน N ครั้ง/สัปดาห์" — ตัวชี้วัดว่า Graphic-owned status ทำงานจริงหรือไม่)
-- เพิ่มหน้า `production` ใน `TOOLS` (`Access.js`) · ตัวตนของ Traffic/Reviewer อ้างจาก Role ใน GEM Team Member (ไม่ฮาร์ดโค้ดชื่อ)
-
----
-
-## 5. Database Selection — Notion vs Cloudflare D1
-
-### 5.1 ภาระงานจริงที่ต้องรองรับ (ประมาณจากขนาดทีม — ไม่ใช่ค่าวัด)
-ทีมผลิต ≈ 7 คน · การกดเปลี่ยนสถานะ ≈ 10–25 ครั้ง/คน/วัน → **≈ 70–180 การเขียน/วัน** · ตัวตรวจ exception ทุก 15 นาทีในเวลางาน ≈ 40 รอบ/วัน · คนดู Dashboard ≈ 5 คน
-
-### 5.2 เปรียบเทียบ
-| เกณฑ์ | **A. Notion (Tasks DB เดิม) + Production Log (Ops sheet)** | B. D1 เก็บสถานะ/ประวัติ + Notion เก็บงาน |
+## 4. Keep / Reuse / Refactor / Replace / Retire Matrix
+| องค์ประกอบ | ตัดสิน | หมายเหตุ |
 |---|---|---|
-| Single Source of Truth | ✅ สถานะอยู่บนงานใน Notion ที่เดียว | ❌ สถานะ 2 ที่ (D1 ละเอียด, Notion `Status` รวม) ต้อง sync |
-| ขัด Approved Decision | ✅ ไม่ขัด (D-018) | ❌ ขัด D-018 → ต้อง supersede (Architecture Change) |
-| Reuse | ✅ Capacity Board GAS, auth, สร้างงาน, Notion view ของ PM ใช้ได้ทันที | ◐ ต้องเขียน route/ตาราง/สิทธิ์ใหม่ใน Worker |
-| ความเร็วต่อคลิก | ◐ GAS + Notion ≈ 1.5–3 วินาที (ประมาณ — ต้องวัด) → ใช้ optimistic UI + busy state | ✅ < 0.3 วินาที |
-| ความถูกต้องเมื่อกดพร้อมกัน (Single Active) | ✅ `LockService` ของ GAS ล็อกต่อคน | ✅ transaction ของ D1 |
-| Query สำหรับ Dashboard/Exception | ◐ Notion ~3 req/s — ข้อมูลงานเปิด < 300 รายการ อ่านรอบเดียวพอ + cache 1–2 นาที | ✅ SQL |
-| Analytics อนาคต | ◐ Production Log ในชีท export ได้ | ✅ |
-| สภาพแวดล้อม | ✅ มีแล้ว | ❌ ยังไม่มี staging (S-1 ◐) — ข้อมูลธุรกิจบน production อย่างเดียวเสี่ยง |
-| PM ใช้ Notion view เดิม | ✅ เห็นสถานะใหม่ทันที | ◐ เห็นแต่ `Status` รวม |
-| ภาระดูแล | ต่ำ | กลาง (2 ระบบต้องตรงกัน) |
-
-### 5.3 ข้อเสนอ (D-081): **เลือก A — Notion**
-เหตุผล: ปริมาณงานต่ำมาก · ข้อมูลเดียว · ไม่ต้องเปลี่ยน architecture · reuse สูงสุด
-**เงื่อนไขเปลี่ยนใจ (วัดใน POC-PH1 ก่อนสร้างเต็ม):** ถ้าเวลาจากกด Start → server ยืนยัน **p90 > 3 วินาที** หรือ GAS quota ไม่พอ → เสนอทางเลือก B เป็น Change Request พร้อมตัวเลข ไม่เปลี่ยนเงียบ ๆ
+| Notion Production Tasks DB (`Task ID`, `Due Date`, `Estimated Hour`, `Priority`, `Graphic Assignee`, `Status`) | **Keep** | + `Scheduled Date` 1 ช่อง (ต้องอนุมัติ schema) |
+| Capacity Board: สร้างงาน/Project/Bot Inbox/Calendar Import, คิวรอ assign, Lead Projects, auth (S-0), activity log | **Keep** | ไม่แตะ |
+| Capacity Board: `handleAssign_`, relocate, unassign, edit, markDone, delete | **Refactor** | ตัดส่วนชีท (L2–L3) |
+| Capacity Board: `getCapacityData_` + การ์ดคน | **Refactor** | แหล่งข้อมูลใหม่ + badge สถานะ execution + แถบ "ต้องจัดการ" |
+| Capacity Board: scoped key `edge-production` (มีโค้ด+test แต่ปิดอยู่) | **Reuse + ขยาย** | เพิ่ม action `prodQueue` (อ่าน) + `prodLifecycle` (เขียน Status เฉพาะงานผลิต) — **เปลี่ยนสิทธิ์ ต้องอนุมัติ** |
+| `gem-edge`: routing, `auth/` (whoami+cache), CORS, D1, cron 2 นาที, Web Push, dedupe/quiet hours | **Reuse** | เพิ่ม module `production/` + migration `0002` |
+| `Access.js` `TOOLS` | **Reuse** | +1 บรรทัด `production` |
+| Hub UI pattern + `ninaagent-ui-rules` + `hub-auth.js` | **Reuse** | หน้าใหม่ `production.html` ใน `site-files.txt` |
+| ชีทส่วนตัว 7 ไฟล์ (ส่วนที่ Graphic ใช้ทำงาน) | **Replace** | → Production Hub |
+| ชีท Master | **Retire → Archive** | อ่านอย่างเดียว |
+| Review Queue GAS + LINE แจ้งกลุ่ม + เมนู "GEM คิวงาน" | **Retire** (หลัง cutover) | แทนด้วย Review ใน Production Hub + push |
+| `getHeaders_` | **Retire** | debug |
 
 ---
 
-## 6. Data Model (ข้อเสนอ — ต้อง COO อนุมัติก่อนแก้ schema)
+## 5. Revised Architecture
 
-### 6.1 เพิ่ม property ใน **Production Tasks DB** (ไม่สร้าง DB ใหม่)
-| Property ใหม่ | Type | ความหมาย / กติกา |
-|---|---|---|
-| `Assignee` | relation → GEM Team Member | แทน `Graphic Assignee` (select) — รองรับคนใหม่/Role อื่นโดยไม่แก้ schema · ช่วงเปลี่ยนผ่านเขียนทั้งสองช่อง |
-| `Production Status` | select | สถานะละเอียดของงานผลิต (§7.1) — **`Status` เดิมคงไว้ และระบบตั้งให้อัตโนมัติตามตาราง mapping** |
-| `Scheduled Start` / `Scheduled End` | date | ช่วงวันที่วางแผนลงมือ (Scheduled Time) — แยกจาก `Due Date` (Deadline) และ `Estimated Hour` (Effort) |
-| `Started At` | date+time | ครั้งแรกที่กด Start (ไม่เขียนทับ) |
-| `Submitted At` | date+time | ส่งตรวจครั้งล่าสุด |
-| `Review Round` | number | เริ่ม 0 · +1 ทุกครั้งที่ขอแก้ |
-| `Reviewer` | relation → GEM Team Member | ค่าเริ่มต้นจาก Role/Project — ไม่ฮาร์ดโค้ดชื่อ |
-| `Blocker Reason` | select | Brief ไม่ครบ · รอไฟล์ลูกค้า · รอ Content · รอ Approval/Feedback · ปัญหาเทคนิค · รองานอื่น · งานด่วนแทรก · อื่น ๆ |
-| `Blocker Owner` | relation → GEM Team Member | คนที่ต้องแก้ (ค่าเริ่มต้นตามเหตุผล: Brief/ไฟล์/Content → PM ของ Project, งานด่วนแทรก → Traffic) |
-| `Blocker Note` | text | สั้น ๆ |
-| `Brief Ready` | checkbox | PM ติ๊กเมื่อ Brief/ไฟล์ครบ → งานจึงขึ้นคิว "พร้อมทำ" |
+```mermaid
+flowchart LR
+  subgraph Planning["Planning — Capacity Board (GAS, KEEP)"]
+    CB["สร้างงาน · Assign · Priority · Scheduled Date<br/>มุมมอง Capacity (กติกาเดิม)"]
+  end
+  NT[("Notion Production Tasks DB<br/>SoT ของงาน")]
+  subgraph Edge["gem-edge Worker (REUSE)"]
+    API["production/ API<br/>auth/ whoami"]
+    CRON["cron: sync คิว · ตรวจ exception · outbox"]
+    D1[("D1: execution data<br/>sessions · events · availability<br/>exceptions · audit")]
+  end
+  PH["Production Hub (Hub page)<br/>My Production · รอตรวจ"]
+  CB <--> NT
+  CRON -- "prodQueue (scoped key)" --> CB
+  CRON -- "prodLifecycle: In progress / Done (outbox + retry)" --> CB
+  CB -- "อ่านสรุป execution (scoped key)" --> API
+  PH <--> API
+  API <--> D1
+  CRON <--> D1
+  CRON -- "push events" --> PUSH["Web Push (เดิม)"]
+```
 
-**เพิ่มใน GEM Team Member:** `Production Role` (select: Graphic, Video Editor, …) · `Daily Capacity Hr` (number, ค่าเริ่มต้นตาม Q-P1)
+**ทำไม D1 เหมาะเมื่อขอบเขตเป็น Execution Layer (เหตุผลที่ผมเห็นด้วย):**
+- ข้อมูล execution เป็น **event ถี่** (≈ 70–180 ครั้ง/วัน) ต้อง **atomic** (Single Active) และ **เร็วต่อคลิก** — D1 + Worker < 0.3 วินาที vs GAS + Notion ≈ 1.5–3 วินาที (ประมาณการ)
+- ตัวตรวจ exception ต้อง query ข้ามคน/เวลา — SQL ตรงกว่า Notion (~3 req/s)
+- **ไม่ซ้ำ Notion** เพราะ D1 ไม่เก็บชื่องาน/บรีฟ/วันส่ง/ผู้รับงาน (อ้าง Task ID) · Capacity Board/Notion ไม่ต้องแบก event รายนาที
+- Worker, auth, D1, cron, push **มีอยู่แล้ว** — ไม่เพิ่ม service/เทคโนโลยีใหม่
 
-**รวม 13 property** · ไม่ลบของเดิม · ไม่เปลี่ยนค่า `Status`
+**ความเสี่ยงที่ยอมรับ:** D1 กลายเป็นที่เก็บข้อมูลธุรกิจ (ประวัติ execution) → ต้องมี backup/restore (D1 Time Travel 30 วัน) + export รายเดือน + ทบทวน staging (S-1)
 
-### 6.2 ทำไมไม่สร้าง DB `Production Allocation` (เปลี่ยนจาก 06 §2.1)
-| | Allocation DB (06) | ช่องในงานเดิม (ข้อเสนอนี้) |
-|---|---|---|
-| ข้อมูลกี่ที่ | งาน + allocation (ต้องผูก/ตรงกัน) | ที่เดียว |
-| ภาระ Traffic | งาน 3 วัน = 3 แถว | 1 งาน = ตั้งช่วงวันครั้งเดียว |
-| แบ่งชั่วโมงไม่เท่ากันรายวัน | ✅ | ◐ เฉลี่ยตามวันทำงาน (พอสำหรับ MVP) |
-| หลายคนทำงานเดียว | ✅ | ใช้ Sub-item ที่มีอยู่แล้ว (1 ชิ้น 1 คน ตาม D-048) |
-| ประวัติรอบแก้ | แถวใหม่ต่อรอบ | `Review Round` + Production Log |
-**ทบทวนใหม่เมื่อ:** Traffic ต้องการแบ่งชั่วโมงรายวันไม่เท่ากันบ่อย (วัดในช่วง pilot) → เพิ่ม Allocation เป็น Future (F-60)
+### 5.1 Data Ownership Matrix (ระดับ field)
+| ข้อมูล | เจ้าของ (เขียน) | เก็บที่ | ใครอ่าน |
+|---|---|---|---|
+| Task ID, ชื่องาน, Project, Brand, Work Type, Brief link | PM / Capacity Board / Capture | Notion | ทุกระบบ |
+| Due Date (Deadline) | PM | Notion | ทุกระบบ — **execution ไม่แก้** |
+| Estimated Hour (Effort) | PM/Traffic | Notion | Capacity Board, Production Hub |
+| Priority | Traffic/PM | Notion | ทุกระบบ |
+| `Graphic Assignee` (allocation) | Traffic ผ่าน Capacity Board | Notion | Production Hub (คิว) |
+| `Scheduled Date` (ใหม่) | Traffic ผ่าน Capacity Board | Notion | Production Hub, Capacity |
+| `Status` (Task Lifecycle) | **Capacity Board** (รับสัญญาณจาก Worker: In progress เมื่อ Start ครั้งแรก · Done เมื่ออนุมัติ) + PM | Notion | ทุกระบบ, Make.com |
+| Execution Status, Active Task, Sessions, Switch | **Graphic** (ผ่าน Production Hub) | D1 | Capacity Board (สรุป), Reviewer |
+| Submission (เวลา, Deliverable link) | Graphic | D1 | Reviewer, Capacity Board |
+| Review decision, Round, feedback | **Reviewer** | D1 | Graphic, PM |
+| Blocker (เหตุผล, เจ้าของ, เปิด/ปิด) | Graphic เปิด · Blocker Owner/PM/Traffic ปิด | D1 | Capacity Board, PM |
+| Resource Availability, Check-in/out, ลา | Graphic (ลา: Traffic ตั้งแทนได้) | D1 | Capacity Board |
+| Exception + Escalation | ระบบ (Worker) | D1 | ทุก Role ตามสิทธิ์ |
+| Audit trail (ทุก transition + override) | ระบบ | D1 | COO/CEO, Admin |
+| วันหยุดบริษัท, เวลาทำงาน, เกณฑ์ exception | COO/Admin | D1 `config` | Worker |
 
-### 6.3 Production Log (ประวัติ — reuse รูปแบบ Activity Log)
-แท็บ `ProductionLog` ใน Ops sheet ของ Capacity Board · 1 แถว = 1 การเปลี่ยนสถานะ
-`timestamp · taskId · memberId · from · to · reason · actor · source(hub/auto/override) · note`
-- เขียนในล็อกเดียวกับการอัปเดต Notion · ถ้าเขียน Notion ไม่สำเร็จ → ไม่เขียน log และแจ้งผู้ใช้ (ข้อความตรงกับผลจริง)
-- ตั้ง sheet เป็น Restricted (มีชื่อคน) · ไม่เก็บเนื้อหาบรีฟ
-- สถานะ "คน" (เริ่มวัน / ว่าง / ปิดวัน / ลา) เก็บใน log เดียวกัน (`taskId` ว่าง)
+กติกาความขัดแย้ง: **field มีเจ้าของคนเดียว** · ถ้า Capacity Board ย้าย assignee ระหว่างที่งาน Active → Worker เห็นในรอบ sync → ปิด session (`reassigned`) และแจ้งทั้งสองคน · ถ้างานถูกลบ/Done ใน Notion → execution ปิดตาม (`closed_by_planning`)
 
 ---
 
-## 7. Task State Model & Resource Availability Model
+## 6. D1 Data Model & Integration Design
 
-### 7.1 Production Status (ระดับงาน)
+### 6.1 ตาราง (migration `0002_production.sql` — ไม่แตะตารางเดิม)
+| ตาราง | คีย์/ฟิลด์หลัก | หมายเหตุ |
+|---|---|---|
+| `prod_task_cache` | `task_id` PK, `notion_page_id`, `assignee_key`, `priority`, `due_date`, `scheduled_date`, `estimated_hr`, `brief_ready`, `lifecycle_status`, `title_cache`, `synced_at` | **แคช ไม่ใช่ SoT** · TTL/ทับทุกรอบ sync · ใช้แสดงคิว + ตัวตรวจ exception · ลบเมื่องานปิด 30 วัน |
+| `prod_execution` | `task_id` PK, `member_id`, `state`, `version`, `first_started_at`, `last_submitted_at`, `review_round`, `updated_at` | สถานะปัจจุบันต่องาน · `version` กันเขียนชน |
+| `prod_active` | `member_id` PK, `task_id`, `session_id`, `since` | **Active ≤ 1 ต่อคน โดยโครงสร้าง (PK)** |
+| `prod_sessions` | `id`, `task_id`, `member_id`, `started_at`, `ended_at`, `end_reason` (pause/switch/submit/block/eod/auto/reassigned) | ไม่มีช่วงซ้อน: ปิด session เก่าใน batch เดียวกับเปิดใหม่ |
+| `prod_events` | `id`, `request_id` UNIQUE, `task_id`, `member_id`, `actor_id`, `type`, `from_state`, `to_state`, `reason`, `payload_json`, `at` | append-only · = Audit Trail · `request_id` กันกดซ้ำ |
+| `prod_blockers` | `id`, `task_id`, `reason_code`, `owner_member_id`, `note`, `opened_by`, `opened_at`, `resolved_by`, `resolved_at` | ประวัติ Blocker |
+| `prod_reviews` | `id`, `task_id`, `round`, `reviewer_id`, `deliverable_url`, `submitted_at`, `decision` (approved/revise), `feedback`, `decided_at` | |
+| `prod_member_day` | (`member_id`, `day`) PK, `checkin_at`, `checkout_at`, `availability`, `available_since`, `on_leave`, `unconfirmed` | Resource Availability |
+| `prod_exceptions` | `id`, `rule`, `subject_key`, `day`, `level`, `opened_at`, `notified_at`, `escalated_at`, `resolved_at` · UNIQUE(`rule`,`subject_key`,`day`) | dedupe การแจ้ง |
+| `prod_outbox` | `id`, `kind` (lifecycle/notify), `task_id`, `payload_json`, `attempts`, `next_at`, `done_at`, `error` | ส่งกลับ Notion/Capacity Board แบบ retry |
+| `prod_config` | `key`, `value` | เวลาทำงาน, พัก, วันหยุด, เกณฑ์ E1–E8 |
+**ไม่เก็บ:** ชื่องานถาวร (มีแค่แคช), บรีฟ, ไฟล์, ข้อมูลลูกค้า, อีเมล, session token
+
+### 6.2 Integration
+| เส้นทาง | วิธี | ความถูกต้อง |
+|---|---|---|
+| คิวงาน Notion → D1 | cron ทุก 2 นาที (cron เดิม) เรียก Capacity Board `prodQueue` ด้วย scoped key → upsert `prod_task_cache` · เปิดหน้า My Production = อ่านแคช + ปุ่ม "รีเฟรช" ดึงสด | ใช้ business logic ของ Capacity Board (ไม่ให้ Worker อ่าน Notion เอง → ไม่มี Notion key ที่ 2) |
+| Graphic กดปุ่ม → D1 | `POST /prod/transition` (session → whoami) · ตรวจว่างานเป็นของคนนี้ใน `prod_task_cache` · D1 `batch` (ปิด session เก่า + เปิดใหม่ + event + `prod_active`) · เช็ก `version` | **ตอบ "บันทึกแล้ว" หลัง D1 commit เท่านั้น** · `request_id` ซ้ำ = คืนผลเดิม |
+| D1 → Notion `Status` | เขียน `prod_outbox` ใน batch เดียวกัน → cron ส่ง `prodLifecycle` (In progress / Done) · retry backoff · ล้มเหลว > 30 นาที → exception `sync_failed` | UI แสดง "ซิงก์กับแผนงานแล้ว / กำลังซิงก์" แยกจาก "บันทึกแล้ว" — ไม่บอกสำเร็จเกินจริง |
+| Capacity Board อ่านสถานะ | GAS เรียก `GET /prod/summary` (scoped key ฝั่ง Worker) ตอนโหลดบอร์ด · cache 60 วินาที | Worker ล่ม → บอร์ดยังใช้ได้ แสดง "สถานะ execution ไม่พร้อม" (Unknown) |
+| Fast Capture | Production Hub → Worker → Capacity Board `createTask` (key เดิม: **สร้างได้เฉพาะงานไม่มี assignee**) + ธง "Graphic ขอรับเอง" → Traffic กด assign 1 คลิก | ไม่เปลี่ยนอำนาจจัดสรร · ใช้ตัวตรวจงานคล้ายก่อนสร้าง |
+| Task Hub / Capture production item | ไม่เปลี่ยน (D-040) — งานเข้า Notion แล้วขึ้นคิวรอ assign ตามเดิม | ✅ |
+| Push | event → ตาราง `events` เดิม → ส่งด้วยกลไกเดิม | dedupe/quiet hours เดิม |
+
+**Recovery:** Worker ล่ม → Graphic ทำงานต่อได้ (ไม่มีอะไรบล็อกงานจริง) ปุ่มแจ้ง error ตรง ๆ · Capacity Board ล่ม → outbox ค้างแล้วส่งเมื่อกลับมา (idempotent ด้วย event id) · Notion ถูกแก้มือ → รอบ sync ถัดไปชนะสำหรับ field ของ Notion
+
+---
+
+## 7. State Model — 3 ชั้นแยกกัน
+
+### 7.1 Task Lifecycle (Notion `Status` — คงค่าเดิม ห้ามเพิ่ม/เปลี่ยน)
+`Not started` → `In progress` (Start ครั้งแรก) → `Done` (Reviewer อนุมัติ หรือ PM ปิด) · `Pending` คงความหมายเดิมของ PM (execution ไม่เขียน)
+
+### 7.2 Execution Status (D1 — Graphic เป็นเจ้าของ)
 ```mermaid
 stateDiagram-v2
-  [*] --> Unassigned: สร้างงาน
-  Unassigned --> Queued: Traffic assign
+  [*] --> Queued: Assign ใน Capacity Board
   Queued --> Active: Start
-  Active --> Paused: Pause / เริ่มงานอื่น (อัตโนมัติ) / ปิดวัน
+  Active --> Paused: Pause / Start งานอื่น (อัตโนมัติ) / End Day / 23:00
   Paused --> Active: Resume
   Queued --> Blocked: Blocked
   Active --> Blocked: Blocked
   Paused --> Blocked: Blocked
-  Blocked --> Queued: แก้ Blocker แล้ว (กลับเข้าคิว)
-  Active --> InReview: ส่งตรวจ
-  Paused --> InReview: ส่งตรวจ
-  InReview --> Revision: ขอแก้ (Round+1)
+  Blocked --> Queued: ปิด Blocker (ยังไม่เคยเริ่ม)
+  Blocked --> Paused: ปิด Blocker (เคยเริ่มแล้ว)
+  Active --> InReview: Submit
+  Paused --> InReview: Submit
+  InReview --> Revision: Reviewer ขอแก้ (Round+1)
   Revision --> Active: Start
-  InReview --> Approved: อนุมัติ
+  InReview --> Approved: Reviewer อนุมัติ
   Approved --> [*]
-  Queued --> Unassigned: Traffic ถอนงาน
 ```
-| Production Status | ความหมาย | `Status` เดิม (ตั้งอัตโนมัติ) | นับ Capacity วันนี้/อนาคต? |
-|---|---|---|---|
-| Unassigned | ยังไม่มีคนรับ (= คิว "งานรอ assign" เดิม) | Not started | ไม่ (อยู่ในคิว Traffic) |
-| Queued | มีคนรับแล้ว ยังไม่เริ่ม | Not started | ✅ |
-| Active | กำลังลงมือ (≤ 1 งาน/คน) | In progress | ✅ |
-| Paused | เริ่มแล้ว พักไว้ (รวมกรณีรอ render — §7.4) | In progress | ✅ |
-| Blocked | ทำต่อไม่ได้ มีเหตุผล + เจ้าของ | Pending | **ไม่** — แสดงเป็น "จองไว้แต่ใช้ไม่ได้" |
-| In Review | ส่งตรวจแล้ว | In progress | **ไม่** — ชั่วโมงที่เหลือคืนทันที |
-| Revision | ผู้ตรวจขอแก้ | In progress | ✅ (ชั่วโมงแก้ตามที่ Traffic ตั้ง ค่าเริ่มต้น 25% ของ Estimated — Q5) |
-| Approved | ผ่านตรวจภายใน | Done | ไม่ |
-| Cancelled | ยกเลิก | Done* | ไม่ |
-\* ปัจจุบันไม่มีค่า Cancelled ใน `Status` → ใช้ Done + Production Status = Cancelled (ไม่ต้องเพิ่มค่าใน `Status`)
+- **Ready-to-work Queue = มุมมอง** (Queued/Paused/Revision ที่ Brief พร้อม ไม่ Blocked เรียงตาม Priority → Scheduled Date → Due Date ของ Capacity Board) ไม่ใช่สถานะ
+- **Background (render/export/upload):** ไม่มีสถานะใหม่ — Pause + เหตุผล "⏳ รอ render" · ไม่นับเป็นว่าง · เริ่มงานอื่นได้
+- "เสี่ยงไม่ทัน" = ธงบนงาน (ไม่ใช่สถานะ) → แจ้ง PM/Traffic · **ไม่เปลี่ยน Deadline อัตโนมัติ**
 
-- "พร้อมทำ" (Ready-to-work Queue) = Queued/Revision ที่ `Brief Ready` = ✅ และไม่ Blocked — **เป็นมุมมอง ไม่ใช่สถานะ** (ลดจำนวนสถานะ)
-- "ส่งลูกค้า/ปิดงานกับลูกค้า" เป็นความรับผิดชอบ PM ใน Task Hub/Project — ไม่เพิ่มสถานะใน Production Hub (Q6)
-
-### 7.2 Resource Availability (ระดับคน ต่อวัน — คำนวณจาก log ไม่ต้องเก็บแยก)
-| สถานะคน | มาจาก | แสดงบน Dashboard |
-|---|---|---|
-| **ยังไม่เริ่มวัน** | ยังไม่กด "เริ่มวัน" หลังเวลาเริ่มงาน | เทา + "ยังไม่ยืนยัน" |
-| **กำลังทำ** | มี Active 1 งาน | เขียว + ชื่องาน |
-| **ว่าง (แจ้งแล้ว)** | กด "ว่างรับงาน" หรือไม่มีงานพร้อมทำ | ฟ้า + นาฬิการอ Traffic เริ่มเดิน |
-| **ไม่ทราบ (Unconfirmed)** | เริ่มวันแล้ว แต่ไม่มี Active และไม่ได้แจ้งว่าง เกินเกณฑ์ | เหลือง |
-| **ติดทุกงาน** | งานที่เหลือ Blocked ทั้งหมด | แดง |
-| **ลา / ไม่อยู่** | ติ๊ก "ลาวันนี้" (MVP) | ไม่นับ capacity |
-| **ปิดวันแล้ว** | กด "ปิดวัน" | เทาเข้ม |
-
-### 7.3 Single Active Task, Multiple Open Tasks
-- งานเปิด (Queued/Paused/Blocked/In Review/Revision) ต่อคน: **ไม่จำกัด**
-- **Active ≤ 1 ต่อคน** — บังคับที่ server ด้วย `LockService` ต่อคน:
-  1. กด Start งาน B → ล็อก → ถ้ามี A เป็น Active → A = Paused (reason `switch`) → B = Active → เขียน log 2 แถว → ปลดล็อก
-  2. กดซ้ำ/เน็ตหลุด → requestId เดิมไม่ทำซ้ำ (pattern เดิมของ Task Hub)
-  3. Resume A = กดปุ่มเดียวที่การ์ด A (B ถูกพักอัตโนมัติแบบเดียวกัน)
-- ไม่ต้องกดอะไรเมื่อสลับหน้าจอ/ตอบแชตสั้น ๆ — ระบบไม่เฝ้าหน้าจอ
-- Graphic เลือกงานจากคิว "พร้อมทำ" ที่เรียงโดย Traffic · ถ้าเริ่มงานที่ไม่ใช่อันดับแรก → ทำได้ แต่ต้องเลือกเหตุผลสั้น (ด่วนกว่า / รอ render / อื่น ๆ) → Traffic เห็นได้ (ไม่บล็อก)
-
-### 7.4 งานที่รันเบื้องหลัง (Render / Export / Upload)
-**ไม่เพิ่มสถานะ** — กด Pause แล้วเลือกเหตุผล "⏳ รอ render/export" → การ์ดแสดงไอคอนนาฬิกาทราย · ไม่นับเป็นว่าง · Graphic เริ่มงานอื่นได้ทันที · กลับมากด Resume หรือ ส่งตรวจ ได้ตรง ๆ
-
----
-
-## 8. Capacity Calculation & Immediate Submission
-
-### 8.1 สูตร (deterministic — ค่าเกณฑ์ตั้งได้)
-ต่อคน ต่อวัน `d`:
-- **Capacity(d)** = `Daily Capacity Hr` (0 ถ้าลา)
-- **ชั่วโมงที่วางแผนของงาน t ในวัน d** = (`Estimated Hour` ของ t) ÷ (จำนวนวันทำงานในช่วง `Scheduled Start…End` ที่ยังไม่ผ่าน) · ถ้าไม่มีช่วงวัน = ลงวันที่ `Scheduled Start` หรือวันนี้
-- **Committed(d)** = Σ งานสถานะ Queued/Active/Paused/Revision
-- **Reserved-unusable(d)** = Σ งาน Blocked (แสดงแยก ไม่รวมใน Committed)
-- **Free(d)** = Capacity − Committed → สี: เขียว < 80% · เหลือง 80–100% · แดง > 100% (เกณฑ์ตั้งได้ — Q2)
-- ไม่ใช้ "เวลาตามสถานะที่รายงาน" ในสูตร capacity (ใช้เพื่อดูแนวโน้มอนาคตเท่านั้น)
-
-### 8.2 Immediate Submission (CEO Concern #1)
-| ขั้น | ระบบทำ |
+### 7.3 Resource Availability (D1 ต่อคนต่อวัน)
+| สถานะ | เงื่อนไข |
 |---|---|
-| Graphic กด "ส่งตรวจ" (ปุ่มใหญ่บนการ์ด Active/Paused) | ใส่ลิงก์ไฟล์ (ถ้าต้องการ) → `Production Status` = In Review · `Submitted At` = ตอนนี้ |
-| ทันที | **ชั่วโมงที่เหลือของงานคืนเป็น Free** (เพราะ In Review ไม่นับ — ไม่ต้องมีใครกด) |
-| ทันที | แจ้ง Reviewer (in-app + Web Push) "มีงานรอตรวจ: <ชื่องาน>" |
-| ทันที | การ์ด "งานถัดไป" ขึ้นบนหน้าจอ Graphic (อันดับแรกของคิวพร้อมทำ) + ปุ่ม Start · ถ้าไม่มี → ถาม "แจ้งว่างรับงาน?" (1 คลิก) |
-| ขอแก้ | Reviewer กด "ขอแก้" + ความเห็น → Revision · Round+1 · กลับคิวของคนเดิม **บนสุดของงานที่ Priority เท่ากัน** (กติกา: แก้งานเดิมก่อนเริ่มงานใหม่ระดับเดียวกัน — Q5) · แจ้ง Graphic |
-| อนุมัติ | Approved → `Status` = Done · แจ้ง PM |
+| ยังไม่เริ่มวัน | ยังไม่ check-in หลังเวลาเริ่มงาน |
+| กำลังทำ | มี Active |
+| ว่าง (แจ้งแล้ว) | กด Available หรือไม่มีงานพร้อมทำ — นาฬิกา accountability เดินที่ Traffic |
+| **Unknown / Unconfirmed** | check-in แล้ว ไม่มี Active ไม่ได้แจ้งว่าง เกินเกณฑ์ **หรือ sync ล้มเหลว / Worker ไม่ได้ข้อมูล** |
+| ติดทุกงาน | งานที่เหลือ Blocked หมด |
+| พัก / ลา / วันหยุด | ช่วงพักกลางวันตาม config · ลา (Graphic/Traffic ตั้ง) · วันหยุดบริษัท → ไม่ประเมิน exception |
+| ปิดวันแล้ว | End Day |
 
-ไม่มีการแสดง "ส่งก่อนกำหนด X ชั่วโมง" รายคนใน MVP — เก็บ timestamp ไว้ทำ Analytics (Future) ที่ต้องอ่านร่วมกับคุณภาพ/รอบแก้ ตามหลักไม่ลงโทษคนทำเร็ว
-
----
-
-## 9. Proactive Exception Detection (กฎ deterministic)
-
-ตัวตรวจ = time trigger ของ GAS **ทุก 15 นาที เฉพาะวันทำงาน/เวลางาน** · อ่านงานเปิดทั้งหมดรอบเดียว + log ของวันนี้ · เกณฑ์ทั้งหมดอยู่ในชีท Config (ปรับได้ไม่ต้องแก้โค้ด)
-
-| # | สถานการณ์ | เกณฑ์เริ่มต้น (ปรับได้) | แจ้งใครก่อน → Escalate | MVP |
-|---|---|---|---|:-:|
-| E1 | ถึงเวลาเริ่มงานแล้วยังไม่กด "เริ่มวัน" | เริ่มงาน + 30 นาที | Graphic → +30 นาที Traffic | ✅ |
-| E2 | เริ่มวันแล้ว ไม่มี Active และไม่แจ้งว่าง (Unconfirmed) | 45 นาที | Graphic → +30 นาที Traffic | ✅ |
-| E3 | แจ้งว่าง/ส่งตรวจแล้ว ยังไม่มีงานถัดไป | 30 นาที | Traffic → +60 นาที COO (accountability ที่ Traffic) | ✅ |
-| E4 | Active นานเกินแผนไม่มีอัปเดต | > Estimated × 1.5 หรือ > 3 ชม. ต่อเนื่อง | Graphic ("ยังทำอยู่ไหม / เสี่ยงไม่ทัน?") | ✅ |
-| E5 | Blocked ไม่มีเจ้าของ หรือค้างนาน | ไม่มีเจ้าของ = ทันที · ค้าง > 4 ชม.งาน | Blocker Owner → +4 ชม. COO | ✅ |
-| E6 | รอตรวจนานเกิน | > 4 ชม.งาน | Reviewer → +4 ชม. COO | ✅ |
-| E7 | ไม่ปิดวัน | เลิกงาน + 30 นาที เตือน · 23:00 ระบบปิดให้: Active → Paused (reason `auto-close`) + ธง Unconfirmed วันนั้น | Graphic → สรุปเช้าของ Traffic | ✅ |
-| E8 | เสี่ยงไม่ทัน Deadline | ชั่วโมงที่เหลือ > ชั่วโมงทำงานที่เหลือก่อน Due | Graphic (ยืนยัน) → PM | ◐ เริ่มจากแสดงบน Dashboard |
-| E9 | ตารางเต็มแต่ไม่มีงานพร้อมทำจริง | Committed ≥ 80% แต่งานพร้อมทำ = 0 | Traffic + PM | Future |
-| E10 | งานเสร็จ (Approved) ยังไม่ได้งานถัดไปของ Project | — | — | Future |
-
-- เงียบช่วง 20:00–08:00 และเสาร์–อาทิตย์ (ตามกติกา Web Push เดิม D-060)
-- แจ้งเรื่องเดิมซ้ำไม่เกิน 1 ครั้งต่อขั้น (dedupe key = กฎ + งาน/คน + วัน)
-- ทุก exception แสดงบนแผง "ต้องจัดการ" ของ Dashboard เสมอ แม้ push ไม่ถึง
+### 7.4 Single Active Task, Multiple Open Tasks (D-083)
+งานเปิดไม่จำกัด · **Active ≤ 1/คน บังคับด้วย PK ของ `prod_active`** · Start B ขณะ A Active = ใน batch เดียว: ปิด session A (`switch`), A → Paused, เปิด session B, B → Active, event 2 รายการ · Resume = ปุ่มเดียว · ไม่ต้องกดอะไรเมื่อสลับหน้าจอ · เริ่มงานที่ไม่ใช่อันดับแรกของคิวได้ แต่เลือกเหตุผลสั้น → Traffic เห็น (เคารพ Priority ของ Capacity Board โดยไม่บล็อก)
 
 ---
 
-## 10. End-to-end Workflow
-
+## 8. End-to-end Workflow
 ```mermaid
 sequenceDiagram
   participant PM
-  participant TR as Traffic
-  participant G as Graphic
+  participant CB as Capacity Board (Traffic)
+  participant G as Graphic (Production Hub)
+  participant W as gem-edge + D1
   participant RV as Reviewer
-  participant PH as Production Hub
-  PM->>PH: สร้างงาน (Project, Estimated, Due, Priority) + ติ๊ก Brief Ready
-  PH-->>TR: เข้าคิว "รอ assign"
-  TR->>PH: Assign + Scheduled + เรียงคิว (เห็นชั่วโมงว่างรายคน)
-  PH-->>G: แจ้ง "ได้งานใหม่"
-  G->>PH: เริ่มวัน → Start งานแรก
-  G->>PH: (งานด่วน) Start งาน B → A พักอัตโนมัติ
-  G->>PH: Blocked: รอไฟล์ลูกค้า
-  PH-->>PM: แจ้ง Blocker Owner · capacity ของงานนั้นถูกพัก
-  PM->>PH: แก้ Blocker → งานกลับคิว
-  G->>PH: ส่งตรวจทันทีเมื่อพร้อม
-  PH-->>RV: แจ้งมีงานรอตรวจ · ชั่วโมงที่เหลือคืน Traffic
-  PH-->>G: เสนองานถัดไป / ถาม "ว่างรับงาน?"
-  RV->>PH: ขอแก้ (Round+1) หรือ อนุมัติ
-  G->>PH: ปิดวัน: ยืนยันงานค้าง + Blocker ที่ยังเปิด
+  PM->>CB: สร้างงาน (Due, Estimated, Priority, Brief)
+  CB->>CB: Traffic assign + Scheduled Date (Notion)
+  W->>CB: sync คิว (2 นาที) · push "ได้งานใหม่"
+  G->>W: เริ่มวัน → Start
+  W->>CB: outbox: Status = In progress
+  G->>W: Start งาน B → A พักอัตโนมัติ
+  G->>W: Blocked (รอไฟล์ลูกค้า) → Blocker Owner = PM
+  W-->>PM: push · Capacity Board แสดง "จัดสรรใหม่ได้"
+  PM->>W: ปิด Blocker → งานกลับคิว
+  G->>W: Submit + Deliverable link
+  W-->>RV: push "มีงานรอตรวจ" · Capacity Board เห็นว่างานออกจากมือ Graphic
+  W-->>G: เสนองานถัดไป / ถาม "ว่างรับงาน?"
+  RV->>W: ขอแก้ (Round+1 → คิวคนเดิม) หรือ อนุมัติ
+  W->>CB: outbox: Status = Done (เมื่ออนุมัติ)
+  G->>W: End Day (ยืนยันงานค้าง + Blocker)
 ```
-
-### วันของ Graphic (My Production)
-| ช่วง | หน้าจอ | กดอะไร |
-|---|---|---|
-| เริ่มวัน | การ์ดสรุป: งานค้างจากเมื่อวาน · คิววันนี้ (Priority/Due/Brief พร้อมไหม) · Blocker ที่ยังเปิด | **"เริ่มวัน"** 1 คลิก (หรือ "เริ่มไม่ได้ — เพราะ…") |
-| ระหว่างวัน | บนสุด = งาน Active ใหญ่ ๆ + ปุ่ม Pause / Blocked / **ส่งตรวจ** · ถัดไป = คิวพร้อมทำ (ปุ่ม Start) · งานพัก · งาน Blocked · งานรอตรวจ | 1 คลิกต่อการกระทำ |
-| ไม่มีงาน | แถบ "ไม่มีงานพร้อมทำ" + ปุ่ม **"ว่างรับงาน"** | 1 คลิก |
-| สิ้นวัน | สรุปอัตโนมัติ: เริ่ม/ส่ง/พัก/ติด วันนี้ · ให้ยืนยันงานค้าง (ทำต่อพรุ่งนี้ / ติดเพราะ…) | **"ปิดวัน"** |
-| ได้งานนอกระบบ | ปุ่ม "+ งานที่ได้รับตรง" (ชื่อ, ใครสั่ง, Due) → สร้างเป็นงานของตัวเอง ธง "รอ PM ยืนยัน" | ≈ 20 วินาที |
+**วันของ Graphic:** เริ่มวัน (สรุปงานค้าง/คิว/Brief พร้อมไหม → "พร้อมทำงาน" หรือ "เริ่มไม่ได้เพราะ…") → การ์ด Active ใหญ่บนสุด (Pause · Blocked · **ส่งตรวจ**) → คิวพร้อมทำ (Start) → งานพัก/ติด/รอตรวจ → ไม่มีงาน: ปุ่ม **ว่างรับงาน** → สิ้นวัน: สรุปอัตโนมัติ + ยืนยันงานค้าง → **End Day** · ทุก action 1 คลิก (Blocked/Submit มีช่องเหตุผล/ลิงก์ 1 ช่อง)
 
 ---
 
-## 11. ผลกระทบต่อ API · Dashboard · Notification
+## 9. Immediate Submission & Capacity Integration
+| ขั้น | ระบบทำ |
+|---|---|
+| Submit (ลิงก์ไฟล์ตาม workflow เดิม — Drive/Brief link) | D1: InReview, `last_submitted_at`, review round · ตอบ "ส่งตรวจแล้ว" หลัง commit |
+| ทันที | push Reviewer · การ์ด "งานถัดไป" ให้ Graphic · Capacity Board (รอบโหลดถัดไป) แสดงงานนี้เป็น "ส่งตรวจแล้ว — จัดสรรใหม่ได้" |
+| Revision | Round+1 → Revision ในคิวคนเดิม **บนสุดของ Priority เดียวกัน** (Q5) · push Graphic |
+| Approved | outbox → `Status` = Done ใน Notion · push PM |
 
-| ส่วน | เปลี่ยนอะไร | ประเภท |
-|---|---|---|
-| **API (Capacity Board GAS → JSON `doPost` ตรวจ session)** | เพิ่ม: `prodMyBoard`, `prodTransition` (start/pause/resume/block/submit/available/checkin/checkout), `prodReview` (approve/revise), `prodTrafficBoard`, `prodAssign`, `prodResolveBlocker`, `prodOverride`, `prodExceptions` · ทุก action ตรวจสิทธิ์ฝั่ง server (deny-by-default) · ฟังก์ชันภายในลงท้าย `_` | N |
-| ของเดิม | `handleAssign_`/relocate/unassign/markDone: **เลิกเขียนชีท** (ปิดด้วย flag เพื่อ rollback ได้) · `getCapacityData_`: อ่าน Notion แทนชีท | R |
-| **Dashboard** | หน้า Production Hub มี 3 มุมมองตามสิทธิ์: **My Production** (Graphic) · **Traffic Board** (คิวรอ assign + แถวคน: ชั่วโมงว่าง/Committed/Blocked + สถานะคน) · **รอตรวจ** (Reviewer) · บนสุดทุกมุมมอง = แผง "ต้องจัดการ" (exception) — ตอบ 10 คำถามใน Requirement §11 | N |
-| **Notification** | Production Hub เป็น "ต้นทาง" ที่ตัดสินกฎ (D-023) แล้วเขียนเหตุการณ์ลงฟีด · `gem-edge` poll ฟีดนี้เพิ่มอีกแหล่ง ส่ง Web Push (dedupe/quiet hours เดิม) · event ใหม่: `prod_assigned`, `prod_review_requested`, `prod_revision`, `prod_blocked`, `prod_exception` | R (ขยาย D-060 — ต้องอนุมัติ) |
-| Review Queue GAS + LINE กลุ่ม | ปิดเมื่อ cutover (แทนด้วย In Review + push) | R |
-| Content Planner / Task Hub | ไม่กระทบ | — |
-
-**ความเสี่ยงสำคัญ:** Web Push ตอนนี้มีเครื่องลงทะเบียน 1 เครื่อง · assigned push ยังไม่มีหลักฐานถึงเครื่องคนจริง (Status §10.1) → Exception จะไม่มีผลถ้าทีมไม่เปิด 🔔 → **"Graphic/Traffic/Reviewer ทุกคนเปิด 🔔 แล้ว" เป็นเงื่อนไข Go-live**
+**Capacity (คงกติกาเดิม — D-084):**
+- **MVP:** Capacity Board นับ "งานเปิด" แบบเดิม (>3 เหลือง, >8 แดง) แต่จาก Notion (งานที่มี `Graphic Assignee` และยังไม่ Done ในช่วง -14…+7 วันของ `Scheduled Date` หรือ `Due Date`) · **เพิ่มแค่ข้อมูลประกอบ** ต่อคน: Active อะไร, กี่งานส่งตรวจ/ติด/พัก, สถานะคน, "จัดสรรใหม่ได้" (งาน Blocked/InReview ที่ยังถูกนับ) → Traffic ตัดสินเอง
+- **ไม่คืน capacity อัตโนมัติในสูตร** (เพราะจะเปลี่ยน business logic) — ระบบ "แสดง" ว่าคืนได้ ให้ Traffic ตัดสิน · ไม่เลื่อน Deadline อัตโนมัติ · กัน double booking: งาน Blocked ยังผูกคนเดิมจนกว่า Traffic ย้าย
+- **Future refinement (ต้องอนุมัติแยก):** capacity เป็นชั่วโมงจาก `Estimated Hour` ÷ ชั่วโมงทำงาน และหักงาน InReview/Blocked อัตโนมัติ
 
 ---
 
-## 12. Migration & Cutover Plan
+## 10. Exception Detection (ใน cron ของ `gem-edge` — ประเมินทุก 10 นาทีในเวลางาน)
+| # | กรณี | เกณฑ์เริ่มต้น (ปรับได้ใน `prod_config`) | แจ้ง → Escalate | MVP |
+|---|---|---|---|:-:|
+| E1 | ถึงเวลาเริ่มงานแล้วไม่ check-in | เริ่มงาน + 30 นาที | Graphic → +30 นาที Traffic | ✅ |
+| E2 | check-in แล้ว ไม่มี Active ไม่แจ้งว่าง (Unconfirmed) | 45 นาที | Graphic → +30 นาที Traffic | ✅ |
+| E3 | แจ้งว่าง/ส่งตรวจแล้ว ไม่มีงานถัดไป | 30 นาที | **Traffic** → +60 นาที COO | ✅ |
+| E4 | Active เกินแผน ไม่มีอัปเดต | > Estimated × 1.5 หรือ > 3 ชม.ต่อเนื่อง (หักพัก) | Graphic "ยังทำอยู่ไหม / เสี่ยงไม่ทัน?" | ✅ |
+| E5 | Blocker ไม่มีเจ้าของ / ค้างนาน | ไม่มีเจ้าของ = ทันที · > 4 ชม.งาน | Blocker Owner → +4 ชม. COO | ✅ |
+| E6 | รอตรวจนาน | > 4 ชม.งาน | Reviewer → +4 ชม. COO | ✅ |
+| E7 | ไม่ปิดวัน | เลิกงาน + 30 นาที เตือน · 23:00 ระบบปิด: Active → Paused (`auto`) + ธง Unconfirmed | Graphic → สรุปเช้าของ Traffic | ✅ |
+| E8 | ตารางเต็มแต่ไม่มีงานพร้อมทำ | งานเปิด ≥ 4 แต่พร้อมทำ = 0 | Traffic + PM | ◐ แสดงบนบอร์ด ไม่ push |
+| E9 | sync ล้มเหลว | outbox ค้าง > 30 นาที / cron ไม่ได้คิว > 15 นาที | Admin (อีเมล watchdog แบบเดิม) | ✅ |
+**กัน False Alert:** ไม่ประเมินช่วงพัก/ลา/วันหยุด/นอกเวลางาน · ถ้าข้อมูลคิวเก่ากว่า 15 นาที → ทุกกฎที่พึ่งคิวหยุดและแสดง Unknown (ไม่โทษคน) · แจ้งซ้ำไม่เกิน 1 ครั้งต่อขั้น (UNIQUE ใน `prod_exceptions`) · quiet hours 20:00–08:00 + เสาร์–อาทิตย์ (D-060) · เกณฑ์ทั้งหมดปรับหลัง pilot
 
-| ขั้น | ทำอะไร | ใคร | ออกจากขั้นเมื่อ |
+---
+
+## 11. ผลกระทบ: API · Notification · Capacity · Permission
+| ส่วน | เปลี่ยน | ประเภท |
+|---|---|---|
+| `gem-edge` API ใหม่ | `GET /prod/me` (คิว+สถานะ+วันนี้) · `POST /prod/transition` (start/pause/resume/block/submit/available/checkin/checkout) · `POST /prod/review` · `POST /prod/blocker/resolve` · `POST /prod/override` · `POST /prod/capture` · `GET /prod/summary` (scoped key สำหรับ Capacity Board) · `GET /prod/reviews` | N |
+| Capacity Board GAS | action ใหม่สำหรับ key: `prodQueue`, `prodLifecycle` · refactor L1–L4 · การ์ดคนแสดงสถานะ execution + แถบ "ต้องจัดการ" | R (ต้อง re-paste Capacity Board เมื่อ implement) |
+| Notification | event ใหม่: `prod_assigned`, `prod_review_requested`, `prod_revision`, `prod_blocked`, `prod_exception` ผ่านกลไก push เดิม | R — **ขยาย D-060 ต้องอนุมัติ (D-087)** |
+| Capacity calculation | กติกาเดิม แหล่งข้อมูลใหม่ (§9) | R |
+| Permission Matrix | `TOOLS` + `production` · สิทธิ์ตามตารางล่าง · scoped key `edge-production` ขยาย 2 action (**เปลี่ยนสิทธิ์ — ต้องอนุมัติ**) | R |
+
+| การกระทำ | Graphic | Traffic | PM | Reviewer | COO/CEO |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Execution actions (งานตัวเอง) | ✅ | — | — | — | — |
+| Fast Capture (สร้างงานไม่ assign + ธงขอรับเอง) | ✅ | ✅ | ✅ | — | ✅ |
+| Assign / Priority / Scheduled (Capacity Board) | — | ✅ | ◐ งานด่วน Project ตัวเอง (D-006) | — | ✅ |
+| ปิด Blocker | — | ✅ | ✅ | — | ✅ |
+| อนุมัติ / ขอแก้ | — | — | — | ✅ | ✅ |
+| แก้ execution แทน (override) | — | ✅ + เหตุผล | ✅ + เหตุผล | — | ✅ + เหตุผล |
+| ดูสถานะทีม | ◐ ใครว่าง | ✅ | ✅ | ✅ | ✅ |
+Override ทุกครั้ง = event `override` (actor ≠ owner + เหตุผล) · Capacity Board แสดง "แก้แทน N ครั้ง/สัปดาห์" เป็นตัวชี้วัดว่า Graphic-owned ใช้ได้จริง
+
+---
+
+## 12. Operational Visibility — วางแต่ละคำถามไว้ที่จอเดิม (ไม่สร้าง Dashboard ใหม่)
+| คำถาม | ตอบที่ไหน |
+|---|---|
+| Graphic แต่ละคนทำอะไร · งานพัก · งานติด · ใครว่าง · ใครยังไม่ยืนยัน · capacity ส่วนไหนจัดสรรใหม่ได้ | **Capacity Board** (การ์ดคนเดิม + badge จาก D1) |
+| ใครต้องแก้ Exception | Capacity Board แถบ "ต้องจัดการ" + push ถึงคนนั้น |
+| งานไหนส่งตรวจแล้ว · รอตรวจนานเกิน | **Production Hub** แท็บ "รอตรวจ" (Reviewer — แทนเว็บ Review Queue เดิม) + Capacity Board badge |
+| งานของฉันวันนี้ | **Production Hub** My Production |
+| ภาพรวมสำหรับ COO/CEO | **สรุปเช้า Web Push เดิม** เพิ่ม 1 บรรทัด exception ที่ค้าง (ขยาย D-060 — รวมใน D-087) · Executive dashboard = F-32 เดิม (Phase 3) |
+
+---
+
+## 13. Acceptance Criteria & Test Scenarios
+| # | Scenario | ผลที่ต้องได้ | ระดับ |
 |---|---|---|---|
-| 0. อนุมัติ | D-081…D-086 + schema 13 property + ตอบ Q1–Q6 | COO/CEO | อนุมัติครบ |
-| 1. Inventory (อ่านอย่างเดียว) | สคริปต์อ่านแถวที่ยังไม่ Done ใน 7 ชีท → จับคู่ Notion ด้วย Job Number/ชื่อ → รายงาน 3 กลุ่ม: ตรงกัน · **อยู่ในชีทแต่ไม่มีใน Notion (= งานล่องหน)** · อยู่ใน Notion แต่ไม่มีในชีท | Claude (สคริปต์) → PM ตรวจ | PM ยืนยันรายการ |
-| 2. Backfill | สร้างงานล่องหนใน Notion + ตั้ง Assignee/Scheduled/Estimated ให้งานเปิดทั้งหมด (dry-run ก่อน) | Claude + PM | ทุกงานเปิดมีใน Notion (นับตรงกับชีท) |
-| 3. สร้าง MVP | หน้า + API + กฎ + test (หลังผ่าน Mockup + POC-PH1) | Claude | test ผ่าน + COO ดู mockup แล้ว |
-| 4. Pilot (2 สัปดาห์) | Graphic 2 คน ใช้ Production Hub อย่างเดียว · **ชีทของ 2 คนนี้ล็อกอ่านอย่างเดียว** · คนอื่นใช้ชีทเดิม · Traffic Board แสดงทั้งสองแหล่งช่วงนี้ | ทีม | ผ่าน Acceptance §14 กับ 2 คน |
-| 5. ทั้งทีม (1 สัปดาห์) | ทุกคนเข้าระบบ · `writeToPersonSheet_` ปิด · ห้ามสร้างงานลงชีท (D-080) | ทีม | Go-live checklist ครบ |
-| 6. Cutover | ชีททั้ง 7 + Master → Protected/อ่านอย่างเดียว (archive) · ปิด trigger Review Queue · เปิด SOP ทีม | COO | **ภายใน 3 สัปดาห์นับจากวันเริ่ม pilot** |
-| Rollback | เปิด flag `writeToPersonSheet_` กลับ + สคริปต์ export งานเปิดลงชีท · Notion ไม่ถูกลบอะไร | Claude | — |
-
-- **ประวัติ 2024–2026 (Q-P3):** ไม่ import เข้า Notion ใน MVP — ชีท Master เป็น archive อ่านอย่างเดียวสำหรับ benchmark
-- ห้ามแก้ชีทระหว่างขั้น 4–6 ยกเว้นคนที่ยังไม่อยู่ใน pilot
-
-### Go-live Checklist (ตาม Requirement §13 — วัดได้)
-1. งานเปิดใน 7 ชีท = งานเปิดใน Notion (รายงานจับคู่ 0 รายการค้าง)
-2. ไม่มีงานซ้ำ (Task ID ไม่ซ้ำ, ชื่อ+Project+Due ไม่ซ้ำ)
-3. ทุก Graphic เปิด My Production ได้ + เปิด 🔔 แล้ว (D1 นับเครื่อง ≥ จำนวนคน)
-4. PM สร้างงานปกติ/ด่วนได้ ≤ 1 นาที
-5. Traffic assign/ย้าย/เรียงคิวได้ และเห็นชั่วโมงว่าง
-6. Start / Switch / Blocked / Submit / Available / ปิดวัน ผ่าน e2e + UAT
-7. ทุก transition ตรงกับ Task ใน Notion (สุ่ม 20 log เทียบ Notion)
-8. Exception E1–E7 ยิงจริงอย่างน้อย 1 ครั้งระหว่าง pilot
-9. สิทธิ์ + Audit (override มีเหตุผลทุกครั้ง) ผ่าน test
-10. SOP ทีม (กติกา 7 ข้อ) สื่อสารแล้ว
-11. ชีทเป็นอ่านอย่างเดียว/ปิดตามแผน
+| T1 | Start B ขณะ A Active | A Paused (`switch`), B Active, session ไม่ซ้อน, event 2 | unit (D1 shim) + e2e |
+| T2 | Start พร้อมกัน 2 แท็บ/2 งาน | Active เดียว (PK) · อีกคำขอได้ข้อความตามจริง | unit |
+| T3 | `request_id` ซ้ำ | คืนผลเดิม ไม่มี event ซ้ำ | unit |
+| T4 | Submit ก่อน Scheduled | InReview · push Reviewer · การ์ดงานถัดไป · `/prod/summary` แสดง "จัดสรรใหม่ได้" | unit + e2e |
+| T5 | Blocked ไม่มีเหตุผล | ถูกปฏิเสธ | unit |
+| T6 | Blocked "Brief ไม่ครบ" | Owner = PM ของ Project · push · Deadline ใน Notion **ไม่เปลี่ยน** | unit |
+| T7 | ปิด Blocker | กลับ Queued/Paused ตามประวัติ · ไม่ถูกนับซ้ำ | unit |
+| T8 | ขอแก้ | Round+1 · บนสุดของ Priority เดียวกัน | unit |
+| T9 | Notion/Capacity Board ล่มตอน Start | D1 บันทึก + UI "บันทึกแล้ว · กำลังซิงก์" · outbox retry สำเร็จเมื่อกลับมา · ไม่มี Status ซ้ำ | unit |
+| T10 | Worker ล่ม | Capacity Board ยังใช้ได้ · แสดง Unknown | GAS test |
+| T11 | Traffic ย้าย assignee ขณะ Active | session ปิด `reassigned` · แจ้งสองคน | unit |
+| T12 | E1/E2/E3 ตามเวลา (เวลาจำลอง) + ช่วงพัก/ลา/วันหยุด | ยิงถูกคน · ไม่ยิงในช่วงยกเว้น · ไม่ซ้ำ | unit |
+| T13 | คิวเก่า > 15 นาที | ระงับกฎที่พึ่งคิว · Unknown | unit |
+| T14 | ไม่ End Day | 23:00 Active → Paused (`auto`) + Unconfirmed | unit |
+| T15 | Graphic เปลี่ยนงานคนอื่น / ไม่มีติ๊ก `production` | ปฏิเสธที่ server | unit (auth) |
+| T16 | Override ไม่ใส่เหตุผล | ปฏิเสธ · มีเหตุผล = event override | unit |
+| T17 | Capacity Board หลัง refactor | การ์ดคน + สีตรงกับกติกาเดิม (เทียบชุดข้อมูลสมมติ) · assign ไม่เขียนชีท · auth.test 15/15 ยังผ่าน | GAS test |
+| T18 | Fast Capture ชื่อคล้ายงานเดิม | เตือนก่อนสร้าง · สร้างแบบไม่ assign + ธง | e2e |
+| T19 | `Status` ใน Notion | Start ครั้งแรก → In progress · อนุมัติ → Done · ไม่แตะ Pending | unit |
+| POC-PH1 | ความเร็ว `/prod/transition` บน production Worker | p90 ≤ 1 วินาที ใน 30 ครั้ง | วัดจริง |
+ชุดเดิมต้องผ่าน: `gem-edge` test · Capacity Board `auth.test.js` / `leadprojects.test.js` / `statusboard.browser.js` · Task Hub `run-all.sh` (+ `TEST_BUNDLE=1`) · `hub.browser.js` · `check-site-files`
 
 ---
 
-## 13. MVP vs Future
+## 14. Migration · Cutover · Rollback
+| ขั้น | ทำอะไร | ออกจากขั้นเมื่อ |
+|---|---|---|
+| 0 | อนุมัติ D-081…D-087 + schema `Scheduled Date` + scoped key + Q1–Q6 · ตัดสิน staging (S-1) | อนุมัติครบ |
+| 1 Inventory (อ่านอย่างเดียว) | สคริปต์อ่านแถวที่ยังไม่ Done ใน 7 ชีท → จับคู่ Notion (Job No./ชื่อ/assignee) → 3 กลุ่ม: ตรงกัน · **มีในชีทไม่มีใน Notion** · มีใน Notion ไม่มีในชีท · รายงานเป็นตัวเลข (ไม่ commit ข้อมูลจริง) | PM ยืนยันรายการ |
+| 2 Backfill | สร้างงานที่ขาดใน Notion (dry-run ก่อน) · ตั้ง `Graphic Assignee`/`Scheduled Date` ให้งานเปิดทุกงาน · seed `prod_execution` จากคอลัมน์ Check (Not Start→Queued, In progress→Paused, Sent to…→InReview, มีปรับแก้→Revision) | นับงานเปิดชีท = Notion |
+| 3 Build | `gem-edge` module + migration · Capacity Board refactor (flag `SHEET_WRITE_ENABLED` คงเป็น true ระหว่างนี้) · Production Hub UI · tests | test ผ่าน + COO ดู Mockup แล้ว |
+| 4 Pilot 2 สัปดาห์ | Graphic 2 คนใช้ Production Hub อย่างเดียว · ชีท 2 คนนี้ล็อกอ่านอย่างเดียว · Capacity Board อ่าน Notion+D1 สำหรับ 2 คนนี้ และชีทสำหรับคนที่เหลือ (ต่อคน) | Acceptance §13 + Go-live checklist กับ 2 คน |
+| 5 ทั้งทีม 1 สัปดาห์ | ทุกคนเข้า · `SHEET_WRITE_ENABLED=false` · ห้ามสร้างงานลงชีท (D-080) | checklist ครบ |
+| 6 Cutover (≤ 3 สัปดาห์จากวันเริ่ม pilot) | 7 ชีท + Master → Protected/อ่านอย่างเดียว · ปิด trigger Review Queue + ซ่อนเมนู "GEM คิวงาน" · ประกาศ SOP | COO ยืนยัน |
+| Rollback | เปิด `SHEET_WRITE_ENABLED` + สคริปต์ export งานเปิด/สถานะจาก D1 ลงชีท · ปลดล็อกชีท · Notion ไม่ถูกลบอะไร · D1 เก็บต่อ (ไม่เสียประวัติ) | ใช้ได้ทุกขั้น 4–6 |
+**ประวัติ 2024–2026:** ไม่ย้าย — ชีท Master เป็น archive อ่านอย่างเดียว
 
-| ID | รายการ | ประเภท | MVP? | ประมาณ (วัน, Claude) |
+**Go-live checklist (ตาม requirement §15):** งานเปิดเชื่อม Task ID ครบ (0 ค้างในรายงานจับคู่) · ไม่มีงานซ้ำ · Graphic ทุกคนเข้า My Production + เปิด 🔔 · PM สร้างงาน (ปกติ/ด่วน) ผ่านช่องทางอนุมัติ · Capacity Board ทำงานเท่าเดิม (T17) · คิวใน Production Hub ตรงกับ Notion (สุ่ม 20) · สถานะ/Availability ขึ้นใน Capacity Board · Start/Switch/Blocked/Submit/End Day ผ่าน UAT · Permission + Audit ผ่าน test · SOP + training (กติกา 9 ข้อ) · Cutover + Rollback plan ซ้อมแล้ว 1 ครั้ง
+
+---
+
+## 15. MVP vs Future · ประเภทการเปลี่ยนแปลง
+| ID | รายการ | ประเภท | MVP | ประมาณ (วัน) |
 |---|---|---|:-:|:-:|
-| PH-1 | Schema 13 property + mapping `Status` อัตโนมัติ | R | ✅ | 0.5 |
-| PH-2 | API transitions + Single Active (LockService) + Production Log | N | ✅ | 2 |
-| PH-3 | My Production (เริ่มวัน, การ์ด Active, คิวพร้อมทำ, ปุ่ม 7 ปุ่ม, ปิดวัน, งานนอกระบบ) | N | ✅ | 3 |
-| PH-4 | Traffic Board (ชั่วโมงแทนแถว, สถานะคน, assign/เรียงคิว, Blocker) | R+N | ✅ | 2.5 |
-| PH-5 | รอตรวจ (อนุมัติ/ขอแก้, Round) | R | ✅ | 1 |
-| PH-6 | Exception E1–E7 + ชีท Config + แผง "ต้องจัดการ" | N | ✅ | 2 |
-| PH-7 | Web Push event ใหม่ (gem-edge + ฟีด) | R | ✅ | 1 |
-| PH-8 | Migration: inventory + backfill + read-only + ปิด Review Queue | R | ✅ | 1.5 |
-| PH-9 | Override + audit + ตัวชี้วัด "PM แก้แทน" | R | ✅ | 0.5 |
-| | **รวม MVP** | | | **≈ 14 วัน** (ประมาณการ) |
-| F-60 | Allocation รายวันแบบไม่เท่ากัน | N | Future | — |
-| F-61 | Analytics: ส่งกระจุกก่อนเลิกงาน, Estimated vs Reported, Review Wait, Rework Rate, Released Capacity (อ่านร่วมคุณภาพ ไม่จัดอันดับคน) | N | Future | — |
-| F-62 | E8 แจ้งเตือนเต็ม · E9 · E10 | N | Future | — |
-| F-63 | ปฏิทินลา/วันหยุด | N | Future | — |
-| F-64 | Role อื่น (Video Editor, Copywriter) ใช้บอร์ดเดียวกัน — data model รองรับแล้ว เปิดเมื่อ Graphic เสถียร | R | Future | — |
-| F-65 | LINE เป็นช่องแจ้งเตือน (F-13) | N | Future | — |
-| F-66 | Traffic ขั้นสูง: จำลองผลกระทบงานด่วนต่อคิว (Roadmap Phase 4 / F-31) | N | Future | — |
-
-**ขอบเขต Roadmap:** ทั้งหมดอยู่ใน Phase 2 Priority 4 เดิม · ส่วน Traffic ขั้นสูง (F-66) ยังเป็น Phase 4 · Exception E1–E7 เป็นส่วนจำเป็นของ "Graphic-owned status" จึงอยู่ใน MVP — **ไม่เพิ่ม Phase**
-
----
-
-## 14. Acceptance Criteria & Test Scenarios
-
-| # | Scenario | ผลที่ต้องได้ | ระดับ test |
-|---|---|---|---|
-| T1 | Start งาน B ขณะ A Active | A = Paused (switch), B = Active, log 2 แถว, ไม่มี Active ซ้อน | unit + e2e |
-| T2 | กด Start 2 แท็บพร้อมกัน | Active เดียว · อีกแท็บได้ข้อความตามจริง | unit (lock) |
-| T3 | กดซ้ำ/เน็ตหลุด | ไม่มี transition ซ้ำ (requestId) | unit |
-| T4 | ส่งตรวจก่อนวัน Scheduled End | In Review · Submitted At ถูก · Free ของวันที่เหลือเพิ่มเท่าชั่วโมงที่เหลือ · Reviewer ได้แจ้ง · การ์ดงานถัดไปขึ้น | unit + e2e |
-| T5 | Blocked ไม่เลือกเหตุผล | ถูกปฏิเสธ (ต้องมีเหตุผล) | e2e |
-| T6 | Blocked เหตุ "Brief ไม่ครบ" | Blocker Owner = PM ของ Project · capacity ย้ายไป Reserved-unusable · PM ได้แจ้ง | unit |
-| T7 | PM แก้ Blocker | งานกลับ Queued ที่ลำดับเดิม · ไม่ถูกนับ capacity ซ้ำ | unit |
-| T8 | ขอแก้ | Round+1 · Revision อยู่บนสุดของ Priority เดียวกัน · Graphic ได้แจ้ง | unit |
-| T9 | ไม่กดเริ่มวันถึง +30 นาที | E1 แจ้ง Graphic · +60 นาที แจ้ง Traffic · ไม่แจ้งซ้ำ | unit (เวลาจำลอง) |
-| T10 | แจ้งว่างแล้ว 30 นาทีไม่มีงาน | E3 ไปที่ Traffic (ไม่ไปที่ Graphic) | unit |
-| T11 | ไม่ปิดวัน | 23:00 Active → Paused (auto-close) · วันนั้นธง Unconfirmed | unit |
-| T12 | Graphic พยายามเปลี่ยนสถานะงานคนอื่น | ถูกปฏิเสธที่ server | unit (auth) |
-| T13 | PM แก้แทนไม่ใส่เหตุผล | ถูกปฏิเสธ · ใส่แล้ว log มี actor ≠ owner | unit |
-| T14 | คนที่ไม่มีสิทธิ์ `production` เปิดหน้า | ถูกปฏิเสธ (deny-by-default) | unit + browser |
-| T15 | assign งาน | ไม่มีการเขียนชีท (flag ปิด) · Graphic ได้ push | unit |
-| T16 | `Status` เดิมตาม mapping ทุกสถานะ | ตรงตาราง §7.1 · view ของ PM ใน Notion ไม่พัง | unit |
-| T17 | Notion ตอบ error ระหว่าง transition | ไม่มี log ครึ่งเดียว · ข้อความแจ้งผลตรงกับจริง | unit |
-| T18 | งานรอ render | Pause + เหตุผล background · คนนั้นไม่ขึ้น Unconfirmed · เริ่มงานอื่นได้ | unit |
-| T19 | Graphic สร้าง "งานที่ได้รับตรง" ชื่อคล้ายงานที่มี | เตือนงานคล้าย · สร้างแล้วธง "รอ PM ยืนยัน" | e2e |
-| T20 | Dashboard ตอบ 10 คำถาม | ทุกคำถามมีตัวเลข/รายการคลิกได้ในหน้าจอเดียว | browser + COO UAT |
-| POC-PH1 | เวลาตอบของ Start (GAS + Notion) | **p90 ≤ 3 วินาที** ใน 30 ครั้ง — ไม่ผ่าน → เสนอทางเลือก D1 | วัดจริงบน deployment ทดสอบ |
-
-ชุด test เดิมต้องผ่าน: Capacity Board `auth.test.js`, `leadprojects.test.js`, `statusboard.browser.js`, Task Hub `run-all.sh`, `hub.browser.js`, `check-site-files`
-
----
-
-## 15. คำถามที่ต้องให้ COO/CEO ตัดสิน (เรียงตามผลกระทบ)
-| # | คำถาม | ข้อเสนอของผม | ทำไมสำคัญ |
-|---|---|---|---|
-| Q1 | **ใครคือ Traffic?** (ตอนนี้ไม่มี Role นี้ · D-005/D-006 ให้ PM คุมคิว/งานด่วน) | **Traffic = Role ใหม่ใน GEM Team Member** ให้ 1 คนถือ (เช่น AD หรือ PM ที่ได้รับมอบหมาย) · PM ยังแทรกงานด่วนของ Project ตัวเองได้ (คง D-006) · CEO ยังกำหนด Creative owner (คง D-005) | ถ้า Traffic ไม่ใช่ PM = เปลี่ยน D-005/D-006 ต้อง supersede |
-| Q2 (Q-P1) | ชั่วโมงที่วางแผนได้ต่อวัน + เกณฑ์สี | **6 ชม./วัน** (เผื่องานแทรก/ประสาน) · เขียว < 80% · เหลือง 80–100% · แดง > 100% | ใช้ทุกสูตร capacity |
-| Q3 (Q-P2) | ชั้นรีวิว | **ชั้นเดียวภายใน (AD/CD)** ใน MVP · ลูกค้ารีวิวอยู่ฝั่ง PM | กำหนดสถานะ In Review/Revision |
-| Q4 | เวลาเริ่ม–เลิกงาน (สำหรับ E1/E7) | 09:00–18:00 จันทร์–ศุกร์ ตั้งรายคนได้ | เกณฑ์ exception |
-| Q5 | Revision กลับเข้าคิวที่ไหน + ชั่วโมงแก้เริ่มต้น | บนสุดของ Priority เดียวกัน · 25% ของ Estimated (Traffic แก้ได้) | CEO Concern #1 ข้อ revision |
-| Q6 | "Done" ของงานผลิต = อนุมัติภายใน หรือ ส่งลูกค้าแล้ว | **อนุมัติภายใน** · การส่งลูกค้าเป็นงานของ PM | mapping `Status` |
-| Q-P4 | วิดีโอใช้ระบบเดียวกันไหม | ใช่ (data model รองรับ) แต่เปิดหลัง Graphic เสถียร (F-64) | ขอบเขต pilot |
+| PH-1 | D1 migration `0002` + module `production/` (transition, Single Active, events/audit, idempotency) | **A** (D-018) + N | ✅ | 3 |
+| PH-2 | Integration: `prodQueue`/`prodLifecycle` (scoped key), sync cron, outbox/retry, `/prod/summary` | R + N | ✅ | 2 |
+| PH-3 | My Production (เริ่มวัน, Active, คิวพร้อมทำ, Pause/Resume/Switch, Blocked, Submit, Available, End Day, Fast Capture) | N | ✅ | 3 |
+| PH-4 | รอตรวจ (Reviewer: อนุมัติ/ขอแก้, Round) — แทน Review Queue | R | ✅ | 1 |
+| PH-5 | Capacity Board refactor L1–L4 + badge execution + แถบ "ต้องจัดการ" (กติกาเดิม) | R | ✅ | 2.5 |
+| PH-6 | Exception E1–E7, E9 + config + กัน false alert | N | ✅ | 1.5 |
+| PH-7 | Push event ใหม่ + บรรทัด exception ในสรุปเช้า | R | ✅ | 0.5 |
+| PH-8 | Inventory + backfill + seed + lock ชีท + ปิด Review Queue + rollback script | R | ✅ | 1.5 |
+| PH-9 | Override + ตัวชี้วัดแก้แทน + `TOOLS` | R | ✅ | 0.5 |
+| | **รวม** | | | **≈ 15.5** |
+| F-60 | Capacity เป็นชั่วโมง + หัก InReview/Blocked อัตโนมัติ | R | Future | |
+| F-61 | Analytics: Submission pattern, Estimated vs Reported, Review wait, Rework, Bottleneck (อ่านร่วมคุณภาพ ไม่จัดอันดับคน) | N | Future | |
+| F-62 | Operational Discipline Score | N | Future (ต้องออกแบบไม่ลงโทษคนทำเร็ว) | |
+| F-63 | ปฏิทินลาเชื่อมระบบ HR | N | Future | |
+| F-64 | `Graphic Assignee` → relation Team Member · Role อื่น (Video Editor) | R | Future | |
+| F-65 | LINE เป็นช่องแจ้งเตือน (F-13) | N | Future | |
+| F-66 | AI-assisted allocation (F-33, D-010) | N | Future | |
+ขอบเขตอยู่ใน Phase 2 Priority 4 เดิม · ไม่เพิ่ม Phase
 
 ---
 
 ## 16. Business / Technical Impact & Dependencies
-
-**Business:** PM เลิกอัปเดตสถานะแทน Graphic · เห็นชั่วโมงว่างจริงรายวัน · งานล่องหนจากชีทหายไป (ขั้น Inventory จะบอกตัวเลขจริงครั้งแรก) · ส่งตรวจทันทีคืน capacity · รู้ว่าใครเป็นคอขวด (Graphic / Traffic / PM / Reviewer) อย่างเป็นธรรม · **ต้นทุนการเปลี่ยนแปลง:** ทีมต้องเปลี่ยนนิสัยจากชีท 5–6 ปี → ต้องมี SOP + ช่วง pilot สั้นและมีวันจบ
-**Technical:** Notion +13 property · Capacity Board GAS เพิ่ม API + trigger 15 นาที (quota GAS ใช้น้อย) · gem-edge เพิ่มแหล่งฟีด 1 แหล่ง · หน้าใหม่ 1 หน้าใน `site-files.txt` · ปิด Review Queue GAS + `writeToPersonSheet_`
+**Business:** PM เลิกอัปเดตแทน Graphic · Traffic เห็นสถานะจริงในจอเดิม (Capacity Board) ไม่ต้องเรียนจอใหม่ · งานล่องหนจากชีทถูกนับครั้งแรกในขั้น Inventory · ส่งตรวจทันที + accountability ทุก Role (Graphic / Traffic / PM / Reviewer) · **ต้นทุน:** เปลี่ยนนิสัยจากชีท 5–6 ปี → SOP + training + pilot มีวันจบ
+**Technical:** D1 +11 ตาราง (ข้อมูลน้อย — ≈ หลักพันแถว/เดือน อยู่ใน Free plan) · `gem-edge` +1 module · Capacity Board refactor 6 ฟังก์ชัน + 2 action · Notion +1 property · หน้าเว็บ +1 · ปิด Review Queue GAS
 **Dependencies:**
 | ขึ้นกับ | ทำไม | สถานะ |
 |---|---|---|
-| Phase 1 Gate (Status §10.1) | Implementation เป็น NO-GO จนผ่าน | ⬜ ค้าง blocker #1–#4 |
-| พิสูจน์ assigned push + onboarding 🔔 | Exception ไร้ผลถ้า push ไม่ถึง | ⬜ |
-| หน้า user-admin (Access Management) | ตั้ง Role Traffic/Reviewer + ติ๊ก `production` | ⬜ (Mock ค้าง) |
-| อนุมัติ schema Notion | CLAUDE.md: ถามก่อนแก้ schema | ⬜ |
-| Q1–Q6 | สูตรและสิทธิ์ | ⬜ |
-| D-023 (rules ที่ต้นทาง) | Notification design ใช้หลักนี้ | Proposed — แนะนำอนุมัติพร้อมกัน |
+| Phase 1 Gate (Status §10.1) | Implementation NO-GO จนผ่าน | ⬜ |
+| พิสูจน์ assigned push + ทีมเปิด 🔔 | exception ไร้ผลถ้า push ไม่ถึง (ตอนนี้ 1 เครื่อง) | ⬜ |
+| D-081 (supersede D-018 บางส่วน) | ใช้ D1 เก็บ execution | ⬜ รออนุมัติ |
+| Staging/backup ของ D1 (S-1) | ข้อมูลธุรกิจใน D1 | ⬜ ตัดสินก่อน Go-live |
+| หน้า user-admin | ตั้ง Role Traffic/Reviewer + ติ๊ก `production` | ⬜ |
+| schema `Scheduled Date` + ขยายสิทธิ์ scoped key | CLAUDE.md: ถามก่อน | ⬜ |
+| Q1–Q6 | กติกาและสิทธิ์ | ⬜ |
 
 ---
 
-## 17. ข้อเสนอแก้เอกสารหลัก (รออนุมัติ — ยังไม่แก้จนกว่า COO อนุมัติ)
+## 17. ข้อเสนอแก้เอกสารหลัก (รออนุมัติ)
+**Decision Log** (D-079/D-080 Accepted คงเดิม · Proposed แก้ข้อความแล้วตาม v2):
+| ID | สาระ |
+|---|---|
+| D-081 | Architecture: Notion = SoT งาน · Capacity Board = Planning · Production Hub = Execution · **D1 (ใน `gem-edge`) = Execution Data Store** — **supersede D-018 บางส่วน**: D1 เก็บข้อมูล execution ได้ แต่ห้ามเก็บข้อมูลงานซ้ำ Notion (แคชได้ ไม่ใช่ SoT) · ตอบ Q-A1/D-008 |
+| D-082 | State 3 ชั้น: Task Lifecycle (Notion `Status` เดิม) · Execution Status (D1) · Resource Availability (D1) · background = Pause + เหตุผล |
+| D-083 | Single Active Task, Multiple Open Tasks (บังคับด้วยโครงสร้าง D1) |
+| D-084 | Capacity: **คงกติกา Capacity Board เดิม** · เปลี่ยนแหล่งข้อมูลจากชีทเป็น Notion + D1 · แสดง "จัดสรรใหม่ได้" ให้ Traffic ตัดสิน · ไม่เลื่อน Deadline อัตโนมัติ · ชั่วโมง = Future |
+| D-085 | Exception E1–E9 + เกณฑ์ใน config + กติกากัน false alert · Check-in/out เพื่อ workflow ไม่ใช่ลงเวลา |
+| D-086 | Role Traffic (Q1) |
+| D-087 | ขยาย Web Push (D-060): event งานผลิต 5 ชนิด + บรรทัด exception ในสรุปเช้า · ขยาย scoped key `edge-production`: `prodQueue`, `prodLifecycle` |
+**Master Design:** §1 นิยาม D-042 แก้เป็น "Production Hub = Execution Layer แทนชีทกราฟิก (ไม่แทน Capacity Board)" · §3.1 เพิ่ม module `production/` · §6 event ใหม่ · §7 D1 tables ของ production + หมายเหตุ D-081 · §12 เพิ่มไฟล์นี้
+**Feature Backlog:** P-06 ชี้มา v2 (PH-1…PH-9) · F-60…F-66
+**Roadmap:** ไม่เปลี่ยน Phase/Gate
 
-### Decision Log
-| ID | สถานะที่เสนอ | สาระ |
+---
+
+## 18. คำถามที่ต้องตัดสิน
+| # | คำถาม | ข้อเสนอ |
 |---|---|---|
-| D-079 | **Accepted** (COO ยืนยัน 2026-12-20) | Graphic เป็นเจ้าของสถานะการทำงานของตัวเอง · PM แก้แทนได้ตามสิทธิ์ + เหตุผล + Audit |
-| D-080 | **Accepted** (COO ยืนยัน 2026-12-20) | งานผลิตทุกชิ้นต้องอยู่ใน Production Tasks DB · เลิกสร้างงานลงชีทกราฟิกโดยตรงเมื่อ Production Hub Go-live · ชีทระหว่างเปลี่ยนผ่าน = อ่านอย่างเดียว/รายงาน |
-| D-081 | Proposed | **ตอบ Q-A1 / D-008:** ระบบหลัก = Notion Production Tasks DB **ที่ขยาย property** (ไม่สร้าง Allocation DB, ไม่ใช้ D1 เก็บข้อมูลธุรกิจ) · UI = หน้า Hub · backend = Capacity Board GAS · ทบทวนเมื่อ POC-PH1 ไม่ผ่าน |
-| D-082 | Proposed | State model §7.1 + mapping `Status` เดิมอัตโนมัติ · ไม่มีสถานะแยกสำหรับ render (ใช้ Pause + เหตุผล) |
-| D-083 | Proposed | Single Active Task, Multiple Open Tasks · สลับงาน = พักงานเดิมอัตโนมัติ |
-| D-084 | Proposed | Capacity = ชั่วโมงวางแผน (§8.1) · In Review/Blocked ไม่นับ → คืน capacity อัตโนมัติ · เวลาที่รายงานไม่ใช้ประเมินรายคนโดยลำพัง |
-| D-085 | Proposed | Exception E1–E7 + เกณฑ์ใน Config · Daily Check-in/Check-out เพื่อ workflow ไม่ใช่ลงเวลา · auto-close 23:00 |
-| D-086 | Proposed | Role Traffic (ตาม Q1) — ถ้าไม่ใช่ PM ต้อง supersede ส่วนที่เกี่ยวของ D-005/D-006 |
+| Q1 | ใครคือ Traffic | Role ใหม่ใน GEM Team Member ให้ 1 คน (ทำใน Capacity Board) · PM ยังแทรกงานด่วน Project ตัวเอง (คง D-006) |
+| Q2 (Q-P1) | ชั่วโมงทำงาน/พัก | 09:00–18:00 พัก 12:00–13:00 จันทร์–ศุกร์ ตั้งรายคนได้ |
+| Q3 (Q-P2) | ชั้นรีวิว | ภายในชั้นเดียว (AD/CD) · ลูกค้ารีวิวอยู่ฝั่ง PM |
+| Q4 | Done ของงานผลิต | อนุมัติภายใน → `Status` = Done |
+| Q5 | Revision กลับคิวตรงไหน | บนสุดของ Priority เดียวกัน |
+| Q6 | Staging D1 ก่อน Go-live | แนะนำ **ใช่** (D1 + Worker staging แยก ฟรี) |
 
-### Master Design
-- §1 นิยาม D-042: เพิ่มว่า Production Hub ใช้ Production Tasks DB เป็นข้อมูลเดียว (D-081)
-- §6 Notification: เพิ่มแหล่งฟีดงานผลิต + event 5 ชนิด
-- §12 Supporting Specs: เพิ่มไฟล์นี้ (13)
-
-### Feature Backlog
-- P-06: เปลี่ยนคำอธิบายเป็น "ดู 13 — MVP PH-1…PH-9" · เพิ่ม F-60…F-66
-
-### Roadmap
-- ไม่เปลี่ยน Phase/Gate · §1 Priority 4 ชี้มาไฟล์นี้หลังอนุมัติ
-
----
-
-## 18. ขั้นถัดไป (ยังไม่ implement)
-1. COO ตอบ Q1–Q6 + อนุมัติ/แก้ D-081…D-086
-2. Claude ทำ **Mockup 3 มุมมอง** (My Production · Traffic Board · รอตรวจ) ด้วยข้อมูลสมมติ → Artifact ส่วนตัว + ภาพหน้าจอ
-3. หลัง Phase 1 Gate ผ่าน: POC-PH1 (วัดความเร็ว) → Inventory ชีท (อ่านอย่างเดียว) → Implementation ตาม §13
+## 19. ขั้นถัดไป (ยังไม่ implement)
+1. COO อนุมัติ D-081…D-087 + ตอบ Q1–Q6
+2. Mockup: **My Production** · **รอตรวจ** · **การ์ดคนใน Capacity Board ที่มี badge execution** (ข้อมูลสมมติ, Artifact ส่วนตัว + ภาพหน้าจอ)
+3. หลัง Phase 1 Gate: POC-PH1 → Inventory ชีท (อ่านอย่างเดียว) → Implementation ตาม §15

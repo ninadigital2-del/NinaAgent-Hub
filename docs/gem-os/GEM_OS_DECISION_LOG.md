@@ -92,12 +92,13 @@
 |---|---|---|---|
 | D-023 | Business rules อยู่ที่ระบบต้นทาง, engine ตัดสินเฉพาะ delivery (ADR-OS-007) | ยืนยัน — ไม่อยู่ในรายการที่อนุมัติ 2026-12-04 แต่สอดคล้องกับ polling design | Master Design §6 |
 | D-035 | ใช้ **Cloudflare Queues** สำหรับงาน PDF/เสียงที่ยาวเกิน 30 วินาทีหลังตอบ webhook (แก้ส่วน Queues ของ D-027) · อัปเกรด **Workers Paid** เฉพาะเมื่อ POC P-2 วัดได้ว่า CPU > 10 ms (ADR-OS-019) | อนุมัติแบบมีเงื่อนไข | **อัปเดต 2026-12-06:** Queues มีใน Free plan แล้ว (10,000 ops/วัน) → ไม่ต้องจ่ายเพื่อใช้ Queues; Paid ขึ้นกับ CPU เท่านั้น |
-| D-081 | **ตอบ Q-A1 / D-008:** ระบบหลักของงานผลิต = Notion Production Tasks DB ที่**ขยาย property** (ไม่สร้าง DB `Production Allocation`, ไม่ใช้ D1 เก็บข้อมูลธุรกิจ — คง D-018) · UI = หน้าใหม่บน Hub · backend = Capacity Board GAS · ทบทวนเมื่อ POC-PH1 ไม่ผ่าน | อนุมัติ + อนุมัติ schema 13 property | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §5–§6 |
-| D-082 | Production Status state model + ตั้ง `Status` เดิมอัตโนมัติ · ไม่มีสถานะแยกสำหรับ render (Pause + เหตุผล) | อนุมัติ | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §7 |
-| D-083 | Single Active Task, Multiple Open Tasks · เริ่มงานใหม่ = พักงานเดิมอัตโนมัติ | อนุมัติ | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §7.3 |
-| D-084 | Capacity = ชั่วโมงวางแผน · In Review/Blocked ไม่นับ → คืน capacity อัตโนมัติ · เวลาที่รายงานไม่ใช้ประเมินรายคนโดยลำพัง | อนุมัติ + Q2 | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §8 |
-| D-085 | Exception E1–E7 (เกณฑ์ปรับได้) · Daily Check-in/Check-out เพื่อ workflow ไม่ใช่ลงเวลา · ปิด Active ค้างอัตโนมัติ 23:00 | อนุมัติ + Q4 | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §9 |
+| D-081 | **ตอบ Q-A1 / D-008 (v2 — ตาม Consolidated Requirements 2026-12-20):** Notion Production Tasks DB = SoT ของงาน · Capacity Board = Planning/Allocation (KEEP) · Production Hub = Execution Layer แทนชีทกราฟิก (ไม่แทน Capacity Board) · **D1 ใน `gem-edge` = Execution Data Store** → **supersede D-018 บางส่วน**: เก็บข้อมูล execution ได้ ห้ามเก็บข้อมูลงานซ้ำ Notion (แคชได้ ไม่ใช่ SoT) | อนุมัติ (Architecture Change) + schema `Scheduled Date` | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §1, §5–§6 |
+| D-082 | State 3 ชั้น: Task Lifecycle (Notion `Status` เดิม ไม่เพิ่มค่า) · Execution Status (D1, Graphic) · Resource Availability (D1) · background render = Pause + เหตุผล | อนุมัติ | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §7 |
+| D-083 | Single Active Task, Multiple Open Tasks · เริ่มงานใหม่ = พักงานเดิมอัตโนมัติ (บังคับด้วยโครงสร้าง D1) | อนุมัติ | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §7.4 |
+| D-084 | Capacity: **คงกติกา Capacity Board เดิม** · เปลี่ยนแหล่งข้อมูลจากชีทเป็น Notion + D1 · แสดง "จัดสรรใหม่ได้" ให้ Traffic ตัดสิน · ไม่เลื่อน Deadline อัตโนมัติ · capacity เป็นชั่วโมง = Future (F-60) | อนุมัติ | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §9 |
+| D-085 | Exception E1–E9 + เกณฑ์ใน config + กติกากัน false alert (พัก/ลา/วันหยุด/sync ล้มเหลว → Unknown) · Check-in/out เพื่อ workflow ไม่ใช่ลงเวลา · 23:00 พัก Active ค้างอัตโนมัติ | อนุมัติ + Q2 | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §10 |
 | D-086 | Role **Traffic** ใน GEM Team Member — ถ้าไม่ใช่ PM ต้อง supersede ส่วนที่เกี่ยวของ D-005/D-006 | ตอบ Q1 | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §4, §15 |
+| D-087 | ขยาย Web Push (D-060): event งานผลิต 5 ชนิด (`prod_assigned`, `prod_review_requested`, `prod_revision`, `prod_blocked`, `prod_exception`) + บรรทัด exception ในสรุปเช้า · ขยาย scoped key `edge-production` เพิ่ม `prodQueue` (อ่าน) และ `prodLifecycle` (เขียน `Status` เฉพาะ In progress/Done ของงานผลิต) | อนุมัติ (เปลี่ยนสิทธิ์) | [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §6.2, §11 |
 
 ## 3. Superseded
 
