@@ -172,6 +172,10 @@ function bulkUpdateStatus(session, pageIds, newStatus) {
   cbRequireEdit_(p, 'bulkStatus', body);
   return cbDo_(p, 'bulkStatus', body, () => bulkUpdateStatus_(pageIds, newStatus));
 }
+// Lead Projects (D-076): หน้า PM Task Status Board — อ่านต้องมีสิทธิ์ statusboard, แก้ต้อง PM/COO/CEO
+function getLeadProjects(session) { cbRequireTool_(cbPrincipal_(session), 'statusboard'); return getLeadProjects_(); }
+function handleUpdateLeadStatus(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'statusboard'); cbRequireEdit_(p, 'leadStatus', body); return cbDo_(p, 'leadStatus', body, () => handleUpdateLeadStatus_(body)); }
+function handleCreateProjectFromLead(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'statusboard'); cbRequireEdit_(p, 'leadWon', body); return cbDo_(p, 'leadWon', body, () => handleCreateProjectFromLead_(body)); }
 function addSetting(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'addOption', body); return cbDo_(p, 'addOption', body, () => addDropdownSetting_(body && body.type, body && body.newValue)); }
 
 // ---------- doPost (JSON API) ----------
