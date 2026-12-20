@@ -300,12 +300,12 @@
     if (supported) load(); else render();
   }
 
-  // Before sign-out: stop this device first, while the session still works.
-  function beforeLogout() {
-    if (!EDGE_URL || !supported || !get('hp_on')) return Promise.resolve();
-    var stop = unsubscribeHere().catch(function () { /* sign out anyway */ });
-    return Promise.race([stop, new Promise(function (r) { setTimeout(r, 4000); })]);
-  }
+  // D-078: signing out does NOT stop notifications on this device — turn them on
+  // once. Delivery is by device (stored in gem-edge), not by Hub session, so an
+  // expired or ended session never silences it. A shared computer uses the
+  // "เลิกรับบนเครื่องนี้" button. The next sign-in re-sends this device for
+  // whoever signs in (afterLogin → sync).
+  function beforeLogout() { return Promise.resolve(); }
 
   window.hubPush = {
     available: function () { return !!EDGE_URL; },

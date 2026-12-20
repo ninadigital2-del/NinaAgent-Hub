@@ -147,7 +147,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     await ctx.close();
   });
 
-  await test('sign-out removes this device before the session is cleared', async () => {
+  await test('sign-out keeps this device on (turn on once, D-078)', async () => {
     const w = await world();
     const { ctx, page } = await openHub(browser, w, { base, origin: base });
     await page.getByRole('button', { name: 'การแจ้งเตือน' }).click();
@@ -157,8 +157,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
     w.calls.length = 0;
     await page.getByRole('button', { name: 'ออกจากระบบ' }).click();
     await page.getByText('ออกจากระบบแล้ว').waitFor();
-    assert.equal(w.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM devices').get().n, 0);
-    assert.ok(w.calls.indexOf('edge/push/unsubscribe') !== -1 && w.calls.indexOf('edge/push/unsubscribe') < w.calls.indexOf('logout'), w.calls.join(','));
+    assert.equal(w.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM devices').get().n, 1, 'device stays registered');
+    assert.ok(w.calls.indexOf('edge/push/unsubscribe') === -1 && w.calls.indexOf('logout') !== -1, w.calls.join(','));
     await ctx.close();
   });
 
