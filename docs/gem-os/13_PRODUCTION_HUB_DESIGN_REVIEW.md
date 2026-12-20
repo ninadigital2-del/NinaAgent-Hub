@@ -2,6 +2,7 @@
 
 > **v2 · 2026-12-20** · ใช้ **Production Hub Consolidated Requirements** ของ COO แทน requirement ฉบับก่อน · v1 (เช้าวันเดียวกัน) ถูกแทนทั้งฉบับ — ส่วนที่เกินขอบเขตสรุปไว้ใน §2
 > **Supporting spec** ของ Phase 2 · Priority 4 (Roadmap §1) · **Proposed ทั้งเอกสาร** ยกเว้น D-079/D-080 (Accepted) · **ยังไม่มี implementation ใด ๆ** (ไม่มีโค้ด ไม่แก้ Notion schema ไม่แตะระบบจริง) → ไม่มีอะไรต้องหยุดหรือ revert
+> **อัปเดต 2026-12-20 (PM Workspace, D-088):** เพิ่ม §20 Integration Requirements IR-1…IR-10 · ปรับ Q4 (Done = PM ยืนยันส่งมอบ) และ Review Queue (Retire → Refactor) — รอ COO ยืนยัน · กติกาสถานะดู [14](14_STATUS_OWNERSHIP_MATRIX.md)
 > ข้อมูลตัวอย่างทั้งหมดเป็นข้อมูลสมมติ · ไม่มี ID/อีเมล/ชื่อลูกค้าจริง
 
 ---
@@ -94,7 +95,7 @@
 | Hub UI pattern + `ninaagent-ui-rules` + `hub-auth.js` | **Reuse** | หน้าใหม่ `production.html` ใน `site-files.txt` |
 | ชีทส่วนตัว 7 ไฟล์ (ส่วนที่ Graphic ใช้ทำงาน) | **Replace** | → Production Hub |
 | ชีท Master | **Retire → Archive** | อ่านอย่างเดียว |
-| Review Queue GAS + LINE แจ้งกลุ่ม + เมนู "GEM คิวงาน" | **Retire** (หลัง cutover) | แทนด้วย Review ใน Production Hub + push |
+| Review Queue GAS + LINE แจ้งกลุ่ม + เมนู "GEM คิวงาน" | **Refactor** (ปรับตาม D-088 — รอยืนยัน §20 IR-6) | หน้าจอ/บทบาท Review Queue คงอยู่ · ข้อมูลย้ายจากชีทมา D1 `prod_reviews` · GAS เดิม + LINE แจ้งกลุ่ม retire หลัง cutover |
 | `getHeaders_` | **Retire** | debug |
 
 ---
@@ -190,7 +191,7 @@ flowchart LR
 ## 7. State Model — 3 ชั้นแยกกัน
 
 ### 7.1 Task Lifecycle (Notion `Status` — คงค่าเดิม ห้ามเพิ่ม/เปลี่ยน)
-`Not started` → `In progress` (Start ครั้งแรก) → `Done` (Reviewer อนุมัติ หรือ PM ปิด) · `Pending` คงความหมายเดิมของ PM (execution ไม่เขียน)
+`Not started` → `In progress` (Start ครั้งแรก) → `Done` (**PM ยืนยันส่งมอบ** หลัง Execution = Approved หรือ PM override + เหตุผล — ปรับตาม §20 IR-1) · `Pending` คงความหมายเดิมของ PM (execution ไม่เขียน)
 
 ### 7.2 Execution Status (D1 — Graphic เป็นเจ้าของ)
 ```mermaid
@@ -430,7 +431,7 @@ Override ทุกครั้ง = event `override` (actor ≠ owner + เห�
 | Q1 | ใครคือ Traffic | Role ใหม่ใน GEM Team Member ให้ 1 คน (ทำใน Capacity Board) · PM ยังแทรกงานด่วน Project ตัวเอง (คง D-006) |
 | Q2 (Q-P1) | ชั่วโมงทำงาน/พัก | 09:00–18:00 พัก 12:00–13:00 จันทร์–ศุกร์ ตั้งรายคนได้ |
 | Q3 (Q-P2) | ชั้นรีวิว | ภายในชั้นเดียว (AD/CD) · ลูกค้ารีวิวอยู่ฝั่ง PM |
-| Q4 | Done ของงานผลิต | อนุมัติภายใน → `Status` = Done |
+| Q4 | Done ของงานผลิต | ~~อนุมัติภายใน → Done~~ → **PM ยืนยันส่งมอบ → `Status` = Done** · อนุมัติภายใน = Execution `Approved` (D1) — ปรับตาม PM Workspace (§20 IR-1) |
 | Q5 | Revision กลับคิวตรงไหน | บนสุดของ Priority เดียวกัน |
 | Q6 | Staging D1 ก่อน Go-live | แนะนำ **ใช่** (D1 + Worker staging แยก ฟรี) |
 
@@ -438,3 +439,24 @@ Override ทุกครั้ง = event `override` (actor ≠ owner + เห�
 1. COO อนุมัติ D-081…D-087 + ตอบ Q1–Q6
 2. Mockup: **My Production** · **รอตรวจ** · **การ์ดคนใน Capacity Board ที่มี badge execution** (ข้อมูลสมมติ, Artifact ส่วนตัว + ภาพหน้าจอ)
 3. หลัง Phase 1 Gate: POC-PH1 → Inventory ชีท (อ่านอย่างเดียว) → Implementation ตาม §15
+
+---
+
+## 20. Integration Requirements สำหรับ PM Workspace (เพิ่ม 2026-12-20 ตาม D-088)
+> PM Workspace = Approved Business Direction ของ Phase 3 (D-088) · ยังไม่ออกแบบ UI / ไม่ implement · ส่วนนี้คือสิ่งที่ Production Hub **ต้องรองรับ** เพื่อไม่ต้องรื้อภายหลัง · กติกาความเป็นเจ้าของสถานะทั้งหมดอยู่ใน [14 Status Ownership Matrix](14_STATUS_OWNERSHIP_MATRIX.md)
+
+| # | Requirement | ผลต่อ design นี้ | ต้องอนุมัติ |
+|---|---|---|---|
+| **IR-1** | **Approved ≠ Done** — PM Workspace มีมุมมอง "อนุมัติแล้วรอส่งมอบ" | `Status` = Done เมื่อ PM ยืนยันส่งมอบ (ไม่ใช่เมื่อ Reviewer อนุมัติ) · แก้ §7.1, Q4 | COO (เปลี่ยนข้อเสนอ Q4) |
+| **IR-2** | Execution/Review ที่สำคัญต้อง **เห็นใน Notion** | ฟิลด์ mirror `Production Stage` (select: Queued / Active / Paused / Blocked / In Review / Revision / Approved) เขียนโดย outbox sync เท่านั้น · Lifecycle `Status` ไม่เปลี่ยนความหมาย | **schema +1** (ถามก่อนแก้ Notion) |
+| **IR-3** | **Production Lifecycle Service จุดเดียว** — ทุกหน้าจอ (Production Hub, PM Workspace bulk, Capacity Board, Content Planner) เปลี่ยน `Status` ผ่าน service ที่ตรวจ transition (14 §3.1) | `prodLifecycle` ใน Capacity Board = service นี้ · `bulkUpdateStatus_` ของ PM Task Status Board ย้ายมาเรียก service · ปิด W5 (Content Planner) ตอน Go-live | COO (ขยายขอบเขต refactor ไป PM Board + Content Planner) |
+| **IR-4** | **Summary API** สำหรับ PM Workspace: execution/review/availability กรองได้ตาม Brand / Project / PM / Assignee / ช่วงวันที่ | ขยาย `/prod/summary` (§6) ให้รับ filter + คืนรายการงาน "ต้องจัดการ" (Blocked, Revision, รอตรวจ, เสี่ยงไม่ทัน, Approved รอส่งมอบ) | ไม่ (อยู่ในขอบเขต D-081) |
+| **IR-5** | **Sync failed ต้องมองเห็น** | endpoint อ่าน `prod_outbox` ที่ retry ไม่ผ่าน + `prod_exceptions` ประเภท sync · แสดงใน PM Workspace "ต้องจัดการ" | ไม่ |
+| **IR-6** | **Review Queue = ระบบ Creative Review & Approval** (ตาม D-088) | เปลี่ยน §4 จาก Retire → **Refactor**: หน้าจอ/บทบาทคงอยู่ ข้อมูลจาก D1 `prod_reviews` · ห้าม bulk approve | **COO ยืนยัน** |
+| **IR-7** | Blocker "รอไฟล์/คำตอบลูกค้า" สอดคล้องกับ Task Hub **Waiting On Client** (D-070) | ใช้ชื่อเหตุผลเดียวกัน + ส่งใน Summary API ให้ PM Workspace รวมกับ Follow-up View ได้ · ไม่สร้าง Task Hub task อัตโนมัติ | ไม่ |
+| **IR-8** | **Delivery Deadline ≠ Publishing Date** | Ready Queue / exception "เสี่ยงไม่ทัน" ใช้ `Due Date` = วันส่งงาน · แก้ Calendar Import ไม่ให้ใช้วันโพสต์เป็น `Due Date` (14 §7) — ต้องสำรวจข้อมูลจริงก่อน | COO (เปลี่ยนพฤติกรรม Calendar Import) |
+| **IR-9** | Filter ใช้ร่วม (Brand / Project / PM / Assignee / Work Type) | ใช้คีย์เดียวกับ Notion (relation/select เดิม) ใน `prod_task_cache` | ไม่ |
+| **IR-10** | Make.com ที่เขียน Production Tasks DB | ตรวจทีละ scenario ก่อน Go-live (14 §6) · ตัวที่เขียน `Status` ต้องเปลี่ยนมาเรียก service หรือหยุด | COO ทีละตัว |
+
+**ผลต่อ Proposed decisions:** D-082 (State 3 ชั้น) เพิ่ม "Done = PM ยืนยันส่งมอบ + mirror `Production Stage`" · D-081 เพิ่ม schema `Production Stage` · ไม่เพิ่ม Phase · MVP เพิ่มประมาณ **+2 วัน** (IR-2, IR-3 ส่วน PM Board, IR-5) → PH-1…PH-9 ≈ 17.5 วัน — ยืนยันเมื่อ COO ตอบ IR-1/2/3/6
+

@@ -277,4 +277,6 @@ GAS quota ของ polling (~720 calls/วัน) [Assumption — ตรวจ�
 | [06 Graphic Production Redesign](06_GRAPHIC_PRODUCTION_REDESIGN.md) | ข้อเสนอ Production Allocation (Proposed, รอ Q-A1) |
 | [08 Access Management](08_ACCESS_MANAGEMENT.md) | Role/Access Level, Permission Matrix (Proposed), on/offboarding, LINE binding |
 | [09 PDF Capture](09_PDF_CAPTURE.md) | PDF flow, schema, limits, acceptance tests |
+| [13 Production Hub Design Review](13_PRODUCTION_HUB_DESIGN_REVIEW.md) | Phase 2 execution layer แทนชีทกราฟิก (Proposed) + Integration Requirements สำหรับ PM Workspace §20 |
+| [14 Status Ownership & Transition Matrix](14_STATUS_OWNERSHIP_MATRIX.md) | เจ้าของสถานะ/ฟิลด์ต่อระบบ, transition ที่อนุญาต, กติกา bulk/mirror, ความหมายวันที่ (As-Is Confirmed + To-Be Proposed) — D-088 |
 | [GEM Task Hub](../gem-task-hub/README.md) | สเปกและ ADR-001–015 ของโมดูล Task Hub |
