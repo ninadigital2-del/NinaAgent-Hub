@@ -3,6 +3,7 @@
 > **Supporting spec · 2026-12-20** · อ้างอิงจาก [Master Design §12](GEM_OS_MASTER_DESIGN.md) และ [Decision Log](GEM_OS_DECISION_LOG.md) D-088 · **ไม่ใช่ Master Architecture ชุดใหม่** — Master Design ชนะเมื่อขัดกัน
 > ใช้ร่วมกันโดย Production Hub (Phase 2, [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md)) และ PM Workspace (Phase 3, D-088)
 > สถานะเอกสาร: **As-Is = Confirmed จากโค้ดใน `main`** · **To-Be = Proposed** (ยังไม่มี implementation, ไม่แก้ schema, ไม่แตะระบบจริง)
+> **อัปเดต 2026-12-21:** สอดคล้องกับ [13 v3](13_PRODUCTION_HUB_DESIGN_REVIEW.md) — Execution เพิ่ม `Delivered` · ฟิลด์ `Brief Link` · ข้อเสนอเป็น D-089…D-092 (Proposed) · Checklist อนุมัติอยู่ที่ 13 §23
 > ไม่มี ID / URL / อีเมล / ชื่อลูกค้า
 
 ---
@@ -24,7 +25,7 @@
 | **Content Planner** (Sheet) | `Status` โพสต์ | Draft · Review · Revision · Approved · Ready · Scheduled · Posted · Cancelled | Content Planner (ลิงก์ลูกค้าตั้งได้เฉพาะ Review/Revision/Approved) |
 | **Meeting Agent** | สถานะงานย่อยที่สร้าง | Not started · In progress · Done | สร้างครั้งแรกเท่านั้น |
 | ชีทกราฟิก 7 ไฟล์ (ช่อง Check) | สถานะ execution ปัจจุบัน | ข้อความในชีท | Graphic (กำลังจะถูกแทน — D-080) |
-| **D1 Production Hub** [Proposed, 13 §7] | Execution | Queued · Active · Paused · Blocked · InReview · Revision · Approved | Graphic (D-079) / Reviewer |
+| **D1 Production Hub** [Proposed, 13 §7] | Execution | Queued · Active · Paused · Blocked · InReview · Revision · Approved · Delivered | Graphic (D-079) / Reviewer · Delivered = PM ยืนยันส่งมอบ |
 | **D1** [Proposed] | Availability ต่อคนต่อวัน | 7 สถานะ (13 §7.3) | Graphic / Traffic |
 
 ---
@@ -58,7 +59,7 @@ R = อ่าน · W = เขียน · **O = เจ้าของ (ระ�
 | **Post Status** (Draft…Posted) | — | — | R (Phase 3 ภายหลัง) | — | — | — | **O** | — | — |
 | **Lead Status** | เก็บ (SoT) | — | R | **O** (Lead Projects) | — | — | — | W ตอนสร้าง | ต้องตรวจ |
 
-\* ฟิลด์ใหม่ — **ต้องอนุมัติ schema ก่อน** (`Scheduled Date` อยู่ใน D-081, `Production Stage` เสนอใหม่ใน 13 §20 IR-2)
+\* ฟิลด์ใหม่ — **ต้องอนุมัติ schema ก่อน** (`Scheduled Date` อยู่ใน D-081, `Production Stage` ใน D-082, `Brief Link` ใน D-089 — 13 §23.2)
 
 ### 3.1 Transition ที่อนุญาตของ Production Task Lifecycle (To-Be)
 | จาก → ไป | ผู้สั่ง | เงื่อนไข |
@@ -100,7 +101,7 @@ R = อ่าน · W = เขียน · **O = เจ้าของ (ระ�
 ### 5.3 Review Queue vs Production Hub — ต้องตัดสิน
 - D-088 ระบุ Review Queue = Creative Review & Approval เป็นระบบหนึ่ง · แต่ 13 v2 เสนอ **Retire** Review Queue GAS (ผูกกับชีท)
 - **ข้อเสนอ:** "Review Queue" คงเป็น **บทบาท/หน้าจอ** (คิวตรวจงานครีเอทีฟ) แต่ **ย้ายแหล่งข้อมูลจากชีทมาที่ D1** (`prod_reviews`) = **Refactor ไม่ใช่ Retire** · GAS เดิม + LINE แจ้งกลุ่ม retire หลัง cutover
-- รอ COO ยืนยัน (13 §20 IR-6)
+- รอ COO ยืนยัน (D-092) · ตาราง parity 14 ความสามารถ: 13 §11
 
 ### 5.4 Content Planner
 - **เลิก W5** (sync สถานะโพสต์ → `Status` งานผลิต) เมื่อ Production Hub Go-live · Content Planner อ่านสถานะงานผลิตแทน
@@ -137,11 +138,11 @@ R = อ่าน · W = เขียน · **O = เจ้าของ (ระ�
 
 ---
 
-## 8. คำถามที่ต้องตัดสิน (สรุป — รายละเอียดใน 13 §20)
+## 8. คำถามที่ต้องตัดสิน (สรุป — Checklist เต็มใน 13 §23)
 | # | คำถาม | ข้อเสนอ |
 |---|---|---|
-| S1 | Done ของงานผลิต | PM ยืนยันส่งมอบ (แทนข้อเสนอเดิม "อนุมัติภายใน") |
-| S2 | Review Queue | Refactor (หน้าจอคงอยู่ ข้อมูลมาจาก D1) ไม่ Retire |
+| S1 | Done ของงานผลิต | PM ยืนยันส่งมอบ (D-082) |
+| S2 | Review Queue | Refactor เป็นหน้า "รอตรวจ" (D-092) |
 | S3 | ฟิลด์ mirror `Production Stage` ใน Notion | เพิ่ม 1 select (sync เขียนอย่างเดียว) — ต้องอนุมัติ schema |
-| S4 | Content Planner หยุดเขียน `Status` งานผลิต | ใช่ ตอน Production Hub Go-live |
-| S5 | ที่ตั้ง Production Lifecycle Service | Capacity Board |
+| S4 | Content Planner หยุดเขียน `Status` งานผลิต | ใช่ ตอน Production Hub Go-live (D-091) |
+| S5 | ที่ตั้ง Production Lifecycle Service | Capacity Board (D-091) |
