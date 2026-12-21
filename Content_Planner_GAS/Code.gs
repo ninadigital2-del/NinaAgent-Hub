@@ -13,6 +13,7 @@ const SHEET_OWNERS = 'Owners';
 const SHEET_BRANDS = 'Brands';
 const SHEET_OWNER_EMAILS = 'OwnerEmails';
 const SHEET_FOLLOWUPS = 'FollowUps';
+const SHEET_BRAND_COLORS = 'BrandColors';
 // Column order is load-bearing (code indexes by position) -- append only, never insert.
 const FOLLOWUP_COLUMNS = [
   'ID', 'Brand', 'ContentId', 'Text', 'ResponsibleSide', 'DueDate',
@@ -118,6 +119,16 @@ function setupSheets(ss) {
     followUps.setFrozenRows(1);
     followUps.getRange(1, 1, 1, FOLLOWUP_COLUMNS.length).setFontWeight('bold').setBackground('#f3f4f6');
   }
+  // Deliberately its own tab, not a column on Brands -- writeSyncedNames()
+  // fully clears and rewrites Brands on every Notion sync, which would
+  // silently wipe any manually-set color if it lived there instead.
+  let brandColors = ss.getSheetByName(SHEET_BRAND_COLORS);
+  if (!brandColors) brandColors = ss.insertSheet(SHEET_BRAND_COLORS);
+  if (brandColors.getLastRow() === 0) {
+    brandColors.appendRow(['Brand', 'Color', 'SetAt']);
+    brandColors.setFrozenRows(1);
+    brandColors.getRange(1, 1, 1, 3).setFontWeight('bold').setBackground('#f3f4f6');
+  }
 }
 
 // ---------- Web API ----------
@@ -206,6 +217,11 @@ function doPost(e) {
     if (action === 'adminClientLinkInfo') return jsonResponse({ success: true, t: signClientLink_(body.brand), disabled: getClientLinkDisabledBrands_().indexOf(body.brand) !== -1 });
     if (action === 'adminClientLinkToggle') return jsonResponse({ success: true, disabled: adminToggleClientLink_(body.brand, !!body.disabled) });
     if (action === 'adminClientLinkRevoke') return jsonResponse({ success: true, t: adminRevokeClientLink_(body.brand) });
+    if (action === 'setBrandColor') {
+      const hex = String(body.color || '');
+      if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return jsonResponse({ success: false, error: 'INVALID_COLOR' });
+      return jsonResponse({ success: true, color: setBrandColor_(String(body.brand || ''), hex) });
+    }
     return jsonResponse({ success: false, error: 'Unknown action: ' + action });
   } catch (err) {
     return jsonResponse({ success: false, error: String(err) });
@@ -640,7 +656,7 @@ function adminRevokeClientLink_(brand) {
 //   PLANNER_SERVICE_KEY  -- written by setupCapacityBoardKey(); the Capacity
 //                           Board sends it for bulkCreate (its import)
 const TEAM_AUTH_CACHE_SEC = 300;
-const TEAM_READS = ['list', 'owners', 'brands', 'followups', 'tasks'];
+const TEAM_READS = ['list', 'owners', 'brands', 'followups', 'tasks', 'getBrandColor'];
 
 function sha256Hex_(s) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8);
@@ -698,6 +714,7 @@ function teamRead_(action, body) {
   if (action === 'owners') return { success: true, owners: listOwners() };
   if (action === 'brands') return { success: true, brands: listBrands(), linkRequiredBrands: getLinkRequiredBrands() };
   if (action === 'followups') return { success: true, followUps: listFollowUps(null) };
+  if (action === 'getBrandColor') return { success: true, color: getBrandColor_(String(body.brand || '')) };
   return Object.assign({ success: true }, plannerTasks_(String(body.brand || ''), false));
 }
 
@@ -749,8 +766,105 @@ function getClientThemes_() {
   const raw = PropertiesService.getScriptProperties().getProperty('CLIENT_THEMES');
   try { return raw ? JSON.parse(raw) : {}; } catch (e) { return {}; }
 }
+// Lookup order: a brand's hand-written CLIENT_THEMES entry always wins (full
+// control over every color/font); otherwise a saved BrandColors seed color is
+// derived into a full theme; otherwise null (today's unthemed default look).
 function getClientTheme_(brand) {
-  return getClientThemes_()[brand] || null;
+  const manual = getClientThemes_()[brand];
+  if (manual) return manual;
+  const hex = getBrandColor_(brand);
+  return hex ? deriveThemeFromColor_(brand, hex) : null;
+}
+
+// ---------- Brand color (lower tier: one seed color, auto-derived theme) ----------
+// Its own BrandColors tab (Brand, Color, SetAt) rather than a column on
+// Brands -- writeSyncedNames() fully clears and rewrites Brands on every
+// Notion sync, which would silently wipe a manually-set color if it lived
+// there instead. Admin-only (same trust boundary as every other team
+// action, via teamAuth_) -- never reachable through a client link.
+function findBrandColorRow_(sheet, brand) {
+  const values = sheet.getDataRange().getValues();
+  for (let i = 1; i < values.length; i++) {
+    if (values[i][0] === brand) return i + 1; // 1-indexed, +1 for header
+  }
+  return -1;
+}
+function getBrandColor_(brand) {
+  if (!brand) return '';
+  setupSheets();
+  const sheet = getSpreadsheet().getSheetByName(SHEET_BRAND_COLORS);
+  const rowIdx = findBrandColorRow_(sheet, brand);
+  return rowIdx === -1 ? '' : String(sheet.getRange(rowIdx, 2).getValue() || '');
+}
+function setBrandColor_(brand, hex) {
+  if (!brand) throw new Error('Brand is required');
+  setupSheets();
+  const sheet = getSpreadsheet().getSheetByName(SHEET_BRAND_COLORS);
+  const rowIdx = findBrandColorRow_(sheet, brand);
+  const now = new Date().toISOString();
+  if (rowIdx === -1) sheet.appendRow([brand, hex, now]);
+  else sheet.getRange(rowIdx, 2, 1, 2).setValues([[hex, now]]);
+  return hex;
+}
+
+/**
+ * Derives a full client-theme payload (same shape as a hand-written
+ * CLIENT_THEMES entry) from one seed hex color, via HSL. Deliberately
+ * conservative: only the brand/accent/surface colors actually vary by
+ * brand -- status semantic colors (info/warn/crit) and neutral ink/muted
+ * tones are fixed, identical for every derived theme (legibility over
+ * brand-matching; the existing hand-written AIS example already does the
+ * same -- its info/warn/crit colors are plain blue/orange/red, unrelated
+ * to AIS's green brand color).
+ */
+function hexToRgb_(hex) {
+  return { r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16) };
+}
+function rgbToHsl_(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  return { h: h, s: s, l: l };
+}
+function hsl_(h, s, l) {
+  return 'hsl(' + h.toFixed(0) + ',' + (s * 100).toFixed(0) + '%,' + (l * 100).toFixed(0) + '%)';
+}
+function deriveThemeFromColor_(brand, hex) {
+  const rgb = hexToRgb_(hex);
+  const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+  const brandInk = lum > 0.6 ? '#1e293b' : '#ffffff';
+  const hsl = rgbToHsl_(rgb.r, rgb.g, rgb.b);
+  const h = hsl.h, s = hsl.s, l = hsl.l;
+  return {
+    title: brand, subtitle: 'ปฏิทินคอนเทนต์', dashboardUrl: '',
+    fonts: { display: 'Prompt', body: 'Prompt', num: 'Prompt' },
+    status: { Posted: 'brand', Review: 'info', Revision: 'warn', Cancelled: 'surface2' },
+    light: {
+      bg: hsl_(h, Math.min(s, 0.25), 0.97), surface: '#ffffff', surface2: hsl_(h, Math.min(s, 0.25), 0.94),
+      line: hsl_(h, Math.min(s, 0.2), 0.88),
+      ink: '#1e293b', ink2: '#475569', muted: '#94a3b8',
+      brand: hex, brandInk: brandInk, accent: hsl_(h, s, Math.max(0.3, l - 0.08)),
+      infoBg: '#eef2ff', infoFg: '#4338ca', warnBg: '#fff7ed', warnFg: '#c2410c',
+      critBg: '#fef2f2', critFg: '#b91c1c',
+    },
+    dark: {
+      bg: hsl_(h, Math.min(s, 0.3), 0.08), surface: '#111827', surface2: hsl_(h, Math.min(s, 0.3), 0.12),
+      line: hsl_(h, Math.min(s, 0.25), 0.2),
+      ink: '#f1f5f9', ink2: '#cbd5e1', muted: '#64748b',
+      brand: hex, brandInk: brandInk, accent: hsl_(h, s, Math.min(0.7, l + 0.1)),
+      infoBg: '#312e81', infoFg: '#c7d2fe', warnBg: '#7c2d12', warnFg: '#fed7aa',
+      critBg: '#7f1d1d', critFg: '#fecaca',
+    },
+  };
 }
 
 // Statuses a client link is allowed to set an item to, and the statuses an

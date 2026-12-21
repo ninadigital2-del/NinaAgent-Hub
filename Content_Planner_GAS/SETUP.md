@@ -250,6 +250,29 @@ blocks the dashboard from loading — a missing theme, a malformed
 `CLIENT_THEMES` value, or a lookup failure all just mean that client sees
 the page's ordinary default look.
 
+### 9a. Brand color (easy tier — no Script Properties edit needed)
+
+For a brand that just wants its own accent color (not a full custom theme),
+a teammate can set one directly from "สร้างลิงก์สำหรับลูกค้า" in the admin
+view: pick the brand, upload its logo (the browser samples the logo's most
+common non-white/black/gray color) or pick a color manually, preview it,
+then "บันทึกสีแบรนด์". No code change, no redeploy.
+
+This is stored per brand in its own **`BrandColors`** sheet tab (`Brand`,
+`Color`, `SetAt`) — deliberately separate from the Notion-synced `Brands`
+tab, which gets fully overwritten on every sync. `getClientTheme_(brand)`
+checks `CLIENT_THEMES` first (full control, see 9 above); only if that
+brand has no entry there does it fall back to a `BrandColors` row, derived
+into a full theme (`deriveThemeFromColor_`) via HSL: the brand/accent
+colors and neutral surface tint come from the seed color, while status
+semantic colors (info/warn/crit) and body text stay fixed, the same way the
+hand-written AIS example above keeps its info/warn/crit colors unrelated to
+its own brand green. A brand with neither an entry in `CLIENT_THEMES` nor a
+`BrandColors` row still gets `null` — today's default unthemed look.
+
+`getBrandColor`/`setBrandColor` are team (admin) actions — same Task Hub
+login as every other admin action, never reachable through a client link.
+
 ## 10. Editing a Notion-linked item syncs title/status back to Notion
 
 An item created together with a GEM Capacity Board task (via its
