@@ -1,6 +1,6 @@
 # 13 — Production Hub: Design Review & Impact Assessment (v3)
 
-> **v3 · 2026-12-21** · รวม **v2 (2026-12-20)** + **[14 Status Ownership Matrix](14_STATUS_OWNERSHIP_MATRIX.md)** + **IR-1…IR-10 (PM Workspace, D-088)** ให้เป็นเอกสารเดียวที่สอดคล้องกัน · ปิดประเด็น Capacity Logic, Brief Readiness, Data Integrity, Migration, Review Queue Feature Parity, LINE Notification และ Rollback · มี Decision Approval Checklist (§23) และ Mockup (§24)
+> **v3 · 2026-12-21** (+ Review Closure Matrix §1 — Resolved 1 · Partially 10 · Pending 3) · รวม **v2 (2026-12-20)** + **[14 Status Ownership Matrix](14_STATUS_OWNERSHIP_MATRIX.md)** + **IR-1…IR-10 (PM Workspace, D-088)** ให้เป็นเอกสารเดียวที่สอดคล้องกัน · ตอบประเด็น Capacity Logic, Brief Readiness, Data Integrity, Migration, Review Queue Feature Parity, LINE Notification และ Rollback (สถานะการปิดจริงดู §1) · มี Decision Approval Checklist (§23) และ Mockup (§24)
 > **Supporting spec** ของ Phase 2 · Priority 4 (Roadmap §1) · **Proposed ทั้งเอกสาร** ยกเว้น D-079/D-080/D-088 (Accepted) · **ยังไม่มี implementation** (ไม่มีโค้ด ไม่แก้ Notion schema ไม่แตะระบบจริง ไม่เปลี่ยน Roadmap)
 > กติกาความเป็นเจ้าของสถานะข้ามระบบ = [14](14_STATUS_OWNERSHIP_MATRIX.md) (ฉบับเดียว — เอกสารนี้อ้างอิง ไม่เขียนซ้ำ) · ข้อมูลตัวอย่างเป็นข้อมูลสมมติทั้งหมด · ไม่มี ID/อีเมล/ชื่อคน/ชื่อลูกค้าจริง
 
@@ -23,34 +23,31 @@
 
 ---
 
-## 1. Independent Review Feedback — สถานะการปิดประเด็น
-> ข้อความ feedback ฉบับเต็มจาก ChatGPT **ไม่ได้ถูกส่งเข้ามาใน session นี้** → ตารางนี้ใช้ (ก) 7 ประเด็นที่ COO ระบุให้ปิด และ (ข) คำถาม 9 ข้อที่ส่งให้ Independent Review · ถ้า feedback มีประเด็นนอกตารางนี้ ให้ส่งมาเพื่อเพิ่มใน v3.1
+## 1. Review Closure Matrix — Independent Review (ChatGPT) 14 ประเด็น
+> ตรวจ 2026-12-21 · เทียบ v3 + โค้ดใน `main` · แทนตารางประเมินตัวเองเดิมของ v3 (ที่ให้ ✅ ทั้ง 7 ข้อ — ประเมินสูงเกินจริง) · **Resolved 1 · Partially Resolved 10 · Pending 3**
+> T-xx = Acceptance Criteria ที่มีแล้วใน §20 · **T-xx (ใหม่)** = ต้องเพิ่มตอนปิดช่องว่าง · ช่องว่างแบบ "แก้เอกสาร" ไม่ต้องอนุมัติ — จะปิดใน v3.1 · ช่องว่างแบบ "ต้องตัดสิน" ผูกกับ Checklist §23
 
-### 1.1 ประเด็นที่ COO ระบุ
-| # | ประเด็น | ใน v2 | v3 ปิดอย่างไร | สถานะ |
-|---|---|---|---|---|
-| R1 | **Capacity Logic** | "คงกติกาเดิม แค่เปลี่ยนแหล่งข้อมูล" — ไม่ได้นิยามหน่วยนับ | นิยามกติกาเดิมจากโค้ดจริง (หน่วย = แถว, ไม่มีเพดานวันอนาคต, นับงานรอตรวจ) · สูตรใหม่ที่ตรงความหมายเดิม · Shadow run + เกณฑ์ยอมรับ · เกณฑ์สีเปลี่ยนได้เฉพาะเมื่ออนุมัติ (§8) | ✅ ปิด (รออนุมัติ D-084 ฉบับ v3) |
-| R2 | **Brief Readiness** | อ้าง `brief_ready` แต่ไม่มีแหล่งข้อมูล | พบว่าลิงก์บรีฟไม่อยู่ใน Notion · ฟิลด์ `Brief Link` · กติกา Brief Ready 4 ข้อ · Blocker "บรีฟไม่ครบ" · migration ย้ายลิงก์จากชีท (§9) | ✅ ปิด (รอ schema D-089) |
-| R3 | **Data Integrity** | idempotency/version/outbox | +ทะเบียน 10 ความเสี่ยงจากโค้ดจริง (จับคู่ด้วยชื่องาน, rowIndex, ผู้เขียนหลายทาง, ตัวตนคน ฯลฯ) · Reconciliation รายวัน · backup/restore (§14) | ✅ ปิด |
-| R4 | **Migration** | 6 ขั้น | ขั้นละ entry/exit criteria · ตารางแปลงค่า Check → Execution · แผนตัวตนคน · ลิงก์บรีฟ · การสื่อสาร/SOP · ตัวชี้วัด pilot 5 ตัว (§18) | ✅ ปิด |
-| R5 | **Review Queue Feature Parity** | "Retire → Refactor" ไม่มีรายการความสามารถ | ตาราง 14 ความสามารถจากโค้ดจริง → คง/ปรับ/เลิก พร้อมเหตุผล (§11) | ✅ ปิด (รอ D-092) |
-| R6 | **LINE Notification** | แทนด้วย Web Push ทั้งหมด | ทีมพึ่ง LINE จริง + push ยังไม่พร้อม → คง LINE กลุ่ม (รอตรวจ/สรุปวัน) จาก `gem-edge` · โควตาไม่เพิ่ม · ช่องทางต่อเหตุการณ์ (§12) | ✅ ปิด (รอ D-090) |
-| R7 | **Rollback** | flag `SHEET_WRITE_ENABLED` + export | 3 ระดับ · เกณฑ์สั่งถอย · ขั้นตอน + เวลาเป้าหมาย · สิ่งที่ถอยไม่ได้ · ซ้อมก่อน Go-live (§19) | ✅ ปิด |
+| # | ประเด็น | สถานะ | อยู่ใน v3 | Acceptance Criteria | ช่องว่างที่เหลือ | ปิดด้วย |
+|---|---|---|---|---|---|---|
+| 1 | Capacity Logic ตรง Source Code เดิม | **Partially** | §8.1–§8.4 | T17, T26 | สูตรใหม่ยังไม่ระบุ 3 จุดที่โค้ดเดิมทำ: ① งานที่ **ไม่มีวันที่ ไม่ถูกนับ** (เดิมข้ามแถวไม่มีวัน/ชื่อ) ② นับเฉพาะ 7 คนในรายชื่อ (option ของ `Graphic Assignee`) ③ แยก "วันนี้" กับ "ช่วง −14…+7" บนการ์ด · ยังไม่มีชุดข้อมูลสมมติที่คำนวณผลเทียบกับ `getCapacityData_` จริง | แก้เอกสาร + **T28 (ใหม่)** golden test เทียบสองสูตรด้วยชุดข้อมูลเดียวกัน |
+| 2 | แยก Planned Workload กับ Resource Availability | **Partially** | §7.3, §8.2, §17 | T12, T13 | แยกกันในข้อมูลแล้ว (Notion count vs D1 ต่อวัน) แต่ยังไม่ประกาศเป็นกติกา: **สี = Planned Workload เท่านั้น** · ลา/Unknown **ไม่เปลี่ยนสี** แต่แสดงแยก · ไม่มี AC ยืนยัน | แก้เอกสาร + **T29 (ใหม่)** คนลา/Unknown สีไม่เปลี่ยน |
+| 3 | Brief Readiness และผู้รับผิดชอบ | **Partially** | §9, §15.1 | T6, T22 | "PM ของ Project" มาจาก `Owner` ของ Project (multi-select **อาจมีหลายคนหรือไม่มีเลย**) [Confirmed] → ยังไม่ระบุว่าใครรับ Blocker เมื่อมี 0 หรือ >1 คน · ยังไม่กำหนดว่าใครต้องทำให้บรีฟพร้อม **ก่อน assign** (PM) และใครตรวจ (Traffic) | **ต้องตัดสิน** (D-089) + T30 (ใหม่) Owner 0/หลายคน |
+| 4 | Stale Cache · Concurrent Updates · Atomic Transition · Idempotency · Outbox Ordering | **Partially** | §6.2, §14 (DI-5, DI-7, DI-8), §15.2 | T1–T3, T9, T11, T13 | Atomic (D1 batch + PK), Idempotency (`request_id`), Concurrency ใน D1 (`version`) = มีแล้ว · **ยังขาด:** ① **Outbox ordering** — งานเดียวมีหลายรายการ (In progress → Stage → Done) retry แล้วอาจสลับลำดับ ② **แคชเก่าช่วง ≤ 2 นาที** — Graphic อาจ Start งานที่เพิ่งถูกย้ายคน ③ **Lifecycle Service ชนกับคนแก้ Notion มือ** — ยังไม่มี optimistic check | แก้เอกสาร: ลำดับต่องาน (seq + FIFO, รายการหลังรอรายการก่อน) · Start บนแคชเก่า > 2 นาที = ตรวจสด 1 ครั้ง · service เทียบ `last_edited_time` ก่อน PATCH + **T31–T33 (ใหม่)** |
+| 5 | แยก Internal Approval ออกจาก Done + ตามประเภทงาน (ไม่ใช่ทุกงานผ่าน CD) | **Pending** | §7.1–§7.2 (Approved ≠ Done มีแล้ว) | T19 | v3 บังคับ **ทุกงาน** ผ่าน InReview → Approved → PM ส่งมอบ · ยังไม่มี **Review Policy ต่อ Work Type** (ต้องตรวจ / ตรวจเมื่อขอ / ไม่ต้องตรวจ) · งานไม่ต้องตรวจ: Submit = Approved ทันที → PM ส่งมอบ | **ต้องตัดสิน** (ปรับ D-082 + ตาราง Work Type) + T34 (ใหม่) |
+| 6 | Migration งานหลายแถว หลายวัน และงานนอก Notion | **Partially** | §18.1–§18.2, §8.3 | — (มีแค่ exit criteria) | งานนอก Notion = มีกลุ่มในการจับคู่แล้ว · **ยังขาดกติกา consolidate**: หลายแถว → 1 งาน (คีย์จับคู่, `Scheduled Date` = แถวเปิดที่เร็วที่สุด, สถานะ = แถวล่าสุด, ลิงก์บรีฟ = แถวที่มีลิงก์) · งานหลายวัน (แผนรายวันในชีท) จะเหลือ `Scheduled Date` เดียว → ต้องยอมรับหรือเก็บช่วงวัน | **ต้องตัดสิน** (ยอมรับ 1 วันวางแผน/งานใน MVP) + T35 (ใหม่) dry-run consolidation |
+| 7 | Rollback ครอบคลุม Capacity Board · Graphic Sheets · Review Queue · LINE | **Partially** | §19.1–§19.4 | T27 | มี 3 ระดับแล้ว · **ยังขาดรายองค์ประกอบ:** ① ปิด LINE จาก `gem-edge` ด้วย flag ก่อนเปิด Review Queue กลับ (กันแจ้งซ้ำ) ② export สถานะรีวิว (รอบ, รอรีวิว/มีปรับแก้) กลับคอลัมน์ของ Master ให้ Review Queue อ่านต่อได้ ③ Capacity Board สวิตช์แหล่งอ่านต่อคน (มีแล้ว) ต้องอยู่ใน AC | แก้เอกสาร: ตาราง rollback ต่อองค์ประกอบ + T27 ขยาย (ไม่มีแจ้งซ้ำ, Review Queue เห็นงานรอตรวจครบ) |
+| 8 | Feature Parity ของ "GEM คิวงาน" | **Resolved** | §11 (RQ1–RQ14) | T24, T23 | เหลือคำถาม Q7 (ทีมใช้ `!status`/`!summary` จริงไหม) — ไม่กระทบ design | Checklist Q7 |
+| 9 | คง LINE Notification จนกว่า Replacement ผ่าน UAT | **Partially** | §12.3, §18.1 ขั้น 4–6 | T23 | v3 ให้คน pilot ย้ายไป LINE ใหม่ทันที และ retire Review Queue ตอน cutover — **ยังไม่มี gate "ผ่าน UAT ก่อน"** · ข้อเสนอ: Review Queue LINE เดิมเดินต่อทุกคนจนกว่า T23 ผ่าน UAT + 10 วันทำการไม่มีแจ้งตก · ช่วงคู่ขนานส่ง LINE ใหม่เฉพาะ Reviewer (ไม่ส่งกลุ่ม) เพื่อกันซ้ำ | **ต้องตัดสิน** (D-090) |
+| 10 | Status Ownership & Transition Matrix ครอบคลุมทุกระบบ | **Partially** | [14](14_STATUS_OWNERSHIP_MATRIX.md) §1–§4, §7 | T19, T20, T21 | ครอบคลุม 9 ระบบ · **ยังขาด:** Make.com (ข้อ 12) · ระบบเดิมช่วงเปลี่ยนผ่าน (ชีทกราฟิก, Review Queue เขียน Master/ชีทส่วนตัว) · Telegram/LINE bot ที่สร้าง/แก้งาน (ผ่าน Make) | แก้เอกสาร 14 + ผล Make audit |
+| 11 | ผลกระทบของการหยุด Content Planner เขียน Status | **Pending** | 14 §5.4 (ระบุแค่ "เลิก W5") | T21 | **ยังไม่ได้วิเคราะห์ผลกระทบ** · งานที่ผูกกับ Content Planner มาจาก Calendar Import [Confirmed] → วันนี้ปิด Done อัตโนมัติเมื่อโพสต์ · ถ้าหยุดเฉย ๆ: งานค้าง In progress ↑ → **capacity สีเพี้ยน** · การ์ด PM Board รก · การแจ้งเตือนเลยกำหนด (Make) อาจยิงงานที่โพสต์แล้ว · งาน Draft จะไม่ถูกดีดกลับ (ดี) · ข้อเสนอ: **ไม่หยุด แต่เปลี่ยนเป็นเรียก Lifecycle Service** — Scheduled/Posted = ยืนยันส่งมอบ (ถ้า execution ไม่ค้างแก้) · Draft ไม่ย้อน Status | **ต้องตัดสิน** (ปรับ D-091) + T21 แก้ + T36 (ใหม่) |
+| 12 | Make.com Scenario Audit | **Pending** | 14 §6 | — | มีแค่รายชื่อ scenario ที่มีโมดูล Notion · ยังไม่ได้เปิดดูว่าตัวไหนเขียน `Status`/`Graphic Assignee`/`Due Date` | งานอ่านอย่างเดียว ทำได้ทันทีหลัง COO อนุญาต (Checklist §23.4) |
+| 13 | Permission · Audit Trail · Staging ก่อน Pilot | **Partially** | §16, §15.1 `prod_events`, §14 DI-10, §18.1 | T15, T16 | Permission/Audit มีแล้ว · **ยังขาด:** ① Q6/§22 เขียนว่า staging "ก่อน Go-live" — ต้องเป็น **ก่อน Pilot** ② ใครอ่าน audit ได้ + เก็บนานเท่าไร ③ การตั้ง Role Reviewer/Traffic ใน user-admin เป็น entry criteria ของ pilot | แก้เอกสาร + **ต้องตัดสิน** Q6 (ก่อน Pilot) · retention audit |
+| 14 | Delivery Deadline แยกจาก Publishing Date | **Partially** | §7.6, 14 §7, F-68 | — | นิยามแยกแล้ว · แต่ข้อมูลจริงยังปนอยู่ (Calendar Import ใช้วันโพสต์เป็น `Due Date`) → กระทบ capacity window (ข้อ 1) และ exception เสี่ยงไม่ทัน · ยังไม่ได้สำรวจข้อมูล · ยังไม่มี AC | **ต้องตัดสิน**: ทำ F-68 ใน MVP หรือไม่ + สำรวจข้อมูล (อ่านอย่างเดียว) + T37 (ใหม่) |
 
-### 1.2 คำถาม 9 ข้อที่ส่ง Independent Review
-| # | คำถาม | คำตอบใน v3 |
-|---|---|---|
-| 1 | ใครเป็น Traffic | Q1 คงข้อเสนอ: Role ใหม่ 1 คน ใน Capacity Board · PM แทรกงานด่วน Project ตัวเองได้ (D-006) · ถ้าไม่มีคน → AD รับชั่วคราว (§23) |
-| 2 | D1 เก็บ execution เสี่ยงไหม | staging แยก (Q6) · Time Travel + export รายเดือน · reconciliation รายวัน · ไม่มี SoT ซ้ำ (§14) |
-| 3 | Single Active สร้างแรงต้าน? | ข้อยกเว้น: งานรอ render = Pause + เหตุผล · สลับงานไม่ต้องกดอะไร 2 ชั้น · ไม่บังคับเรียงคิว (เลือกเหตุผลสั้น) (§7.4) |
-| 4 | เกณฑ์แจ้งเตือนช่วง pilot | **โหมดสังเกตการณ์สัปดาห์แรก:** E1/E2/E4 แจ้งเฉพาะตัว Graphic ไม่ escalate · E3/E5/E6/E9 ทำงานเต็ม · ทบทวนเกณฑ์ทุกศุกร์ (§13) |
-| 5 | คืน capacity อัตโนมัติ? | MVP **แสดง** "จัดสรรใหม่ได้" ไม่หักในสูตร (กติกาเดิมนับงานรอตรวจด้วย) · ตัดสินหลัง shadow run (§8) |
-| 6 | ชั้นรีวิว / Revision กลับคิว | ชั้นเดียว (AD/CD) ลูกค้ารีวิวฝั่ง PM · Revision บนสุดของ Priority เดิม (Q3, Q5) |
-| 7 | สื่อสารกับทีม | สื่อสารเป็น "เลิกกรอกชีท + ส่งตรวจทันที" ไม่ใช่ลงเวลา · กติกา 9 ข้อ 1 หน้า · ไม่มีคะแนน/อันดับคนใน MVP (§18.4) |
-| 8 | ตัวชี้วัด pilot | 5 ตัว + เกณฑ์ Go/No-go (§18.5) |
-| 9 | over-engineer / ขาด | ตัดออกจาก MVP: E8 push, คะแนนวินัย, ชั่วโมง capacity · เพิ่มที่ขาด: Brief Link, LINE parity, reconciliation, shadow run (§21) |
-
----
+**สรุปสิ่งที่ต้องทำต่อ (ยังไม่ implement):**
+- **แก้เอกสาร (v3.1 ไม่ต้องอนุมัติ):** ข้อ 1, 2, 4, 7, 10, 13 (ส่วน audit/entry criteria) + เพิ่ม AC T28–T37
+- **ต้องตัดสินใน Checklist §23:** ข้อ 3 (D-089), 5 (D-082), 6 (D-084/migration), 9 (D-090), 11 (D-091), 13 (Q6), 14 (F-68)
+- **งานอ่านอย่างเดียวที่ขออนุญาต:** ข้อ 12 Make.com audit · ข้อ 14 สำรวจ Due Date ของงานจาก Calendar Import
 
 ## 2. ตรวจกับ Approved Decisions
 | Decision | ผลต่อ Production Hub | สถานะ |
@@ -245,7 +242,7 @@ Delivery Deadline = `Due Date` · แผนทำงาน = `Scheduled Date` ·
 
 ---
 
-## 8. Capacity Logic (ปิด R1)
+## 8. Capacity Logic (Review #1, #2)
 
 ### 8.1 กติกาปัจจุบัน [Confirmed จาก `getCapacityData_`]
 | องค์ประกอบ | ค่าในโค้ดปัจจุบัน |
@@ -276,7 +273,7 @@ Delivery Deadline = `Due Date` · แผนทำงาน = `Scheduled Date` ·
 
 ---
 
-## 9. Brief Readiness (ปิด R2)
+## 9. Brief Readiness (Review #3)
 
 ### 9.1 สภาพปัจจุบัน [Confirmed]
 - Capacity Board ฟอร์มสร้างงานรับ "ลิงก์บรีฟ / ตัวอย่าง" แต่ **เขียนลงคอลัมน์ N ของชีทกราฟิกเท่านั้น ไม่เขียน Notion**
@@ -329,7 +326,7 @@ sequenceDiagram
 
 ---
 
-## 11. Review Queue Feature Parity (ปิด R5)
+## 11. Review Queue Feature Parity (Review #8)
 ความสามารถของ Review Queue เดิม [Confirmed จากโค้ด] → ที่อยู่ใหม่
 | # | ความสามารถเดิม | ตัดสิน | ที่อยู่ใหม่ / เหตุผล |
 |---|---|---|---|
@@ -351,7 +348,7 @@ sequenceDiagram
 
 ---
 
-## 12. Notification — Web Push + LINE (ปิด R6)
+## 12. Notification — Web Push + LINE (Review #9)
 
 ### 12.1 สภาพจริง
 - ทีมรับแจ้งรีวิวและสรุปวันทาง **LINE กลุ่ม** (จาก Review Queue) — ใช้ทุกวัน
@@ -396,7 +393,7 @@ sequenceDiagram
 
 ---
 
-## 14. Data Integrity (ปิด R3)
+## 14. Data Integrity (Review #4)
 
 ### 14.1 ทะเบียนความเสี่ยง (จากโค้ดจริง)
 | # | ความเสี่ยง | ที่มา [Confirmed] | v3 ป้องกัน |
@@ -487,7 +484,7 @@ Override = event `override` · Capacity Board แสดง "แก้แทน n
 
 ---
 
-## 18. Migration (ปิด R4)
+## 18. Migration (Review #6)
 
 ### 18.1 ขั้นตอน
 | ขั้น | ทำอะไร | เข้าได้เมื่อ | ออกได้เมื่อ |
@@ -529,7 +526,7 @@ Override = event `override` · Capacity Board แสดง "แก้แทน n
 
 ---
 
-## 19. Cutover & Rollback (ปิด R7)
+## 19. Cutover & Rollback (Review #7)
 
 ### 19.1 ระดับการถอย
 | ระดับ | ใช้เมื่อ | ขั้นตอน | เวลาเป้าหมาย |
@@ -670,7 +667,7 @@ Notion `Status` ที่เปลี่ยนแล้ว (ถูกต้อ�
 ไฟล์: [`mockups/production-hub-mockup.html`](mockups/production-hub-mockup.html) (ไม่อยู่ใน `site-files.txt` — ไม่เผยแพร่บน Pages) · ภาพหน้าจอ + Artifact ส่วนตัวส่งให้ COO ในแชท · Mockup ไม่ใช่ implementation
 
 ## 25. ขั้นถัดไป (ยังไม่ implement)
-1. COO ทำ §23 · ส่ง feedback Independent Review ฉบับเต็ม (ถ้ามีประเด็นนอก §1)
+1. ปิดช่องว่างแบบแก้เอกสารใน §1 (v3.1) · COO ทำ §23 ทีละข้อ (ข้อที่ผูกกับ Review #3, 5, 6, 9, 11, 13, 14 ก่อน)
 2. COO ดู Mockup → ปรับ
 3. หลัง Phase 1 Gate: staging → POC-PH1 → Inventory (อ่านอย่างเดียว) → Build ตาม §21
 
@@ -696,4 +693,5 @@ Notion `Status` ที่เปลี่ยนแล้ว (ถูกต้อ�
 | v1 | 2026-12-20 เช้า | แทน Capacity Board (เกินขอบเขต — ถอนแล้ว) |
 | v2 | 2026-12-20 | Execution Layer แทนชีท · D1 execution store · D-081…D-087 |
 | v2 + §20 | 2026-12-20 | IR-1…IR-10 ตาม D-088 |
-| **v3** | **2026-12-21** | รวมเป็นฉบับเดียว · ปิด R1–R7 · Brief Link · Review parity 14 ข้อ · LINE กลุ่ม · Data Integrity 10 ข้อ · Rollback 3 ระดับ · Shadow capacity · D-089…D-092 · Checklist · Mockup · ≈ 21 วัน |
+| **v3** | **2026-12-21** | รวมเป็นฉบับเดียว · ตอบ R1–R7 · Brief Link · Review parity 14 ข้อ · LINE กลุ่ม · Data Integrity 10 ข้อ · Rollback 3 ระดับ · Shadow capacity · D-089…D-092 · Checklist · Mockup · ≈ 21 วัน |
+| v3 + §1 | 2026-12-21 | Review Closure Matrix 14 ข้อจาก Independent Review: Resolved 1 · Partially 10 · Pending 3 (แทนการประเมินตัวเองเดิม) |
