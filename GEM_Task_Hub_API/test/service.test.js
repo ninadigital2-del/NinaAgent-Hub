@@ -887,5 +887,45 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(again.nextAction, 'แก้ใน Notion');
   });
 
+  console.log('QW-2 Config tab cached between executions');
+  // Config._reset() = a new Apps Script execution (the per-execution copy is gone).
+  function freshLoad(env) { env.g('Config')._reset(); return env.g('Config').load(); }
+  await test('QW-2 overrides apply, and a warm cache needs no sheet read', () => {
+    const env = setup();
+    env.tabs.Config.push(['STALE_THRESHOLD_BD', 5, '']);
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 5);
+    env.setSheetFail(true); // any sheet read would now fail
+    const c = freshLoad(env);
+    env.setSheetFail(false);
+    assert.strictEqual(c.STALE_THRESHOLD_BD, 5);
+    assert.strictEqual(env.as(IDS.coo)('getBoard').ok, true);
+  });
+  await test('QW-2 an edit to the Config tab shows within 5 minutes', () => {
+    const env = setup();
+    env.tabs.Config.push(['STALE_THRESHOLD_BD', 5, '']);
+    freshLoad(env);
+    env.tabs.Config[env.tabs.Config.length - 1][1] = 7;
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 5, 'cached value inside the window');
+    env.clock.now += 301000;
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 7);
+  });
+  await test('QW-2 a failed sheet read is not cached (defaults only for that request)', () => {
+    const env = setup();
+    env.tabs.Config.push(['STALE_THRESHOLD_BD', 5, '']);
+    env.cacheStore.clear();
+    env.setSheetFail(true);
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 3);
+    env.setSheetFail(false);
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 5);
+  });
+  await test('QW-2 unknown keys in the tab are ignored; JSON values keep their type', () => {
+    const env = setup();
+    env.tabs.Config.push(['NOT_A_SETTING', 'x', ''], ['HOLIDAYS', '["2026-12-31"]', '']);
+    freshLoad(env);
+    const c = freshLoad(env); // from cache
+    assert.strictEqual(c.NOT_A_SETTING, undefined);
+    assert.deepStrictEqual(Array.from(c.HOLIDAYS), ['2026-12-31']);
+  });
+
   done();
 })();
