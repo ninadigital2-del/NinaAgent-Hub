@@ -27,8 +27,8 @@
 5. **LINE ต่อเนื่อง**: LINE เดิมเดินต่อจนระบบใหม่ผ่าน UAT + 10 วันทำการ · **Rollback รายองค์ประกอบ** พร้อมลำดับ (§12.4, §19.5)
 6. **Staging ต้องพร้อมก่อน Pilot** (ไม่ใช่ก่อน Go-live) + entry criteria ของ pilot (§18.1)
 
-**ขนาด MVP (ประมาณการ):** ≈ **22.5 วันทำงาน** (v3 21 + v3.1 1.5: Review Policy, ลำดับ outbox, ปุ่ม LINE ของ PM + Meeting Agent ผ่าน service) + pilot 2 สัปดาห์ + ทั้งทีม 1 สัปดาห์ · ไม่เพิ่ม Phase
-**ต้องอนุมัติ:** COO ตัดสิน **19 ข้อ** (แต่ละข้อมีคำถาม · ผลกระทบธุรกิจ · ข้อเสนอเดียว · เลื่อนได้ไหม) แบ่งตามจุดที่ต้องใช้: ก่อน Build 11 · ก่อน Pilot 6 · เลื่อนได้ 2 → **§23** · + เงื่อนไข Implementation 4 ข้อจาก Independent Review รอบ 2 (§20.1)
+**ขนาด MVP (ประมาณการ):** ≈ **24 วันทำงาน** (v3 21 + v3.1 1.5: Review Policy, ลำดับ outbox, ปุ่ม LINE ของ PM + Meeting Agent ผ่าน service + D-094 เชื่อม Content Planner 1.5) + pilot 2 สัปดาห์ + ทั้งทีม 1 สัปดาห์ · ไม่เพิ่ม Phase
+**ต้องอนุมัติ:** COO ตัดสิน **20 ข้อ** (แต่ละข้อมีคำถาม · ผลกระทบธุรกิจ · ข้อเสนอเดียว · เลื่อนได้ไหม) แบ่งตามจุดที่ต้องใช้: ก่อน Build 12 · ก่อน Pilot 6 · เลื่อนได้ 2 → **§23** · + เงื่อนไข Implementation 4 ข้อจาก Independent Review รอบ 2 (§20.1)
 
 ---
 
@@ -319,6 +319,18 @@ select: Queued · Active · Paused · Blocked · In Review · Revision · Approv
 | Posted | `confirmDelivery` (source = content_planner, หลักฐาน = การโพสต์) | ปิด Done เมื่อ **เงื่อนไขพร้อมส่งผ่าน** (execution Approved · หรือไม่มี execution และ Review Policy = ไม่ต้องตรวจ) · ไม่ผ่าน → ไม่เปลี่ยน `Status` + รายการ "โพสต์แล้วแต่งานผลิตยังไม่ผ่านตรวจ" ใน "ต้องจัดการ" ของ PM |
 | Cancelled | comment ในงาน (คงเดิม) | ไม่ปิดอัตโนมัติ · PM ตัดสิน |
 ล้มเหลว (เน็ต/เซอร์วิสล่ม) → Content Planner เก็บคิวลองใหม่ + log (ไม่ทำให้การโพสต์ล้ม) · re-paste Content Planner ตอน implement
+
+### 7.8 Production Hub ↔ Content Planner Integration (D-094 — COO 2026-12-22, อยู่ใน MVP)
+เหตุผล (COO): Production Hub มาแทนชีทกราฟิก → ต้องเป็นจุดเชื่อมกับ Content Planner (วันนี้ชีทกับ Content Planner ไม่เชื่อมกัน ทำให้ PM ได้เตือน "ยังไม่พร้อม" ทั้งที่กราฟิกเสร็จแล้ว และสถานะ Notion สลับไปมา)
+ผูกด้วย `NotionTaskId` ที่ Content Planner เก็บอยู่แล้ว (งานจาก Calendar Import) · ไม่มีการจับคู่ด้วยชื่อ · ทุกการเรียกผ่าน outbox (retry, ไม่ทำให้ฝั่งใดล้ม) + audit
+| # | เหตุการณ์ | ทิศทาง | ผล (ข้อเสนอ — ยืนยันใน Q10) |
+|---|---|---|---|
+| CPI-1 | กราฟิก **อนุมัติแล้ว** | Production Hub → Content Planner | ใส่ลิงก์ชิ้นงานใน `MediaUrl` (ถ้าว่าง) + ป้าย "กราฟิกพร้อม" · **ไม่เปลี่ยนสถานะโพสต์เอง** (ลูกค้ายังต้องตรวจโพสต์ใน Content Planner) · ข้อความเตือน 2 วัน/1 วันเปลี่ยนเป็น "กราฟิกพร้อมแล้ว — รอ PM ตั้งพร้อมโพสต์" |
+| CPI-2 | ลูกค้า/PM ตั้ง **Revision** ใน Content Planner หลังกราฟิกอนุมัติแล้ว | Content Planner → Production Hub | เปิดรอบแก้ (Approved → Revision, Round+1) + feedback จาก comment ลูกค้า → เข้าคิวกราฟิกบนสุดของ Priority เดิม |
+| CPI-3 | **Posted** | Content Planner → Lifecycle | Done (§7.7) |
+| CPI-4 | วันโพสต์ / เปลี่ยนวันโพสต์ | Content Planner → Production Hub | แสดงบนการ์ดงานของกราฟิก + คำนวณ `Scheduled Date` ใหม่ (§7.6) + แจ้ง Traffic ถ้าวันใหม่กระชั้นกว่าเดิม |
+| CPI-5 | กราฟิกกำลังทำ / รอตรวจ / ติด | Production Hub → Content Planner | แสดงสถานะงานกราฟิกในการ์ดโพสต์ (อ่านอย่างเดียว) ให้ PM เห็นโดยไม่ต้องถามกราฟิก |
+AC: **T44** (ใหม่) — CPI-1…CPI-5 ทำงานบน staging · ไม่มีการเปลี่ยนสถานะโพสต์อัตโนมัติ · ล้มแล้ว retry ไม่กระทบการโพสต์/การทำงานกราฟิก · งานที่ไม่ผูก Content Planner ไม่ได้รับผลกระทบ
 
 ---
 
@@ -745,6 +757,7 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 | **T41** | ปุ่ม LINE ยืนยันตัวตน + สิทธิ์ (IR2-C2) | PM เจ้าของ Project กด → ผ่าน · PM คนอื่น/Graphic/คนนอกทีม/LINE id ไม่อยู่ในทะเบียน กด → ปฏิเสธ + ข้อความ + audit · task id ในปุ่มถูกแก้ → ตรวจสิทธิ์กับงานจริง · กดซ้ำ → ไม่ทำซ้ำ |
 | **T42** | Legacy writers พร้อมก่อน Pilot (IR2-C3) | สำหรับงานของคน pilot: PM Board bulk, Capacity Board edit, Content Planner, ปุ่ม LINE ของ PM, Meeting Agent แก้งานเดิม — ทุกทางผ่าน service (ทดสอบทีละช่องบน staging) · Make M2–M5 ปิดแล้ว · งานนอก pilot ทำงานเหมือนเดิม + มี audit |
 | **T43** | เปลี่ยน Assignee ก่อน Graphic กด Start (IR2-C4) | ⓐ ย้ายใน Capacity Board แล้ว A กด Start → ปฏิเสธทันที ⓑ ย้ายใน Notion มือ แล้ว A กด Start ภายใน 2 นาที → ปิด session ภายใน 30 วิ + แจ้ง A และ Traffic · เวลาไม่ถูกนับ ⓒ ตรวจสดไม่ได้ → `unverified` → reconciliation จับได้ในรอบถัดไป ⓓ A และ B กด Start พร้อมกัน → B (assignee ปัจจุบัน) เท่านั้นที่ Active |
+| **T44** | เชื่อม Content Planner (§7.8, D-094) | CPI-1…CPI-5 ทำงานบน staging · ไม่เปลี่ยนสถานะโพสต์อัตโนมัติ · ล้มแล้ว retry ไม่กระทบการโพสต์/กราฟิก · งานไม่ผูก Content Planner ไม่ได้รับผลกระทบ |
 
 ### 20.1 Implementation Acceptance Conditions — Independent Review รอบ 2 (บังคับ)
 | # | เงื่อนไข | Design | AC | ต้องผ่านก่อน |
@@ -771,8 +784,9 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 | PH-9 | Override + ตัวชี้วัด + `TOOLS` | R | 0.5 |
 | PH-10 | Lifecycle Service + refactor PM Board bulk + W5 Content Planner → `confirmDelivery` + `Production Stage` sync | R | 1.5 |
 | PH-12 | v3.1: Review Policy (§7.2a) · outbox `seq` + stale check + conflict (§14.3) · ปุ่ม LINE ของ PM ผ่าน service (Make) · Meeting Agent ไม่ส่ง `Status` · Calendar Import ตั้ง `Scheduled Date` | R + N | 1.5 |
+| PH-13 | D-094: เชื่อม Production Hub ↔ Content Planner (CPI-1…CPI-5, §7.8) | R + N | 1.5 |
 | PH-11 | Reconciliation รายวัน | N | 1 |
-| | **รวม** | | **≈ 22.5** |
+| | **รวม** | | **≈ 24** |
 | MVP+1 | คำสั่ง LINE `!status` / `!summary` ผ่าน webhook ที่ตรวจลายเซ็น (ถ้าทีมยืนยันว่าใช้) | N | 1 |
 | F-60 | Capacity ชั่วโมง + หัก InReview/Blocked | R | |
 | F-61 | Analytics (ไม่จัดอันดับคน) | N | |
@@ -806,13 +820,13 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 
 ## 23. Decision Approval Checklist (v3.1 — ตรง Review Closure Matrix §1)
 > COO ทำเครื่องหมายทีละข้อ · ทุกข้อมี: **คำถาม · ผลกระทบทางธุรกิจ · ข้อเสนอเดียว · เลื่อนได้ไหม** · "Review #" = ข้อใน Matrix §1 ที่ข้อนี้ปิด · เรียงตามจุดที่ต้องใช้ (ก่อน Build → ก่อน Pilot → ก่อน Go-live → เลื่อนได้)
-> รวม **19 ข้อ**: ก่อน Build 11 · ก่อน Pilot 6 · ก่อน Go-live 0 · เลื่อนได้ 2 · Accepted แล้ว (ไม่ต้องตัดสินซ้ำ): D-079, D-080, D-088
+> รวม **20 ข้อ**: ก่อน Build 12 · ก่อน Pilot 6 · ก่อน Go-live 0 · เลื่อนได้ 2 · Accepted แล้ว (ไม่ต้องตัดสินซ้ำ): D-079, D-080, D-088, D-094 (+ ข้อที่ ☑ ด้านล่าง)
 
 ### 23.1 ก่อน Build (ไม่อนุมัติ = เริ่ม Build ไม่ได้)
 | ☐ | # | คำถาม | ผลกระทบทางธุรกิจ | ข้อเสนอ (ทางเดียว) | เลื่อนได้ไหม | Review # |
 |---|---|---|---|---|---|---|
 | ☑ | **D-081** ✅ Accepted 2026-12-22 | เก็บข้อมูลการทำงานของกราฟิกใน D1 (`gem-edge`) แทน Notion ได้ไหม (supersede D-018 บางส่วน) | ปุ่มตอบเร็ว ≤ 1 วิ · Notion ไม่รกด้วย 10+ ฟิลด์ · มีที่เก็บข้อมูลธุรกิจเพิ่ม 1 แห่ง (ต้องดูแล backup) | **อนุมัติ** | ไม่ได้ — เป็นฐานของทั้งระบบ | — |
-| ☐ | **D-082** | สถานะ 3 ชั้น + **Approved ≠ Done** (Done = PM ยืนยันส่งมอบ) + mirror `Production Stage` | PM เห็น "อนุมัติแล้วรอส่งมอบ" · Done แปลว่าส่งลูกค้าแล้วจริง · PM ต้องกดยืนยันส่งมอบ (เพิ่ม 1 คลิกต่องาน) | **อนุมัติ** | ไม่ได้ | 5 |
+| ☑ | **D-082** ✅ Accepted 2026-12-22 | สถานะ 3 ชั้น + **Approved ≠ Done** (Done = PM ยืนยันส่งมอบ) + mirror `Production Stage` | PM เห็น "อนุมัติแล้วรอส่งมอบ" · Done แปลว่าส่งลูกค้าแล้วจริง · PM ต้องกดยืนยันส่งมอบ (เพิ่ม 1 คลิกต่องาน) | **อนุมัติ** | ไม่ได้ | 5 |
 | ☐ | **D-093** (ใหม่) | ตารางค่าเริ่มต้น **Review Policy ต่อ Work Type** | งานที่ไม่ต้องผ่าน CD ไม่ติดคิวตรวจ → CD มีเวลากับงานที่ต้องตรวจจริง · ตั้งหลวมเกิน = งานหลุดคุณภาพ | **Graphic / Artwork = ต้องตรวจ · Video = ต้องตรวจ · Content = ตรวจเมื่อขอ · Work Type อื่น = ต้องตรวจ (ค่าปลอดภัย)** · Admin ปรับใน config ได้ภายหลัง | ไม่ได้ — กำหนด flow Submit | 5 |
 | ☐ | **D-083** | Active ได้งานเดียวต่อคน (เริ่มงานใหม่ = พักงานเดิมอัตโนมัติ) | สถานะ "ใครทำอะไรอยู่" เชื่อถือได้ · กราฟิกทำหลายงานพร้อมกันบนจอไม่ได้ (render ใช้ Pause + เหตุผล) | **อนุมัติ** | ไม่ได้ | — |
 | ☐ | **D-084** | สูตร Capacity ใหม่ (§8.2 C1–C8) + Shadow run ≥ 90% สีตรง ก่อนเปลี่ยนการ์ด + เกณฑ์สีเดิม | ปิดชีทได้โดยการ์ด Traffic ไม่ว่าง · ตัวเลขจะต่ำลงเพราะนับงานไม่ใช่แถว — shadow run กันการตัดสินใจจากตัวเลขผิด | **อนุมัติ** | ไม่ได้ | 1 |
@@ -821,6 +835,7 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 | ☐ | **D-092** | Review Queue = Refactor เป็นหน้า "รอตรวจ" (parity คง 11 · ปรับ 2 · เลิก 1) | ทีมรีวิวใช้ของคุ้นเคย · ไม่ต้องดูแลสองระบบ | **อนุมัติ** | ไม่ได้ | 8 |
 | ☐ | **Schema** | เพิ่ม 3 ฟิลด์ใน Production Tasks DB: `Scheduled Date` (date) · `Brief Link` (url) · `Production Stage` (select 8 ค่า, sync เขียนอย่างเดียว) | ระบบเดิมไม่กระทบ (ฟิลด์ใหม่) · ถอยได้โดยปล่อยไว้ | **อนุมัติทั้ง 3** | ไม่ได้ | 1, 3, 14 |
 | ☐ | **Q6** | Staging (D1 + Worker + Capacity Board ทดสอบ) ต้องพร้อม **ก่อน Build** และใช้ทดสอบทุกอย่างก่อน Pilot + audit เก็บ 24 เดือน (§16.1) | กันข้อมูลจริงเสียตอนทดสอบ/ซ้อม rollback · ค่าใช้จ่าย ≈ 0 (Free plan) · เพิ่มงานตั้งค่า ≈ 0.5 วัน (อยู่ใน PH-1) | **อนุมัติ** | ไม่ได้ — Build ต้องทดสอบบน staging และเป็น entry criteria ของ Pilot (T39) | 13 |
+| ☐ | **Q10** | กติกาเชื่อม Production Hub ↔ Content Planner (§7.8 CPI-1…CPI-5) — โดยเฉพาะ: กราฟิกอนุมัติแล้ว **ไม่**เปลี่ยนสถานะโพสต์เอง | PM เลิกได้เตือนผิด · ลูกค้าขอแก้แล้วงานเข้าคิวกราฟิกเอง · ถ้าให้ระบบตั้ง Ready เองจะข้ามการตรวจของลูกค้า | **อนุมัติ CPI-1…CPI-5 ตามตาราง** | ไม่ได้ — อยู่ใน MVP (D-094) | — |
 | ☐ | **Q9** | lead time ของงานจาก Calendar Import (`Scheduled Date` = วันโพสต์ − n วันทำการ) | capacity/คิวสะท้อนวันที่ต้องทำจริง ไม่ใช่วันโพสต์ · n สั้นไป = งานกระชั้น · ยาวไป = คิวแน่นเกินจริง | **2 วันทำการ** (ปรับใน config ได้) | ไม่ได้ (กระทบสูตร capacity) แต่เปลี่ยนค่าภายหลังได้ทันที | 14 |
 
 ### 23.2 ก่อน Pilot
@@ -883,5 +898,6 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 | v2 + §20 | 2026-12-20 | IR-1…IR-10 ตาม D-088 |
 | **v3** | **2026-12-21** | รวมเป็นฉบับเดียว · ตอบ R1–R7 · Brief Link · Review parity 14 ข้อ · LINE กลุ่ม · Data Integrity 10 ข้อ · Rollback 3 ระดับ · Shadow capacity · D-089…D-092 · Checklist · Mockup · ≈ 21 วัน |
 | v3 + §1 | 2026-12-21 | Review Closure Matrix 14 ข้อจาก Independent Review: Resolved 1 · Partially 10 · Pending 3 (แทนการประเมินตัวเองเดิม) |
+| v3.1 + COO | 2026-12-22 | D-081/D-082 Accepted · D-094 (COO): Production Hub เชื่อม Content Planner ใน MVP — §7.8 CPI-1…CPI-5, PH-13, T44, Q10 · ≈ 24 วัน |
 | v3.1 + IR2 | 2026-12-22 | Independent Review รอบ 2 = Conditional Pass · §20.1 IR2-C1…C4 · Approved ≠ หลักฐานส่งมอบ (Scheduled ไม่ปิด) · ปุ่ม LINE ตรวจตัวตน/สิทธิ์ · service + ผู้เขียนเดิมพร้อมก่อน Pilot (D-091 → ก่อน Pilot) · CC-5 invalidate ทันที + ตรวจสดทุก Start · T40–T43 |
 | **v3.1** | **2026-12-21** | ปิดช่องว่าง Design/AC ทั้ง 14 ข้อ: Resolved 6 · Resolved – รอ COO 8 · Read-only Audit (§4.1: ปุ่ม LINE ของ PM ปิด Done ตรง · Meeting Agent แก้งานเดิม · Make 5 ตัวเขียนฐานงานผลิต) · §7.2a Review Policy · §7.6–7.7 วันที่ + Content Planner · §8.2 C1–C8 · §9.3 · §12.4 LINE gate · §14.3 CC-1…CC-7 · §16.1 audit · §18.2a migration · §19.5 rollback รายองค์ประกอบ · T28–T39 · Checklist §23 แบบคำถาม/ผลกระทบ/ข้อเสนอ/เลื่อนได้ · D-093 · ≈ 22.5 วัน |
