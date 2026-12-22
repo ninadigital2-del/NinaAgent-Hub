@@ -3800,7 +3800,7 @@ function cpRead_(p) {
   var media = cpEl_(p, 'media').value.trim();
   if (!date) { showToast('ลง Content Planner: กรุณาเลือกวันโพสต์'); return { ok: false }; }
   if (!picked.length) { showToast('ลง Content Planner: เลือกแพลตฟอร์มอย่างน้อย 1 อัน'); return { ok: false }; }
-  if (media && !/^https?:\/\//i.test(media)) { showToast('ลิงก์ไฟล์ต้นฉบับต้องขึ้นต้นด้วย http:// หรือ https://'); return { ok: false }; }
+  if (media && !/^https?:\\/\\//i.test(media)) { showToast('ลิงก์ไฟล์ต้นฉบับต้องขึ้นต้นด้วย http:// หรือ https://'); return { ok: false }; }
   return { ok: true, value: {
     enabled: true, date: date, platforms: picked, time: cpEl_(p, 'time').value || '10:00',
     reviewer: cpEl_(p, 'reviewer').value, title: cpEl_(p, 'title').value.trim(), mediaUrl: media
