@@ -64,14 +64,36 @@ var Config = (function () {
     try { return JSON.parse(v); } catch (e) { return v; }
   }
 
+  // The Config tab's overrides are kept in the script cache for
+  // CONFIG_CACHE_SEC (QW-2), so a request no longer opens the Ops sheet just
+  // to read settings. An edit to the tab takes effect within that window.
+  // Only a successful read is cached: if the tab cannot be read, the request
+  // runs on defaults and the next request tries the sheet again.
+  var CONFIG_CACHE_KEY = 'cfg:overrides:v1', CONFIG_CACHE_SEC = 300;
+
+  function readOverrides() {
+    var cache = null;
+    try {
+      cache = CacheService.getScriptCache();
+      var hit = cache.get(CONFIG_CACHE_KEY);
+      if (hit) return JSON.parse(hit);
+    } catch (e) { /* cache unavailable: read the sheet */ }
+    var over = {};
+    OpsStore.readAll('Config').forEach(function (r) {
+      if (r.key && Object.prototype.hasOwnProperty.call(CONFIG_DEFAULTS, r.key)) over[r.key] = r.value;
+    });
+    try { if (cache) cache.put(CONFIG_CACHE_KEY, JSON.stringify(over), CONFIG_CACHE_SEC); } catch (e) { /* too big / unavailable: fine */ }
+    return over;
+  }
+
   // Tunables: defaults < Ops sheet Config tab. Read once per execution.
   function load() {
     if (memo) return memo;
     var cfg = JSON.parse(JSON.stringify(CONFIG_DEFAULTS));
     try {
-      var rows = OpsStore.readAll('Config');
-      rows.forEach(function (r) {
-        if (r.key && Object.prototype.hasOwnProperty.call(CONFIG_DEFAULTS, r.key)) cfg[r.key] = parse(r.value);
+      var over = readOverrides();
+      Object.keys(over).forEach(function (k) {
+        if (Object.prototype.hasOwnProperty.call(CONFIG_DEFAULTS, k)) cfg[k] = parse(over[k]);
       });
     } catch (e) {
       // Config tab unavailable: run on defaults, never fail a request for it.
