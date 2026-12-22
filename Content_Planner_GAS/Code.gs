@@ -205,6 +205,10 @@ function doPost(e) {
     if (action === 'addComment') return jsonResponse({ success: true, item: addComment(body.id, body.author, body.text) });
     if (action === 'extractImage') return jsonResponse({ success: true, items: extractCalendarImage(body.imageBase64, body.mimeType) });
     if (action === 'bulkCreate') return jsonResponse({ success: true, items: bulkCreateContent(body.items || []) });
+    // A new Brand was just added in Notion (Task Hub / Capacity Board): pull the list now instead of at 07:00.
+    if (action === 'syncBrands') { syncBrandsFromNotion(); return jsonResponse({ success: true }); }
+    // Capacity Board asks "is this Notion task already on the calendar?" (read-only, service key allowed).
+    if (action === 'postsByTask') return jsonResponse({ success: true, items: postsByNotionTask_(body.taskId) });
     if (action === 'delete') { deleteContent(body.id); return jsonResponse({ success: true }); }
     if (action === 'createFollowUp') return jsonResponse({ success: true, followUp: createFollowUp(body.data || {}) });
     if (action === 'updateFollowUp') return jsonResponse({ success: true, followUp: updateFollowUp(body.id, body.data || {}) });
@@ -256,6 +260,15 @@ function listContent() {
   const values = sheet.getDataRange().getValues();
   values.shift(); // header
   return values.filter(r => r[0]).map(rowToItem);
+}
+
+// Minimal public view of the posts linked to one Notion task (no captions/comments).
+function postsByNotionTask_(taskId) {
+  const want = String(taskId || '').replace(/-/g, '').toLowerCase();
+  if (!want) return [];
+  return listContent()
+    .filter(i => String(i.NotionTaskId || '').replace(/-/g, '').toLowerCase() === want)
+    .map(i => ({ id: i.ID, status: i.Status, scheduledAt: i.ScheduledAt, platforms: i.Platforms }));
 }
 
 function findRowIndexById(sheet, id) {
@@ -685,7 +698,7 @@ function teamAuth_(session, serviceKey, action) {
   const props = PropertiesService.getScriptProperties();
   if (serviceKey) {
     const want = props.getProperty('PLANNER_SERVICE_KEY');
-    if (want && action === 'bulkCreate' && constantTimeEquals_(String(serviceKey), want)) return { ok: true, via: 'service' };
+    if (want && (action === 'bulkCreate' || action === 'syncBrands' || action === 'postsByTask') && constantTimeEquals_(String(serviceKey), want)) return { ok: true, via: 'service' };
     return { ok: false, error: 'AUTH_INVALID' };
   }
   if (!session || typeof session !== 'string' || session.length > 200) return { ok: false, error: 'AUTH_REQUIRED' };

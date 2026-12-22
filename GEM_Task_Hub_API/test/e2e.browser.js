@@ -974,6 +974,8 @@ async function newPage(browser, env, memberId, opts) {
       }
       else if (body.action === 'brandOptions') data = { ok: true, contacts: [], scopeItems: [{ id: 's1', item: 'Design Packaging', qtNo: 'QT2026120007' }].concat(opts.lines || []) };
       else if (body.action === 'sopSuggest') data = typeof opts.sop === 'function' ? opts.sop(body.data.input) : (opts.sop || { ok: true, sop: null, suggestions: [], optional: [], questions: [], warnings: [] });
+      else if (body.action === 'brandLookups') data = { ok: true, companies: [{ id: 'co-1', name: 'บริษัท ตัวอย่างหนึ่ง จำกัด' }], contacts: [{ id: 'ct-1', name: 'คุณสมมติ หนึ่ง', email: 'one@example.test', companyIds: ['co-1'] }] };
+      else if (body.action === 'createBrand') data = typeof opts.createBrand === 'function' ? opts.createBrand(body.data.input) : { ok: true, brand: { id: 'b-new', name: body.data.input.brand.name, code: body.data.input.brand.code }, company: null, contacts: [], errors: [], profileStatus: 'Draft' };
       else if (body.action === 'bootstrap') data = Object.assign({ ok: true, today: '2026-12-13' }, MA_BOOT);
       else if (body.action === 'uploadFile') data = { ok: true, id: 'drive-1', name: body.data.name };
       else if (body.action === 'convertDriveFile') data = { ok: true, name: 'brief.pdf', label: 'เอกสาร PDF', text: 'Brief: ทำโพสต์ปีใหม่' };
@@ -1058,6 +1060,87 @@ async function newPage(browser, env, memberId, opts) {
     assert.deepStrictEqual(proj[2].scopeItemIds, []);
     assert.ok(proj[0].sub_tasks.some(t => t.name === 'รวบรวม Brief จากลูกค้า' && t.target === 'taskhub'), 'ticked SOP row is created');
     assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('AI tab: add a new brand from a new Project card (3-step popup, D-079) incl. partial failure retry', async () => {
+    const env = setup();
+    const { page, errors, ctx } = await newPage(browser, env, IDS.coo);
+    const analyze = { ok: true, meetingDate: '2026-12-05', boot: MA_BOOT, savedFolderUrl: '', projects: [
+      { project_name: 'Pitch เครื่องดื่ม (ตัวอย่าง)', project_id: '', match_status: 'new', brand: '', owner: 'PM - ชัย', sub_tasks: [{ name: 'ทำ Proposal', work_type: 'Content', owner_hint: '', due_date: '' }] }] };
+    let attempt = 0;
+    const calls = await fakeMeeting(ctx, { analyze, createBrand: input => {
+      attempt++;
+      if (attempt === 1) return { ok: false, brand: { id: 'b-new', name: input.brand.name, code: input.brand.code }, company: { ok: true, id: 'co-new', name: input.company.name }, contacts: [{ ok: false, name: 'คุณสมมติ ใหม่', index: 1, error: 'x' }], errors: ['ผู้ติดต่อ คุณสมมติ ใหม่'], profileStatus: 'Draft' };
+      return { ok: true, brand: { id: 'b-new', name: input.brand.name, code: input.brand.code }, company: { ok: true, id: 'co-new', name: 'c' }, contacts: [{ ok: true, id: 'ct-1', index: 0, name: 'k' }, { ok: true, id: 'ct-2', index: 1, name: 'k2' }], errors: [], profileStatus: 'Complete' };
+    } });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn');
+    await page.click('#capMode [data-mode=ai]');
+    await page.fill('#aiText', 'ประชุม Pitch เครื่องดื่ม');
+    await page.click('#aiGo');
+    await page.waitForSelector('.ai .newproj');
+    await page.selectOption('.ai .newproj select[data-f=brand]', '__new_brand__');
+    await page.waitForSelector('#bmOverlay .bm-modal');
+    // step 1: validation + duplicate against the loaded brands
+    await page.click('[data-bm-act=next]');
+    assert.match(await page.textContent('#bmOverlay .errbox'), /ชื่อแบรนด์/);
+    await page.fill('[data-bm=name]', 'lumi'); await page.fill('[data-bm=code]', 'a');
+    await page.click('[data-bm-act=next]');
+    assert.match(await page.textContent('#bmOverlay .errbox'), /Client Code|อยู่แล้ว/);
+    await page.fill('[data-bm=code]', 'smp');
+    await page.click('[data-bm-act=next]');
+    assert.match(await page.textContent('#bmOverlay .errbox'), /อยู่แล้ว/, 'duplicate of Lumi, ignoring case');
+    await page.fill('[data-bm=name]', 'แบรนด์ ตัวอย่าง A');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-1.png') });
+    await page.click('[data-bm-act=next]');
+    // step 2: company new, tax id folded
+    await page.click('[data-bm-act=cmode][data-m=new]');
+    await page.fill('[data-bm=coname]', 'บริษัท ตัวอย่างใหม่ จำกัด');
+    assert.strictEqual(await page.locator('[data-bm=tax]').isVisible(), false, 'tax id is folded away');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-2.png') });
+    await page.click('[data-bm-act=next]');
+    // step 3: two new contacts; the value field follows the channel
+    await page.click('[data-bm-act=kmode][data-m=new]');
+    await page.fill('[data-bm=kname][data-n="0"]', 'คุณสมมติ หนึ่ง');
+    await page.selectOption('[data-bm=kmethod][data-n="0"]', 'Email');
+    assert.match(await page.textContent('#bmOverlay .bm-card'), /อีเมล/);
+    await page.fill('[data-bm=kvalue][data-n="0"]', 'one@example.test');
+    await page.click('[data-bm-act=kadd]');
+    await page.fill('[data-bm=kname][data-n="1"]', 'คุณสมมติ ใหม่');
+    await page.fill('[data-bm=kvalue][data-n="1"]', '0800000000');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-3.png') });
+    await page.click('[data-bm-act=save]');
+    await page.waitForFunction(() => /บันทึกไม่ครบ/.test(document.querySelector('#bmOverlay .bm-body').textContent));
+    assert.match(await page.textContent('#bmOverlay'), /ไม่สร้างซ้ำ/);
+    const first = calls.filter(c => c.action === 'createBrand')[0].data.input;
+    assert.deepStrictEqual(first.brand, { name: 'แบรนด์ ตัวอย่าง A', code: 'SMP' });
+    assert.strictEqual(first.company.name, 'บริษัท ตัวอย่างใหม่ จำกัด');
+    assert.strictEqual(first.contacts.length, 2);
+    assert.strictEqual(first.contacts[0].method, 'Email'); assert.strictEqual(first.contacts[1].method, 'Line');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'brand-partial.png') });
+    // retry: reuses the brand and company, no new brand created
+    await page.click('[data-bm-act=save]');
+    await page.waitForSelector('#bmOverlay', { state: 'detached' });
+    const retry = calls.filter(c => c.action === 'createBrand')[1].data.input;
+    assert.strictEqual(retry.brandId, 'b-new'); assert.strictEqual(retry.company.id, 'co-new');
+    assert.strictEqual(await page.inputValue('.ai .newproj select[data-f=brand]'), 'แบรนด์ ตัวอย่าง A');
+    assert.deepStrictEqual(errors, []);
+    await ctx.close();
+  });
+
+  await test('AI tab: only PM / COO / CEO see "add a new brand"', async () => {
+    const env = setup();
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    const boot = Object.assign({}, MA_BOOT);
+    await fakeMeeting(ctx, { analyze: { ok: true, meetingDate: '2026-12-05', boot, savedFolderUrl: '', projects: [{ project_name: 'x', project_id: '', match_status: 'new', brand: '', owner: '', sub_tasks: [{ name: 't', work_type: 'General', owner_hint: '', due_date: '' }] }] } });
+    await page.goto(maUrl);
+    await page.waitForSelector('.card');
+    await page.click('#newTaskBtn'); await page.click('#capMode [data-mode=ai]');
+    await page.fill('#aiText', 'x'); await page.click('#aiGo');
+    await page.waitForSelector('.ai .newproj');
+    assert.strictEqual(await page.locator('.ai .newproj select[data-f=brand] option[value=__new_brand__]').count(), 1, 'COO sees it');
     await ctx.close();
   });
 

@@ -780,7 +780,11 @@ function getEditTaskDetails_(body) {
   const page = notionFetch_('pages/' + pageId.replace(/-/g, ''), 'GET', null, key);
   if (!page || page.object === 'error') return { ok: false, error: (page && page.message) || 'อ่าน Notion ไม่สำเร็จ' };
   const due = page.properties && page.properties['Due Date'] && page.properties['Due Date'].date;
-  return { ok: true, found: true, dueDate: (due && due.start) ? String(due.start).slice(0, 10) : '' };
+  return {
+    ok: true, found: true, taskId: pageId,
+    dueDate: (due && due.start) ? String(due.start).slice(0, 10) : '',
+    planner: getPlannerStateForTask_(pageId)
+  };
 }
 
 function handleEditNotionTask_(body) {
@@ -1265,6 +1269,9 @@ function handleCreateTask_(body) {
   if (!body || !body.taskName) return { ok: false, error: 'ไม่มีชื่อชิ้นงาน' };
   const briefLink = normalizeBriefLink_(body.briefLink);
   if (body.briefLink && !briefLink) return { ok: false, error: 'กรุณาใช้ลิงก์ที่ขึ้นต้นด้วย http:// หรือ https://' };
+  // "ลง Content Planner ด้วย" — ตรวจก่อนสร้างอะไรเลย จะได้ไม่เกิด Task ที่ครึ่งๆ กลางๆ
+  const cpAsk = plannerAskFrom_(body.contentPlanner);
+  if (cpAsk && cpAsk.error) return { ok: false, error: cpAsk.error };
 
   // 1) หา / สร้าง Project
   let projectId = body.projectId || '';
@@ -1324,6 +1331,19 @@ function handleCreateTask_(body) {
     return { ok: false, error: (res && res.message) || 'Notion API error' };
   }
 
+  // 2.5) ลง Content Planner (Draft) — ล้มเหลวไม่ทำให้ Task หาย: ส่งคำขอกลับไปให้กด "ส่งอีกครั้ง"
+  let contentPlanner = null;
+  if (cpAsk) {
+    const fresh = !body.projectId && body.newProjectName;
+    const info = fresh ? { brand: body.newProjectBrand || '', owner: body.newProjectOwner || '' } : getProjectBrandAndOwner_(projectId, key);
+    const cpRequest = {
+      brand: info.brand, owner: info.owner, reviewer: cpAsk.reviewer, time: cpAsk.time, mediaUrl: cpAsk.mediaUrl,
+      posts: [{ title: cpAsk.title || body.taskName, date: cpAsk.date, platforms: cpAsk.platforms, notionTaskId: res.id }]
+    };
+    contentPlanner = pushPostsToContentPlanner_(cpRequest);
+    if (!contentPlanner.ok) contentPlanner.retry = cpRequest;
+  }
+
   // 3) ถ้าเลือกช่างไว้ → เขียนลงชีตของช่างคนนั้นด้วย (ให้ขึ้นบนบอร์ด)
   if (body.assignee) {
     const sheetRes = writeToPersonSheet_(body.assignee, {
@@ -1337,13 +1357,79 @@ function handleCreateTask_(body) {
       briefLink: briefLink
     });
     if (!sheetRes.ok) {
-      return { ok: true, taskId: res.id, assigned: false, warning: [leadWarning, 'สร้าง Task ใน Notion แล้ว แต่ลงชีตช่างไม่สำเร็จ: ' + sheetRes.error].filter(Boolean).join(' · ') };
+      return { ok: true, taskId: res.id, assigned: false, contentPlanner: contentPlanner, warning: [leadWarning, 'สร้าง Task ใน Notion แล้ว แต่ลงชีตช่างไม่สำเร็จ: ' + sheetRes.error].filter(Boolean).join(' · ') };
     }
   }
 
-  const done = { ok: true, taskId: res.id, assigned: !!body.assignee };
+  const done = { ok: true, taskId: res.id, assigned: !!body.assignee, contentPlanner: contentPlanner };
   if (leadWarning) done.warning = leadWarning;
   return done;
+}
+
+// คำขอ "ลง Content Planner ด้วย" จากฟอร์มสร้าง/แก้ไขงาน → ค่าที่ตรวจแล้ว (null = ไม่ได้ขอ)
+function plannerAskFrom_(cp) {
+  if (!cp || !cp.enabled) return null;
+  const date = String(cp.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T00:00:00+07:00').getTime())) return { error: 'ลง Content Planner: กรุณาเลือกวันโพสต์' };
+  const platforms = normalizePlatforms_(cp.platforms);
+  if (!platforms.length) return { error: 'ลง Content Planner: เลือกแพลตฟอร์มอย่างน้อย 1 อัน' };
+  const mediaUrl = String(cp.mediaUrl || '').trim();
+  if (mediaUrl && !/^https?:\/\//i.test(mediaUrl)) return { error: 'ลง Content Planner: ลิงก์ไฟล์ต้นฉบับต้องขึ้นต้นด้วย http:// หรือ https://' };
+  return {
+    date: date, platforms: platforms, mediaUrl: mediaUrl,
+    time: /^\d{2}:\d{2}$/.test(String(cp.time || '')) ? cp.time : '10:00',
+    reviewer: String(cp.reviewer || '').trim(),
+    title: String(cp.title || '').trim()
+  };
+}
+
+// โพสต์ใน Content Planner ที่ผูกกับ Notion task นี้อยู่แล้วหรือยัง (กันลงซ้ำ)
+// state: 'none' | 'exists' | 'unknown' (ตั้งค่าไม่ครบ/ติดต่อไม่ได้ → ไม่ให้ลงเพิ่ม เพราะตรวจซ้ำไม่ได้)
+function getPlannerStateForTask_(taskId) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const url = props.getProperty('CONTENT_PLANNER_API_URL');
+    const serviceKey = props.getProperty('CONTENT_PLANNER_SERVICE_KEY');
+    if (!url || !serviceKey) return { state: 'unknown', reason: 'ยังไม่ได้ตั้งค่า CONTENT_PLANNER_API_URL / CONTENT_PLANNER_SERVICE_KEY' };
+    const res = UrlFetchApp.fetch(url, {
+      method: 'post', contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ action: 'postsByTask', taskId: taskId, serviceKey: serviceKey }),
+      muteHttpExceptions: true, followRedirects: true
+    });
+    let json = null;
+    try { json = JSON.parse(res.getContentText()); } catch (e) { json = null; }
+    if (!json || !json.success) return { state: 'unknown', reason: 'ตรวจสถานะ Content Planner ไม่สำเร็จ' };
+    const items = json.items || [];
+    return items.length ? { state: 'exists', post: items[0], count: items.length } : { state: 'none' };
+  } catch (e) {
+    console.error('getPlannerStateForTask_: ' + e.message);
+    return { state: 'unknown', reason: 'ตรวจสถานะ Content Planner ไม่สำเร็จ' };
+  }
+}
+
+// หน้าแก้ไขงาน: ลง Content Planner ให้งานที่สร้างไว้แล้ว (PM / COO / CEO)
+function pushTaskToPlanner_(body) {
+  body = body || {};
+  const taskId = String(body.taskId || '');
+  if (!/^[0-9a-f-]{32,36}$/i.test(taskId)) return { ok: false, error: 'ไม่พบงานใน Notion' };
+  const cpAsk = plannerAskFrom_(Object.assign({}, body, { enabled: true }));
+  if (cpAsk.error) return { ok: false, error: cpAsk.error };
+  const st = getPlannerStateForTask_(taskId);
+  if (st.state === 'exists') return { ok: false, error: 'งานนี้ลง Content Planner แล้ว', exists: true };
+  if (st.state !== 'none') return { ok: false, error: st.reason || 'ตรวจสถานะ Content Planner ไม่สำเร็จ' };
+  const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const page = notionFetch_('pages/' + taskId.replace(/-/g, ''), 'GET', null, key);
+  if (!page || page.object === 'error') return { ok: false, error: (page && page.message) || 'อ่าน Notion ไม่สำเร็จ' };
+  const rel = page.properties && page.properties['Project'] && page.properties['Project'].relation;
+  const info = (rel && rel.length) ? getProjectBrandAndOwner_(rel[0].id, key) : { brand: '', owner: '' };
+  const title = cpAsk.title || String(body.taskName || '').trim();
+  const cpRequest = {
+    brand: info.brand, owner: info.owner, reviewer: cpAsk.reviewer, time: cpAsk.time, mediaUrl: cpAsk.mediaUrl,
+    posts: [{ title: title, date: cpAsk.date, platforms: cpAsk.platforms, notionTaskId: taskId }]
+  };
+  const r = pushPostsToContentPlanner_(cpRequest);
+  if (!r.ok) r.retry = true;
+  return r;
 }
 
 // ============================================================
@@ -2145,6 +2231,34 @@ header{background:#fff;border-bottom:1px solid #e5e3dd;padding:10px 20px;display
 .modal-backdrop.show{opacity:1;pointer-events:auto}
 .modal-box{background:#fff;border-radius:12px;border:1px solid #e5e3dd;width:95%;max-width:720px;max-height:90vh;overflow-y:auto;padding:24px;box-shadow:0 8px 30px rgba(0,0,0,0.12);transform:scale(0.95);transition:transform .2s}
 .modal-backdrop.show .modal-box{transform:scale(1)}
+.bm-overlay{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}
+.bm-modal{background:#fff;border-radius:12px;width:min(520px,100%);max-height:calc(100vh - 24px);display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+.bm-head{padding:16px 18px 10px;border-bottom:1px solid #eee}
+.bm-steps{display:flex;gap:6px}
+.bm-st{flex:1;font-size:12px;color:#aaa;border-top:3px solid #e5e3dd;padding-top:4px}
+.bm-st.cur{color:#185FA5;border-color:#378ADD}
+.bm-st.done{color:#22A06B;border-color:#22A06B}
+.bm-body{padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.bm-f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#555}
+.bm-in{width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:14px;font-family:inherit;box-sizing:border-box;background:#fff}
+select.bm-in{appearance:none;-webkit-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");background-repeat:no-repeat;background-position:right 10px center;background-size:14px}
+.bm-muted{font-size:12px;color:#888}
+.bm-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bm-tabs{display:flex;gap:8px}.bm-tabs .modal-btn{flex:1}
+.bm-on{background:#EBF4FD;border-color:#378ADD;color:#185FA5}
+.bm-list{display:flex;flex-direction:column;gap:2px;max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:8px;padding:4px}
+.bm-pick{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:13px}
+.bm-pick:hover{background:#EBF4FD}
+.bm-card{border:1px solid #eee;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:#fafcff}
+.bm-more summary{cursor:pointer;font-size:13px;color:#185FA5}.bm-more input{margin-top:6px}
+.bm-sum{background:#f7f7f5;border:1px solid #eee;border-radius:10px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:2px}
+.bm-err{background:#fef2f2;color:#dc2626;border-radius:10px;padding:10px 14px;font-size:13px}
+.bm-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 18px;border-top:1px solid #eee}
+.bm-self{align-self:flex-start}
+.bm-busy::before{content:'';display:inline-block;width:12px;height:12px;margin-right:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:bmspin .7s linear infinite;vertical-align:-2px}
+@keyframes bmspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.bm-busy::before{animation-duration:2s}}
+@media (max-width:480px){.bm-grid{grid-template-columns:1fr}.bm-overlay{align-items:flex-end;padding:0}.bm-modal{border-radius:12px 12px 0 0}}
 .chip-group{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .chip{background:#f0efea;border:1px solid #e5e3dd;border-radius:20px;padding:4px 10px;font-size:11px;color:#555;cursor:pointer;transition:all 0.2s;user-select:none;font-weight:500;}
 .chip:hover{background:#e5e3dd;}
@@ -2254,6 +2368,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
 .cal-switch input{width:16px;height:16px;accent-color:#378ADD}
 #cal-cp-box{margin-top:10px}
 .cal-cp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cp-span2{grid-column:span 2}
 .cal-readonly{padding:8px;border:1px solid #e5e3dd;border-radius:6px;background:#f5f4f0;color:#777;font-size:13px}
 .cal-chips{display:flex;flex-wrap:wrap;gap:6px}
 .cal-chip{border:1px solid #ddd;background:#fff;border-radius:999px;padding:4px 12px;font-family:inherit;font-size:12px;cursor:pointer;color:#444}
@@ -2273,6 +2388,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
 @media(max-width:700px){
   .calendar-import-grid{grid-template-columns:1fr}
   .cal-cp-grid{grid-template-columns:1fr}
+  .cp-span2{grid-column:auto}
   .calendar-modal-box{max-height:none}
 }
 </style>
@@ -2379,6 +2495,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
       <label for="ct-brief-link">ลิงก์บรีฟ / ตัวอย่าง <span style="color:#888;font-weight:normal;">(ใช้เมื่อเลือก Graphic)</span></label>
       <input type="url" id="ct-brief-link" placeholder="https://...">
     </div>
+    <div id="ct-cp-slot"></div>
 
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="closeCreateModal()">ยกเลิก</button>
@@ -2550,6 +2667,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
         <div class="ed-hint" id="edit-post-hint"></div>
       </div>
     </div>
+    <div id="edit-cp-slot"></div>
     <div class="ed-warn" id="edit-notion-warn" style="display:none">⚠️ ไม่พบงานนี้ใน Notion (ชื่อในตารางไม่ตรงกับ Notion) — บันทึกเฉพาะในตาราง Graphic</div>
     
     <div class="modal-actions">
@@ -3180,6 +3298,7 @@ function openCreateModal() {
   ((state.settings && state.settings.brands) || []).forEach(function(b) {
     var o = document.createElement('option'); o.value = b; o.textContent = b; br.appendChild(o);
   });
+  bmAddOption_(br);
   ensureProjectOwnersLoaded_(function() {
     fillProjectOwnerSelect_('ct-new-project-owner');
     fillProjectOwnerSelect_('ct-pm-owner');
@@ -3193,6 +3312,9 @@ function openCreateModal() {
   document.getElementById('ct-new-project-name').value = '';
   document.getElementById('ct-new-project-lead').checked = false;
   document.getElementById('ct-brief-link').value = '';
+  var ctBtn = document.getElementById('ct-save-btn');
+  ctBtn.disabled = false; ctBtn.textContent = 'สร้าง Task';
+  cpInit_('ct');
   document.getElementById('ct-newproject-box').style.display = 'none';
   document.getElementById('ct-pminbox-box').style.display = 'block';
   document.getElementById('ct-scope-item-box').style.display = 'none';
@@ -3340,8 +3462,180 @@ function onNewProjectLeadChange() {
     renderScopeItemList_('ct');
   }
 }
+// ---------- เพิ่มแบรนด์ใหม่ (+ บริษัท + ผู้ติดต่อ) — D-079 ----------
+var BM = null;
+var BM_METHODS = { Line: { label: 'เบอร์โทรที่ใช้ LINE', type: 'tel', ph: 'เช่น 08x-xxx-xxxx' }, Email: { label: 'อีเมล', type: 'email', ph: 'name@example.com' }, Call: { label: 'เบอร์โทร', type: 'tel', ph: 'เช่น 08x-xxx-xxxx' } };
+function bmNorm(s) { return String(s || '').replace(/\\s+/g, '').toLowerCase(); }
+function bmContact() { return { name: '', method: 'Line', value: '' }; }
+function bmCanAdd() { return document.body.classList.contains('cb-can-edit'); }
+// ใส่ตัวเลือก "+ เพิ่มแบรนด์ใหม่..." ท้ายรายการแบรนด์ (เฉพาะ PM / COO / CEO)
+function bmAddOption_(sel) {
+  if (!bmCanAdd()) return;
+  var o = document.createElement('option'); o.value = '__new_brand__'; o.textContent = '+ เพิ่มแบรนด์ใหม่...'; sel.appendChild(o);
+}
+function openBrandModal(p) {
+  BM = { p: p, step: 1, name: '', code: '', cMode: 'pick', cId: '', cName: '', cQuery: '', coName: '', taxId: '', kMode: 'pick', kPicked: [], kQuery: '', kNew: [bmContact()], lookups: null, lookErr: '', err: '', busy: false, saved: null };
+  bmRender();
+  cbRun().withSuccessHandler(function(r) { BM.lookups = r && r.ok ? r : { companies: [], contacts: [] }; if (!(r && r.ok)) BM.lookErr = (r && r.error) || 'โหลดรายการไม่สำเร็จ'; bmRender(); })
+    .withFailureHandler(function(e) { BM.lookups = { companies: [], contacts: [] }; BM.lookErr = (e && e.message) || 'โหลดไม่สำเร็จ'; bmRender(); })
+    .cbBrandLookups();
+}
+function closeBrandModal() { BM = null; var o = document.getElementById('bm-overlay'); if (o) o.remove(); }
+function bmField(label, inner, hint) { return '<label class="bm-f">' + label + (hint ? ' <span class="bm-muted">' + hint + '</span>' : '') + inner + '</label>'; }
+function bmTab(act, m, cur, text) { return '<button type="button" class="modal-btn' + (cur === m ? ' bm-on' : '') + '" data-bm-act="' + act + '" data-m="' + m + '">' + text + '</button>'; }
+function bmBody() {
+  var L = BM.lookups;
+  if (BM.step === 1) {
+    return bmField('ชื่อแบรนด์ *', '<input class="bm-in" data-bm="name" value="' + esc(BM.name) + '" maxlength="120" autocomplete="off">') +
+      bmField('Client Code *', '<input class="bm-in" data-bm="code" value="' + esc(BM.code) + '" maxlength="5" autocomplete="off" style="text-transform:uppercase">', 'A-Z / 0-9 ยาว 2–5 ตัว ใช้ในเลข Job') +
+      '<div class="bm-muted">แบรนด์จะเป็น Active ทันที และเลือกให้ในฟอร์มหลังบันทึก</div>';
+  }
+  if (!L) return '<div class="bm-muted">กำลังโหลด...</div>';
+  var warn = BM.lookErr ? '<div class="bm-err">โหลดรายการที่มีอยู่ไม่สำเร็จ: ' + esc(BM.lookErr) + ' — เพิ่มใหม่แทนได้</div>' : '';
+  if (BM.step === 2) {
+    var q = bmNorm(BM.cQuery);
+    var list = L.companies.filter(function(c) { return !q || bmNorm(c.name).indexOf(q) !== -1; }).slice(0, 30).map(function(c) {
+      return '<label class="bm-pick"><input type="radio" name="bmco" data-bm="cid" value="' + esc(c.id) + '"' + (BM.cId === c.id ? ' checked' : '') + '> ' + esc(c.name) + '</label>';
+    }).join('') || '<div class="bm-muted">ไม่พบบริษัท</div>';
+    return warn + '<div class="bm-tabs">' + bmTab('cmode', 'pick', BM.cMode, 'เลือกบริษัทที่มีอยู่') + bmTab('cmode', 'new', BM.cMode, 'เพิ่มบริษัทใหม่') + '</div>' +
+      (BM.cMode === 'pick' ? '<input class="bm-in" type="search" data-bm="cq" placeholder="ค้นหาบริษัท" value="' + esc(BM.cQuery) + '"><div class="bm-list">' + list + '</div>'
+        : bmField('ชื่อบริษัท *', '<input class="bm-in" data-bm="coname" value="' + esc(BM.coName) + '" maxlength="200">') +
+          '<details class="bm-more"' + (BM.taxId ? ' open' : '') + '><summary>เพิ่มเลขประจำตัวผู้เสียภาษี (ถ้ามี)</summary><input class="bm-in" data-bm="tax" value="' + esc(BM.taxId) + '" maxlength="40" inputmode="numeric"></details>') +
+      '<div class="bm-muted">ข้ามได้ — ผูกบริษัทภายหลังใน Notion</div>';
+  }
+  var k = bmNorm(BM.kQuery), cid = BM.cMode === 'pick' ? BM.cId : '';
+  var contacts = L.contacts.filter(function(c) { return (!k || bmNorm(c.name).indexOf(k) !== -1) && (!cid || !c.companyIds.length || c.companyIds.indexOf(cid) !== -1); }).slice(0, 30).map(function(c) {
+    return '<label class="bm-pick"><input type="checkbox" data-bm="kpick" value="' + esc(c.id) + '"' + (BM.kPicked.indexOf(c.id) !== -1 ? ' checked' : '') + '> ' + esc(c.name) + (c.email ? ' <span class="bm-muted">' + esc(c.email) + '</span>' : '') + '</label>';
+  }).join('') || '<div class="bm-muted">ไม่พบผู้ติดต่อ</div>';
+  var news = BM.kNew.map(function(x, n) {
+    var m = BM_METHODS[x.method];
+    return '<div class="bm-card">' + bmField('ชื่อผู้ติดต่อ', '<input class="bm-in" data-bm="kname" data-n="' + n + '" value="' + esc(x.name) + '" maxlength="120">') +
+      '<div class="bm-grid">' + bmField('ช่องทางติดต่อหลัก', '<select class="bm-in" data-bm="kmethod" data-n="' + n + '">' + ['Line', 'Email', 'Call'].map(function(v) { return '<option' + (x.method === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>') +
+      bmField(m.label, '<input class="bm-in" type="' + m.type + '" data-bm="kvalue" data-n="' + n + '" value="' + esc(x.value) + '" placeholder="' + esc(m.ph) + '" maxlength="120">', 'ไม่บังคับ') + '</div>' +
+      (BM.kNew.length > 1 ? '<button type="button" class="modal-btn bm-self" data-bm-act="krm" data-n="' + n + '">ลบคนนี้</button>' : '') + '</div>';
+  }).join('');
+  return warn + '<div class="bm-tabs">' + bmTab('kmode', 'pick', BM.kMode, 'เลือกที่มีอยู่') + bmTab('kmode', 'new', BM.kMode, 'เพิ่มผู้ติดต่อใหม่') + '</div>' +
+    (BM.kMode === 'pick' ? '<input class="bm-in" type="search" data-bm="kq" placeholder="ค้นหาผู้ติดต่อ" value="' + esc(BM.kQuery) + '"><div class="bm-list">' + contacts + '</div>'
+      : news + '<button type="button" class="modal-btn bm-self" data-bm-act="kadd">+ เพิ่มผู้ติดต่ออีกคน</button>') +
+    '<div class="bm-muted">ผู้ติดต่อใช้คำนวณ "Company" ของ Project · ข้ามได้ แต่ Company จะว่างจนกว่าจะเติม</div>' + bmSummary();
+}
+function bmPayload() {
+  var contacts = BM.kPicked.map(function(id) { var c = (BM.lookups.contacts.filter(function(x) { return x.id === id; })[0]) || {}; return { id: id, name: c.name || '' }; });
+  BM.kNew.forEach(function(x) { if (String(x.name).trim()) contacts.push({ name: x.name.trim(), method: x.method, value: x.value.trim() }); });
+  var company = null;
+  if (BM.cMode === 'pick' && BM.cId) company = { id: BM.cId, name: BM.cName };
+  else if (BM.cMode === 'new' && BM.coName.trim()) company = { name: BM.coName.trim(), taxId: BM.taxId.trim() };
+  return { brand: { name: BM.name.trim(), code: BM.code.trim().toUpperCase() }, company: company, contacts: contacts };
+}
+function bmSummary() {
+  var p = bmPayload();
+  return '<div class="bm-sum"><div><b>แบรนด์</b> ' + esc(p.brand.name) + ' · ' + esc(p.brand.code) + '</div><div><b>บริษัท</b> ' + (p.company ? esc(p.company.name || 'ที่เลือกไว้') : '— ข้าม —') + '</div><div><b>ผู้ติดต่อ</b> ' + (p.contacts.length ? p.contacts.length + ' คน' : '— ข้าม —') + '</div></div>';
+}
+function bmRender() {
+  if (!BM) return;
+  var o = document.getElementById('bm-overlay');
+  if (!o) { o = document.createElement('div'); o.id = 'bm-overlay'; o.className = 'bm-overlay'; document.body.appendChild(o); bmBind(o); }
+  var steps = ['แบรนด์', 'บริษัท', 'ผู้ติดต่อ'].map(function(t, n) {
+    return '<div class="bm-st' + (BM.step === n + 1 ? ' cur' : (n + 1 < BM.step ? ' done' : '')) + '">' + (n + 1) + ' ' + t + '</div>';
+  }).join('');
+  var last = BM.step === 3, dis = BM.busy ? ' disabled' : '';
+  var titles = ['', 'แบรนด์ใหม่', 'บริษัทของแบรนด์นี้', 'ผู้ติดต่อของลูกค้า'];
+  var saved = BM.saved && !BM.saved.ok ? '<div class="bm-err">บันทึกไม่ครบ: ' + esc(BM.saved.errors.join(', ')) + ' — แบรนด์ถูกสร้างแล้ว กด "ลองบันทึกส่วนที่ไม่สำเร็จ" เพื่อทำต่อ (ไม่สร้างซ้ำ)</div>' : '';
+  var saveLabel = BM.busy ? 'กำลังบันทึก...' : (BM.saved ? 'ลองบันทึกส่วนที่ไม่สำเร็จ' : (last ? 'บันทึกแบรนด์' : 'ถัดไป'));
+  o.innerHTML = '<div class="bm-modal" role="dialog" aria-modal="true"><div class="bm-head"><div class="modal-title">' + titles[BM.step] + '</div><div class="bm-steps">' + steps + '</div></div>' +
+    '<div class="bm-body">' + (BM.err ? '<div class="bm-err">' + esc(BM.err) + '</div>' : '') + saved + bmBody() + '</div>' +
+    '<div class="bm-foot"><button type="button" class="modal-btn" data-bm-act="cancel"' + dis + '>ยกเลิก</button><span style="flex:1"></span>' +
+    (BM.step > 1 && !BM.saved ? '<button type="button" class="modal-btn" data-bm-act="back"' + dis + '>ย้อนกลับ</button>' : '') +
+    (BM.step > 1 && !BM.saved ? '<button type="button" class="modal-btn" data-bm-act="skip"' + dis + '>ข้ามขั้นนี้</button>' : '') +
+    '<button type="button" class="modal-btn modal-btn-save' + (BM.busy ? ' bm-busy' : '') + '" data-bm-act="' + (last ? 'save' : 'next') + '"' + dis + '>' + saveLabel + '</button></div></div>';
+}
+function bmRefocus(o, k) { bmRender(); var s = o.querySelector('[data-bm=' + k + ']'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+function bmBind(o) {
+  o.addEventListener('input', function(e) {
+    var t = e.target, k = t.getAttribute('data-bm'), n = +t.getAttribute('data-n');
+    if (k === 'name') BM.name = t.value; else if (k === 'code') BM.code = t.value.toUpperCase();
+    else if (k === 'coname') BM.coName = t.value; else if (k === 'tax') BM.taxId = t.value;
+    else if (k === 'kname') BM.kNew[n].name = t.value; else if (k === 'kvalue') BM.kNew[n].value = t.value;
+    else if (k === 'cq') { BM.cQuery = t.value; bmRefocus(o, 'cq'); }
+    else if (k === 'kq') { BM.kQuery = t.value; bmRefocus(o, 'kq'); }
+    if (k === 'kname' || k === 'kvalue') { var sm = o.querySelector('.bm-sum'); if (sm) sm.outerHTML = bmSummary(); }
+  });
+  o.addEventListener('change', function(e) {
+    var t = e.target, k = t.getAttribute('data-bm'), n = +t.getAttribute('data-n');
+    if (k === 'cid') { BM.cId = t.value; BM.cName = (BM.lookups.companies.filter(function(c) { return c.id === t.value; })[0] || {}).name || ''; }
+    else if (k === 'kpick') { var at = BM.kPicked.indexOf(t.value); if (t.checked && at < 0) BM.kPicked.push(t.value); if (!t.checked && at >= 0) BM.kPicked.splice(at, 1); }
+    else if (k === 'kmethod') { BM.kNew[n].method = t.value; BM.kNew[n].value = ''; bmRender(); }
+  });
+  o.addEventListener('keydown', function(e) { if (e.key === 'Escape' && !BM.busy) closeBrandModal(); });
+  o.addEventListener('click', function(e) {
+    var t = e.target.closest('[data-bm-act]'); if (!t || t.disabled) return;
+    var a = t.getAttribute('data-bm-act'), n = +t.getAttribute('data-n');
+    BM.err = '';
+    if (a === 'cancel') { closeBrandModal(); return; }
+    if (a === 'cmode') { BM.cMode = t.getAttribute('data-m'); bmRender(); return; }
+    if (a === 'kmode') { BM.kMode = t.getAttribute('data-m'); bmRender(); return; }
+    if (a === 'kadd') { BM.kNew.push(bmContact()); bmRender(); return; }
+    if (a === 'krm') { BM.kNew.splice(n, 1); bmRender(); return; }
+    if (a === 'back') { BM.step--; bmRender(); return; }
+    if (a === 'next') {
+      if (BM.step === 1) {
+        if (!BM.name.trim()) { BM.err = 'กรอกชื่อแบรนด์'; bmRender(); return; }
+        if (!/^[A-Z0-9]{2,5}$/.test(BM.code.trim().toUpperCase())) { BM.err = 'Client Code ต้องเป็น A-Z หรือ 0-9 ยาว 2–5 ตัว'; bmRender(); return; }
+        var dup = (state.brandsList || []).filter(function(b) { return bmNorm(b.name) === bmNorm(BM.name); })[0];
+        if (dup) { BM.err = 'มีแบรนด์ "' + dup.name + '" อยู่แล้ว — เลือกจากรายการแทน'; bmRender(); return; }
+      }
+      if (BM.step === 2 && BM.cMode === 'new' && !BM.coName.trim() && BM.taxId.trim()) { BM.err = 'กรอกชื่อบริษัท หรือข้ามขั้นนี้'; bmRender(); return; }
+      BM.step++; bmRender(); return;
+    }
+    if (a === 'skip') {
+      if (BM.step === 2) { BM.cId = ''; BM.coName = ''; BM.taxId = ''; }
+      if (BM.step === 3) { BM.kPicked = []; BM.kNew = [bmContact()]; bmSave(); return; }
+      BM.step++; bmRender(); return;
+    }
+    if (a === 'save') bmSave();
+  });
+}
+function bmSave() {
+  var p = bmPayload();
+  if (BM.kMode === 'new' && BM.kNew.some(function(x) { return !String(x.name).trim() && String(x.value).trim(); })) { BM.err = 'ผู้ติดต่อที่กรอกเบอร์/อีเมลไว้ ยังไม่มีชื่อ'; bmRender(); return; }
+  var input = p;
+  if (BM.saved) {
+    var sv = BM.saved;
+    input = { brandId: sv.brand.id, brand: sv.brand, company: sv.company && sv.company.ok ? { id: sv.company.id, name: sv.company.name } : p.company, contacts: p.contacts.map(function(c, n) {
+      var done = sv.contacts.filter(function(x) { return x.index === n && x.ok; })[0]; return done ? { id: done.id, name: done.name } : c; }) };
+  }
+  BM.busy = true; bmRender();
+  var mine = BM;
+  cbRun().withSuccessHandler(function(r) {
+    mine.busy = false;
+    if (BM !== mine) return;
+    if (r.brand && !r.ok) { mine.saved = r; bmRender(); showToast('บันทึกไม่ครบ: ' + r.errors.join(', ')); return; }
+    if (!r.ok) { mine.err = r.error || 'บันทึกไม่สำเร็จ'; bmRender(); showToast(mine.err); return; }
+    bmDone(r);
+  }).withFailureHandler(function(e) {
+    mine.busy = false;
+    if (BM !== mine) return;
+    mine.err = ((e && e.message) || 'บันทึกไม่สำเร็จ') + ' · ตรวจใน Notion ก่อนกดซ้ำ เผื่อบันทึกไปแล้ว'; bmRender(); showToast(mine.err);
+  }).cbCreateBrand(input);
+}
+function bmDone(r) {
+  var p = BM.p;
+  state.settings = state.settings || {}; state.settings.brands = state.settings.brands || [];
+  state.settings.brands.push(r.brand.name); state.settings.brands.sort(function(a, b) { return a.localeCompare(b, 'th'); });
+  state.brandsList = state.brandsList || [];
+  state.brandsList.push({ id: r.brand.id, name: r.brand.name, code: r.brand.code, contactIds: [] });
+  closeBrandModal();
+  var sel = document.getElementById(p + '-new-project-brand');
+  sel.innerHTML = '<option value="">— ไม่ระบุ —</option>';
+  state.settings.brands.forEach(function(b) { var o = document.createElement('option'); o.value = b; o.textContent = b; sel.appendChild(o); });
+  bmAddOption_(sel);
+  sel.value = r.brand.name;
+  onNewProjectBrandChange(p);
+  showToast('เพิ่มแบรนด์ "' + r.brand.name + '" แล้ว (โปรไฟล์ ' + r.profileStatus + ')' + (r.plannerSync === 'ok' ? ' · ซิงก์ Content Planner แล้ว' : ''));
+}
 function onNewProjectBrandChange(p) {
   var brandName = document.getElementById(p + '-new-project-brand').value;
+  if (brandName === '__new_brand__') { document.getElementById(p + '-new-project-brand').value = ''; brandName = ''; openBrandModal(p); }
   var box = document.getElementById(p + '-scope-item-box');
   var contactBox = document.getElementById(p + '-contact-box');
   resetNewProjectState_(p);
@@ -3408,6 +3702,193 @@ document.addEventListener('keydown', function(event) {
   if (document.getElementById('calendar-import-modal').classList.contains('show')) closeCalendarImportModal();
   if (document.getElementById('assign-modal').classList.contains('show')) closeAssignModal();
 });
+// ---------- ลง Content Planner ด้วย (ฟอร์มสร้างงาน + หน้าแก้ไขงาน) ----------
+// หน้าตาเดียวกับหน้านำเข้ารูปปฏิทิน (cal-cp-*) แต่เป็นโพสต์เดียว กรอกวันโพสต์เอง
+// p = 'ct' (สร้างงาน) | 'edit' (แก้ไขงาน)
+state.cp = {};
+function cpEl_(p, k) { return document.getElementById(p + '-cp-' + k); }
+function cpEnsureBlock_(p) {
+  var slot = document.getElementById(p + '-cp-slot');
+  if (slot.firstChild) return;
+  var fld = 'width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;background:#fff;box-sizing:border-box';
+  slot.innerHTML = '<div class="cal-cp-panel" style="margin-bottom:12px">'
+    + '<div class="cal-sec-t">Content Planner</div>'
+    + '<div id="' + p + '-cp-exists" style="display:none"></div>'
+    + '<div id="' + p + '-cp-main">'
+    + '<label class="cal-switch"><input type="checkbox" id="' + p + '-cp-enabled"> <span>ลง Content Planner ด้วย</span></label>'
+    + '<div id="' + p + '-cp-box" style="display:none;margin-top:10px">'
+    + '<div class="cal-cp-grid">'
+    + '<div class="modal-form-group" style="margin:0"><label>ผู้รับผิดชอบ</label><div class="cal-readonly">ตาม PM ของ Project</div></div>'
+    + '<div class="modal-form-group" style="margin:0"><label for="' + p + '-cp-reviewer">ผู้ตรวจ / ผู้อนุมัติ</label><select id="' + p + '-cp-reviewer" style="' + fld + '"></select></div>'
+    + '<div class="modal-form-group" style="margin:0"><label for="' + p + '-cp-date">วันโพสต์ *</label><input type="date" id="' + p + '-cp-date" style="' + fld + '"></div>'
+    + '</div>'
+    + '<div class="cal-cp-grid" style="margin-top:10px">'
+    + '<div class="modal-form-group" style="margin:0"><label for="' + p + '-cp-time">เวลาโพสต์</label><input type="time" id="' + p + '-cp-time" value="10:00" style="' + fld + '"></div>'
+    + '<div class="modal-form-group cp-span2" style="margin:0"><label for="' + p + '-cp-title">หัวข้อโพสต์ <span style="color:#888;font-weight:normal">ว่าง = ใช้ชื่อชิ้นงาน</span></label><input type="text" id="' + p + '-cp-title" style="' + fld + '"></div>'
+    + '</div>'
+    + '<div class="modal-form-group" style="margin:10px 0 0"><label>แพลตฟอร์ม * (เลือกได้หลายอัน)</label><div id="' + p + '-cp-platforms" class="cal-chips"></div>'
+    + '<div class="cal-hint">โพสต์จะเข้า Content Planner เป็นสถานะ Draft ให้ PM ใส่แคปชันก่อนส่งลูกค้า</div></div>'
+    + '<div class="modal-form-group" style="margin:10px 0 0"><label for="' + p + '-cp-media">ลิงก์ไฟล์ต้นฉบับ (ไม่บังคับ)</label><input id="' + p + '-cp-media" placeholder="https://www.canva.com/..." style="' + fld + '">'
+    + '<div class="cal-hint">ถ้าใส่ จะตั้งเป็น "ลิงก์สื่อ" ของโพสต์นี้</div></div>'
+    + '</div></div>'
+    + '<div id="' + p + '-cp-msg" style="display:none"></div>'
+    + '</div>';
+  cpEl_(p, 'enabled').addEventListener('change', function() { onCpToggle(p); });
+}
+function cpInit_(p) {
+  cpEnsureBlock_(p);
+  state.cp[p] = { platforms: ['Facebook'] };
+  cpEl_(p, 'enabled').checked = false;
+  cpEl_(p, 'enabled').disabled = false;
+  cpEl_(p, 'box').style.display = 'none';
+  cpEl_(p, 'main').style.display = '';
+  cpEl_(p, 'exists').style.display = 'none';
+  cpEl_(p, 'msg').style.display = 'none';
+  cpEl_(p, 'date').value = '';
+  cpEl_(p, 'time').value = '10:00';
+  cpEl_(p, 'title').value = '';
+  cpEl_(p, 'media').value = '';
+  ensureProjectOwnersLoaded_(function() {
+    fillProjectOwnerSelect_(p + '-cp-reviewer');
+    var r = cpEl_(p, 'reviewer');
+    r.options[0].textContent = '— ไม่ระบุ —';
+    r.value = '';
+  });
+  cpRenderChips_(p);
+}
+function cpRenderChips_(p) {
+  var el = cpEl_(p, 'platforms');
+  el.innerHTML = '';
+  var picked = state.cp[p].platforms;
+  CAL_PLATFORMS.forEach(function(name) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cal-chip' + (picked.indexOf(name) >= 0 ? ' on' : '');
+    b.textContent = name;
+    b.onclick = function() {
+      var i = picked.indexOf(name);
+      if (i >= 0) picked.splice(i, 1); else picked.push(name);
+      cpRenderChips_(p);
+    };
+    el.appendChild(b);
+  });
+}
+function cpDefaultDate_(p) {
+  return document.getElementById(p === 'ct' ? 'ct-due-date' : 'edit-post-date').value || '';
+}
+function onCpToggle(p) {
+  var on = cpEl_(p, 'enabled').checked;
+  cpEl_(p, 'box').style.display = on ? 'block' : 'none';
+  if (on && !cpEl_(p, 'date').value) cpEl_(p, 'date').value = cpDefaultDate_(p);
+  cpEl_(p, 'msg').style.display = 'none';
+}
+// อ่านค่าจากฟอร์ม: null = ไม่ได้ติ๊ก · {ok:false} = กรอกไม่ครบ (แจ้งแล้ว) · {ok:true,value}
+function cpRead_(p) {
+  cpEnsureBlock_(p);
+  if (!state.cp[p] || !cpEl_(p, 'enabled').checked || cpEl_(p, 'main').style.display === 'none') return null;
+  var date = cpEl_(p, 'date').value;
+  var picked = state.cp[p].platforms.slice();
+  var media = cpEl_(p, 'media').value.trim();
+  if (!date) { showToast('ลง Content Planner: กรุณาเลือกวันโพสต์'); return { ok: false }; }
+  if (!picked.length) { showToast('ลง Content Planner: เลือกแพลตฟอร์มอย่างน้อย 1 อัน'); return { ok: false }; }
+  if (media && !/^https?:\/\//i.test(media)) { showToast('ลิงก์ไฟล์ต้นฉบับต้องขึ้นต้นด้วย http:// หรือ https://'); return { ok: false }; }
+  return { ok: true, value: {
+    enabled: true, date: date, platforms: picked, time: cpEl_(p, 'time').value || '10:00',
+    reviewer: cpEl_(p, 'reviewer').value, title: cpEl_(p, 'title').value.trim(), mediaUrl: media
+  } };
+}
+function cpShowMsg_(p, kind, text, retryFn) {
+  var box = cpEl_(p, 'msg');
+  box.style.display = 'block';
+  box.className = 'ed-warn';
+  box.style.marginTop = '10px';
+  box.innerHTML = '';
+  var t = document.createElement('span'); t.textContent = text; box.appendChild(t);
+  if (retryFn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'modal-btn modal-btn-cancel';
+    b.style.cssText = 'margin-left:8px;padding:4px 10px;font-size:12px';
+    b.textContent = 'ส่งเข้า Content Planner อีกครั้ง';
+    b.onclick = function() { retryFn(b); };
+    box.appendChild(b);
+  }
+}
+// ฟอร์มสร้างงาน: Task สร้างแล้วแต่ลง Planner ไม่สำเร็จ → ปุ่มส่งอีกครั้ง (ไม่สร้าง Task ซ้ำ)
+function cpCreateRetry_(retry, name) {
+  cpShowMsg_('ct', 'warn', 'สร้าง Task "' + name + '" แล้ว แต่ลง Content Planner ไม่สำเร็จ: ' + (retry.error || ''), function(b) {
+    b.disabled = true; b.textContent = 'กำลังส่ง...';
+    cbRun()
+      .withSuccessHandler(function(r) {
+        if (r && r.ok) { showToast('ลง Content Planner (Draft) แล้ว'); closeCreateModal(); return; }
+        cpCreateRetry_({ error: (r && r.error) || 'ส่งไม่สำเร็จ', request: retry.request }, name);
+      })
+      .withFailureHandler(function(err) { cpCreateRetry_({ error: err.message, request: retry.request }, name); })
+      .pushPostsToContentPlanner(retry.request);
+  });
+}
+// หน้าแก้ไข: แสดงสถานะ Content Planner ของงานนี้ (โหลดจาก getEditTaskDetails)
+function cpApplyEditState_(res) {
+  cpEnsureBlock_('edit');
+  var ex = cpEl_('edit', 'exists'), main = cpEl_('edit', 'main'), pl = res && res.planner;
+  state.editTaskId = (res && res.taskId) || '';
+  ex.style.display = 'none'; main.style.display = '';
+  cpEl_('edit', 'enabled').disabled = false;
+  if (!res || !res.found) {
+    main.style.display = 'none'; ex.style.display = 'block';
+    ex.innerHTML = '<div class="cal-hint">ลง Content Planner ไม่ได้ — ไม่พบงานนี้ใน Notion</div>';
+    return;
+  }
+  if (pl && pl.state === 'exists') {
+    main.style.display = 'none'; ex.style.display = 'block';
+    var post = pl.post || {};
+    var d = post.scheduledAt ? new Date(post.scheduledAt) : null;
+    var when = d && !isNaN(d.getTime()) ? d.toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : '';
+    var line = ['ลงแล้ว', post.status || 'Draft', when, (post.platforms || []).join(', ')].filter(Boolean).join(' · ');
+    ex.innerHTML = '';
+    var tag = document.createElement('div');
+    tag.style.cssText = 'display:inline-block;font-size:12px;color:#1a7f54;border:1px solid #1a7f54;background:#f6fdf9;border-radius:6px;padding:3px 10px';
+    tag.textContent = '✓ ' + line;
+    var hint = document.createElement('div');
+    hint.className = 'cal-hint';
+    hint.textContent = 'งานนี้มีโพสต์ใน Content Planner แล้ว จึงไม่ลงซ้ำ';
+    ex.appendChild(tag); ex.appendChild(hint);
+    return;
+  }
+  if (!pl || pl.state !== 'none') {
+    cpEl_('edit', 'enabled').disabled = true;
+    cpEl_('edit', 'box').style.display = 'none';
+    ex.style.display = 'block';
+    ex.innerHTML = '';
+    var h = document.createElement('div');
+    h.className = 'cal-hint';
+    h.textContent = (pl && pl.reason) || 'ตรวจสถานะ Content Planner ไม่สำเร็จ — ยังลงเพิ่มไม่ได้ (กันโพสต์ซ้ำ)';
+    ex.appendChild(h);
+  }
+}
+// หลังบันทึกการแก้ไขสำเร็จ: ถ้าติ๊กลง Content Planner ด้วย → ส่งต่อ แล้วค่อยปิดหน้าต่าง
+function finishEditSave_(cpv) {
+  if (!cpv) { closeEditModal(); return; }
+  var btn = document.getElementById('btn-save-edit');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="ed-spin" style="border-top-color:#fff;vertical-align:-2px"></span> กำลังลง Content Planner...';
+  var v = cpv.value;
+  cbRun()
+    .withSuccessHandler(function(r) {
+      btn.disabled = false; btn.textContent = 'บันทึก';
+      if (r && r.ok) { showToast('ลง Content Planner (Draft) แล้ว'); closeEditModal(); return; }
+      cpShowMsg_('edit', 'warn', 'บันทึกการแก้ไขแล้ว แต่ลง Content Planner ไม่สำเร็จ: ' + ((r && r.error) || 'ส่งไม่สำเร็จ') + ' — กด "บันทึก" อีกครั้งเพื่อลองใหม่', null);
+      showToast('ลง Content Planner ไม่สำเร็จ');
+    })
+    .withFailureHandler(function(err) {
+      btn.disabled = false; btn.textContent = 'บันทึก';
+      cpShowMsg_('edit', 'warn', 'บันทึกการแก้ไขแล้ว แต่ลง Content Planner ไม่สำเร็จ: ' + err.message, null);
+    })
+    .pushTaskToPlanner({
+      taskId: state.editTaskId, taskName: document.getElementById('edit-task-name').value.trim(),
+      date: v.date, time: v.time, platforms: v.platforms, reviewer: v.reviewer, title: v.title, mediaUrl: v.mediaUrl
+    });
+}
+
 function submitCreateTask() {
   var name = document.getElementById('ct-task-name').value.trim();
   if (!name) { showToast('กรุณาใส่ชื่อชิ้นงาน'); return; }
@@ -3444,15 +3925,26 @@ function submitCreateTask() {
     if (!pmOwner) { showToast('กรุณาเลือก PM (ไม่ระบุ Project — งานจะเข้า Bot Inbox ของ PM ที่เลือก)'); return; }
     payload.pmOwner = pmOwner;
   }
+  var cpv = cpRead_('ct');
+  if (cpv && !cpv.ok) return;
+  if (cpv) payload.contentPlanner = cpv.value;
   var btn = document.getElementById('ct-save-btn');
   btn.disabled = true; btn.textContent = 'กำลังสร้าง...';
   cbRun()
     .withSuccessHandler(function(res) {
       btn.disabled = false; btn.textContent = 'สร้าง Task';
       if (res && res.ok) {
-        showToast('สร้าง Task "' + name + '" เรียบร้อย' + (payload.assignee ? (' → ' + payload.assignee) : ''));
+        var cpr = res.contentPlanner;
+        var cpFailed = !!(cpr && !cpr.ok);
+        showToast('สร้าง Task "' + name + '" เรียบร้อย' + (payload.assignee ? (' → ' + payload.assignee) : '') + (cpr && cpr.ok ? ' · ลง Content Planner (Draft) แล้ว' : ''));
         if (res.warning) showToast(res.warning);
-        closeCreateModal();
+        if (cpFailed) {
+          // Task สร้างแล้ว — ห้ามให้กดสร้างซ้ำ เหลือแค่ปุ่มส่งเข้า Content Planner อีกครั้ง
+          btn.disabled = true; btn.textContent = 'สร้างแล้ว';
+          cpCreateRetry_({ error: cpr.error, request: cpr.retry }, name);
+        } else {
+          closeCreateModal();
+        }
         state.projects = null; // โหลด Project ใหม่รอบหน้า (เผื่อเพิ่ง create project)
         cbRun()
           .withSuccessHandler(function(allData) {
@@ -3520,6 +4012,7 @@ function fillCalendarImportSelects() {
     var option = document.createElement('option');
     option.value = brand; option.textContent = brand; brandSelect.appendChild(option);
   });
+  bmAddOption_(brandSelect);
   var workTypeSelect = document.getElementById('calendar-work-type');
   workTypeSelect.innerHTML = '';
   ((state.settings && state.settings.workTypes) || ['Content']).forEach(function(workType) {
@@ -4378,6 +4871,9 @@ function openEditModal(assignee, rowIndex, name, brand, workType, rawDate, jobNu
   document.getElementById('edit-due-date').value = parseToIsoDate(rawDate);
   setEditPostDate_('loading', '');
   state.editNotionFound = null;
+  state.editTaskId = '';
+  cpInit_('edit');
+  cpEl_('edit', 'enabled').disabled = true;
   var openedFor = name + '|' + (jobNumber || '');
   state.editOpenedFor = openedFor;
   cbRun()
@@ -4386,20 +4882,23 @@ function openEditModal(assignee, rowIndex, name, brand, workType, rawDate, jobNu
       if (res && res.ok && res.found) {
         state.editNotionFound = true;
         setEditPostDate_('ready', res.dueDate || '');
+        cpApplyEditState_(res);
       } else if (res && res.ok) {
+        cpApplyEditState_(res);
         state.editNotionFound = false;
         setEditPostDate_('missing', '');
         document.getElementById('edit-notion-warn').style.display = 'block';
       } else {
         state.editNotionFound = null;
         setEditPostDate_('missing', '');
-        document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';
+        document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';        cpApplyEditState_({ found: true, planner: { state: 'unknown', reason: 'โหลดจาก Notion ไม่สำเร็จ — ยังลง Content Planner ไม่ได้' } });
       }
     })
     .withFailureHandler(function() {
       if (state.editOpenedFor !== openedFor) return;
       setEditPostDate_('missing', '');
       document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';
+      cpApplyEditState_({ found: true, planner: { state: 'unknown', reason: 'โหลดจาก Notion ไม่สำเร็จ — ยังลง Content Planner ไม่ได้' } });
     })
     .getEditTaskDetails({ taskName: name, jobNumber: jobNumber || '' });
 
@@ -4431,6 +4930,8 @@ function saveEditTask() {
     showToast('กรุณากรอกชื่อชิ้นงาน');
     return;
   }
+  const cpv = cpRead_('edit');
+  if (cpv && !cpv.ok) return;
   
   const btn = document.getElementById('btn-save-edit');
   btn.disabled = true;
@@ -4443,7 +4944,7 @@ function saveEditTask() {
         btn.textContent = 'บันทึก';
         if (res.ok) {
           showToast('แก้ไขข้อมูลงานใน Notion สำเร็จ!');
-          closeEditModal();
+          finishEditSave_(cpv);
           cbRun()
             .withSuccessHandler(function(allData) {
               if (allData.ok) {
@@ -4481,7 +4982,7 @@ function saveEditTask() {
       btn.textContent = 'บันทึก';
       if (res.ok) {
         showToast(res.notionUpdated === false ? 'บันทึกในตาราง Graphic แล้ว (ไม่พบงานใน Notion)' : 'บันทึกแล้วทั้งตาราง Graphic และ Notion');
-        closeEditModal();
+        finishEditSave_(cpv);
         cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {
