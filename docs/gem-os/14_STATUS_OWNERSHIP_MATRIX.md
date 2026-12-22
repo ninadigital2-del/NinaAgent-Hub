@@ -5,6 +5,7 @@
 > สถานะเอกสาร: **As-Is = Confirmed จากโค้ดใน `main`** · **To-Be = Proposed** (ยังไม่มี implementation, ไม่แก้ schema, ไม่แตะระบบจริง)
 > **อัปเดต 2026-12-21:** สอดคล้องกับ [13 v3](13_PRODUCTION_HUB_DESIGN_REVIEW.md) — Execution เพิ่ม `Delivered` · ฟิลด์ `Brief Link` · ข้อเสนอเป็น D-089…D-092 (Proposed) · Checklist อนุมัติอยู่ที่ 13 §23
 > **อัปเดต v3.1 · 2026-12-21:** ผล Read-only Audit — ผู้เขียน `Status` ครบ **10 ทาง** (เพิ่ม Meeting Agent แก้งานเดิม และ Make.com 4 scenario — 1 ตัวใช้งานจริง: ปุ่ม "ยืนยันงาน" ใน LINE Morning Brief ของ PM) · Content Planner เปลี่ยนจาก "เลิก W5" เป็น "ขอปิดผ่าน service เมื่อมีหลักฐานส่งมอบ" (13 §7.7) · Checklist ที่ 13 §23
+> **D-095 (COO 2026-12-22):** การเชื่อมสถานะข้ามระบบต้องเร็วและถูกต้อง — หลักการและเป้าเวลาอยู่ที่ [13 §6.3](13_PRODUCTION_HUB_DESIGN_REVIEW.md) · ตาราง §3 คือ "ใครเป็นเจ้าของ" ส่วน 13 §6.3 คือ "ส่งต่อเร็วแค่ไหน ถูกต้องด้วยกลไกอะไร"
 > ไม่มี ID / URL / อีเมล / ชื่อลูกค้า
 
 ---

@@ -227,6 +227,28 @@ flowchart LR
 - ตรวจ transition ตาม §7.1 · บันทึก audit (ใคร/จากไหน/เหตุผล) · คืน error ชัดเจนเมื่อผิดกติกา
 - **Performance:** ตรวจกติกาจากสถานะล่าสุดที่ service อ่านจาก Notion ในคำขอเดียวกัน (1 GET + 1 PATCH) · Graphic ไม่รอ service (ตอบจาก D1 ก่อน, outbox ตามหลัง) · bulk = preview จากข้อมูลที่โหลดแล้ว → ทำเป็นชุด รายงานความคืบหน้า + retry เฉพาะที่ล้ม (ผู้ใช้ไม่รอทีละงาน)
 
+### 6.3 หลักการเชื่อมสถานะงานข้ามระบบ — เร็ว และ ถูกต้อง (D-095 — COO 2026-12-22)
+> **คำสั่ง COO:** Production Hub ต้องออกแบบให้**เชื่อมสถานะงาน**กับ **Capacity Board · Content Planner · GEM Review Queue (หน้า "รอตรวจ")** โดยเน้น **ประสิทธิภาพ ความรวดเร็ว และความถูกต้อง** · ใช้เป็นเกณฑ์ตรวจทุก design/implementation ต่อจากนี้ (รวม Independent Review)
+
+**หลักการ 6 ข้อ**
+1. **เกิดครั้งเดียว ใช้ได้ทุกระบบ** — ทุกการเปลี่ยนสถานะบันทึกครั้งเดียวใน D1 (atomic) แล้วกระจายผ่าน outbox ไปยังระบบที่เกี่ยวข้อง · ไม่มีใครกรอกซ้ำ ไม่มีระบบไหนไปอ่านชีทของอีกระบบ
+2. **1 สถานะ = 1 เจ้าของ** ([14 §3](14_STATUS_OWNERSHIP_MATRIX.md)) — ระบบอื่นอ่าน หรือขอเปลี่ยนผ่าน service ของเจ้าของ (Lifecycle Service / Production Hub API) · ไม่ PATCH ข้ามกัน
+3. **ผู้ใช้ไม่รอระบบอื่น** — ปุ่มตอบจาก D1 ≤ 1 วินาที · การส่งต่อเกิดเบื้องหลัง
+4. **คีย์เดียวกันทุกระบบ** — Notion page id / Task ID (+ `NotionTaskId` ใน Content Planner) · ไม่จับคู่ด้วยชื่อหรือเลขแถว
+5. **ถูกต้องแม้ระบบล่ม** — idempotent (`request_id`/event id) · เรียงลำดับต่องาน (`seq`) · retry · conflict ไม่เขียนทับ · ล้มแล้ว**มองเห็นได้** (`/prod/sync-health`, E9) · reconciliation รายวัน
+6. **วัดได้** — ทุกเส้นทางมีเป้าเวลา และวัดจริงในช่วง Pilot (ไม่ผ่าน = No-go)
+
+**เส้นทางการเชื่อมและเป้าหมาย**
+| ระบบ | สถานะที่เชื่อม | ทิศทาง | เร็ว (เป้าหมาย) | ถูกต้อง (กลไก) | Design / AC |
+|---|---|---|---|---|---|
+| **GEM Review Queue** (หน้า "รอตรวจ" ใน Production Hub) | ส่งตรวจ · ขอแก้ (Round) · อนุมัติ | ข้อมูลชุดเดียวกันใน D1 | **ทันที** (transaction เดียวกับปุ่ม Submit) · LINE กลุ่ม ≤ 1 นาที | `request_id` + `version` · ไม่มี bulk approve · Reviewer ต้อง login · ช่วงเปลี่ยนผ่านมี gate LINE | §11, §12.4 · T8, T23, T24 |
+| **Capacity Board** | Assign / ย้ายคน → Production Hub · สถานะการทำงาน (กำลังทำ/ติด/รอตรวจ/ว่าง) → การ์ดคน | สองทาง | Assign → คิวกราฟิก **ทันที** (invalidate) · สถานะ → การ์ด ≤ 60 วินาที | allocation = Notion (Capacity Board เป็นเจ้าของ) · execution = D1 · ตรวจสดทุก Start · Worker ล่ม → แสดง "ไม่ทราบสถานะ" ไม่เดา | §8, §14.3 CC-5 · T17, T32, T43 |
+| **Content Planner** | อนุมัติแล้ว → "กราฟิกพร้อม" · ลูกค้าขอแก้ → รอบแก้ · โพสต์แล้ว → Done · วันโพสต์ → วันวางแผน | สองทาง | ≤ 3 นาที (รอบ outbox) | ผูกด้วย `NotionTaskId` · ไม่เปลี่ยนสถานะโพสต์อัตโนมัติ · Done เฉพาะมีหลักฐานส่งมอบ | §7.7, §7.8 · T36, T40, T44 |
+| **Notion** (SoT) | `Status` (Lifecycle) · `Production Stage` (mirror) | Production Hub → Notion ผ่าน service | ≤ 3 นาที | Lifecycle Service จุดเดียว · `expected_status` กันชน · reconciliation 07:30 | §6.2, §14 · T19, T25, T33 |
+| **PM Workspace / PM Board** | อ่านสรุป · bulk ผ่าน service | อ่าน + ขอผ่าน service | สรุปจากแคช ≤ 2 วินาที | กติกาเดียวกับทีละงาน · partial success + retry | §15.3 · T20 |
+
+**วัดใน Pilot (เพิ่มใน §18.5):** p90 ปุ่มกราฟิก ≤ 1 วินาที · การ์ด Capacity ตามทัน ≤ 60 วินาที · Notion/Content Planner ตามทัน ≤ 3 นาที (p95) · รายการ sync ล้มที่ค้าง > 1 วันทำการ = 0 · reconciliation พบสถานะขัดกัน = 0 ที่ไม่ได้แก้
+
 ---
 
 ## 7. Status Model — 3 ชั้น + mirror
@@ -681,6 +703,7 @@ Override = event `override` · Capacity Board แสดง "แก้แทน n
 | เวลารอตรวจ (มัธยฐาน) | ไม่แย่กว่าระบบเดิม (วัดจาก Master ช่วงเดียวกันก่อน pilot) |
 | Shadow capacity: สีตรงกัน | ≥ 90% ของ คน×วัน (§8.4) |
 | Sync/reconciliation ค้างไม่ได้แก้ > 1 วันทำการ | 0 |
+| ความเร็วการเชื่อมสถานะ (§6.3) | ปุ่ม p90 ≤ 1 วิ · การ์ด Capacity ≤ 60 วิ · Notion/Content Planner ≤ 3 นาที (p95) |
 **No-go = ข้อใดไม่ผ่าน** → แก้แล้ววัดใหม่ 1 สัปดาห์ หรือ rollback ระดับคน (§19)
 
 ---
@@ -898,6 +921,7 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 | v2 + §20 | 2026-12-20 | IR-1…IR-10 ตาม D-088 |
 | **v3** | **2026-12-21** | รวมเป็นฉบับเดียว · ตอบ R1–R7 · Brief Link · Review parity 14 ข้อ · LINE กลุ่ม · Data Integrity 10 ข้อ · Rollback 3 ระดับ · Shadow capacity · D-089…D-092 · Checklist · Mockup · ≈ 21 วัน |
 | v3 + §1 | 2026-12-21 | Review Closure Matrix 14 ข้อจาก Independent Review: Resolved 1 · Partially 10 · Pending 3 (แทนการประเมินตัวเองเดิม) |
+| v3.1 + COO (2) | 2026-12-22 | D-095 (COO): หลักการเชื่อมสถานะข้ามระบบ เร็ว + ถูกต้อง — §6.3 + ตัวชี้วัด §18.5 |
 | v3.1 + COO | 2026-12-22 | D-081/D-082 Accepted · D-094 (COO): Production Hub เชื่อม Content Planner ใน MVP — §7.8 CPI-1…CPI-5, PH-13, T44, Q10 · ≈ 24 วัน |
 | v3.1 + IR2 | 2026-12-22 | Independent Review รอบ 2 = Conditional Pass · §20.1 IR2-C1…C4 · Approved ≠ หลักฐานส่งมอบ (Scheduled ไม่ปิด) · ปุ่ม LINE ตรวจตัวตน/สิทธิ์ · service + ผู้เขียนเดิมพร้อมก่อน Pilot (D-091 → ก่อน Pilot) · CC-5 invalidate ทันที + ตรวจสดทุก Start · T40–T43 |
 | **v3.1** | **2026-12-21** | ปิดช่องว่าง Design/AC ทั้ง 14 ข้อ: Resolved 6 · Resolved – รอ COO 8 · Read-only Audit (§4.1: ปุ่ม LINE ของ PM ปิด Done ตรง · Meeting Agent แก้งานเดิม · Make 5 ตัวเขียนฐานงานผลิต) · §7.2a Review Policy · §7.6–7.7 วันที่ + Content Planner · §8.2 C1–C8 · §9.3 · §12.4 LINE gate · §14.3 CC-1…CC-7 · §16.1 audit · §18.2a migration · §19.5 rollback รายองค์ประกอบ · T28–T39 · Checklist §23 แบบคำถาม/ผลกระทบ/ข้อเสนอ/เลื่อนได้ · D-093 · ≈ 22.5 วัน |
