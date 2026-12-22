@@ -61,7 +61,13 @@ function maAllowed_(me) {
   return (me.roles || []).some(r => MA_DEFAULT_ROLES.indexOf(r) !== -1);
 }
 
-// Returns { memberId, nickname } or throws an AUTH_ error.
+// Adding a Brand (+ Company + Contacts) is for PM / COO / CEO and admins only,
+// even if someone else was given the Meeting Agent tick (D-079).
+function maCanCreateBrand_(me) {
+  return me.isAdmin === true || (me.roles || []).some(r => MA_DEFAULT_ROLES.indexOf(r) !== -1);
+}
+
+// Returns { memberId, nickname, canBrand } or throws an AUTH_ error.
 function maPrincipal_(session) {
   if (typeof session !== 'string' || session.length < 32 || session.length > 200) {
     throw maAuthError_('AUTH_REQUIRED', 'กรุณาเข้าสู่ระบบ Task Hub ก่อน');
@@ -81,7 +87,7 @@ function maPrincipal_(session) {
   const res = maCallTaskHub_('whoami', { session: session });
   if (res && res.ok && res.data && res.data.me) {
     const me = res.data.me;
-    const p = { memberId: me.memberId || '', nickname: me.nickname || '', allowed: maAllowed_(me) };
+    const p = { memberId: me.memberId || '', nickname: me.nickname || '', allowed: maAllowed_(me), canBrand: maCanCreateBrand_(me) };
     cache.put(key, JSON.stringify(p), MA_AUTH_CACHE_SEC);
     if (!p.allowed) {
       maLog_(p, 'denied', 'no Meeting Agent access');
@@ -108,6 +114,12 @@ function maWhoami(session) { const p = maPrincipal_(session); return { nickname:
 
 function meetingBootstrap(session) { maPrincipal_(session); return meetingBootstrap_(); }
 function meetingBrandOptions(session, brandId) { maPrincipal_(session); return meetingBrandOptions_(brandId); }
+function meetingBrandLookups(session) { maPrincipal_(session); return meetingBrandLookups_(); }
+function meetingCreateBrand(session, input) {
+  const p = maPrincipal_(session);
+  if (!p.canBrand) throw maAuthError_('AUTH_NO_ACCESS', 'เพิ่มแบรนด์ใหม่ได้เฉพาะ PM / COO / CEO');
+  return meetingCreateBrand_(input, p);
+}
 function meetingQuota(session, data) { maPrincipal_(session); return meetingQuota_(data); }
 
 function meetingUploadFile(session, name, mime, base64) {

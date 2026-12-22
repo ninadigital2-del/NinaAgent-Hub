@@ -54,12 +54,12 @@ function load(opts) {
   };
   vm.createContext(ctx);
   SERVER_FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
-  Object.keys(ctx).filter(k => /^meeting(Bootstrap|BrandOptions|Quota|UploadFile|ConvertDriveFile|Analyze|Create)_$/.test(k))
+  Object.keys(ctx).filter(k => /^meeting(Bootstrap|BrandOptions|BrandLookups|CreateBrand|Quota|UploadFile|ConvertDriveFile|Analyze|Create)_$/.test(k))
     .forEach(k => { ctx[k] = function () { impl.push({ fn: k, args: Array.from(arguments) }); return { ok: true, success: true, count: 2 }; }; });
   return { ctx, calls, impl, logs };
 }
 
-const ENDPOINTS = ['maWhoami', 'meetingBootstrap', 'meetingBrandOptions', 'meetingQuota', 'meetingUploadFile', 'meetingConvertDriveFile', 'meetingAnalyze', 'meetingCreate', 'sopProbe', 'sopSuggest'];
+const ENDPOINTS = ['maWhoami', 'meetingBootstrap', 'meetingBrandOptions', 'meetingBrandLookups', 'meetingCreateBrand', 'meetingQuota', 'meetingUploadFile', 'meetingConvertDriveFile', 'meetingAnalyze', 'meetingCreate', 'sopProbe', 'sopSuggest'];
 
 function topLevelFunctions(src) {
   const out = []; const re = /^function\s+([A-Za-z0-9_$]+)\s*\(/gm; let m;
@@ -94,6 +94,15 @@ test('access follows the Meeting Agent tick (me.tools); admins always; old Task 
   assert.strictEqual(authCode(() => ctx.meetingBootstrap(ADMIN)), 'NO ERROR', 'admin');
   assert.strictEqual(authCode(() => ctx.meetingBootstrap(PM)), 'NO ERROR', 'PM, no tools list');
   assert.strictEqual(authCode(() => ctx.meetingBootstrap(DESIGNER)), 'AUTH_NO_ACCESS', 'designer, no tools list');
+});
+
+test('creating a brand is for PM / COO / CEO / admin only, even with the Meeting Agent tick', () => {
+  const { ctx, impl } = load();
+  assert.strictEqual(authCode(() => ctx.meetingCreateBrand(TICKED, {})), 'AUTH_NO_ACCESS', 'Copywriter with tick');
+  assert.strictEqual(authCode(() => ctx.meetingCreateBrand(PM, {})), 'NO ERROR', 'PM');
+  assert.strictEqual(authCode(() => ctx.meetingCreateBrand(ADMIN, {})), 'NO ERROR', 'admin');
+  assert.strictEqual(authCode(() => ctx.meetingBrandLookups(TICKED)), 'NO ERROR', 'lookups only need the tick');
+  assert.strictEqual(impl.filter(i => i.fn === 'meetingCreateBrand_').length, 2);
 });
 
 test('a yes is cached (one whoami), a no is cached too', () => {

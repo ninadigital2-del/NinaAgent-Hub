@@ -694,3 +694,38 @@ tr.busy .load i { background: var(--red); }
 .ai .sopsec summary { padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
 .ai .sopmeta { padding: 8px 14px; font-size: 12.5px; color: var(--text-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ai .sopmeta.quiet { color: var(--muted); }
+
+/* Add a new brand (D-079): 3-step popup on the AI-read review page */
+.bm-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.bm-modal { background: var(--card); border-radius: 14px; width: min(520px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(15, 23, 42, .3); }
+.bm-head { padding: 16px 18px 10px; border-bottom: 1px solid var(--line); }
+.bm-head h3 { margin: 0 0 8px; }
+.bm-steps { display: flex; gap: 6px; }
+.bm-st { flex: 1; font-size: 12px; color: var(--muted); border-top: 3px solid var(--line); padding-top: 4px; }
+.bm-st.cur { color: var(--primary); border-color: var(--primary); }
+.bm-st.done { color: var(--green); border-color: var(--green); }
+.bm-body { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.bm-f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+.bm-f input, .bm-f select, .bm-body input.sel { width: 100%; }
+.bm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bm-tabs { display: flex; gap: 8px; }
+.bm-tabs .btn { flex: 1; }
+.bm-tabs .btn.on { background: var(--blue-bg); border-color: var(--primary); color: var(--primary); }
+.bm-list { display: flex; flex-direction: column; gap: 2px; max-height: 200px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.bm-pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.bm-pick:hover { background: var(--blue-bg); }
+.bm-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: #fafaff; }
+.bm-more summary { cursor: pointer; font-size: 13px; color: var(--primary); }
+.bm-more input { margin-top: 6px; }
+.bm-sum { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.bm-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--line); }
+.bm-sp { flex: 1; }
+.bm-note { display: block; font-size: 12px; color: var(--amber); background: var(--amber-bg); border-radius: 6px; padding: 4px 8px; margin-top: 4px; }
+@media (max-width: 480px) { .bm-grid { grid-template-columns: 1fr; } .bm-overlay { align-items: flex-end; padding: 0; } .bm-modal { border-radius: 14px 14px 0 0; } }
+
+.bm-overlay input.sel, .bm-overlay select.sel { border: 1px solid var(--line); border-radius: 8px; background-color: #fff; min-height: 38px; padding: 4px 10px; font-size: 14px; font-family: inherit; width: 100%; }
+.bm-overlay select.sel { padding-right: 32px; }
+.bm-overlay .errbox { background: var(--red-bg); color: var(--red); border-radius: 10px; padding: 10px 14px; font-size: 13px; }
+.bm-overlay .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: th-spin .7s linear infinite; vertical-align: -2px; }
+
+.bm-card .btn-ghost, .bm-body > .btn-ghost { align-self: flex-start; }

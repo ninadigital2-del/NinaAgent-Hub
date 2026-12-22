@@ -7,6 +7,8 @@ description: Mandatory UI rules for every page or tool in NinaAgent Hub (task-hu
 
 These are requirements, not suggestions. Check every new or edited screen against them before saying it is done.
 
+**Read `docs/gem-os/16_DESIGN_SYSTEM.md` first** (D-096): the shared colours, type, menu groups, task rows and tags. New pages follow it from the start. Existing pages are restyled one at a time, only when the COO asks. Its §1 says what is approved and what is still a draft.
+
 ## Rule 1 — Dropdown arrow is NOT flush right
 The ▾ chevron of every `<select>` sits **10px in from the right edge**, 14px wide, slate grey, with 32px right padding so text never runs under it. Reference: `content-planner.html` → `select.form-input`.
 
