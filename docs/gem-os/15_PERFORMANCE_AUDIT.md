@@ -170,6 +170,19 @@ Browser (GitHub Pages)
 2. ทำเช่นเดียวกันกับ Capacity Board (`getAllData`)
 3. จับเวลาด้วยมือ (นาฬิกาจับเวลามือถือ) 3 ครั้ง/ข้อ: W1 เปิด Task Hub · W3 กดบันทึก → เห็น "บันทึกแล้ว" · W5 สลับ Task Hub → Capacity Board → Task Hub
 
+### 3.6 ผลหลังทำ QW-1 (2026-12-22 — อยู่บน branch, รอ re-paste) [F จากชุดวัดเดียวกับ §3.5]
+
+| Workflow | ก่อน (91 งาน) | **หลัง (91 งาน)** | หลัง (150 งาน) |
+|---|--:|--:|--:|
+| W1 เปิด Task Hub — ดึง Notion เต็มชุด | 4 | **1** | 1 |
+| W1 — cache hit/miss | 0 / 4 | **3 / 1** | 3 / 1 |
+| W3 บันทึก 1 ช่อง — ดึง Notion | 6 | **3** | 3 |
+| W3 — cache hit/miss | 0 / 4 | **3 / 1** | 3 / 1 |
+
+- **พบระหว่างทำ:** ข้อความไทยทำให้ข้อมูลที่ < 95,000 ตัวอักษรเกิน 100 KB ได้ → ถ้า Apps Script นับเพดานเป็น bytes โค้ดเดิม **error ทั้งคำขอ** ในช่วง ~70–84 งาน (ในชุดทดสอบ สร้างงานไม่ได้ตั้งแต่งานที่ 84) · QW-1 ปิดช่องนี้แล้ว (แต่ละชิ้น ≤ 30,000 ตัวอักษร < 100 KB เสมอ)
+- ที่เหลือใน W3 (3 ครั้ง) = query หางานด้วย Task ID ก่อนเขียน + `getTask` หลังเขียน + อ่านใหม่ 1 ครั้งหลัง version เปลี่ยน → เป็นงานของ QW-3/QW-4
+- ยังเปิด Ops Sheet ทุกคำขอ (QW-2 ยังไม่ทำ)
+
 ### 3.4 เกณฑ์ผ่าน (เสนอ)
 - เทียบก่อน/หลังด้วยชุดวัดเดียวกัน · ประกาศ "10X" เฉพาะ workflow ที่ p50 ลดลง ≥ 10 เท่าจริง
 - **ไม่ยอมรับ** การเร็วขึ้นที่แลกกับ: สิทธิ์ (`Permissions.canSeeTask` ต้องกรองทุกคำตอบเหมือนเดิม), idempotency (requestId/ledger), ข้อมูลเก่าเกิน 60 วินาที (เท่าเดิม), หรือ regression ใน `run-all.sh` / `TEST_BUNDLE=1` / e2e
@@ -184,7 +197,7 @@ Browser (GitHub Pages)
 
 | ID | สิ่งที่ทำ | แก้ B | Impact [H] | Effort | Risk | Cost | Re-paste |
 |---|---|---|---|---|---|---|---|
-| **QW-1** | **แก้แคช working set ให้เก็บได้จริง:** บีบอัด (`Utilities.gzip` + base64) และ/หรือแบ่งเป็นหลายชิ้น (`putAll` ชิ้นละ < 90KB + key ตาม version เดิม) · ตัดฟิลด์ที่ไม่ใช้ในแคช · ใส่ memo ใน execution · ใช้กับ insights/lookup ด้วย | B-1, B-13 | อ่าน Task Hub เร็วขึ้น 3–6X เมื่อ warm · ลดการดึง Notion 70–90% | S (0.5–1 วัน) | ต่ำ — key ยังผูก version เดิม, TTL เดิม 60s, ถ้า put ไม่ได้ก็ทำงานแบบเดิม | 0 | Task Hub API |
+| **QW-1** ✅ ทำแล้ว (branch) | **แก้แคช working set ให้เก็บได้จริง:** บีบอัด (`Utilities.gzip` + base64) และ/หรือแบ่งเป็นหลายชิ้น (`putAll` ชิ้นละ < 90KB + key ตาม version เดิม) · ตัดฟิลด์ที่ไม่ใช้ในแคช · ใส่ memo ใน execution · ใช้กับ insights/lookup ด้วย | B-1, B-13 | อ่าน Task Hub เร็วขึ้น 3–6X เมื่อ warm · ลดการดึง Notion 70–90% | S (0.5–1 วัน) | ต่ำ — key ยังผูก version เดิม, TTL เดิม 60s, ถ้า put ไม่ได้ก็ทำงานแบบเดิม | 0 | Task Hub API |
 | **QW-2** | **แคช Config แทนการเปิด Ops Sheet ทุกคำขอ** (CacheService 5 นาที; ล้างเมื่อ admin แก้ผ่านระบบ) | B-4 | −0.3–1s ทุกคำขอ รวม `getVersion` | S (2–4 ชม.) | ต่ำ — แก้ค่าใน Config tab มีผลช้าสุด 5 นาที (บอก COO) | 0 | Task Hub API |
 | **QW-3** | **ลดคำขอหลังบันทึก:** ใช้ task จากคำตอบ write แสดงในหน้าต่างงานทันที (ไม่ `getTask` ซ้ำ ยกเว้น progress note ใหม่) · ส่งตัวเลขแท็บ (myNew, attention) มากับ `getBoard` แทน `listTasks×2` | B-2, B-3 | หลังบันทึก 5 → 2 คำขอ · เปิดหน้า 6 → 4 | S–M (1 วัน) | ต่ำ — ข้อมูลมาจาก server เหมือนเดิม ผ่าน permission เดิม | 0 | Task Hub API (+ เว็บ) |
 | **QW-4** | **Write path: จำเลขแถว ledger ตอน `begin`** (ไม่สแกนคอลัมน์ซ้ำ) · โหลดงานด้วย `pageId` เมื่อมี (GET page แทน DB query) | B-5 (บางส่วน), B-10 | lock สั้นลง 0.5–1.5s ต่อการบันทึก | S (0.5 วัน) | ต่ำ — test idempotency เดิมครอบ | 0 | Task Hub API |
