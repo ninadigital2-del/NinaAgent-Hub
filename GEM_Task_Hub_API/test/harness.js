@@ -55,8 +55,17 @@ function makeEnv(opts) {
   const cacheStore = new Map();
   const cache = {
     get: k => { const e = cacheStore.get(k); if (!e) return null; if (e.exp < clock.now) { cacheStore.delete(k); return null; } return e.v; },
-    put: (k, v, ttl) => { cacheStore.set(k, { v: String(v), exp: clock.now + (ttl || 600) * 1000 }); },
+    // Mirrors Apps Script's limits: a value over 100 KB (UTF-8) or a key over
+    // 250 chars is rejected with an error, as CacheService does.
+    put: (k, v, ttl) => {
+      if (String(k).length > 250) throw new Error('Argument too large: key');
+      if (Buffer.byteLength(String(v), 'utf8') > 100 * 1024) throw new Error('Argument too large: value');
+      cacheStore.set(k, { v: String(v), exp: clock.now + (ttl || 600) * 1000 });
+    },
     remove: k => { cacheStore.delete(k); },
+    getAll: keys => { const out = {}; keys.forEach(k => { const v = cache.get(k); if (v !== null) out[k] = v; }); return out; },
+    putAll: (obj, ttl) => { Object.keys(obj).forEach(k => cache.put(k, obj[k], ttl)); },
+    removeAll: keys => { keys.forEach(k => cacheStore.delete(k)); },
   };
 
   // ---- SpreadsheetApp (tabs as arrays of rows, header in row 1)

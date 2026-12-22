@@ -19,6 +19,8 @@ function doPost(e) {
 function handleRequest_(e) {
   var req = null;
   try {
+    // One request = one Apps Script execution; start without a per-request copy.
+    TaskService.resetMemo();
     var cfg = Config.load();
     req = Guard.parse(e, cfg);
     if (req.action === 'loginStart') return ok(Auth.loginStart());

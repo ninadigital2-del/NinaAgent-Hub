@@ -23,6 +23,7 @@
 | [09_PDF_CAPTURE.md](09_PDF_CAPTURE.md) | Phase 1 PDF Capture |
 | [10_SOP_INTELLIGENCE_REVIEW.md](10_SOP_INTELLIGENCE_REVIEW.md) | Company-Level SOP + Pitching ใน SOP Intelligence (D-068 Accepted — design) |
 | [11_PERMISSION_MATRIX_AS_IS.md](11_PERMISSION_MATRIX_AS_IS.md) | Permission Matrix ตามที่ระบบทำงานจริง เทียบ doc 08 (Draft เพื่อ COO ตรวจ, B-6) |
+| [15_PERFORMANCE_AUDIT.md](15_PERFORMANCE_AUDIT.md) | Performance Audit + Benchmark Plan (Draft — รอ Independent Review + COO) |
 
 เอกสารเดิมที่รวมแล้ว: `02_ARCHITECTURE` → Master Design · `04_PLAN` → Roadmap + Master Design · `05_DECISIONS` → Decision Log · `07_LEAN_MVP` → Roadmap + Master Design (ดูประวัติใน git)
 นอก repo: Master Design Brief v0.1 (ต้นฉบับอยู่กับ COO) · Claude Doc ข้อเสนอ Multimodal Intake (บางส่วน Superseded — ดู Decision Log §3)
