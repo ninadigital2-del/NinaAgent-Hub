@@ -266,6 +266,12 @@ stateDiagram-v2
   Delivered --> [*]
 ```
 - **Approved ≠ Done:** Approved = ผ่านตรวจภายใน · Delivered = PM ส่งมอบแล้ว (Notion Done) → PM Workspace มีมุมมอง "อนุมัติแล้วรอส่งมอบ"
+- **คำศัพท์ "Done" ของแต่ละระบบ (COO ยืนยัน 2026-12-22):**
+  | ระบบ | "Done" หมายถึง | ใน Production Hub |
+  |---|---|---|
+  | ชีทกราฟิก (ช่อง Check) | งานเสร็จ = **ผ่านการอนุมัติแล้ว** (ไม่ใช่เสร็จรอบแรก) | Execution = **Approved** · หน้าจอกราฟิกแสดง "เสร็จแล้ว ✓" ให้คุ้นเคย |
+  | Content Planner | **โพสต์แล้ว** (Posted) | หลักฐานส่งมอบ → Notion Done (§7.7) |
+  | Notion `Status` (วันนี้) | ถูกตั้ง Done เมื่อชีทกราฟิก = Done (`handleMarkDone_`) หรือ Content Planner = Scheduled/Posted | **เปลี่ยนเป็น = ส่งมอบแล้ว** (PM ยืนยัน หรือ Posted) — **นี่คือการเปลี่ยนความหมาย Lifecycle เดิม** ต้องอนุมัติผ่าน D-082 (ตามกติกา D-088) |
 - Ready Queue = **มุมมอง** (Queued/Paused/Revision ที่ **Brief Ready** และไม่ Blocked เรียง Priority → Scheduled Date → Due Date)
 - งานรอ render/export = Pause + เหตุผล "⏳ รอ render" (ไม่มีสถานะใหม่ ไม่นับว่าง)
 - "เสี่ยงไม่ทัน" = ธง ไม่ใช่สถานะ · ไม่เปลี่ยน Deadline อัตโนมัติ
