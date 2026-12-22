@@ -780,7 +780,11 @@ function getEditTaskDetails_(body) {
   const page = notionFetch_('pages/' + pageId.replace(/-/g, ''), 'GET', null, key);
   if (!page || page.object === 'error') return { ok: false, error: (page && page.message) || 'อ่าน Notion ไม่สำเร็จ' };
   const due = page.properties && page.properties['Due Date'] && page.properties['Due Date'].date;
-  return { ok: true, found: true, dueDate: (due && due.start) ? String(due.start).slice(0, 10) : '' };
+  return {
+    ok: true, found: true, taskId: pageId,
+    dueDate: (due && due.start) ? String(due.start).slice(0, 10) : '',
+    planner: getPlannerStateForTask_(pageId)
+  };
 }
 
 function handleEditNotionTask_(body) {
@@ -1265,6 +1269,9 @@ function handleCreateTask_(body) {
   if (!body || !body.taskName) return { ok: false, error: 'ไม่มีชื่อชิ้นงาน' };
   const briefLink = normalizeBriefLink_(body.briefLink);
   if (body.briefLink && !briefLink) return { ok: false, error: 'กรุณาใช้ลิงก์ที่ขึ้นต้นด้วย http:// หรือ https://' };
+  // "ลง Content Planner ด้วย" — ตรวจก่อนสร้างอะไรเลย จะได้ไม่เกิด Task ที่ครึ่งๆ กลางๆ
+  const cpAsk = plannerAskFrom_(body.contentPlanner);
+  if (cpAsk && cpAsk.error) return { ok: false, error: cpAsk.error };
 
   // 1) หา / สร้าง Project
   let projectId = body.projectId || '';
@@ -1324,6 +1331,19 @@ function handleCreateTask_(body) {
     return { ok: false, error: (res && res.message) || 'Notion API error' };
   }
 
+  // 2.5) ลง Content Planner (Draft) — ล้มเหลวไม่ทำให้ Task หาย: ส่งคำขอกลับไปให้กด "ส่งอีกครั้ง"
+  let contentPlanner = null;
+  if (cpAsk) {
+    const fresh = !body.projectId && body.newProjectName;
+    const info = fresh ? { brand: body.newProjectBrand || '', owner: body.newProjectOwner || '' } : getProjectBrandAndOwner_(projectId, key);
+    const cpRequest = {
+      brand: info.brand, owner: info.owner, reviewer: cpAsk.reviewer, time: cpAsk.time, mediaUrl: cpAsk.mediaUrl,
+      posts: [{ title: cpAsk.title || body.taskName, date: cpAsk.date, platforms: cpAsk.platforms, notionTaskId: res.id }]
+    };
+    contentPlanner = pushPostsToContentPlanner_(cpRequest);
+    if (!contentPlanner.ok) contentPlanner.retry = cpRequest;
+  }
+
   // 3) ถ้าเลือกช่างไว้ → เขียนลงชีตของช่างคนนั้นด้วย (ให้ขึ้นบนบอร์ด)
   if (body.assignee) {
     const sheetRes = writeToPersonSheet_(body.assignee, {
@@ -1337,13 +1357,79 @@ function handleCreateTask_(body) {
       briefLink: briefLink
     });
     if (!sheetRes.ok) {
-      return { ok: true, taskId: res.id, assigned: false, warning: [leadWarning, 'สร้าง Task ใน Notion แล้ว แต่ลงชีตช่างไม่สำเร็จ: ' + sheetRes.error].filter(Boolean).join(' · ') };
+      return { ok: true, taskId: res.id, assigned: false, contentPlanner: contentPlanner, warning: [leadWarning, 'สร้าง Task ใน Notion แล้ว แต่ลงชีตช่างไม่สำเร็จ: ' + sheetRes.error].filter(Boolean).join(' · ') };
     }
   }
 
-  const done = { ok: true, taskId: res.id, assigned: !!body.assignee };
+  const done = { ok: true, taskId: res.id, assigned: !!body.assignee, contentPlanner: contentPlanner };
   if (leadWarning) done.warning = leadWarning;
   return done;
+}
+
+// คำขอ "ลง Content Planner ด้วย" จากฟอร์มสร้าง/แก้ไขงาน → ค่าที่ตรวจแล้ว (null = ไม่ได้ขอ)
+function plannerAskFrom_(cp) {
+  if (!cp || !cp.enabled) return null;
+  const date = String(cp.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T00:00:00+07:00').getTime())) return { error: 'ลง Content Planner: กรุณาเลือกวันโพสต์' };
+  const platforms = normalizePlatforms_(cp.platforms);
+  if (!platforms.length) return { error: 'ลง Content Planner: เลือกแพลตฟอร์มอย่างน้อย 1 อัน' };
+  const mediaUrl = String(cp.mediaUrl || '').trim();
+  if (mediaUrl && !/^https?:\/\//i.test(mediaUrl)) return { error: 'ลง Content Planner: ลิงก์ไฟล์ต้นฉบับต้องขึ้นต้นด้วย http:// หรือ https://' };
+  return {
+    date: date, platforms: platforms, mediaUrl: mediaUrl,
+    time: /^\d{2}:\d{2}$/.test(String(cp.time || '')) ? cp.time : '10:00',
+    reviewer: String(cp.reviewer || '').trim(),
+    title: String(cp.title || '').trim()
+  };
+}
+
+// โพสต์ใน Content Planner ที่ผูกกับ Notion task นี้อยู่แล้วหรือยัง (กันลงซ้ำ)
+// state: 'none' | 'exists' | 'unknown' (ตั้งค่าไม่ครบ/ติดต่อไม่ได้ → ไม่ให้ลงเพิ่ม เพราะตรวจซ้ำไม่ได้)
+function getPlannerStateForTask_(taskId) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const url = props.getProperty('CONTENT_PLANNER_API_URL');
+    const serviceKey = props.getProperty('CONTENT_PLANNER_SERVICE_KEY');
+    if (!url || !serviceKey) return { state: 'unknown', reason: 'ยังไม่ได้ตั้งค่า CONTENT_PLANNER_API_URL / CONTENT_PLANNER_SERVICE_KEY' };
+    const res = UrlFetchApp.fetch(url, {
+      method: 'post', contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ action: 'postsByTask', taskId: taskId, serviceKey: serviceKey }),
+      muteHttpExceptions: true, followRedirects: true
+    });
+    let json = null;
+    try { json = JSON.parse(res.getContentText()); } catch (e) { json = null; }
+    if (!json || !json.success) return { state: 'unknown', reason: 'ตรวจสถานะ Content Planner ไม่สำเร็จ' };
+    const items = json.items || [];
+    return items.length ? { state: 'exists', post: items[0], count: items.length } : { state: 'none' };
+  } catch (e) {
+    console.error('getPlannerStateForTask_: ' + e.message);
+    return { state: 'unknown', reason: 'ตรวจสถานะ Content Planner ไม่สำเร็จ' };
+  }
+}
+
+// หน้าแก้ไขงาน: ลง Content Planner ให้งานที่สร้างไว้แล้ว (PM / COO / CEO)
+function pushTaskToPlanner_(body) {
+  body = body || {};
+  const taskId = String(body.taskId || '');
+  if (!/^[0-9a-f-]{32,36}$/i.test(taskId)) return { ok: false, error: 'ไม่พบงานใน Notion' };
+  const cpAsk = plannerAskFrom_(Object.assign({}, body, { enabled: true }));
+  if (cpAsk.error) return { ok: false, error: cpAsk.error };
+  const st = getPlannerStateForTask_(taskId);
+  if (st.state === 'exists') return { ok: false, error: 'งานนี้ลง Content Planner แล้ว', exists: true };
+  if (st.state !== 'none') return { ok: false, error: st.reason || 'ตรวจสถานะ Content Planner ไม่สำเร็จ' };
+  const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const page = notionFetch_('pages/' + taskId.replace(/-/g, ''), 'GET', null, key);
+  if (!page || page.object === 'error') return { ok: false, error: (page && page.message) || 'อ่าน Notion ไม่สำเร็จ' };
+  const rel = page.properties && page.properties['Project'] && page.properties['Project'].relation;
+  const info = (rel && rel.length) ? getProjectBrandAndOwner_(rel[0].id, key) : { brand: '', owner: '' };
+  const title = cpAsk.title || String(body.taskName || '').trim();
+  const cpRequest = {
+    brand: info.brand, owner: info.owner, reviewer: cpAsk.reviewer, time: cpAsk.time, mediaUrl: cpAsk.mediaUrl,
+    posts: [{ title: title, date: cpAsk.date, platforms: cpAsk.platforms, notionTaskId: taskId }]
+  };
+  const r = pushPostsToContentPlanner_(cpRequest);
+  if (!r.ok) r.retry = true;
+  return r;
 }
 
 // ============================================================
@@ -2282,6 +2368,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
 .cal-switch input{width:16px;height:16px;accent-color:#378ADD}
 #cal-cp-box{margin-top:10px}
 .cal-cp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cp-span2{grid-column:span 2}
 .cal-readonly{padding:8px;border:1px solid #e5e3dd;border-radius:6px;background:#f5f4f0;color:#777;font-size:13px}
 .cal-chips{display:flex;flex-wrap:wrap;gap:6px}
 .cal-chip{border:1px solid #ddd;background:#fff;border-radius:999px;padding:4px 12px;font-family:inherit;font-size:12px;cursor:pointer;color:#444}
@@ -2301,6 +2388,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
 @media(max-width:700px){
   .calendar-import-grid{grid-template-columns:1fr}
   .cal-cp-grid{grid-template-columns:1fr}
+  .cp-span2{grid-column:auto}
   .calendar-modal-box{max-height:none}
 }
 </style>
@@ -2407,6 +2495,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
       <label for="ct-brief-link">ลิงก์บรีฟ / ตัวอย่าง <span style="color:#888;font-weight:normal;">(ใช้เมื่อเลือก Graphic)</span></label>
       <input type="url" id="ct-brief-link" placeholder="https://...">
     </div>
+    <div id="ct-cp-slot"></div>
 
     <div class="modal-actions">
       <button class="modal-btn modal-btn-cancel" onclick="closeCreateModal()">ยกเลิก</button>
@@ -2578,6 +2667,7 @@ input[type="date"]::-webkit-calendar-picker-indicator{position:absolute;left:0;t
         <div class="ed-hint" id="edit-post-hint"></div>
       </div>
     </div>
+    <div id="edit-cp-slot"></div>
     <div class="ed-warn" id="edit-notion-warn" style="display:none">⚠️ ไม่พบงานนี้ใน Notion (ชื่อในตารางไม่ตรงกับ Notion) — บันทึกเฉพาะในตาราง Graphic</div>
     
     <div class="modal-actions">
@@ -3222,6 +3312,9 @@ function openCreateModal() {
   document.getElementById('ct-new-project-name').value = '';
   document.getElementById('ct-new-project-lead').checked = false;
   document.getElementById('ct-brief-link').value = '';
+  var ctBtn = document.getElementById('ct-save-btn');
+  ctBtn.disabled = false; ctBtn.textContent = 'สร้าง Task';
+  cpInit_('ct');
   document.getElementById('ct-newproject-box').style.display = 'none';
   document.getElementById('ct-pminbox-box').style.display = 'block';
   document.getElementById('ct-scope-item-box').style.display = 'none';
@@ -3609,6 +3702,193 @@ document.addEventListener('keydown', function(event) {
   if (document.getElementById('calendar-import-modal').classList.contains('show')) closeCalendarImportModal();
   if (document.getElementById('assign-modal').classList.contains('show')) closeAssignModal();
 });
+// ---------- ลง Content Planner ด้วย (ฟอร์มสร้างงาน + หน้าแก้ไขงาน) ----------
+// หน้าตาเดียวกับหน้านำเข้ารูปปฏิทิน (cal-cp-*) แต่เป็นโพสต์เดียว กรอกวันโพสต์เอง
+// p = 'ct' (สร้างงาน) | 'edit' (แก้ไขงาน)
+state.cp = {};
+function cpEl_(p, k) { return document.getElementById(p + '-cp-' + k); }
+function cpEnsureBlock_(p) {
+  var slot = document.getElementById(p + '-cp-slot');
+  if (slot.firstChild) return;
+  var fld = 'width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;background:#fff;box-sizing:border-box';
+  slot.innerHTML = '<div class="cal-cp-panel" style="margin-bottom:12px">'
+    + '<div class="cal-sec-t">Content Planner</div>'
+    + '<div id="' + p + '-cp-exists" style="display:none"></div>'
+    + '<div id="' + p + '-cp-main">'
+    + '<label class="cal-switch"><input type="checkbox" id="' + p + '-cp-enabled"> <span>ลง Content Planner ด้วย</span></label>'
+    + '<div id="' + p + '-cp-box" style="display:none;margin-top:10px">'
+    + '<div class="cal-cp-grid">'
+    + '<div class="modal-form-group" style="margin:0"><label>ผู้รับผิดชอบ</label><div class="cal-readonly">ตาม PM ของ Project</div></div>'
+    + '<div class="modal-form-group" style="margin:0"><label for="' + p + '-cp-reviewer">ผู้ตรวจ / ผู้อนุมัติ</label><select id="' + p + '-cp-reviewer" style="' + fld + '"></select></div>'
+    + '<div class="modal-form-group" style="margin:0"><label for="' + p + '-cp-date">วันโพสต์ *</label><input type="date" id="' + p + '-cp-date" style="' + fld + '"></div>'
+    + '</div>'
+    + '<div class="cal-cp-grid" style="margin-top:10px">'
+    + '<div class="modal-form-group" style="margin:0"><label for="' + p + '-cp-time">เวลาโพสต์</label><input type="time" id="' + p + '-cp-time" value="10:00" style="' + fld + '"></div>'
+    + '<div class="modal-form-group cp-span2" style="margin:0"><label for="' + p + '-cp-title">หัวข้อโพสต์ <span style="color:#888;font-weight:normal">ว่าง = ใช้ชื่อชิ้นงาน</span></label><input type="text" id="' + p + '-cp-title" style="' + fld + '"></div>'
+    + '</div>'
+    + '<div class="modal-form-group" style="margin:10px 0 0"><label>แพลตฟอร์ม * (เลือกได้หลายอัน)</label><div id="' + p + '-cp-platforms" class="cal-chips"></div>'
+    + '<div class="cal-hint">โพสต์จะเข้า Content Planner เป็นสถานะ Draft ให้ PM ใส่แคปชันก่อนส่งลูกค้า</div></div>'
+    + '<div class="modal-form-group" style="margin:10px 0 0"><label for="' + p + '-cp-media">ลิงก์ไฟล์ต้นฉบับ (ไม่บังคับ)</label><input id="' + p + '-cp-media" placeholder="https://www.canva.com/..." style="' + fld + '">'
+    + '<div class="cal-hint">ถ้าใส่ จะตั้งเป็น "ลิงก์สื่อ" ของโพสต์นี้</div></div>'
+    + '</div></div>'
+    + '<div id="' + p + '-cp-msg" style="display:none"></div>'
+    + '</div>';
+  cpEl_(p, 'enabled').addEventListener('change', function() { onCpToggle(p); });
+}
+function cpInit_(p) {
+  cpEnsureBlock_(p);
+  state.cp[p] = { platforms: ['Facebook'] };
+  cpEl_(p, 'enabled').checked = false;
+  cpEl_(p, 'enabled').disabled = false;
+  cpEl_(p, 'box').style.display = 'none';
+  cpEl_(p, 'main').style.display = '';
+  cpEl_(p, 'exists').style.display = 'none';
+  cpEl_(p, 'msg').style.display = 'none';
+  cpEl_(p, 'date').value = '';
+  cpEl_(p, 'time').value = '10:00';
+  cpEl_(p, 'title').value = '';
+  cpEl_(p, 'media').value = '';
+  ensureProjectOwnersLoaded_(function() {
+    fillProjectOwnerSelect_(p + '-cp-reviewer');
+    var r = cpEl_(p, 'reviewer');
+    r.options[0].textContent = '— ไม่ระบุ —';
+    r.value = '';
+  });
+  cpRenderChips_(p);
+}
+function cpRenderChips_(p) {
+  var el = cpEl_(p, 'platforms');
+  el.innerHTML = '';
+  var picked = state.cp[p].platforms;
+  CAL_PLATFORMS.forEach(function(name) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cal-chip' + (picked.indexOf(name) >= 0 ? ' on' : '');
+    b.textContent = name;
+    b.onclick = function() {
+      var i = picked.indexOf(name);
+      if (i >= 0) picked.splice(i, 1); else picked.push(name);
+      cpRenderChips_(p);
+    };
+    el.appendChild(b);
+  });
+}
+function cpDefaultDate_(p) {
+  return document.getElementById(p === 'ct' ? 'ct-due-date' : 'edit-post-date').value || '';
+}
+function onCpToggle(p) {
+  var on = cpEl_(p, 'enabled').checked;
+  cpEl_(p, 'box').style.display = on ? 'block' : 'none';
+  if (on && !cpEl_(p, 'date').value) cpEl_(p, 'date').value = cpDefaultDate_(p);
+  cpEl_(p, 'msg').style.display = 'none';
+}
+// อ่านค่าจากฟอร์ม: null = ไม่ได้ติ๊ก · {ok:false} = กรอกไม่ครบ (แจ้งแล้ว) · {ok:true,value}
+function cpRead_(p) {
+  cpEnsureBlock_(p);
+  if (!state.cp[p] || !cpEl_(p, 'enabled').checked || cpEl_(p, 'main').style.display === 'none') return null;
+  var date = cpEl_(p, 'date').value;
+  var picked = state.cp[p].platforms.slice();
+  var media = cpEl_(p, 'media').value.trim();
+  if (!date) { showToast('ลง Content Planner: กรุณาเลือกวันโพสต์'); return { ok: false }; }
+  if (!picked.length) { showToast('ลง Content Planner: เลือกแพลตฟอร์มอย่างน้อย 1 อัน'); return { ok: false }; }
+  if (media && !/^https?:\/\//i.test(media)) { showToast('ลิงก์ไฟล์ต้นฉบับต้องขึ้นต้นด้วย http:// หรือ https://'); return { ok: false }; }
+  return { ok: true, value: {
+    enabled: true, date: date, platforms: picked, time: cpEl_(p, 'time').value || '10:00',
+    reviewer: cpEl_(p, 'reviewer').value, title: cpEl_(p, 'title').value.trim(), mediaUrl: media
+  } };
+}
+function cpShowMsg_(p, kind, text, retryFn) {
+  var box = cpEl_(p, 'msg');
+  box.style.display = 'block';
+  box.className = 'ed-warn';
+  box.style.marginTop = '10px';
+  box.innerHTML = '';
+  var t = document.createElement('span'); t.textContent = text; box.appendChild(t);
+  if (retryFn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'modal-btn modal-btn-cancel';
+    b.style.cssText = 'margin-left:8px;padding:4px 10px;font-size:12px';
+    b.textContent = 'ส่งเข้า Content Planner อีกครั้ง';
+    b.onclick = function() { retryFn(b); };
+    box.appendChild(b);
+  }
+}
+// ฟอร์มสร้างงาน: Task สร้างแล้วแต่ลง Planner ไม่สำเร็จ → ปุ่มส่งอีกครั้ง (ไม่สร้าง Task ซ้ำ)
+function cpCreateRetry_(retry, name) {
+  cpShowMsg_('ct', 'warn', 'สร้าง Task "' + name + '" แล้ว แต่ลง Content Planner ไม่สำเร็จ: ' + (retry.error || ''), function(b) {
+    b.disabled = true; b.textContent = 'กำลังส่ง...';
+    cbRun()
+      .withSuccessHandler(function(r) {
+        if (r && r.ok) { showToast('ลง Content Planner (Draft) แล้ว'); closeCreateModal(); return; }
+        cpCreateRetry_({ error: (r && r.error) || 'ส่งไม่สำเร็จ', request: retry.request }, name);
+      })
+      .withFailureHandler(function(err) { cpCreateRetry_({ error: err.message, request: retry.request }, name); })
+      .pushPostsToContentPlanner(retry.request);
+  });
+}
+// หน้าแก้ไข: แสดงสถานะ Content Planner ของงานนี้ (โหลดจาก getEditTaskDetails)
+function cpApplyEditState_(res) {
+  cpEnsureBlock_('edit');
+  var ex = cpEl_('edit', 'exists'), main = cpEl_('edit', 'main'), pl = res && res.planner;
+  state.editTaskId = (res && res.taskId) || '';
+  ex.style.display = 'none'; main.style.display = '';
+  cpEl_('edit', 'enabled').disabled = false;
+  if (!res || !res.found) {
+    main.style.display = 'none'; ex.style.display = 'block';
+    ex.innerHTML = '<div class="cal-hint">ลง Content Planner ไม่ได้ — ไม่พบงานนี้ใน Notion</div>';
+    return;
+  }
+  if (pl && pl.state === 'exists') {
+    main.style.display = 'none'; ex.style.display = 'block';
+    var post = pl.post || {};
+    var d = post.scheduledAt ? new Date(post.scheduledAt) : null;
+    var when = d && !isNaN(d.getTime()) ? d.toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : '';
+    var line = ['ลงแล้ว', post.status || 'Draft', when, (post.platforms || []).join(', ')].filter(Boolean).join(' · ');
+    ex.innerHTML = '';
+    var tag = document.createElement('div');
+    tag.style.cssText = 'display:inline-block;font-size:12px;color:#1a7f54;border:1px solid #1a7f54;background:#f6fdf9;border-radius:6px;padding:3px 10px';
+    tag.textContent = '✓ ' + line;
+    var hint = document.createElement('div');
+    hint.className = 'cal-hint';
+    hint.textContent = 'งานนี้มีโพสต์ใน Content Planner แล้ว จึงไม่ลงซ้ำ';
+    ex.appendChild(tag); ex.appendChild(hint);
+    return;
+  }
+  if (!pl || pl.state !== 'none') {
+    cpEl_('edit', 'enabled').disabled = true;
+    cpEl_('edit', 'box').style.display = 'none';
+    ex.style.display = 'block';
+    ex.innerHTML = '';
+    var h = document.createElement('div');
+    h.className = 'cal-hint';
+    h.textContent = (pl && pl.reason) || 'ตรวจสถานะ Content Planner ไม่สำเร็จ — ยังลงเพิ่มไม่ได้ (กันโพสต์ซ้ำ)';
+    ex.appendChild(h);
+  }
+}
+// หลังบันทึกการแก้ไขสำเร็จ: ถ้าติ๊กลง Content Planner ด้วย → ส่งต่อ แล้วค่อยปิดหน้าต่าง
+function finishEditSave_(cpv) {
+  if (!cpv) { closeEditModal(); return; }
+  var btn = document.getElementById('btn-save-edit');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="ed-spin" style="border-top-color:#fff;vertical-align:-2px"></span> กำลังลง Content Planner...';
+  var v = cpv.value;
+  cbRun()
+    .withSuccessHandler(function(r) {
+      btn.disabled = false; btn.textContent = 'บันทึก';
+      if (r && r.ok) { showToast('ลง Content Planner (Draft) แล้ว'); closeEditModal(); return; }
+      cpShowMsg_('edit', 'warn', 'บันทึกการแก้ไขแล้ว แต่ลง Content Planner ไม่สำเร็จ: ' + ((r && r.error) || 'ส่งไม่สำเร็จ') + ' — กด "บันทึก" อีกครั้งเพื่อลองใหม่', null);
+      showToast('ลง Content Planner ไม่สำเร็จ');
+    })
+    .withFailureHandler(function(err) {
+      btn.disabled = false; btn.textContent = 'บันทึก';
+      cpShowMsg_('edit', 'warn', 'บันทึกการแก้ไขแล้ว แต่ลง Content Planner ไม่สำเร็จ: ' + err.message, null);
+    })
+    .pushTaskToPlanner({
+      taskId: state.editTaskId, taskName: document.getElementById('edit-task-name').value.trim(),
+      date: v.date, time: v.time, platforms: v.platforms, reviewer: v.reviewer, title: v.title, mediaUrl: v.mediaUrl
+    });
+}
+
 function submitCreateTask() {
   var name = document.getElementById('ct-task-name').value.trim();
   if (!name) { showToast('กรุณาใส่ชื่อชิ้นงาน'); return; }
@@ -3645,15 +3925,26 @@ function submitCreateTask() {
     if (!pmOwner) { showToast('กรุณาเลือก PM (ไม่ระบุ Project — งานจะเข้า Bot Inbox ของ PM ที่เลือก)'); return; }
     payload.pmOwner = pmOwner;
   }
+  var cpv = cpRead_('ct');
+  if (cpv && !cpv.ok) return;
+  if (cpv) payload.contentPlanner = cpv.value;
   var btn = document.getElementById('ct-save-btn');
   btn.disabled = true; btn.textContent = 'กำลังสร้าง...';
   cbRun()
     .withSuccessHandler(function(res) {
       btn.disabled = false; btn.textContent = 'สร้าง Task';
       if (res && res.ok) {
-        showToast('สร้าง Task "' + name + '" เรียบร้อย' + (payload.assignee ? (' → ' + payload.assignee) : ''));
+        var cpr = res.contentPlanner;
+        var cpFailed = !!(cpr && !cpr.ok);
+        showToast('สร้าง Task "' + name + '" เรียบร้อย' + (payload.assignee ? (' → ' + payload.assignee) : '') + (cpr && cpr.ok ? ' · ลง Content Planner (Draft) แล้ว' : ''));
         if (res.warning) showToast(res.warning);
-        closeCreateModal();
+        if (cpFailed) {
+          // Task สร้างแล้ว — ห้ามให้กดสร้างซ้ำ เหลือแค่ปุ่มส่งเข้า Content Planner อีกครั้ง
+          btn.disabled = true; btn.textContent = 'สร้างแล้ว';
+          cpCreateRetry_({ error: cpr.error, request: cpr.retry }, name);
+        } else {
+          closeCreateModal();
+        }
         state.projects = null; // โหลด Project ใหม่รอบหน้า (เผื่อเพิ่ง create project)
         cbRun()
           .withSuccessHandler(function(allData) {
@@ -4580,6 +4871,9 @@ function openEditModal(assignee, rowIndex, name, brand, workType, rawDate, jobNu
   document.getElementById('edit-due-date').value = parseToIsoDate(rawDate);
   setEditPostDate_('loading', '');
   state.editNotionFound = null;
+  state.editTaskId = '';
+  cpInit_('edit');
+  cpEl_('edit', 'enabled').disabled = true;
   var openedFor = name + '|' + (jobNumber || '');
   state.editOpenedFor = openedFor;
   cbRun()
@@ -4588,20 +4882,23 @@ function openEditModal(assignee, rowIndex, name, brand, workType, rawDate, jobNu
       if (res && res.ok && res.found) {
         state.editNotionFound = true;
         setEditPostDate_('ready', res.dueDate || '');
+        cpApplyEditState_(res);
       } else if (res && res.ok) {
+        cpApplyEditState_(res);
         state.editNotionFound = false;
         setEditPostDate_('missing', '');
         document.getElementById('edit-notion-warn').style.display = 'block';
       } else {
         state.editNotionFound = null;
         setEditPostDate_('missing', '');
-        document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';
+        document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';        cpApplyEditState_({ found: true, planner: { state: 'unknown', reason: 'โหลดจาก Notion ไม่สำเร็จ — ยังลง Content Planner ไม่ได้' } });
       }
     })
     .withFailureHandler(function() {
       if (state.editOpenedFor !== openedFor) return;
       setEditPostDate_('missing', '');
       document.getElementById('edit-post-hint').textContent = 'โหลดจาก Notion ไม่สำเร็จ — วันโพสต์จะไม่ถูกแก้';
+      cpApplyEditState_({ found: true, planner: { state: 'unknown', reason: 'โหลดจาก Notion ไม่สำเร็จ — ยังลง Content Planner ไม่ได้' } });
     })
     .getEditTaskDetails({ taskName: name, jobNumber: jobNumber || '' });
 
@@ -4633,6 +4930,8 @@ function saveEditTask() {
     showToast('กรุณากรอกชื่อชิ้นงาน');
     return;
   }
+  const cpv = cpRead_('edit');
+  if (cpv && !cpv.ok) return;
   
   const btn = document.getElementById('btn-save-edit');
   btn.disabled = true;
@@ -4645,7 +4944,7 @@ function saveEditTask() {
         btn.textContent = 'บันทึก';
         if (res.ok) {
           showToast('แก้ไขข้อมูลงานใน Notion สำเร็จ!');
-          closeEditModal();
+          finishEditSave_(cpv);
           cbRun()
             .withSuccessHandler(function(allData) {
               if (allData.ok) {
@@ -4683,7 +4982,7 @@ function saveEditTask() {
       btn.textContent = 'บันทึก';
       if (res.ok) {
         showToast(res.notionUpdated === false ? 'บันทึกในตาราง Graphic แล้ว (ไม่พบงานใน Notion)' : 'บันทึกแล้วทั้งตาราง Graphic และ Notion');
-        closeEditModal();
+        finishEditSave_(cpv);
         cbRun()
           .withSuccessHandler(function(allData) {
             if (allData.ok) {

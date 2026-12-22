@@ -76,6 +76,8 @@ test('Capacity Board service key: only bulkCreate, only the right key', () => {
   assert.strictEqual(post({ action: 'list', serviceKey: 'svc-key' }).error, 'AUTH_INVALID', 'service key cannot read');
   assert.notStrictEqual(post({ action: 'syncBrands', serviceKey: 'svc-key' }).error, 'AUTH_INVALID', 'service key may ask for a brand sync');
   assert.strictEqual(post({ action: 'syncBrands', serviceKey: 'nope' }).error, 'AUTH_INVALID');
+  assert.notStrictEqual(post({ action: 'postsByTask', serviceKey: 'svc-key', taskId: 'x' }).error, 'AUTH_INVALID', 'service key may look up posts by task');
+  assert.strictEqual(post({ action: 'postsByTask', serviceKey: 'nope', taskId: 'x' }).error, 'AUTH_INVALID');
   assert.strictEqual(post({ action: 'delete', id: 'x', serviceKey: 'svc-key' }).error, 'AUTH_INVALID');
 });
 
