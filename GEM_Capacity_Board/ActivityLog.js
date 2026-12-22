@@ -100,9 +100,12 @@ function cbLog_(p, action, body, outcome) {
 }
 
 // Run a change and log it, whether it worked or not.
+// Every change also drops the board's cached read (CbCache.js), even a
+// failed one: part of it may have been written.
 function cbDo_(p, action, body, fn) {
   let res, err;
   try { res = fn(); } catch (e) { err = e; }
+  cbBumpDataVersion_();
   cbLog_(p, action, body, cbOutcome_(res, err));
   if (err) throw err;
   return res;
