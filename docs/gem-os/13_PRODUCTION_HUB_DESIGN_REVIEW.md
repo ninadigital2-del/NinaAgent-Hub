@@ -134,7 +134,7 @@
 | ระบบ | สิ่งที่พบ | ผลต่อ design |
 |---|---|---|
 | **Meeting Agent** | นอกจากสร้างงานใหม่ ยัง **แก้งานเดิม** (งานย่อยที่มี page id): ส่ง Name, Project, **`Status` (ค่าเริ่มต้น Not started)**, Work Type, `Due Date` ทับ · v3 เขียนว่า "สร้างครั้งเดียว ความเสี่ยงต่ำ" = **ผิด** | งานที่ Graphic ทำอยู่อาจถูกดีดกลับ Not started เมื่อ PM บันทึกการประชุมซ้ำ → To-Be: ทางแก้งานเดิม **ไม่ส่ง `Status`** · เปลี่ยนสถานะผ่าน service เท่านั้น · `Due Date`/Work Type แก้ได้ (PM เป็นเจ้าของ) + audit (§6.2, T38) |
-| **Content Planner (W5)** | Draft → Not started · Scheduled/Posted → Done · Cancelled → comment · อื่น ๆ → In progress · ทำเฉพาะโพสต์ที่ผูกงาน (มาจาก Calendar Import) · ล้มแล้วแค่ log | §7.7 |
+| **Content Planner (W5)** | Draft → Not started · Scheduled/Posted → Done · Cancelled → comment · อื่น ๆ → In progress · ทำเฉพาะโพสต์ที่ผูกงาน (มาจาก Calendar Import) · ล้มแล้วแค่ log · **ชีทกราฟิก = Done ไม่เปลี่ยนสถานะใน Content Planner** (ไม่มีการเชื่อมกัน — สถานะโพสต์เปลี่ยนโดย PM, ลูกค้าผ่านลิงก์, หรือปุ่มเตือนใน LINE "พร้อมแล้ว/โพสแล้ว/ตั้งเวลาแล้ว") · **พบ:** ชีท Done → Notion Done แล้วถ้า PM เปลี่ยนโพสต์เป็น Review/Approved/Ready ภายหลัง W5 จะ**ดีด Notion กลับเป็น In progress** | §7.7 (หลัง D-082 ไม่ดีดกลับ) |
 | **Calendar Import** | ใช้ **วันโพสต์เป็นทั้ง `Due Date` ของงานผลิตและวันโพสต์ใน Content Planner** (ค่าเดียวกัน) · แถวที่ไม่ต้องใช้กราฟิกไม่สร้างงาน | §7.6, Q9 |
 | Capacity Board (W1–W3), PM Board (W4), คนแก้ใน Notion (W7) | ตาม [14 §2](14_STATUS_OWNERSHIP_MATRIX.md) | §6.2 |
 
