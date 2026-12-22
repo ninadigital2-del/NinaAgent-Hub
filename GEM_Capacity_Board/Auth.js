@@ -145,6 +145,9 @@ function getAllData(session) { cbRequireTool_(cbPrincipal_(session), 'capacity')
 function getNotionBrands(session) { cbPrincipal_(session); return getNotionBrands_(); }
 function getNotionProjects(session) { cbPrincipal_(session); return getNotionProjects_(); }
 function getProjectOwnerOptions(session) { cbPrincipal_(session); return getProjectOwnerOptions_(); }
+function cbBrandLookups(session) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbBrandLookups_(); }
+// New Brand (+ Company + Contacts) — PM / COO / CEO only (D-079).
+function cbCreateBrand(session, input) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'createBrand', input); return cbDo_(p, 'createBrand', input, () => cbCreateBrand_(input)); }
 function getContactsForBrand(session, brandId) { cbPrincipal_(session); return getContactsForBrand_(brandId); }
 function getScopeItemsForBrand(session, brandId) { cbPrincipal_(session); return getScopeItemsForBrand_(brandId); }
 function getServiceTypeOptions(session) { cbPrincipal_(session); return getServiceTypeOptions_(); }

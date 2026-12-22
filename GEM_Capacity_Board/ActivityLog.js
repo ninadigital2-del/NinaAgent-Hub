@@ -56,6 +56,7 @@ function cbLogTarget_(action, body) {
   if (action === 'bulkStatus') return (b.pageIds || []).length + ' งาน';
   if (action === 'calendarImport') return b.projectName || b.projectId || '';
   if (action === 'addOption') return b.newValue || '';
+  if (action === 'createBrand') return (b.brand && b.brand.name) || '';
   const name = b.taskName || b.name || b.oldTaskName || '';
   const job = b.jobNumber || b.oldJobNumber || '';
   const id = b.pageId || b.taskId || '';

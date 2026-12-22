@@ -108,5 +108,20 @@ test('partial failure is reported and stays Draft; retry with brandId creates on
   assert.strictEqual(retry.calls.filter(c => c.endpoint === 'pages' && c.method === 'POST').length, 2, 'two contacts only');
 });
 
+test('Content Planner is asked to sync brands right away; missing setup or an error never fails the brand', () => {
+  const a = load([]);
+  assert.strictEqual(a.ctx.meetingCreateBrand_({ brand: full.brand }, who).plannerSync, 'not_configured');
+  const b = load([]); const sent = [];
+  const props = { CONTENT_PLANNER_API_URL: 'https://planner.example/exec', CONTENT_PLANNER_SERVICE_KEY: 'svc', NOTION_API_KEY: 'k' };
+  b.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => props[k] || null }) };
+  b.ctx.UrlFetchApp = { fetch: (u, o) => { sent.push(JSON.parse(o.payload)); return { getContentText: () => '{"success":true}' }; } };
+  const r = b.ctx.meetingCreateBrand_({ brand: full.brand }, who);
+  assert.strictEqual(r.plannerSync, 'ok'); assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent)), [{ action: 'syncBrands', serviceKey: 'svc' }]);
+  b.ctx.UrlFetchApp = { fetch: () => { throw new Error('down'); } };
+  const r2 = b.ctx.meetingCreateBrand_({ brand: { name: 'อีกแบรนด์', code: 'ZZ' } }, who);
+  assert.strictEqual(r2.plannerSync, 'failed'); assert.strictEqual(r2.ok, true);
+});
+
 console.log(failures ? failures + ' failed' : 'all passed');
 process.exit(failures ? 1 : 0);

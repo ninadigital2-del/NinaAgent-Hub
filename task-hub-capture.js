@@ -1181,7 +1181,7 @@
       '<div class="bm-body">' + (BM.err ? '<div class="errbox">' + esc(BM.err) + '</div>' : '') + saved + bmBody() + '</div>' +
       '<div class="bm-foot"><button type="button" class="btn btn-ghost" data-bm-act="cancel"' + dis + '>ยกเลิก</button><span class="bm-sp"></span>' +
       (BM.step > 1 && !BM.saved ? '<button type="button" class="btn" data-bm-act="back"' + dis + '>ย้อนกลับ</button>' : '') +
-      (BM.step > 1 && !BM.saved ? '<button type="button" class="btn btn-ghost" data-bm-act="' + (last ? 'save' : 'skip') + '"' + dis + '>ข้ามขั้นนี้</button>' : '') +
+      (BM.step > 1 && !BM.saved ? '<button type="button" class="btn btn-ghost" data-bm-act="skip"' + dis + '>ข้ามขั้นนี้</button>' : '') +
       '<button type="button" class="btn btn-primary" data-bm-act="' + (last ? 'save' : 'next') + '"' + dis + '>' + (BM.saved ? 'ลองบันทึกส่วนที่ไม่สำเร็จ' : last ? 'บันทึกแบรนด์' : 'ถัดไป') + '</button></div></div>';
   }
   function bmBind(o) {
@@ -1221,7 +1221,11 @@
         if (BM.step === 2 && BM.cMode === 'new' && !BM.coName.trim() && (BM.taxId.trim())) { BM.err = 'กรอกชื่อบริษัท หรือข้ามขั้นนี้'; bmRender(); return; }
         BM.step++; bmRender(); return;
       }
-      if (a === 'skip') { if (BM.step === 2) { BM.cId = ''; BM.coName = ''; BM.taxId = ''; } BM.step++; bmRender(); return; }
+      if (a === 'skip') {
+        if (BM.step === 2) { BM.cId = ''; BM.coName = ''; BM.taxId = ''; }
+        if (BM.step === 3) { BM.kPicked = []; BM.kNew = [bmContact()]; bmSave(t); return; }
+        BM.step++; bmRender(); return;
+      }
       if (a === 'save') bmSave(t);
     });
   }
@@ -1256,7 +1260,7 @@
     if (i < 0) return;
     card.brand = r.brand.name; card.scopeItemIds = []; card._newBrandNote = r.profileStatus === 'Complete' ? '' : 'ยังไม่มีผู้ติดต่อ/บริษัทครบ — "Company" ของ Project จะว่างจนกว่าจะเติมใน Notion';
     loadBrandOptions(i); renderReview();
-    host.toast('เพิ่มแบรนด์ "' + r.brand.name + '" แล้ว (โปรไฟล์ ' + r.profileStatus + ')');
+    host.toast('เพิ่มแบรนด์ "' + r.brand.name + '" แล้ว (โปรไฟล์ ' + r.profileStatus + ')' + (r.plannerSync === 'ok' ? ' · ซิงก์ Content Planner แล้ว' : r.plannerSync ? ' · Content Planner จะเห็นหลังรอบซิงก์ 07:00' : ''));
   }
 
   window.THCapture = {

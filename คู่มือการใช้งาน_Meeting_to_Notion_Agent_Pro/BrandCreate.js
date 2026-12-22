@@ -91,6 +91,24 @@ function bcContactProps_(x, brandId, companyId) {
 }
 
 /**
+ * Asks the Content Planner to pull the Brand list now (otherwise it waits for
+ * its 07:00 sync). Needs Script Properties CONTENT_PLANNER_API_URL and
+ * CONTENT_PLANNER_SERVICE_KEY (the same pair the Capacity Board uses).
+ * Never fails the brand: returns 'ok' | 'not_configured' | 'failed'.
+ */
+function bcSyncPlanner_() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const url = props.getProperty('CONTENT_PLANNER_API_URL'), key = props.getProperty('CONTENT_PLANNER_SERVICE_KEY');
+    if (!url || !key) return 'not_configured';
+    const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, followRedirects: true,
+      payload: JSON.stringify({ action: 'syncBrands', serviceKey: key }) });
+    const out = JSON.parse(res.getContentText());
+    return out && out.success ? 'ok' : 'failed';
+  } catch (e) { return 'failed'; }
+}
+
+/**
  * Creates what is missing and reports each part, so a half-done run can be
  * retried for the failed part only: input.brandId / input.company.id /
  * input.contacts[i].id carry what already exists.
@@ -159,6 +177,7 @@ function meetingCreateBrand_(input, who) {
   if (!pr || pr.object === 'error') result.errors.push('การผูกข้อมูลกับแบรนด์');
   result.profileStatus = complete && !(pr && pr.object === 'error') ? 'Complete' : 'Draft';
   result.ok = result.errors.length === 0;
+  result.plannerSync = bcSyncPlanner_();
   maLog_(who, 'createBrand', 'brand=' + code + ' company=' + (companyId ? 'y' : 'n') + ' contacts=' + contactIds.length + (result.ok ? '' : ' partial'));
   return result;
 }
