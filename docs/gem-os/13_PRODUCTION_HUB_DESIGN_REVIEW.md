@@ -304,6 +304,7 @@ stateDiagram-v2
 |---|---|---|---|
 | **ต้องตรวจ** | → InReview → Reviewer อนุมัติ/ขอแก้ | Graphic | ค่าปกติ |
 | **ตรวจเมื่อขอ** | Graphic เลือก "ส่งตรวจ" (→ InReview) หรือ "ส่ง PM เลย" (→ Approved, `self_approved`) | Graphic | PM/Traffic ตั้งธง "ต้องตรวจ" รายงานได้ (ชนะนโยบาย) |
+**ข้อยกเว้นรายงาน (COO 2026-12-22 — งานบางชิ้นไม่ต้องให้ CD ตรวจ):** PM/Traffic ตั้ง **"ไม่ต้องตรวจ (งานนี้)"** ได้ตอนสร้าง/assign ใน Capacity Board หรือก่อนกราฟิกกดส่ง · **ต้องเลือกเหตุผล:** ย่อ/ขยายไซซ์จากงานที่อนุมัติแล้ว · แก้ข้อความ/ราคาเล็กน้อย · ใช้ template ที่อนุมัติแล้ว · ลูกค้าตรวจเอง · อื่น ๆ (พิมพ์) · **Graphic ตั้งเองไม่ได้**ในประเภท "ต้องตรวจ" (กันข้ามการควบคุมคุณภาพ) · ผล: Submit → Approved (`skip_review` + ผู้ตั้ง + เหตุผล ใน audit) → PM ส่งมอบตามปกติ · CD ไม่ได้แจ้งเตือน · เก็บใน D1 (`prod_task_policy`) ไม่ต้องเพิ่ม schema Notion · รายงานสัปดาห์: จำนวน "ข้ามการตรวจ" ต่อ PM/เหตุผล ให้ COO เห็นว่าใช้พอดีหรือมากเกิน
 | **ไม่ต้องตรวจ** | → Approved ทันที (`self_approved`) | Graphic | ไม่ส่ง LINE กลุ่มรอตรวจ |
 ทุกนโยบาย: **Done = PM ยืนยันส่งมอบ** (Approved ≠ Done คงเดิม) · `self_approved` แสดงใน audit/รายงานแยกจากการอนุมัติจริง · **ตารางค่าเริ่มต้นต่อ Work Type = ต้องตัดสิน (D-093, §23)** · Work Type ที่ไม่มีในตาราง = ต้องตรวจ (ปลอดภัยไว้ก่อน)
 
@@ -769,7 +770,7 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 | **T31** | Outbox ordering | Start → Submit → (PM) Done ของงานเดียว: Notion ได้ตามลำดับแม้รายการแรก retry · งานอื่นไม่ถูกบล็อก · Stage ส่งค่าล่าสุด |
 | **T32** | Stale cache | แคช > 2 นาที + ถูกย้ายคน → Start ถูกปฏิเสธพร้อมข้อความ · ดึงสดไม่ได้ → Start ได้ + `unverified` → reconciliation จับ |
 | **T33** | Conflict กับ Notion | คนแก้ `Status` ใน Notion ระหว่างรอ outbox → service ไม่ PATCH · รายการ conflict ใน "ต้องจัดการ" · ไม่ retry วน |
-| **T34** | Review Policy | ต้องตรวจ → InReview · ตรวจเมื่อขอ → เลือกได้ · ไม่ต้องตรวจ → Approved (`self_approved`) · ทุกแบบ Done = PM · Work Type ไม่อยู่ในตาราง = ต้องตรวจ |
+| **T34** | Review Policy | ต้องตรวจ → InReview · ตรวจเมื่อขอ → เลือกได้ · ไม่ต้องตรวจ → Approved (`self_approved`) · ทุกแบบ Done = PM · Work Type ไม่อยู่ในตาราง = ต้องตรวจ · ข้อยกเว้นรายงาน: PM/Traffic ตั้ง + เหตุผล → Submit = Approved ไม่แจ้ง CD · Graphic ตั้งเองในประเภท "ต้องตรวจ" ไม่ได้ · ไม่มีเหตุผล = ปฏิเสธ |
 | **T35** | Migration dry-run (§18.2a) | ทุกแถวเปิดมีปลายทางเดียว · ตกหล่น 0 · แถวขัดกันเข้ารายการ PM |
 | **T36** | Content Planner/ปุ่ม LINE ของ PM → `confirmDelivery` | ปิด Done เฉพาะเงื่อนไขพร้อมส่ง + หลักฐานส่งมอบครบ (§7.1) · Scheduled ไม่ปิด · ไม่ผ่าน = ไม่เปลี่ยน + รายการให้ PM · ตอบใน LINE ชัดเจน · audit มี `source` · Draft ไม่ย้อน |
 | **T37** | Calendar Import วันที่ (§7.6) | สร้างงานแล้ว `Scheduled Date` = วันโพสต์ − lead time (ข้ามวันหยุด) · `Due Date` ไม่เปลี่ยนความหมาย · capacity ใช้ `Scheduled Date` |
