@@ -2862,6 +2862,7 @@ function init() {
       const tasks = res.tasks || {};
       if (cap.ok) {
         state.people = cap.people || [];
+        lastLoadAt = Date.now();
         const ms = res.timings ? res.timings.total : 0;
         document.getElementById('sync-info').textContent = 'อัปเดต ' + new Date(cap.updatedAt).toLocaleTimeString('th-TH') + ' (' + ms + 'ms)';
       } else {
@@ -2886,7 +2887,11 @@ function init() {
     .getAllData();
 }
 
+var lastLoadAt = 0;
+
 function autoRefresh() {
+  // A hidden tab does not refresh; it catches up when shown again (QW-7).
+  if (document.hidden) return;
   cbRun()
     .withSuccessHandler(function(res) {
       const cap = res.capacity || {};
@@ -2894,6 +2899,7 @@ function autoRefresh() {
       if (cap.ok && tasks.ok) {
         state.people = cap.people || [];
         state.tasks = tasks.tasks || [];
+        lastLoadAt = Date.now();
 
         const ms = res.timings ? res.timings.total : 0;
         document.getElementById('sync-info').textContent = 'อัปเดต ' + new Date(cap.updatedAt).toLocaleTimeString('th-TH') + ' (' + ms + 'ms) (Auto)';
@@ -2912,6 +2918,9 @@ function autoRefresh() {
 
 // Auto-refresh every 60 seconds
 setInterval(autoRefresh, 60000);
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden && lastLoadAt && Date.now() - lastLoadAt > 60000) autoRefresh();
+});
 
 function renderPeople() {
   const el = document.getElementById('people-panel');

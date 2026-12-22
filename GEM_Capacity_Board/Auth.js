@@ -141,7 +141,7 @@ function cbRequireEdit_(p, action, body) {
 function cbWhoami(session) { const p = cbPrincipal_(session); return { nickname: p.nickname, canEdit: p.canEdit }; }
 
 // Reads (any active Task Hub user)
-function getAllData(session) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return getAllData_(); }
+function getAllData(session) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return getAllDataCached_(); }
 function getNotionBrands(session) { cbPrincipal_(session); return getNotionBrands_(); }
 function getNotionProjects(session) { cbPrincipal_(session); return getNotionProjects_(); }
 function getProjectOwnerOptions(session) { cbPrincipal_(session); return getProjectOwnerOptions_(); }

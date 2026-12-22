@@ -155,11 +155,11 @@ test('Task Hub URL missing: a clear "not configured" error', () => {
 
 test('a valid login works; Task Hub is asked once, then cached', () => {
   const { ctx, calls, impl } = load();
-  assert.strictEqual(ctx.getAllData(DESIGNER).fn, 'getAllData_');
+  assert.strictEqual(ctx.getAllData(DESIGNER).fn, 'getAllDataCached_');
   ctx.handleAssign(DESIGNER, { taskId: 't' });
   ctx.getScopeItemsForBrand(DESIGNER, 'b1');
   assert.strictEqual(calls.filter(c => c.action === 'whoami').length, 1);
-  assert.deepStrictEqual(impl, ['getAllData_', 'handleAssign_', 'getScopeItemsForBrand_']);
+  assert.deepStrictEqual(impl, ['getAllDataCached_', 'handleAssign_', 'getScopeItemsForBrand_']);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.cbWhoami(DESIGNER))), { nickname: 'อุ้ม', canEdit: false });
 });
 

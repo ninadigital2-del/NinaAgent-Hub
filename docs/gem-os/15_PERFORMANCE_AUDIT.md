@@ -194,6 +194,19 @@ Browser (GitHub Pages)
 - แท็บ Config ถูกจำในแคช 5 นาที → แก้ค่าในแท็บ Config มีผลภายใน ≤ 5 นาที (รวมค่าสิทธิ์ `PERMISSIONS` ถ้ามีการ override ในแท็บนี้)
 - อ่าน Sheet ไม่สำเร็จ → ใช้ค่า default เฉพาะคำขอนั้น ไม่จำค่าผิดไว้ในแคช
 
+### 3.8 ผลหลังทำ QW-7 — Capacity Board (2026-12-22) [F จาก test `GEM_Capacity_Board/test/cache.test.js`]
+
+| การเปิด / refresh Board | ก่อน | **หลัง QW-7** |
+|---|---|---|
+| เปิดซ้ำ หรือ auto-refresh ภายใน 60 วินาทีโดยไม่มีใครแก้ | เปิด Graphic Sheets 7 ไฟล์ + ดึงงาน Notion ทั้งหมด ทุกครั้ง | **0** (อ่านจากแคช) |
+| ครั้งแรกหลังมีการแก้ผ่าน Board | อ่านใหม่ | อ่านใหม่ (เหมือนเดิม — ล้างแคชใน `cbDo_`) |
+| แท็บเบราว์เซอร์ถูกซ่อน | refresh ทุก 60 วินาทีต่อไป | **หยุด** · กลับมาแสดง → refresh ทันทีถ้าเกิน 60 วินาที |
+
+- หลายคนเปิด Board พร้อมกัน → คนแรกอ่านจริง คนที่เหลือภายใน 60 วินาทีใช้แคช (ภาระ Apps Script ไม่โตตามจำนวนคน)
+- แก้ใน Graphic Sheet หรือ Notion โดยตรง (ไม่ผ่าน Board) → เห็นภายใน ≤ 60 วินาที (เท่ากับ auto-refresh เดิม)
+- **ไม่ได้ทำ** ส่วน "จำกัดงานผลิตด้วยช่วงวันที่" ใน QW-7 เดิม — เปลี่ยนข้อมูลที่ Board แสดง ต้องให้ COO ตัดสินก่อน
+- ยังไม่มีตัวเลขเวลาจริง → ดู Executions ของ `getAllData` ก่อน/หลัง re-paste
+
 ### 3.4 เกณฑ์ผ่าน (เสนอ)
 - เทียบก่อน/หลังด้วยชุดวัดเดียวกัน · ประกาศ "10X" เฉพาะ workflow ที่ p50 ลดลง ≥ 10 เท่าจริง
 - **ไม่ยอมรับ** การเร็วขึ้นที่แลกกับ: สิทธิ์ (`Permissions.canSeeTask` ต้องกรองทุกคำตอบเหมือนเดิม), idempotency (requestId/ledger), ข้อมูลเก่าเกิน 60 วินาที (เท่าเดิม), หรือ regression ใน `run-all.sh` / `TEST_BUNDLE=1` / e2e
@@ -214,7 +227,7 @@ Browser (GitHub Pages)
 | **QW-4** | **Write path: จำเลขแถว ledger ตอน `begin`** (ไม่สแกนคอลัมน์ซ้ำ) · โหลดงานด้วย `pageId` เมื่อมี (GET page แทน DB query) | B-5 (บางส่วน), B-10 | lock สั้นลง 0.5–1.5s ต่อการบันทึก | S (0.5 วัน) | ต่ำ — test idempotency เดิมครอบ | 0 | Task Hub API |
 | **QW-5** | **แคช lookup + me ฝั่ง browser** (localStorage + version, แสดงของเดิมก่อนแล้วตรวจใหม่เบื้องหลัง) · แบนเนอร์ Drafts อ่านเฉพาะคอลัมน์ที่ต้องใช้ | B-9, B-11 | เปิดหน้า −1–2 คำขอ | S | ต่ำ — ไม่ใช่ข้อมูลลับ (ชื่อแบรนด์/ชื่อเล่น) · ล้างตอน logout | 0 | เว็บ (+ Task Hub API สำหรับ Drafts) |
 | **QW-6** | **Hub iframe keep-alive:** เก็บ iframe ของ module ที่เคยเปิด (สูงสุด 3, LRU) ซ่อนแทนทำลาย · ส่ง `postMessage` "กลับมาแสดง" ให้ tool ตรวจ version · logout = ทำลายทั้งหมด · ปุ่ม refresh เดิมคงไว้ | B-6 | สลับกลับ **10X+** (2–6s → < 0.2s) | M (1–1.5 วัน + mock/UAT มือถือ) | กลาง — ใช้หน่วยความจำมากขึ้นบนมือถือ (จำกัด 3 / ปิดบนจอเล็กได้) · ต้องแน่ใจว่าข้อมูลไม่ค้าง (tool ตรวจ version ตอนกลับมา) | 0 | ไม่ต้อง (เว็บเท่านั้น) |
-| **QW-7** | **Capacity Board cache:** แคชผล `getCapacityData_` + งาน Notion 60s พร้อม version key ที่ bump ในทุก handler ที่เขียน · หยุด auto-refresh เมื่อแท็บถูกซ่อน · จำกัดงานผลิตด้วยช่วงวันที่ (ตามกติกา D-084 เดิม: today − 14) | B-7, B-8 | เปิด/refresh เร็วขึ้น 3–5X เมื่อ warm · execution พื้นหลังลดลง 50–80% | M (1 วัน) | กลาง — ข้อมูลที่แก้ในชีทกราฟิกโดยตรงเห็นช้าสุด 60s (เท่ารอบ refresh เดิม) · ลงทุนพอดี เพราะชีทจะถูกแทนด้วย Production Hub (D-080) | 0 | Capacity Board |
+| **QW-7** ✅ ทำแล้ว (branch, ยกเว้นจำกัดช่วงวันที่) | **Capacity Board cache:** แคชผล `getCapacityData_` + งาน Notion 60s พร้อม version key ที่ bump ในทุก handler ที่เขียน · หยุด auto-refresh เมื่อแท็บถูกซ่อน · จำกัดงานผลิตด้วยช่วงวันที่ (ตามกติกา D-084 เดิม: today − 14) | B-7, B-8 | เปิด/refresh เร็วขึ้น 3–5X เมื่อ warm · execution พื้นหลังลดลง 50–80% | M (1 วัน) | กลาง — ข้อมูลที่แก้ในชีทกราฟิกโดยตรงเห็นช้าสุด 60s (เท่ารอบ refresh เดิม) · ลงทุนพอดี เพราะชีทจะถูกแทนด้วย Production Hub (D-080) | 0 | Capacity Board |
 | **QW-8** | **Bulk status ขนาน** (`UrlFetchApp.fetchAll` ชุดละ 3 + retry 429) | B-12 | bulk 20 งาน 10–20s → 4–7s | S | กลาง — ต้องเคารพ rate limit Notion และคืนผล partial success เหมือนเดิม | 0 | Capacity Board |
 | **QW-9** | Hub: `preconnect` ฟอนต์/CDN | B-15 | เล็ก (−100–300ms first paint) | XS | ต่ำ | 0 | ไม่ต้อง |
 
