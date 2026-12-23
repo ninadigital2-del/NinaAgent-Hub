@@ -79,3 +79,19 @@ Script file **`CbCache`** (paste `CbCache.js`) keeps the board's main read (`get
 - Every change made through the board goes through `cbDo_` (`ActivityLog.js`), which drops the cache, so the read after a change is always fresh. **A new write path must go through `cbDo_`**, or the board can show old data for up to 60 s.
 - An edit made straight in a Graphic Sheet or in Notion shows within 60 s (as the auto-refresh did before).
 - A hidden browser tab no longer auto-refreshes; it catches up when shown again.
+
+## Hub keeps the board open (2026-12-23)
+
+The Hub keeps Capacity Board and PM Task Status Board loaded but hidden while another menu is open, so going back shows them at once.
+
+- The board cannot ask the Hub whether it is hidden, because it runs on Google's domain. Instead it checks whether it is on screen (`IntersectionObserver`, `shownOnScreen` in `Code.js`). While it is hidden the 60-second auto-refresh does nothing. When it is shown again it refreshes once, if the data is older than 60 s.
+- PM Task Status Board has no timer, so it does not change while hidden. Use the Hub's refresh button to load it fresh.
+- Signing out, or a different login, drops the kept pages.
+
+## Bulk status (QW-8, 2026-12-23)
+
+`bulkUpdateStatus_` (`Router.js`) sends the Notion PATCH calls 3 at a time with `UrlFetchApp.fetchAll`, at most one batch per second (Notion allows about 3 requests per second).
+
+- A 429 or 5xx is tried once more after a pause. Notion's `Retry-After` is used when sent, capped at 10 s.
+- The answer is the same as before: `{ ok, updated, failed: [{ pageId, error }] }`. A partial success still reports which tasks failed.
+- About 20 tasks now take about 7 s, down from 10–20 s.

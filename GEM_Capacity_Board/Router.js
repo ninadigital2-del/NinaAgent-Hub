@@ -119,21 +119,54 @@ function getTasksForStatusBoard_() {
   return { ok: true, tasks };
 }
 
+// QW-8: PATCH in batches of 3 at once (UrlFetchApp.fetchAll), at most one
+// batch per second (Notion allows ~3 requests/second). A 429 or 5xx is
+// tried again once after a pause (Retry-After if Notion sends it): setting a
+// Status twice is harmless. The answer is the same shape as before.
+var CB_BULK_BATCH = 3;
+var CB_BULK_MIN_BATCH_MS = 1000;
+
 function bulkUpdateStatus_(pageIds, newStatus) {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const result = { ok: true, updated: 0, failed: [] };
+  const ids = pageIds || [];
+  const payload = JSON.stringify({ properties: { 'Status': { status: { name: newStatus } } } });
+  const req = function (pageId) {
+    return { url: 'https://api.notion.com/v1/pages/' + String(pageId).replace(/-/g, ''), method: 'patch',
+      headers: { 'Authorization': 'Bearer ' + key, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' },
+      payload: payload, muteHttpExceptions: true };
+  };
+  const parse = function (res) { try { return JSON.parse(res.getContentText()); } catch (e) { return null; } };
+  const retryable = function (res) { const c = res.getResponseCode(); return c === 429 || c >= 500; };
 
-  (pageIds || []).forEach(pageId => {
-    const cleanId = String(pageId).replace(/-/g, '');
-    const res = notionFetch_(`pages/${cleanId}`, 'PATCH', {
-      properties: { 'Status': { status: { name: newStatus } } }
-    }, key);
-    if (!res || res.object === 'error') {
-      result.failed.push({ pageId, error: (res && res.message) || 'Unknown error' });
-    } else {
-      result.updated++;
+  for (let i = 0; i < ids.length; i += CB_BULK_BATCH) {
+    const started = Date.now();
+    const batch = ids.slice(i, i + CB_BULK_BATCH);
+    let responses = UrlFetchApp.fetchAll(batch.map(req));
+    const again = [];
+    responses.forEach(function (res, j) { if (retryable(res)) again.push(j); });
+    if (again.length) {
+      let wait = 1000;
+      again.forEach(function (j) {
+        const h = responses[j].getHeaders() || {};
+        const ra = parseFloat(h['Retry-After'] || h['retry-after']);
+        if (ra > 0) wait = Math.max(wait, Math.min(ra * 1000, 10000));
+      });
+      Utilities.sleep(wait);
+      const second = UrlFetchApp.fetchAll(again.map(function (j) { return req(batch[j]); }));
+      again.forEach(function (j, k) { responses[j] = second[k]; });
     }
-  });
+    responses.forEach(function (res, j) {
+      const body = parse(res);
+      if (res.getResponseCode() >= 400 || !body || body.object === 'error') {
+        result.failed.push({ pageId: batch[j], error: (body && body.message) || ('HTTP ' + res.getResponseCode()) });
+      } else {
+        result.updated++;
+      }
+    });
+    const left = CB_BULK_MIN_BATCH_MS - (Date.now() - started);
+    if (i + CB_BULK_BATCH < ids.length && left > 0) Utilities.sleep(left);
+  }
 
   if (result.failed.length) result.ok = false;
   return result;

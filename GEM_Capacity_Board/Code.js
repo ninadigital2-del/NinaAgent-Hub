@@ -2888,10 +2888,24 @@ function init() {
 }
 
 var lastLoadAt = 0;
+// The Hub keeps this page loaded but hidden when another menu is open. This
+// page is on Google's domain and cannot ask the Hub, so it watches whether it
+// is on screen at all: hidden -> no refresh; shown again -> catch up if stale.
+var shownOnScreen = true;
+try {
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function(entries) {
+      var now = entries[entries.length - 1].isIntersecting;
+      var was = shownOnScreen;
+      shownOnScreen = now;
+      if (now && !was && lastLoadAt && Date.now() - lastLoadAt > 60000) autoRefresh();
+    }).observe(document.documentElement);
+  }
+} catch (e) { shownOnScreen = true; }
 
 function autoRefresh() {
   // A hidden tab does not refresh; it catches up when shown again (QW-7).
-  if (document.hidden) return;
+  if (document.hidden || !shownOnScreen) return;
   cbRun()
     .withSuccessHandler(function(res) {
       const cap = res.capacity || {};

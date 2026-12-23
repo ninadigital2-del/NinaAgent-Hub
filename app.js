@@ -327,9 +327,15 @@ let keptFrames = [];   // [{ url, el, used }]
 let frameTemplate = null;
 
 function keepAliveMax() { return window.innerWidth <= 768 ? 2 : 3; }
+// Apps Script pages kept too: Capacity Board stops its own refresh while it
+// is off screen; PM Task Status Board has no timer. (Meeting Agent: not yet.)
+function keepAliveAppsScript(url) {
+    const cap = SESSION_TOOL_URLS[0];
+    return url === cap || url === cap + '?action=status-board';
+}
 function canKeepAlive(url) {
     const page = String(url || '').split('#')[0].split('?')[0];
-    return KEEP_ALIVE_PAGES.indexOf(page) !== -1;
+    return KEEP_ALIVE_PAGES.indexOf(page) !== -1 || keepAliveAppsScript(String(url || ''));
 }
 function newToolFrame() {
     const f = document.createElement('iframe');

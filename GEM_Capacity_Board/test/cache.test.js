@@ -154,8 +154,8 @@ test('permission is still checked on every call when the data is cached', () => 
 test('page: a hidden tab skips auto-refresh and catches up when shown', () => {
   const code = fs.readFileSync(path.join(DIR, 'Code.js'), 'utf8');
   const page = code.slice(code.indexOf('function getHtml_()'));
-  const fn = page.slice(page.indexOf('function autoRefresh()'), page.indexOf('function renderPeople()'));
-  assert.ok(/if \(document\.hidden\) return;/.test(fn));
+  const fn = page.slice(page.indexOf('var lastLoadAt'), page.indexOf('function renderPeople()'));
+  assert.ok(/if \(document\.hidden \|\| !shownOnScreen\) return;/.test(fn), 'hidden tab or hidden in the Hub: no refresh');
   assert.ok(/addEventListener\('visibilitychange'/.test(fn));
 });
 

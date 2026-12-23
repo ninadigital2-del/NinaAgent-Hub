@@ -1,6 +1,7 @@
 'use strict';
-// QW-6: the Hub keeps pages it can keep (Task Hub, Content Planner) when you
-// switch menus, instead of reloading them. Apps Script tools still reload.
+// QW-6: the Hub keeps pages it can keep (Task Hub, Content Planner, and the
+// Capacity Board / PM Task Status Board on Apps Script) when you switch menus,
+// instead of reloading them. Other Apps Script tools still reload.
 // Run: node test/hub-keepalive.browser.js
 const http = require('http');
 const fs = require('fs');
@@ -32,7 +33,23 @@ async function step(name, fn) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   // No network beyond this test server: every outside request answers empty.
-  await page.route(u => !String(u).startsWith(base), r => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>tool</body></html>' }));
+  // Capacity Board: Google's outer page holds the board in a frame on another
+  // domain. The inner page runs the board's real on-screen check (Code.js).
+  const code = fs.readFileSync(path.join(ROOT, 'GEM_Capacity_Board', 'Code.js'), 'utf8');
+  const page0 = code.slice(code.indexOf('function getHtml_()'));
+  const onScreen = page0.slice(page0.indexOf('var shownOnScreen'), page0.indexOf('function autoRefresh()'));
+  assert.ok(/IntersectionObserver/.test(onScreen), 'on-screen check found in Code.js');
+  const INNER = 'https://n-test-0lu-script.googleusercontent.com/userCodeAppPanel';
+  const innerHtml = '<html><body style="margin:0"><div style="height:400px">board</div><script>' +
+    'var lastLoadAt = Date.now() - 120000; var refreshes = 0;' +
+    'function autoRefresh(){ if (document.hidden || !shownOnScreen) return; refreshes++; lastLoadAt = Date.now(); }' +
+    onScreen + '</script></body></html>';
+  await page.route(u => !String(u).startsWith(base), r => {
+    const u = r.request().url();
+    if (u.indexOf(INNER) === 0) return r.fulfill({ status: 200, contentType: 'text/html', body: innerHtml });
+    if (/^https:\/\/script\.google\.com\/macros\/s\/AKfycbw8/.test(u)) return r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body style="margin:0"><iframe src="' + INNER + '" style="width:100%;height:600px;border:0"></iframe></body></html>' });
+    return r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>tool</body></html>' });
+  });
   await page.addInitScript(() => {
     if (!localStorage.getItem('th_session')) {
       localStorage.setItem('th_session', JSON.stringify('s'.repeat(48)));
@@ -44,7 +61,10 @@ async function step(name, fn) {
   const home = () => page.evaluate(() => showDashboard(null));
   const frames = () => page.evaluate(() => Array.from(document.querySelectorAll('#iframe-view iframe')).map(f => ({ id: f.id, url: f.dataset.url || '', shown: f.style.display !== 'none' })));
   const waitLoaded = () => page.waitForFunction(() => { const f = document.getElementById('tool-frame'); try { return f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentWindow.location.href !== 'about:blank'; } catch (e) { return true; } });
-  const CAP = 'https://script.google.com/macros/s/test-capacity/exec';
+  const CAP = await page.evaluate(() => SESSION_TOOL_URLS[0]);
+  const STATUS = CAP + '?action=status-board';
+  const MEETING = await page.evaluate(() => SESSION_TOOL_URLS[1]);
+  const board = () => page.frames().find(f => f.url().indexOf(INNER) === 0);
 
   console.log('QW-6 Hub keeps opened pages');
 
@@ -81,12 +101,56 @@ async function step(name, fn) {
     assert.strictEqual(await page.evaluate(() => document.getElementById('tool-frame').contentWindow.__shown), 1);
   });
 
-  await step('Apps Script tools are not kept: they reload each time, as before', async () => {
+  await step('Capacity Board is kept; hidden it does not refresh; shown again it catches up once', async () => {
     await open('GEM Graphic Capacity Board', CAP);
+    for (let i = 0; i < 50 && !board(); i++) await page.waitForTimeout(100);
+    const b = board();
+    assert.ok(b, 'board frame loaded');
+    await b.waitForFunction(() => typeof shownOnScreen !== 'undefined', null, { polling: 100 });
+    await page.waitForTimeout(200);
+    assert.strictEqual(await b.evaluate(() => shownOnScreen), true, 'on screen at first');
+    const before = await b.evaluate(() => refreshes);
+    await home();
+    await b.waitForFunction(() => shownOnScreen === false, null, { timeout: 3000, polling: 100 });
+    await b.evaluate(() => autoRefresh());   // the 60-second timer firing while hidden
+    assert.strictEqual(await b.evaluate(() => refreshes), before, 'no refresh while hidden in the Hub');
+    let f = await frames();
+    assert.strictEqual(f.filter(x => x.url === CAP && !x.shown).length, 1, JSON.stringify(f));
+    await b.evaluate(() => { lastLoadAt = Date.now() - 120000; });
+    await open('GEM Graphic Capacity Board', CAP);
+    await b.waitForFunction(() => shownOnScreen === true, null, { timeout: 3000, polling: 100 });
+    assert.strictEqual(board(), b, 'same page, not reloaded');
+    assert.strictEqual(await b.evaluate(() => refreshes), before + 1, 'caught up once when shown');
+    assert.strictEqual(f.filter(x => x.url === 'task-hub.html').length, 1, 'Task Hub still kept');
+  });
+
+  await step('Capacity Board shown again within 60 s: no extra refresh', async () => {
+    const b = board();
+    await b.evaluate(() => { lastLoadAt = Date.now(); });
+    const n = await b.evaluate(() => refreshes);
+    await home();
+    await b.waitForFunction(() => shownOnScreen === false, null, { timeout: 3000, polling: 100 });
+    await open('GEM Graphic Capacity Board', CAP);
+    await b.waitForFunction(() => shownOnScreen === true, null, { timeout: 3000, polling: 100 });
+    assert.strictEqual(await b.evaluate(() => refreshes), n);
+  });
+
+  await step('a kept Capacity Board shown again still gets the login (session answer)', async () => {
+    const got = await board().evaluate(() => new Promise(res => {
+      window.addEventListener('message', e => { if (e.data && 'cbSession' in e.data) res(e.data.cbSession); });
+      window.top.postMessage({ cbSessionRequest: true }, '*');
+      setTimeout(() => res('timeout'), 2000);
+    }));
+    assert.strictEqual(got, 's'.repeat(48));
+  });
+
+  await step('PM Task Status Board is kept; Meeting Agent still reloads each time', async () => {
+    await open('PM Task Status Board', STATUS);
+    await open('Meeting', MEETING);
     await home();
     const f = await frames();
-    assert.strictEqual(f.filter(x => x.url === CAP).length, 0, JSON.stringify(f));
-    assert.strictEqual(f.filter(x => x.url === 'task-hub.html').length, 1, 'Task Hub still kept');
+    assert.strictEqual(f.filter(x => x.url === STATUS && !x.shown).length, 1, JSON.stringify(f));
+    assert.strictEqual(f.filter(x => x.url === MEETING).length, 0, JSON.stringify(f));
   });
 
   await step('at most 3 kept on a desktop; the least recently used goes first', async () => {

@@ -82,7 +82,7 @@ Browser (GitHub Pages)
 | B-9 ✅ | **lookup หลายครั้ง** — brands/projects/members ถูกโหลดใหม่ทุกครั้งที่เปิดหน้า (แคชฝั่ง browser มีแค่ในหน่วยความจำ) และ `getInsights` เรียก `lookup(brands)` ซ้ำ | `task-hub.js:1382-1448`, `TaskService.js:166` | ฝั่ง server มี Cache 10 นาที (ถ้า < 95k) จึงเสียไม่มาก — แต่ยังเป็น 1–2 คำขอ GAS ต่อการเปิดหน้า |
 | B-10 | **getTask ใช้ Notion DB query (filter ด้วย Task ID)** แทน `GET pages/{id}` ทั้งใน W2 และใน write ทุกครั้ง (`loadVisible`) | `NotionRepo.js` `getTask()`, `TaskService.js:260-266` | DB query ช้ากว่า page GET (ต้องวัด) · progress notes อ่าน blocks ต่ออีก 1 คำขอแบบต่อกัน |
 | B-11 | **getBoard อ่านแท็บ Drafts ทั้งแท็บ** (รวมคอลัมน์ payload) ทุกครั้ง เพื่อหาแบนเนอร์ร่างใกล้หมดอายุ | `TaskService.js:117`, `Drafts.js:22-24` | ช้าขึ้นตามจำนวนร่าง (เก็บ 30 วัน) |
-| B-12 | **Bulk status ใน PM Task Status Board PATCH ทีละงานต่อกัน** | `Router.js:122-139` | 20 งาน × ~0.5–1s = 10–20 วินาที |
+| B-12 ✅ | **Bulk status ใน PM Task Status Board PATCH ทีละงานต่อกัน** | `Router.js:122-139` | 20 งาน × ~0.5–1s = 10–20 วินาที |
 | B-13 | **Polling พื้นหลังดึงเต็มชุด**: gem-edge `notifyFeed` ทุก 2 นาที → `workingSet()` | `wrangler.toml` crons, `TaskService.js:384-405` | ถ้า B-1 จริง = ดึง Notion เต็มชุด 720 ครั้ง/วัน แม้ไม่มีใครใช้งาน · แย่ง rate limit ของ Notion กับผู้ใช้จริง |
 | B-14 | **Activity Log ของ Capacity Board ใช้ ScriptLock + openById ทุกการแก้ไข** | `ActivityLog.js:28-36` | ต่อคิวกันเมื่อแก้พร้อมกัน (ผลกระทบน้อยกว่า B-5) |
 | B-15 | ~~Frontend rendering~~ **(วัดแล้ว 2026-12-21: ไม่เป็นปัญหา — §3.5)** Frontend rendering: ล้างและสร้างรายการใหม่ทั้งชุดทุกครั้ง (สูงสุด 100 แถว) · Hub โหลด Google Fonts + Font Awesome จาก CDN แบบ render-blocking ไม่มี `preconnect` | `task-hub.js:740-760`, `index.html:9-11` | **น่าจะเล็ก** เมื่อเทียบกับ network — วัดก่อน ไม่ทำถ้า long task < 50ms |
@@ -219,7 +219,7 @@ Browser (GitHub Pages)
 
 - เก็บได้สูงสุด 3 หน้า (มือถือ 2) · เปลี่ยนคน login / ออกจากระบบ → ทิ้งทุกหน้าที่เก็บไว้ · ปุ่มรีเฟรชเดิมยังโหลดใหม่ได้
 - ลิงก์ที่ระบุแบรนด์ (`?brand=` จาก Content Planner) ขอรายชื่อแบรนด์จากเซิร์ฟเวอร์เสมอ (แบรนด์อาจเพิ่งสร้าง)
-- **ยังไม่ทำ:** เก็บหน้า Apps Script (Capacity Board, Meeting Agent, PM Task Status Board) — หน้าเหล่านี้ยังรู้ไม่ได้ว่าถูกซ่อน จะ refresh ทุก 60 วินาทีต่อ ซึ่งขัด FE rule "ไม่ refresh ในแท็บที่ซ่อน" → ทำรอบหน้าพร้อม re-paste Capacity Board (ใช้ IntersectionObserver ตรวจว่าถูกซ่อน)
+- **ยังไม่ทำ (รอบนั้น):** เก็บหน้า Apps Script → ทำแล้วใน §3.11 (Capacity Board + PM Task Status Board) · Meeting Agent ยังโหลดใหม่ทุกครั้ง
 - **ยังไม่ทำ (QW-5 ส่วน Drafts banner):** ต้องแก้ Task Hub API → รวมกับ QW-3/QW-4
 - Test: `node test/hub-keepalive.browser.js` (7 ข้อ, ล้ม 5 ข้อกับโค้ดเดิม) · e2e Task Hub test QW-5 (ล้มกับโค้ดเดิม)
 
@@ -239,6 +239,20 @@ Browser (GitHub Pages)
 - **เข้ากันได้สองทาง:** หน้าใหม่ + API เดิม → ไม่มี `tabCounts` ก็ถาม `listTasks` แบบเดิม · API ใหม่ + หน้าเดิม → ไม่มี `pageId` ก็ query แบบเดิม
 - **ยังไม่ทำ:** ส่วน Drafts ของ QW-5 (B-11) — ไว้รอบถัดไป
 - Test: service 92/92 (+6) · bundle ผ่าน · e2e 56/56 (+1 · ล้มกับ `task-hub.js` เดิม)
+
+### 3.11 ผลหลังทำ QW-8 + เก็บหน้า Capacity Board / PM Task Status Board (2026-12-23 — ต้อง re-paste Capacity Board) [F จาก test]
+
+| | ก่อน | **หลัง** |
+|---|--:|--:|
+| Bulk status 20 งาน (PATCH Notion) | ทีละงาน ≈ 10–20 วินาที | **ชุดละ 3 พร้อมกัน ≈ 7 วินาที** (ชุดละ ≥ 1 วินาที ตาม rate limit Notion) |
+| กลับไป Capacity Board / Status Board | โหลดหน้า + ข้อมูลใหม่ทั้งหมด | **แสดงทันที** (หน้าเดิม) |
+| Capacity Board ถูกซ่อนใน Hub | ยัง refresh ทุก 60 วินาที | **ไม่ refresh** · กลับมาแล้วข้อมูลเก่ากว่า 60 วินาที → refresh 1 ครั้ง |
+
+- **QW-8 (`Router.js`):** `UrlFetchApp.fetchAll` ชุดละ 3 · 429 / 5xx ลองใหม่ 1 ครั้ง (ใช้ `Retry-After` ของ Notion สูงสุด 10 วินาที) · 400 ไม่ลองซ้ำ · คำตอบรูปแบบเดิม (partial success บอกงานที่ไม่สำเร็จ)
+- **หน้า Capacity Board (`Code.js`):** ตรวจว่าอยู่บนจอหรือไม่ด้วย `IntersectionObserver` (หน้าอยู่บนโดเมน Google ถาม Hub ไม่ได้) · test รันโค้ดจริงใน iframe ซ้อน 2 ชั้นต่างโดเมนแบบเดียวกับ Apps Script
+- **Hub (`app.js`):** เก็บ Capacity Board และ PM Task Status Board (นับรวมเพดาน 3 หน้า / มือถือ 2) · Meeting Agent ยังโหลดใหม่ทุกครั้ง · หน้าที่เก็บไว้ยังขอ login จาก Hub ได้เมื่อแสดงอีกครั้ง · ออกจากระบบ / เปลี่ยนคน → ทิ้งทั้งหมด
+- PM Task Status Board ไม่มี auto-refresh → ข้อมูลเป็นของตอนเปิดครั้งแรก กดปุ่มรีเฟรชของ Hub ถ้าต้องการข้อมูลใหม่ (เหมือนตอนเปิดค้างไว้เดิม)
+- Test: Capacity `bulkstatus` 6/6 (ใหม่) · `auth` / `cache` / `leadprojects` / `plannerask` ผ่าน · browser `statusboard` 5/5, `brandmodal`, `plannerask` ผ่าน · Hub `hub-keepalive` 10/10 (+4 · ล้ม 4 ข้อกับ `app.js` เดิม)
 
 ### 3.4 เกณฑ์ผ่าน (เสนอ)
 - เทียบก่อน/หลังด้วยชุดวัดเดียวกัน · ประกาศ "10X" เฉพาะ workflow ที่ p50 ลดลง ≥ 10 เท่าจริง
@@ -261,7 +275,7 @@ Browser (GitHub Pages)
 | **QW-5** ✅ ทำแล้ว (branch, ดู §3.9) | **แคช lookup + me ฝั่ง browser** (localStorage + version, แสดงของเดิมก่อนแล้วตรวจใหม่เบื้องหลัง) · แบนเนอร์ Drafts อ่านเฉพาะคอลัมน์ที่ต้องใช้ | B-9, B-11 | เปิดหน้า −1–2 คำขอ | S | ต่ำ — ไม่ใช่ข้อมูลลับ (ชื่อแบรนด์/ชื่อเล่น) · ล้างตอน logout | 0 | เว็บ (+ Task Hub API สำหรับ Drafts) |
 | **QW-6** ✅ ทำแล้ว (branch, ดู §3.9) | **Hub iframe keep-alive:** เก็บ iframe ของ module ที่เคยเปิด (สูงสุด 3, LRU) ซ่อนแทนทำลาย · ส่ง `postMessage` "กลับมาแสดง" ให้ tool ตรวจ version · logout = ทำลายทั้งหมด · ปุ่ม refresh เดิมคงไว้ | B-6 | สลับกลับ **10X+** (2–6s → < 0.2s) | M (1–1.5 วัน + mock/UAT มือถือ) | กลาง — ใช้หน่วยความจำมากขึ้นบนมือถือ (จำกัด 3 / ปิดบนจอเล็กได้) · ต้องแน่ใจว่าข้อมูลไม่ค้าง (tool ตรวจ version ตอนกลับมา) | 0 | ไม่ต้อง (เว็บเท่านั้น) |
 | **QW-7** ✅ ทำแล้ว (branch, ยกเว้นจำกัดช่วงวันที่) | **Capacity Board cache:** แคชผล `getCapacityData_` + งาน Notion 60s พร้อม version key ที่ bump ในทุก handler ที่เขียน · หยุด auto-refresh เมื่อแท็บถูกซ่อน · จำกัดงานผลิตด้วยช่วงวันที่ (ตามกติกา D-084 เดิม: today − 14) | B-7, B-8 | เปิด/refresh เร็วขึ้น 3–5X เมื่อ warm · execution พื้นหลังลดลง 50–80% | M (1 วัน) | กลาง — ข้อมูลที่แก้ในชีทกราฟิกโดยตรงเห็นช้าสุด 60s (เท่ารอบ refresh เดิม) · ลงทุนพอดี เพราะชีทจะถูกแทนด้วย Production Hub (D-080) | 0 | Capacity Board |
-| **QW-8** | **Bulk status ขนาน** (`UrlFetchApp.fetchAll` ชุดละ 3 + retry 429) | B-12 | bulk 20 งาน 10–20s → 4–7s | S | กลาง — ต้องเคารพ rate limit Notion และคืนผล partial success เหมือนเดิม | 0 | Capacity Board |
+| **QW-8** ✅ | **Bulk status ขนาน** (`UrlFetchApp.fetchAll` ชุดละ 3 + retry 429) | B-12 | bulk 20 งาน 10–20s → 4–7s | S | กลาง — ต้องเคารพ rate limit Notion และคืนผล partial success เหมือนเดิม | 0 | Capacity Board |
 | **QW-9** ✅ ทำแล้ว (branch, ดู §3.9) | Hub: `preconnect` ฟอนต์/CDN | B-15 | เล็ก (−100–300ms first paint) | XS | ต่ำ | 0 | ไม่ต้อง |
 
 **ไม่แนะนำเป็น Quick Win:** ย่อ Script Lock ให้ครอบแค่ ledger (เอา Notion ออกนอก lock) — ได้มากเมื่อบันทึกพร้อมกัน แต่แตะ idempotency โดยตรง → ย้ายไปเป็น A-2 ให้ Independent Review ก่อน
