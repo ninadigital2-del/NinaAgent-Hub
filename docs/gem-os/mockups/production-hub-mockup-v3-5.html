@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production Hub mockup v3.5</title>
+<meta name="claude:search" content="Mockup of a designer daily workflow in three moments: a morning start-the-day picker with pre-selected jobs, a daytime list of jobs in hand with one primary submit button, a direction-check option and review-round times, and an evening close-the-day screen to set every job status. Sample data only.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f8fafc,#0b1020);--card:light-dark(#fff,#141a2e);--line:light-dark(#e2e8f0,#263049);--ink:light-dark(#0f172a,#e5e7eb);--ink2:light-dark(#475569,#a3acbf);--muted:light-dark(#94a3b8,#6b7690);--pri:#4f46e5;--pri-bg:light-dark(#eef2ff,#1e1b4b);--ok:light-dark(#047857,#34d399);--ok-bg:light-dark(#ecfdf5,#052e22);--am:light-dark(#b45309,#fbbf24);--am-bg:light-dark(#fffbeb,#2a1f05);--bad:light-dark(#b91c1c,#f87171);--bad-bg:light-dark(#fef2f2,#2a0b0b);--soft:light-dark(#f1f5f9,#0f1528)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Prompt',system-ui,sans-serif;overflow-x:clip}
+.netbar{position:fixed;top:0;left:0;height:3px;width:0;background:var(--pri);z-index:50;transition:width .3s}
+.netbar.on{width:70%;transition:width 2.5s ease-out}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:14px}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:600}
+.note{font-size:13px;color:var(--muted)}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;padding:10px 14px;border-radius:8px 8px 0 0;color:var(--ink2);text-decoration:none;font-weight:500;border-bottom:3px solid transparent;min-height:44px}
+nav a[aria-current=page]{color:var(--pri);border-bottom-color:var(--pri)}
+main{padding-block:22px 60px}
+h2{font-size:18px;margin:0 0 10px;font-weight:600}
+h3{font-size:15px;margin:18px 0 8px;font-weight:600;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.btn{font:inherit;font-size:15px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .08s}
+.btn:active{transform:scale(.97)}.btn:disabled{opacity:.6;cursor:default}
+.btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,nav a:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.warn{color:var(--bad);border-color:currentColor}
+.btn.sm{min-height:36px;padding:4px 12px;font-size:14px}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r .7s linear infinite;flex:none}
+@keyframes r{to{transform:rotate(360deg)}}
+.day{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;border-radius:999px;padding:2px 10px;background:var(--soft);color:var(--ink2);font-weight:500;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.am{background:var(--am-bg);color:var(--am)}.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.pri{background:var(--pri-bg);color:var(--pri)}
+.active{background:var(--pri);color:#fff;border-radius:14px;padding:18px;margin-bottom:16px}
+.active .lab{font-size:13px;opacity:.85}
+.active .t{font-size:22px;font-weight:600;line-height:1.25;margin:2px 0 6px}
+.active .m{font-size:14px;opacity:.9;display:flex;gap:14px;flex-wrap:wrap}
+.active .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.active .btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+.active .btn.go{background:#fff;color:var(--pri);border-color:#fff}
+.active a{color:#fff}
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.item:first-child{border-top:0}
+.item b{font-weight:500;display:block}
+.item small{color:var(--ink2);font-size:13px}
+.item.dim{opacity:.6}
+.side li{margin:6px 0;font-size:14px;color:var(--ink2)}.side b{color:var(--ink)}
+.counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.counts div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.counts b{display:block;font-size:24px;line-height:1.1;font-weight:600}
+.counts span{font-size:13px;color:var(--ink2)}
+.bar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--pri-bg);color:var(--pri);border-color:var(--pri)}
+select{font:inherit;font-size:16px;color:var(--ink);background-color:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:44px;appearance:none;-webkit-appearance:none;-moz-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");background-repeat:no-repeat;background-position:right 10px center;background-size:14px}
+textarea,input[type=url]{font:inherit;font-size:16px;width:100%;color:var(--ink);background-color:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.age{width:6px;align-self:stretch;border-radius:3px;flex:none}
+.rv{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.rv:first-child{border-top:0}
+.rv .body{flex:1}
+.rv .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.line{background:#06c755;border-radius:14px;padding:14px;color:#fff}
+.line .msg{background:#fff;color:#111;border-radius:12px;padding:12px;font-size:14px;margin-top:10px}
+.line .msg b{color:#06a046;font-size:16px}
+.line .msg .open{display:block;text-align:center;background:var(--pri);color:#fff;border-radius:8px;padding:8px;margin-top:10px;font-weight:500}
+.todo{display:grid;gap:8px;margin-bottom:16px}
+.todo div{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;flex-wrap:wrap}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;border-top:5px solid var(--ok)}
+.pc.amber{border-top-color:#f59e0b}.pc.red{border-top-color:#ef4444}
+.pc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pc .n{font-weight:600;font-size:17px}
+.pc .cnt{font-size:28px;font-weight:600;line-height:1}
+.pc .shadow{font-size:13px;color:var(--muted)}
+.pc .now{font-size:14px;margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--soft)}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.realloc{margin-top:10px;font-size:13px;color:var(--pri);font-weight:500}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:20px;width:min(440px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+dialog label{display:block;font-size:14px;color:var(--ink2);margin:12px 0 4px}
+dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0f172a;color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;max-width:calc(100% - 32px);z-index:60}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-bottom:12px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.btn:active{transform:none}.spin{animation-duration:2s}.netbar.on{transition:none}}
+section{margin-bottom:40px}
+.tag{display:inline-flex;gap:8px;align-items:center;background:var(--pri-bg);color:var(--pri);font-weight:600;border-radius:8px;padding:4px 12px;margin-bottom:12px}
+.ic{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn,.opt,.seg button,label.pick{cursor:pointer}
+.hero{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.hero h2{font-size:22px;margin:0}
+.prog{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink2)}
+.prog .track{width:160px;height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
+.prog .fill{height:100%;background:var(--ok);border-radius:99px}
+.slot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--pri-bg);color:var(--pri);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:15px}
+.slot b{font-weight:600}.slot .sep{opacity:.4}
+.slot .s{padding:2px 10px;border-radius:99px;font-size:13px;background:var(--card);color:var(--ink2)}
+.slot .s.next{background:var(--pri);color:#fff}
+.slot .s.done{text-decoration:line-through;opacity:.6}
+.job{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--pri);border-radius:12px;padding:14px 16px;display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;margin-bottom:10px}
+.job.soon{border-left-color:#f59e0b}
+.job .t{font-weight:600;font-size:17px;line-height:1.3}
+.job .m{font-size:13px;color:var(--ink2);display:flex;gap:10px;flex-wrap:wrap}
+.job .acts{display:flex;gap:6px;align-items:center;grid-row:1/3;grid-column:2}
+.lnk{font:inherit;font-size:14px;background:none;border:0;color:var(--ink2);padding:8px 6px;min-height:44px;display:inline-flex;align-items:center;gap:6px;border-radius:8px}
+.lnk:hover{color:var(--ink);background:var(--soft)}
+.icon-btn{width:44px;padding:0}
+.btn.pri .ic{stroke:#fff}
+.pickrow{display:grid;gap:8px}
+label.pick{display:flex;gap:12px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;min-height:56px}
+label.pick:has(input:checked){border-color:var(--pri);background:var(--pri-bg)}
+label.pick input{width:22px;height:22px;accent-color:var(--pri);flex:none}
+label.pick .t{font-weight:500}label.pick small{display:block;color:var(--ink2);font-size:13px}
+label.pick .r{margin-left:auto}
+.grp{font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:500}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .t{font-weight:500}.row small{display:block;color:var(--ink2);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{white-space:nowrap;font:inherit;font-size:14px;background:var(--card);color:var(--ink2);border:0;border-left:1px solid var(--line);padding:8px 12px;min-height:44px;display:inline-flex;gap:6px;align-items:center}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--pri);color:#fff}
+.seg button[aria-pressed=true].bk{background:var(--bad);}
+.seg button[aria-pressed=true].sd{background:var(--ok)}
+.phone{max-width:420px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;z-index:60}
+.pc .h{display:flex;justify-content:space-between}.pc .n{font-weight:600}.pc .cnt{font-weight:600;font-size:20px}.pc .now{font-size:14px;margin:6px 0}.pc .badges{display:flex;gap:6px;flex-wrap:wrap}
+.why li{margin:6px 0;font-size:14px;color:var(--ink2)}.why b{color:var(--ink)}
+@media(max-width:760px){.seg{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.seg button{flex-direction:column;gap:2px;font-size:13px;white-space:nowrap;padding:6px 4px;min-height:52px}.row>div:first-child{width:100%}.grid{grid-template-columns:1fr}.job{grid-template-columns:1fr}.job .acts{grid-row:auto;grid-column:auto}}
+@media(prefers-reduced-motion:reduce){.btn:active{transform:none}.spin{animation-duration:2s}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-hour" viewBox="0 0 24 24"><path d="M6 2h12M6 22h12M7 2c0 5 10 7 10 10S7 17 7 22M17 2c0 5-10 7-10 10s10 5 10 10"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+</defs></svg>
+<div class="netbar" id="netbar"></div>
+<header><div class="wrap top"><div><h1>Production Hub</h1><div class="note">Mockup v3.5 · D-083 ฉบับใหม่: เริ่มวัน → ส่งเป็นรอบ → ปิดวัน · ข้อมูลสมมติทั้งหมด</div></div><span class="chip pri">ดีไซเนอร์ A · Graphic</span></div></header>
+<main class="wrap">
+
+<section id="morning">
+<div class="tag"><svg class="ic"><use href="#i-sun"/></svg>① เช้า — เริ่มวัน (หน้าแรกเมื่อเปิดระบบ)</div>
+<div class="grid">
+<div class="card">
+  <div class="hero"><div><h2>อรุณสวัสดิ์ · พุธ 23</h2><span class="note">เลือกงานที่จะทำวันนี้ · ติ๊กไว้ให้แล้วตามกำหนดส่ง</span></div></div>
+  <div class="grp">ค้างจากเมื่อวาน (2)</div>
+  <div class="pickrow">
+    <label class="pick"><input type="checkbox" checked><span><span class="t">Key visual แคมเปญปีใหม่</span><small>GFX-208 · Brand A · ส่ง พฤ. 24</small></span><span class="r chip am">พรุ่งนี้</span></label>
+    <label class="pick"><input type="checkbox" checked><span><span class="t">วิดีโอสั้น 15 วิ.</span><small>VDO-031 · Brand C · ส่ง ศ. 25</small></span></label>
+  </div>
+  <div class="grp">งานใหม่ในคิว (3)</div>
+  <div class="pickrow">
+    <label class="pick"><input type="checkbox" checked><span><span class="t">โพสต์โปรโมชันวาเลนไทน์</span><small>GFX-214 · Brand B · ส่ง พฤ. 24</small></span><span class="r chip am">พรุ่งนี้</span></label>
+    <label class="pick"><input type="checkbox" checked><span><span class="t">ย่อไซซ์ Story 9:16</span><small>GFX-219 · Brand A · ส่ง พ. 23</small></span><span class="r chip bad">วันนี้</span></label>
+    <label class="pick"><input type="checkbox"><span><span class="t">แบนเนอร์เว็บ</span><small>GFX-220 · Brand D · ส่ง จ. 29</small></span></label>
+  </div>
+  <div class="foot"><button class="lnk">ข้ามไปก่อน</button><button class="btn pri" data-busy="กำลังเริ่มวัน..." data-toast="เริ่มวันแล้ว · งานที่กำลังทำ 4 งาน"><svg class="ic"><use href="#i-play"/></svg>เริ่มวัน (4 งาน)</button></div>
+</div>
+<aside class="card why"><h2>ทำไมแบบนี้</h2><ul>
+  <li><b>กดปุ่มเดียวจบ</b> — ระบบติ๊กให้ตามกำหนดส่ง เอาติ๊กออกได้</li>
+  <li><b>ไม่ล็อกหน้าจอ</b> — "ข้ามไปก่อน" ได้ แต่ PM เห็นว่ายังไม่เริ่มวัน</li>
+  <li>ระหว่างวันกด Start งานอื่นเพิ่มได้ทุกเมื่อ ไม่ต้องบอกเหตุผล</li>
+</ul></aside>
+</div>
+</section>
+
+<section id="day">
+<div class="tag"><svg class="ic"><use href="#i-clock"/></svg>② ระหว่างวัน — งานที่กำลังทำ</div>
+<div class="grid">
+<div>
+  <div class="hero"><h2>งานที่กำลังทำ (4)</h2><div class="prog">ส่งแล้ววันนี้ <b style="color:var(--ink)">1 จาก 4</b><span class="track"><span class="fill" style="width:25%;display:block"></span></span></div></div>
+  <div class="slot"><svg class="ic"><use href="#i-clock"/></svg><span>รอบตรวจ CD วันนี้</span><span class="s done">11:00</span><span class="s next">14:00 · อีก 1 ชม. 20 นาที</span><span class="s">16:00</span><span class="sep">·</span><span style="font-size:13px">ส่งก่อนรอบ = ได้ผลภายในวันนี้</span></div>
+  <div class="job soon"><div class="t">ย่อไซซ์ Story 9:16</div><div class="m"><span>GFX-219</span><span>Brand A</span><span class="chip bad">ส่งวันนี้</span></div>
+    <div class="acts"><button class="lnk" data-busy="กำลังบันทึก..." data-toast="แจ้ง PM แล้ว · รอข้อมูล"><svg class="ic"><use href="#i-hour"/></svg>รอข้อมูล</button><button class="btn pri" data-busy="กำลังส่ง..." data-toast="ส่งงานแล้ว GFX-219"><svg class="ic"><use href="#i-send"/></svg>ส่งงาน</button><button class="btn icon-btn" aria-label="เพิ่มเติม"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+  <div class="job soon"><div class="t">Key visual แคมเปญปีใหม่</div><div class="m"><span>GFX-208</span><span>Brand A</span><span class="chip am">ส่งพรุ่งนี้</span><span class="chip bad">แก้ไข · รอบ 2</span></div><div class="m" style="grid-column:1"><span style="color:var(--bad)">CD: "ตัวหนังสือหัวข้อเล็กไป ขยายอีกนิด"</span></div>
+    <div class="acts"><button class="lnk" data-busy="กำลังบันทึก..." data-toast="แจ้ง PM แล้ว · รอข้อมูล"><svg class="ic"><use href="#i-hour"/></svg>รอข้อมูล</button><button class="btn pri" data-busy="กำลังส่ง..." data-toast="ส่งงานแล้ว GFX-208"><svg class="ic"><use href="#i-send"/></svg>ส่งงาน</button><button class="btn icon-btn" aria-label="เพิ่มเติม"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+  <div class="job"><div class="t">โพสต์โปรโมชันวาเลนไทน์</div><div class="m"><span>GFX-214</span><span>Brand B</span><span>ส่ง พฤ. 24</span></div>
+    <div class="acts"><button class="lnk" data-busy="กำลังบันทึก..." data-toast="แจ้ง PM แล้ว · รอข้อมูล"><svg class="ic"><use href="#i-hour"/></svg>รอข้อมูล</button><button class="btn pri" data-busy="กำลังส่ง..." data-toast="ส่งงานแล้ว GFX-214"><svg class="ic"><use href="#i-send"/></svg>ส่งงาน</button><button class="btn icon-btn" aria-label="เพิ่มเติม"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+  <div class="job"><div class="t">วิดีโอสั้น 15 วิ.</div><div class="m"><span>VDO-031</span><span>Brand C</span><span>ส่ง ศ. 25</span></div>
+    <div class="acts"><button class="lnk" data-busy="กำลังบันทึก..." data-toast="แจ้ง PM แล้ว · รอข้อมูล"><svg class="ic"><use href="#i-hour"/></svg>รอข้อมูล</button><button class="btn pri" data-busy="กำลังส่ง..." data-toast="ส่งงานแล้ว VDO-031"><svg class="ic"><use href="#i-send"/></svg>ส่งงาน</button><button class="btn icon-btn" aria-label="เพิ่มเติม"><svg class="ic"><use href="#i-more"/></svg></button></div></div>
+  <h3 style="margin-top:20px">รอ CD ตรวจ (1)</h3>
+  <div class="job" style="border-left-color:#94a3b8"><div class="t">โพสต์ปีใหม่ Brand C</div><div class="m"><span>GFX-216</span><span class="chip pri">รอตรวจ · รอบ 1</span><span>ส่ง 13:50 · เข้ารอบตรวจ 14:00</span></div>
+    <div class="acts"><button class="lnk">ประวัติ</button></div></div>
+  <h3>รอข้อมูล (1)</h3>
+  <div class="job" style="border-left-color:#f59e0b;background:light-dark(#fffbeb,#1f1705)"><div class="t">แบนเนอร์เว็บ</div><div class="m"><span>GFX-220</span><span>Brand D</span><span class="chip am">รอไฟล์/ข้อมูลลูกค้า · ตั้งแต่ 10:20</span><span>แจ้ง PM แล้ว</span></div>
+    <div class="acts"><button class="btn sm" data-busy="กำลังบันทึก..." data-toast="กลับเข้างานที่กำลังทำแล้ว">ได้ข้อมูลแล้ว · ทำต่อ</button></div></div>
+  <div class="card" style="margin-top:14px"><div class="row"><div><span class="t">ตัวอย่าง Story ไฮไลต์</span><small>GFX-221 · Brand A · ส่ง ศ. 25 · อยู่ในคิว</small></div><button class="btn sm" data-busy="กำลังเริ่ม..." data-toast="เพิ่มเข้างานที่กำลังทำแล้ว"><svg class="ic"><use href="#i-play"/></svg>Start</button></div></div>
+</div>
+<aside class="card why"><h2>ปุ่มบนการ์ด</h2><ul>
+  <li><b>ส่งงาน</b> (ปุ่มหลัก) → เลือก "ส่งตรวจ" หรือ "ส่ง PM เลย" (D-093)</li>
+  <li><b>รอข้อมูล</b> (ปุ่มรอง) → เลือกว่ารออะไร → แจ้ง PM ทันที</li>
+  <li><b>⋯</b> → คืนเข้าคิว (ถามยืนยัน)</li>
+  <li>Start งานอื่นได้ทุกเมื่อ ไม่ต้องบอกเหตุผล</li>
+  <li>ขอบส้ม = ใกล้กำหนดส่ง · ป้ายแดง = CD ขอแก้</li>
+</ul>
+<h2 style="margin-top:18px">Capacity Board เห็น</h2>
+<div class="pc"><div class="h"><span class="n">ดีไซเนอร์ A</span><span class="cnt">5</span></div>
+<span class="chip ok">เริ่มวัน 09:04</span><div class="now">กำลังทำ 4 · ใกล้ส่งสุด: ย่อไซซ์ Story (วันนี้)</div>
+<div class="badges"><span class="chip">รอ CD ตรวจ 1</span><span class="chip am">รอข้อมูล 1</span><span class="chip">คิว 1</span></div></div>
+</aside>
+</div>
+</section>
+
+<section id="evening">
+<div class="tag"><svg class="ic"><use href="#i-moon"/></svg>③ เย็น — ปิดวัน (เคลียร์ทุกงานก่อนกลับ)</div>
+<div class="grid">
+<div class="card">
+  <div class="hero"><div><h2>ปิดวัน · พุธ 23</h2><span class="note">เลือกสถานะให้ทุกงาน · ตั้ง "ทำต่อพรุ่งนี้" ไว้ให้แล้ว</span></div><div class="prog">เคลียร์แล้ว <b style="color:var(--ink)" id="cleared">3 จาก 3</b></div></div>
+  <div class="row"><div><span class="t">Key visual แคมเปญปีใหม่</span><small>GFX-208 · ส่ง พฤ. 24</small></div><div class="seg"><button class="sd" aria-pressed="false"><svg class="ic"><use href="#i-send"/></svg>ส่งงาน</button><button aria-pressed="true"><svg class="ic"><use href="#i-arrow"/></svg>ทำต่อพรุ่งนี้</button><button class="bk" aria-pressed="false"><svg class="ic"><use href="#i-hour"/></svg>รอข้อมูล</button></div></div>
+  <div class="row"><div><span class="t">โพสต์โปรโมชันวาเลนไทน์</span><small>GFX-214 · ส่ง พฤ. 24</small></div><div class="seg"><button class="sd" aria-pressed="true"><svg class="ic"><use href="#i-send"/></svg>ส่งงาน</button><button aria-pressed="false"><svg class="ic"><use href="#i-arrow"/></svg>ทำต่อพรุ่งนี้</button><button class="bk" aria-pressed="false"><svg class="ic"><use href="#i-hour"/></svg>รอข้อมูล</button></div></div>
+  <div class="row"><div><span class="t">วิดีโอสั้น 15 วิ.</span><small>VDO-031 · ส่ง ศ. 25</small></div><div class="seg"><button class="sd" aria-pressed="false"><svg class="ic"><use href="#i-send"/></svg>ส่งงาน</button><button aria-pressed="true"><svg class="ic"><use href="#i-arrow"/></svg>ทำต่อพรุ่งนี้</button><button class="bk" aria-pressed="false"><svg class="ic"><use href="#i-hour"/></svg>รอข้อมูล</button></div></div>
+  <div class="foot"><span class="note">ส่งหลัง 16:00 → CD ตรวจรอบ 11:00 พรุ่งนี้</span><button class="btn pri" data-busy="กำลังปิดวัน..." data-toast="ปิดวันแล้ว · ส่ง 1 · ทำต่อ 2"><svg class="ic"><use href="#i-moon"/></svg>ปิดวัน</button></div>
+</div>
+<aside class="card why"><h2>กติกาปิดวัน</h2><ul>
+  <li>ใช้เวลา <b>≈ 15 วินาที</b> — ส่วนใหญ่แค่กดปิดวัน</li>
+  <li>17:30 เตือนคนที่ยังไม่ปิดวัน</li>
+  <li>เช้าวันถัดไป PM/Traffic เห็นว่าใครปิดวันไม่ครบ</li>
+  <li>"รอข้อมูล" เลือกว่ารออะไร → แจ้ง PM ของ Project</li><li>ไม่กดปิดวัน → 23:59 ระบบปิดให้: ทุกงาน = ทำต่อพรุ่งนี้ (บันทึกว่าปิดอัตโนมัติ)</li>
+</ul></aside>
+</div>
+</section>
+</main>
+<div class="toast" id="toast" hidden></div>
+<script>
+const nb=document.getElementById('netbar'),t=document.getElementById('toast');
+document.querySelectorAll('[data-busy]').forEach(b=>b.addEventListener('click',()=>{const h=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin"></span>'+b.dataset.busy;nb.classList.add('on');setTimeout(()=>{b.disabled=false;b.innerHTML=h;nb.classList.remove('on');t.textContent=b.dataset.toast||'บันทึกแล้ว (ตัวอย่าง)';t.hidden=false;setTimeout(()=>t.hidden=true,1800)},1500)}));
+document.querySelectorAll('.seg').forEach(s=>s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+</script>
+</body></html>
