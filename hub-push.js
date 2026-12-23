@@ -333,7 +333,11 @@
       if (!r.ok) { done(); toast(failMsg(r)); return; }
       line.expired = false;
       line.codes[id] = { code: r.data.code, expiresAt: r.data.expiresAt };
-      return lineLoad();
+      return lineLoad().then(function () {
+        // the panel scrolls: bring the new code into view so it is not left below the fold
+        var box = overlay && overlay.querySelector('[data-ln-code="' + id + '"]');
+        if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
     });
   }
 
@@ -370,7 +374,7 @@
     if (code) {
       var s = Math.max(0, Math.ceil((code.expiresAt - Date.now()) / 1000));
       var cmd = 'ผูก ' + code.code;
-      node.appendChild(el('div', { class: 'ln-code' }, [
+      node.appendChild(el('div', { class: 'ln-code', 'data-ln-code': c.id }, [
         el('div', { class: 'ln-num', 'aria-label': 'รหัส ' + code.code.split('').join(' '), text: code.code.slice(0, 3) + ' ' + code.code.slice(3) }),
         el('div', { class: 'ln-cnt' }, ['หมดอายุใน ', el('b', { 'data-ln-left': c.id, text: ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2) })]),
         el('ol', { class: 'ln-steps' }, [
@@ -425,6 +429,7 @@
   function close() {
     if (!overlay) return;
     lineStop();
+    document.documentElement.classList.remove('hp-lock');
     overlay.remove(); overlay = null;
     document.removeEventListener('keydown', onKey);
     if (open._from) try { open._from.focus(); } catch (e) { /* ignore */ }
@@ -446,6 +451,7 @@
       ])
     ]);
     document.body.appendChild(overlay);
+    document.documentElement.classList.add('hp-lock');
     document.addEventListener('keydown', onKey);
     overlay.querySelector('.hp-x').focus();
     line.loaded = false; line.hidden = false; line.error = ''; line.codes = {}; line.expired = false;

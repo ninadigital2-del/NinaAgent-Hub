@@ -91,6 +91,17 @@ async function step(name, fn) {
     assert.ok(/09:5\d|10:00|09:4\d/.test(await d.page.textContent('[data-ln-left]')));
     if (SHOTS) await d.page.screenshot({ path: path.join(SHOTS, 'real-d-code.png') });
   });
+  await step('the new code is scrolled into view even when the row is at the bottom of a short window', async () => {
+    await d.page.setViewportSize({ width: 900, height: 520 });
+    await d.page.click('.ln-row:nth-of-type(3) .hp-btn.pri');
+    await d.page.waitForSelector('[data-ln-code="personal"]');
+    await d.page.waitForTimeout(700);
+    const ok = await d.page.evaluate(() => { const r = document.querySelector('[data-ln-code="personal"] .ln-num').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+    assert.ok(ok, 'code number is outside the window');
+    await d.page.click('.ln-row:nth-of-type(3) .ln-top .hp-btn.lk');
+    await d.page.waitForFunction(() => !document.querySelector('[data-ln-code="personal"]'));
+    await d.page.setViewportSize({ width: 900, height: 900 });
+  });
   await step('the panel updates by itself when LINE confirms the link', async () => {
     d.st.linked.team = Date.now(); delete d.st.pending.team;
     await d.page.waitForSelector('.ln-badge.ok', { timeout: 8000 });
@@ -146,6 +157,45 @@ async function step(name, fn) {
     if (SHOTS) await m.page.screenshot({ path: path.join(SHOTS, 'real-m-code.png'), fullPage: false });
   });
   await m.ctx.close();
+
+  console.log('L-2 touch scrolling on a short phone screen');
+  const tctx = await browser.newContext({ viewport: { width: 390, height: 420 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const tp = await tctx.newPage(); tp.setDefaultTimeout(8000);
+  await tp.route(u => !String(u).startsWith(base) && !String(u).startsWith(EDGE), r => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>x</body></html>' }));
+  await tp.route(EDGE + '/**', r => {
+    const u = new URL(r.request().url()).pathname;
+    const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
+    const body = u === '/line/me' ? { ok: true, data: { channels: [Object.assign({}, chans.team, { linked: false, linkedAt: null, pendingUntil: null })] } }
+      : u === '/push/me' ? { ok: true, data: { devices: [], prefs: { assigned: true, digest: true } } } : { ok: false, error: { code: 'NOT_FOUND', message: 'x' } };
+    r.fulfill({ status: 200, contentType: 'application/json', headers: h, body: JSON.stringify(body) });
+  });
+  await tp.addInitScript(() => { localStorage.setItem('th_session', JSON.stringify('s'.repeat(48))); localStorage.setItem('th_me', JSON.stringify({ memberId: 'm', nickname: 'ทดสอบ', isAdmin: true })); });
+  await tp.goto(base + 'index.html');
+  await step('a finger swipe on the panel scrolls the panel, not the page behind it', async () => {
+    await openPanel(tp);
+    await tp.waitForSelector('.ln-row');
+    const snap = () => tp.evaluate(() => { const o = {}; document.querySelectorAll('*').forEach((e, i) => { if (!e.closest('.hp-overlay') && e.scrollTop) o[i + ':' + e.tagName + '.' + e.className] = e.scrollTop; }); o.win = window.scrollY; return o; });
+    const before = await snap();
+    const cdp = await tctx.newCDPSession(tp);
+    // real touch events (synthesizeScrollGesture does not scroll in headless Chromium)
+    const swipe = async (y0, y1) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: y0 }] });
+      for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: y0 + (y1 - y0) * i / 12 }] }); await new Promise(r => setTimeout(r, 16)); }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await swipe(380, 130);
+    await tp.waitForTimeout(500);
+    const top = await tp.$eval('.hp-overlay', n => n.scrollTop);
+    assert.ok(top > 50, 'panel did not scroll (scrollTop ' + top + ')');
+    assert.deepStrictEqual(await snap(), before, 'the page behind moved');
+    await swipe(380, 60); await swipe(380, 60); await swipe(380, 60);   // past the end: still must not move the page
+    await tp.waitForTimeout(400);
+    assert.deepStrictEqual(await snap(), before, 'the page behind moved at the end of the panel');
+    const last = await tp.evaluate(() => { const r = document.querySelector('.hp-foot:last-child, .ln-sec .hp-foot').getBoundingClientRect(); return r.bottom <= window.innerHeight + 1; });
+    assert.ok(last, 'bottom of the panel is not reachable');
+  });
+  await tctx.close();
 
   console.log('L-2 older gem-edge without LINE');
   const o = await session({ width: 900, height: 900 }, true);
