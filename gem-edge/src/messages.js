@@ -69,3 +69,10 @@ export function digestMessage(n) {
 
 export const TEST_MESSAGE = { title: '🔔 ทดสอบแจ้งเตือน', body: 'ถ้าเห็นข้อความนี้ แปลว่าเครื่องนี้พร้อมรับแจ้งเตือนแล้ว',
   url: 'task-hub.html', tag: 'test' };
+
+// D-106: D1 quota warning to the COO. level 100 = write brake on.
+export function usageMessage(level, pct) {
+  if (level >= 100) return { title: '🛑 ระบบหยุดบันทึกชั่วคราว', body: `ใช้โควตาเขียนข้อมูลวันนี้ถึงจุดเบรกแล้ว (${pct}%) ทีมยังดูงานได้ · เปิดบันทึกอีกครั้ง 07:00 หรือเมื่อแก้สาเหตุแล้ว`, url: 'index.html', tag: 'usage' };
+  if (level >= 90) return { title: '⚠️ D1 ใกล้เต็มโควตาวันนี้', body: `ใช้ไปแล้ว ${pct}% ของโควตาฟรี · ถ้าเต็ม ระบบจะหยุดถึง 07:00`, url: 'index.html', tag: 'usage' };
+  return { title: 'D1 ใช้เกินครึ่งของโควตาวันนี้', body: `ใช้ไปแล้ว ${pct}% (ปกติ ~5%) · Claude จะตรวจหาสาเหตุ`, url: 'index.html', tag: 'usage' };
+}

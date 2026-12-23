@@ -374,6 +374,22 @@ Note: the old open admin `GET ?action=list|owners|brands|followups` now answers 
   this backend's real `/exec` URL. No activation step needed — the scenario
   was never deactivated.
 
+  **This Make module has no Task Hub login available to it**, so its request
+  must carry **`LINE_STATUS_KEY`** as `serviceKey` in the JSON body (alongside
+  `action`/`id`/`status`) — a key scoped to `action=updateStatus` only (never
+  bulkCreate/syncBrands/postsByTask, and never any PLANNER_SERVICE_KEY
+  capability; see `teamAuth_` in Code.gs). Run `setupLineStatusKey()` once
+  from the Apps Script editor, then copy the value from Script Properties
+  straight into that module's JSON body — never through chat or email. A
+  request with no key/session (the state this silently sat in from
+  2026-12-03, when team actions first required a login, until this key was
+  added) gets `AUTH_REQUIRED` and changes nothing — the LINE reply still
+  shows a canned "✅ โพสแล้ว" confirmation either way, since that text is
+  built from the postback data itself, not the backend's actual response, so
+  a broken key here will look fine in LINE while silently not updating
+  Content Planner. If the button stops updating Content Planner again,
+  re-check this key first.
+
   A tap only sends the button-presser's own device a confirmation reply —
   there's no check that the presser is the item's actual Owner, since
   reminders currently go 1-to-1 per person (not a shared group), so the risk

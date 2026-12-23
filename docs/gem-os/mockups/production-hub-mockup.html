@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production Hub mockup</title>
+<meta name="claude:search" content="Mockup of a production workspace for a design team, in three screens: a designer's day view with one active job, a ready queue and one-tap pause, blocked and submit; a review queue with counters, sorting and approve or request-changes; and a planning board of team cards showing workload colour, job states and items to handle. Sample data only.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f8fafc,#0b1020);--card:light-dark(#fff,#141a2e);--line:light-dark(#e2e8f0,#263049);--ink:light-dark(#0f172a,#e5e7eb);--ink2:light-dark(#475569,#a3acbf);--muted:light-dark(#94a3b8,#6b7690);--pri:#4f46e5;--pri-bg:light-dark(#eef2ff,#1e1b4b);--ok:light-dark(#047857,#34d399);--ok-bg:light-dark(#ecfdf5,#052e22);--am:light-dark(#b45309,#fbbf24);--am-bg:light-dark(#fffbeb,#2a1f05);--bad:light-dark(#b91c1c,#f87171);--bad-bg:light-dark(#fef2f2,#2a0b0b);--soft:light-dark(#f1f5f9,#0f1528)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Prompt',system-ui,sans-serif;overflow-x:clip}
+.netbar{position:fixed;top:0;left:0;height:3px;width:0;background:var(--pri);z-index:50;transition:width .3s}
+.netbar.on{width:70%;transition:width 2.5s ease-out}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:14px}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:600}
+.note{font-size:13px;color:var(--muted)}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;padding:10px 14px;border-radius:8px 8px 0 0;color:var(--ink2);text-decoration:none;font-weight:500;border-bottom:3px solid transparent;min-height:44px}
+nav a[aria-current=page]{color:var(--pri);border-bottom-color:var(--pri)}
+main{padding-block:22px 60px}
+h2{font-size:18px;margin:0 0 10px;font-weight:600}
+h3{font-size:15px;margin:18px 0 8px;font-weight:600;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.btn{font:inherit;font-size:15px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .08s}
+.btn:active{transform:scale(.97)}.btn:disabled{opacity:.6;cursor:default}
+.btn:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,nav a:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.warn{color:var(--bad);border-color:currentColor}
+.btn.sm{min-height:36px;padding:4px 12px;font-size:14px}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r .7s linear infinite;flex:none}
+@keyframes r{to{transform:rotate(360deg)}}
+.day{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;border-radius:999px;padding:2px 10px;background:var(--soft);color:var(--ink2);font-weight:500;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.am{background:var(--am-bg);color:var(--am)}.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.pri{background:var(--pri-bg);color:var(--pri)}
+.active{background:var(--pri);color:#fff;border-radius:14px;padding:18px;margin-bottom:16px}
+.active .lab{font-size:13px;opacity:.85}
+.active .t{font-size:22px;font-weight:600;line-height:1.25;margin:2px 0 6px}
+.active .m{font-size:14px;opacity:.9;display:flex;gap:14px;flex-wrap:wrap}
+.active .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.active .btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+.active .btn.go{background:#fff;color:var(--pri);border-color:#fff}
+.active a{color:#fff}
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.item:first-child{border-top:0}
+.item b{font-weight:500;display:block}
+.item small{color:var(--ink2);font-size:13px}
+.item.dim{opacity:.6}
+.side li{margin:6px 0;font-size:14px;color:var(--ink2)}.side b{color:var(--ink)}
+.counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.counts div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.counts b{display:block;font-size:24px;line-height:1.1;font-weight:600}
+.counts span{font-size:13px;color:var(--ink2)}
+.bar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--pri-bg);color:var(--pri);border-color:var(--pri)}
+select{font:inherit;font-size:16px;color:var(--ink);background-color:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:44px;appearance:none;-webkit-appearance:none;-moz-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");background-repeat:no-repeat;background-position:right 10px center;background-size:14px}
+textarea,input[type=url]{font:inherit;font-size:16px;width:100%;color:var(--ink);background-color:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.age{width:6px;align-self:stretch;border-radius:3px;flex:none}
+.rv{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.rv:first-child{border-top:0}
+.rv .body{flex:1}
+.rv .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.line{background:#06c755;border-radius:14px;padding:14px;color:#fff}
+.line .msg{background:#fff;color:#111;border-radius:12px;padding:12px;font-size:14px;margin-top:10px}
+.line .msg b{color:#06a046;font-size:16px}
+.line .msg .open{display:block;text-align:center;background:var(--pri);color:#fff;border-radius:8px;padding:8px;margin-top:10px;font-weight:500}
+.todo{display:grid;gap:8px;margin-bottom:16px}
+.todo div{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;flex-wrap:wrap}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;border-top:5px solid var(--ok)}
+.pc.amber{border-top-color:#f59e0b}.pc.red{border-top-color:#ef4444}
+.pc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pc .n{font-weight:600;font-size:17px}
+.pc .cnt{font-size:28px;font-weight:600;line-height:1}
+.pc .shadow{font-size:13px;color:var(--muted)}
+.pc .now{font-size:14px;margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--soft)}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.realloc{margin-top:10px;font-size:13px;color:var(--pri);font-weight:500}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:20px;width:min(440px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+dialog label{display:block;font-size:14px;color:var(--ink2);margin:12px 0 4px}
+dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0f172a;color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;max-width:calc(100% - 32px);z-index:60}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-bottom:12px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.counts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.btn:active{transform:none}.spin{animation-duration:2s}.netbar.on{transition:none}}
+</style>
+</head>
+<body>
+<div class="netbar" id="netbar"></div>
+<header>
+  <div class="wrap top">
+    <div><h1>Production Hub</h1><div class="note">Mockup v3 · ข้อมูลสมมติทั้งหมด · ไม่เชื่อมระบบจริง</div></div>
+    <span class="chip pri">ดีไซเนอร์ A · Graphic</span>
+  </div>
+  <div class="wrap"><nav aria-label="หน้าจอ">
+    <a href="#my" id="nav-my">My Production</a>
+    <a href="#review" id="nav-review">รอตรวจ (Review Queue)</a>
+    <a href="#capacity" id="nav-capacity">Capacity Board · การ์ดคน</a>
+  </nav></div>
+</header>
+
+<main class="wrap">
+<!-- ===== Screen 1: My Production ===== -->
+<section id="my">
+  <div class="grid">
+    <div>
+      <div class="day">
+        <div><h2 style="margin:0">วันนี้ · อังคาร</h2><span class="note">เริ่มวัน 09:04 · งานเปิด 6 · พร้อมทำ 3</span></div>
+        <span class="chip ok" id="avail">● กำลังทำ</span>
+      </div>
+      <div class="active" id="activeCard"></div>
+      <h3>คิวพร้อมทำ · เรียงตาม Priority → วันวางแผน → วันส่ง</h3>
+      <div class="card" id="queue"></div>
+      <h3>พัก · ติด · รอตรวจ</h3>
+      <div class="card" id="others"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+        <button class="btn" id="btnAvail">ว่างรับงาน</button>
+        <button class="btn" id="btnCapture">+ งานที่รับนอกระบบ</button>
+        <button class="btn" id="btnEnd">ปิดวัน</button>
+      </div>
+    </div>
+    <aside class="card side">
+      <h2>สิ่งที่ Graphic ทำ</h2>
+      <ul>
+        <li><b>1 คลิก</b> ต่อการกระทำ · Blocked และส่งตรวจมีช่องกรอก 1 ช่อง</li>
+        <li>กด Start งานใหม่ → งานเดิม<b>พักให้อัตโนมัติ</b> (Active ได้ 1 งาน)</li>
+        <li>งานที่ <b>บรีฟไม่พร้อม</b> แสดงจาง และไม่ถูกเสนอเป็นงานถัดไป · ยังกด Start ได้</li>
+        <li>รอ render ให้กด <b>พัก</b> + เหตุผล "รอ render"</li>
+        <li>ไม่มีนาฬิกาจับเวลาบนจอ · ไม่ใช่ระบบลงเวลา</li>
+        <li>"บันทึกแล้ว" = เก็บใน D1 แล้ว · "ซิงก์กับแผนงานแล้ว" = Notion อัปเดตแล้ว</li>
+      </ul>
+    </aside>
+  </div>
+</section>
+
+<!-- ===== Screen 2: Review Queue ===== -->
+<section id="review" hidden>
+  <div class="counts" id="counts"></div>
+  <div class="grid">
+    <div>
+      <div class="bar">
+        <div class="tabs" id="rvTabs">
+          <button data-t="wait" aria-pressed="true">รอตรวจ</button>
+          <button data-t="rev" aria-pressed="false">มีปรับแก้</button>
+          <button data-t="appr" aria-pressed="false">อนุมัติแล้ว · รอส่งมอบ</button>
+        </div>
+        <select id="rvSort" aria-label="เรียง">
+          <option value="old">งานเก่าก่อน</option>
+          <option value="urgent">งานเร่งก่อน</option>
+        </select>
+      </div>
+      <div class="legend"><span>สีตามอายุคิว:</span><span><span class="chip ok">&lt; 2 ชม.</span></span><span><span class="chip am">2–4 ชม.</span></span><span><span class="chip bad">&gt; 4 ชม.</span></span></div>
+      <div class="card" id="rvList"></div>
+    </div>
+    <aside>
+      <div class="line">
+        <b>ข้อความใน LINE กลุ่ม (ส่งจาก gem-edge)</b>
+        <div class="msg"><b>งานรอตรวจ</b><br>ชิ้นงาน: Key visual แคมเปญปีใหม่ (Brand A)<br>คนทำ: ดีไซเนอร์ A · รอบที่ 2<br><span class="note">ส่งเมื่อ 10:42</span><span class="open">เปิดตรวจใน Production Hub</span></div>
+        <div class="msg"><b>สรุปงานรอตรวจ 17:00</b><br>รอตรวจ 4 งาน · ค้างเกิน 4 ชม. 1 งาน</div>
+      </div>
+      <p class="note">ไม่มีปุ่มอนุมัติใน LINE แล้ว — อนุมัติใน Production Hub ที่ต้อง login (ตรวจสิทธิ์ Reviewer) · ขอแก้ต้องใส่ความเห็น</p>
+    </aside>
+  </div>
+</section>
+
+<!-- ===== Screen 3: Capacity Board ===== -->
+<section id="capacity" hidden>
+  <h2>ต้องจัดการ</h2>
+  <div class="todo" id="todo"></div>
+  <div class="bar"><h2 style="margin:0">ทีมกราฟิก · −14 … +7 วัน</h2><span class="note">สีใช้เกณฑ์เดิม ≤3 เขียว · 4–8 เหลือง · &gt;8 แดง · "(ใหม่: n)" = สูตร Notion ช่วง shadow run</span></div>
+  <div class="people" id="people"></div>
+</section>
+</main>
+
+<dialog id="dlgBlock">
+  <form method="dialog" id="fBlock">
+    <h2>ติดปัญหา</h2>
+    <label for="blkReason">เหตุผล</label>
+    <select id="blkReason">
+      <option>บรีฟไม่ครบ</option>
+      <option>รอไฟล์ / คำตอบลูกค้า</option>
+      <option>รอ asset จากทีมอื่น</option>
+      <option>ปัญหาเครื่อง / โปรแกรม</option>
+    </select>
+    <label for="blkNote">ขาดอะไร / ต้องการอะไร</label>
+    <textarea id="blkNote" rows="2">ขาดขนาดไฟล์สำหรับป้าย</textarea>
+    <p class="note">เจ้าของปัญหา: PM ของ Project · Deadline ไม่เปลี่ยนอัตโนมัติ</p>
+    <div class="acts"><button class="btn" value="cancel" type="button" data-close>ยกเลิก</button><button class="btn pri" id="okBlock" type="submit">แจ้งติด</button></div>
+  </form>
+</dialog>
+<dialog id="dlgSubmit">
+  <form method="dialog" id="fSubmit">
+    <h2>ส่งตรวจ</h2>
+    <label for="subLink">ลิงก์งาน</label>
+    <input id="subLink" type="url" value="https://drive.example/file-sample">
+    <p class="note">แจ้ง Reviewer ทันที (Web Push + LINE กลุ่ม) · Capacity Board แสดง "จัดสรรใหม่ได้"</p>
+    <div class="acts"><button class="btn" type="button" data-close>ยกเลิก</button><button class="btn pri" id="okSubmit" type="submit">ส่งตรวจ</button></div>
+  </form>
+</dialog>
+<dialog id="dlgRev">
+  <form method="dialog" id="fRev">
+    <h2>ขอแก้</h2>
+    <label for="revNote">ความเห็นถึงคนทำ (จำเป็น)</label>
+    <textarea id="revNote" rows="3"></textarea>
+    <div class="acts"><button class="btn" type="button" data-close>ยกเลิก</button><button class="btn warn" id="okRev" type="submit">ส่งกลับให้แก้</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---- sample data ----
+const S = {
+  active: { id: 'T-2031', t: 'Key visual แคมเปญปีใหม่', b: 'Brand A', due: 'ส่ง พฤ. 18:00', est: '3 ชม.', round: 2 },
+  queue: [
+    { id: 'T-2040', t: 'Banner โปรโมชัน 3 ขนาด', b: 'Brand B', p: 'High', due: 'ส่ง พ. 12:00', ready: true },
+    { id: 'T-2044', t: 'โพสต์ carousel 5 ภาพ', b: 'Brand C', p: 'Medium', due: 'ส่ง ศ. 15:00', ready: true },
+    { id: 'T-2047', t: 'ป้ายหน้าร้าน A1', b: 'Brand A', p: 'Medium', due: 'ส่ง จ. 10:00', ready: false, miss: 'ลิงก์บรีฟ' },
+  ],
+  others: [
+    { id: 'T-2025', t: 'อินโฟกราฟิกรายเดือน', b: 'Brand B', st: 'พัก', why: 'รอ render', cls: '' },
+    { id: 'T-2019', t: 'ปกไฮไลต์ 4 ชิ้น', b: 'Brand C', st: 'ติด', why: 'รอไฟล์ลูกค้า · เจ้าของ: PM', cls: 'bad' },
+    { id: 'T-2012', t: 'Story 3 ภาพ', b: 'Brand A', st: 'รอตรวจ', why: 'ส่ง 09:30', cls: 'am' },
+  ],
+  reviews: {
+    wait: [
+      { id: 'T-2012', t: 'Story 3 ภาพ', who: 'ดีไซเนอร์ A', b: 'Brand A', r: 1, age: 1.2, urgent: 2 },
+      { id: 'T-1998', t: 'Artwork บรรจุภัณฑ์', who: 'ดีไซเนอร์ C', b: 'Brand D', r: 3, age: 4.6, urgent: 1 },
+      { id: 'T-2030', t: 'Banner เว็บไซต์', who: 'ดีไซเนอร์ E', b: 'Brand B', r: 1, age: 2.5, urgent: 3 },
+      { id: 'T-2033', t: 'โพสต์วันหยุด', who: 'ดีไซเนอร์ B', b: 'Brand C', r: 2, age: 0.4, urgent: 4 },
+    ],
+    rev: [
+      { id: 'T-2005', t: 'Key visual ขายส่ง', who: 'ดีไซเนอร์ D', b: 'Brand A', r: 2, age: 3.1, urgent: 1, fb: 'ปรับสีโลโก้ให้ตรง CI' },
+      { id: 'T-2009', t: 'โปสเตอร์อีเวนต์', who: 'ดีไซเนอร์ F', b: 'Brand B', r: 1, age: 1.0, urgent: 2, fb: 'เพิ่ม QR code มุมขวา' },
+    ],
+    appr: [
+      { id: 'T-1990', t: 'Banner แคมเปญ Q1', who: 'ดีไซเนอร์ C', b: 'Brand D', r: 2, age: 5.0, urgent: 1 },
+      { id: 'T-2001', t: 'ปก Facebook', who: 'ดีไซเนอร์ A', b: 'Brand C', r: 1, age: 2.2, urgent: 2 },
+      { id: 'T-2015', t: 'ใบปลิว A5', who: 'ดีไซเนอร์ G', b: 'Brand A', r: 1, age: 0.8, urgent: 3 },
+    ],
+  },
+  people: [
+    { n: 'ดีไซเนอร์ A', open: 6, nw: 6, st: ['ok', 'กำลังทำ'], now: 'Key visual แคมเปญปีใหม่', b: [['am','รอตรวจ 1'],['bad','ติด 1'],['','พัก 1'],['','บรีฟไม่พร้อม 1']], re: 2 },
+    { n: 'ดีไซเนอร์ B', open: 3, nw: 3, st: ['pri', 'ว่าง 25 นาที'], now: '— ไม่มีงานพร้อมทำ', b: [['am','รอตรวจ 1']], re: 1 },
+    { n: 'ดีไซเนอร์ C', open: 10, nw: 8, st: ['ok', 'กำลังทำ'], now: 'Artwork บรรจุภัณฑ์ รอบ 3', b: [['am','รอตรวจ 2'],['','พัก 2']], re: 2 },
+    { n: 'ดีไซเนอร์ D', open: 5, nw: 4, st: ['am', 'ยังไม่ยืนยัน'], now: '— check-in แล้ว ไม่มีงานที่กำลังทำ', b: [['bad','แก้ 1']], re: 0 },
+    { n: 'ดีไซเนอร์ E', open: 2, nw: 2, st: ['', 'ลา'], now: 'ลาทั้งวัน', b: [], re: 0 },
+    { n: 'ดีไซเนอร์ F', open: 9, nw: 9, st: ['', 'Unknown · sync ล่าช้า'], now: 'ข้อมูลยังไม่อัปเดต — ไม่ประเมิน', b: [['bad','แก้ 1']], re: 0 },
+  ],
+  todo: [
+    ['bad', 'ดีไซเนอร์ B ว่าง 25 นาที ยังไม่มีงานถัดไป', 'Traffic', 'Assign'],
+    ['am', 'T-1998 รอตรวจ 4.6 ชม. (เกิน 4 ชม.)', 'Reviewer', 'เปิดตรวจ'],
+    ['am', 'T-2019 ติด "รอไฟล์ลูกค้า" 3 ชม.', 'PM', 'ดูงาน'],
+    ['', 'T-2047 บรีฟไม่พร้อม (ขาดลิงก์บรีฟ)', 'PM', 'เพิ่มลิงก์'],
+  ],
+};
+let rvTab = 'wait';
+
+// ---- helpers (Rule 2) ----
+let inflight = 0;
+const net = on => { inflight += on ? 1 : -1; $('netbar').classList.toggle('on', inflight > 0); if (!inflight) $('netbar').style.width = ''; };
+let tt;
+const toast = m => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 2600); };
+async function busy(btn, label, fn) {
+  const html = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>' + esc(label);
+  net(true);
+  try { await new Promise(r => setTimeout(r, 900)); fn && fn(); }
+  finally { net(false); btn.disabled = false; btn.innerHTML = html; }
+}
+
+// ---- screen 1 ----
+function drawActive() {
+  const a = S.active;
+  $('activeCard').innerHTML = a ? `<div class="lab">กำลังทำ · ${esc(a.id)} · รอบที่ ${a.round}</div><div class="t">${esc(a.t)}</div>
+    <div class="m"><span>${esc(a.b)}</span><span>${esc(a.due)}</span><span>ประมาณ ${esc(a.est)}</span><a href="#my">เปิดบรีฟ</a></div>
+    <div class="acts"><button class="btn" id="btnPause">พัก</button><button class="btn" id="btnBlock">ติดปัญหา</button><button class="btn go" id="btnSubmit">ส่งตรวจ</button></div>`
+    : `<div class="lab">ไม่มีงานที่กำลังทำ</div><div class="t">เลือกงานจากคิว หรือกด "ว่างรับงาน"</div>`;
+  $('avail').className = 'chip ' + (a ? 'ok' : 'pri'); $('avail').textContent = a ? '● กำลังทำ' : '● ว่าง';
+}
+function drawQueue() {
+  $('queue').innerHTML = S.queue.map((q, i) => `<div class="item${q.ready ? '' : ' dim'}"><div><b>${esc(q.t)}</b><small>${esc(q.id)} · ${esc(q.b)} · ${esc(q.p)} · ${esc(q.due)}${q.ready ? '' : ' · รอบรีฟ — ขาด: ' + esc(q.miss)}</small></div>
+    <div style="display:flex;gap:6px;align-items:center">${i === 0 ? '<span class="chip pri">งานถัดไป</span>' : ''}${q.ready ? '' : '<span class="chip">บรีฟไม่พร้อม</span>'}<button class="btn sm" data-start="${i}">Start</button></div></div>`).join('') || '<div class="note">ไม่มีงานพร้อมทำ</div>';
+  $('others').innerHTML = S.others.map(o => `<div class="item"><div><b>${esc(o.t)}</b><small>${esc(o.id)} · ${esc(o.b)} · ${esc(o.why)}</small></div><span class="chip ${o.cls}">${esc(o.st)}</span></div>`).join('');
+}
+document.addEventListener('click', e => {
+  const st = e.target.closest('[data-start]');
+  if (st) {
+    const i = +st.dataset.start, q = S.queue[i];
+    busy(st, 'กำลังเริ่ม...', () => {
+      if (S.active) S.others.unshift({ id: S.active.id, t: S.active.t, b: S.active.b, st: 'พัก', why: 'สลับงาน (อัตโนมัติ)', cls: '' });
+      S.active = { id: q.id, t: q.t, b: q.b, due: q.due, est: '2 ชม.', round: 1 };
+      S.queue.splice(i, 1); drawActive(); drawQueue();
+      toast(`บันทึกแล้ว · เริ่ม ${q.id}${S.others[0].why.startsWith('สลับ') ? ' · พักงานเดิมให้แล้ว' : ''}`);
+    });
+  }
+  if (e.target.id === 'btnPause') busy(e.target, 'กำลังบันทึก...', () => { S.others.unshift({ id: S.active.id, t: S.active.t, b: S.active.b, st: 'พัก', why: 'พักโดยผู้ทำ', cls: '' }); const id = S.active.id; S.active = null; drawActive(); drawQueue(); toast('บันทึกแล้ว · พัก ' + id); });
+  if (e.target.id === 'btnBlock') $('dlgBlock').showModal();
+  if (e.target.id === 'btnSubmit') $('dlgSubmit').showModal();
+  if (e.target.matches('[data-close]')) e.target.closest('dialog').close();
+});
+$('fBlock').addEventListener('submit', e => { e.preventDefault(); busy($('okBlock'), 'กำลังแจ้ง...', () => { const a = S.active; S.others.unshift({ id: a.id, t: a.t, b: a.b, st: 'ติด', why: $('blkReason').value + ' · เจ้าของ: PM', cls: 'bad' }); S.active = null; $('dlgBlock').close(); drawActive(); drawQueue(); toast('บันทึกแล้ว · แจ้ง PM แล้ว'); }); });
+$('fSubmit').addEventListener('submit', e => { e.preventDefault(); busy($('okSubmit'), 'กำลังส่ง...', () => { const a = S.active; S.others.unshift({ id: a.id, t: a.t, b: a.b, st: 'รอตรวจ', why: 'ส่งเมื่อสักครู่', cls: 'am' }); S.active = null; $('dlgSubmit').close(); drawActive(); drawQueue(); toast('ส่งตรวจแล้ว ' + a.id + ' · งานถัดไป: ' + (S.queue[0]?.t || '—')); }); });
+$('btnAvail').addEventListener('click', e => busy(e.currentTarget, 'กำลังแจ้ง...', () => toast('แจ้ง Traffic แล้ว: ว่างรับงาน')));
+$('btnCapture').addEventListener('click', e => busy(e.currentTarget, 'กำลังเปิด...', () => toast('ฟอร์มงานนอกระบบ: สร้างแบบยังไม่ assign + ธง "ขอรับเอง"')));
+$('btnEnd').addEventListener('click', e => busy(e.currentTarget, 'กำลังสรุป...', () => toast('ปิดวันแล้ว · งานค้าง 5 · ติด 1')));
+
+// ---- screen 2 ----
+const ageCls = h => h < 2 ? 'ok' : h <= 4 ? 'am' : 'bad';
+const ageColor = h => ({ ok: '#10b981', am: '#f59e0b', bad: '#ef4444' })[ageCls(h)];
+function drawCounts() {
+  const w = S.reviews.wait, old = [...w].sort((a, b) => b.age - a.age)[0];
+  const c = [[w.length, 'รอตรวจ'], [S.reviews.rev.length, 'มีปรับแก้'], [S.reviews.appr.length, 'อนุมัติวันนี้'], [w.filter(x => x.age > 4).length, 'ค้างเกิน 4 ชม.'], [old ? old.age.toFixed(1) + ' ชม.' : '—', 'เก่าที่สุด']];
+  $('counts').innerHTML = c.map(x => `<div><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join('');
+}
+function drawReviews() {
+  const list = [...S.reviews[rvTab]].sort($('rvSort').value === 'old' ? (a, b) => b.age - a.age : (a, b) => a.urgent - b.urgent);
+  $('rvList').innerHTML = list.map(r => `<div class="rv"><span class="age" style="background:${ageColor(r.age)}"></span><div class="body">
+    <b>${esc(r.t)}</b> <span class="chip ${ageCls(r.age)}">${r.age.toFixed(1)} ชม.</span><br><small class="note">${esc(r.id)} · ${esc(r.who)} · ${esc(r.b)} · รอบที่ ${r.r}${r.fb ? ' · ความเห็น: ' + esc(r.fb) : ''}</small>
+    <div class="acts">${rvTab === 'wait' ? `<button class="btn sm" data-open>เปิดงาน</button><button class="btn sm warn" data-rev="${esc(r.id)}">ขอแก้</button><button class="btn sm ok" data-appr="${esc(r.id)}">อนุมัติ</button>` : rvTab === 'appr' ? '<span class="note">รอ PM ยืนยันส่งมอบ → Notion = Done</span>' : '<span class="note">อยู่ในคิวคนทำ บนสุดของ Priority เดิม</span>'}</div></div></div>`).join('') || '<div class="note">ไม่มีงานในแท็บนี้</div>';
+}
+let revId = null;
+$('rvList').addEventListener('click', e => {
+  const ap = e.target.closest('[data-appr]'), rv = e.target.closest('[data-rev]'), op = e.target.closest('[data-open]');
+  if (op) busy(op, 'กำลังเปิด...', () => toast('เปิดไฟล์งาน (ตัวอย่าง)'));
+  if (ap) busy(ap, 'กำลังบันทึก...', () => { const i = S.reviews.wait.findIndex(x => x.id === ap.dataset.appr); const [r] = S.reviews.wait.splice(i, 1); S.reviews.appr.unshift(r); drawCounts(); drawReviews(); toast('อนุมัติแล้ว ' + r.id + ' · แจ้ง PM "รอส่งมอบ" + LINE กลุ่ม'); });
+  if (rv) { revId = rv.dataset.rev; $('revNote').value = ''; $('dlgRev').showModal(); }
+});
+$('fRev').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!$('revNote').value.trim()) { toast('กรุณาใส่ความเห็นก่อนส่งกลับ'); $('revNote').focus(); return; }
+  busy($('okRev'), 'กำลังส่ง...', () => { const i = S.reviews.wait.findIndex(x => x.id === revId); const [r] = S.reviews.wait.splice(i, 1); r.r++; r.fb = $('revNote').value.trim(); S.reviews.rev.unshift(r); $('dlgRev').close(); drawCounts(); drawReviews(); toast('ส่งกลับให้แก้ ' + r.id + ' · รอบที่ ' + r.r); });
+});
+$('rvTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; rvTab = b.dataset.t; for (const x of $('rvTabs').children) x.setAttribute('aria-pressed', x === b); drawReviews(); });
+$('rvSort').addEventListener('change', drawReviews);
+
+// ---- screen 3 ----
+const flag = n => n > 8 ? 'red' : n > 3 ? 'amber' : '';
+function drawCapacity() {
+  $('todo').innerHTML = S.todo.map(t => `<div><span><span class="chip ${t[0]}">${esc(t[2])}</span> ${esc(t[1])}</span><button class="btn sm" data-todo>${esc(t[3])}</button></div>`).join('');
+  $('people').innerHTML = S.people.map(p => `<div class="pc ${flag(p.open)}"><div class="h"><span class="n">${esc(p.n)}</span><span><span class="cnt">${p.open}</span> <span class="shadow">(ใหม่: ${p.nw})</span></span></div>
+    <span class="chip ${p.st[0]}">${esc(p.st[1])}</span><div class="now">${esc(p.now)}</div>
+    <div class="badges">${p.b.map(b => `<span class="chip ${b[0]}">${esc(b[1])}</span>`).join('')}</div>
+    ${p.re ? `<div class="realloc">จัดสรรใหม่ได้ ${p.re} งาน (รอตรวจ/ติด — ยังนับในสี)</div>` : ''}</div>`).join('');
+}
+$('todo').addEventListener('click', e => { const b = e.target.closest('[data-todo]'); if (b) busy(b, 'กำลังเปิด...', () => toast('เปิดใน Capacity Board (ตัวอย่าง)')); });
+
+// ---- routing ----
+const views = ['my', 'review', 'capacity'];
+function route() {
+  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'my';
+  for (const x of views) { $(x).hidden = x !== v; $('nav-' + x).toggleAttribute('aria-current', x === v); if (x === v) $('nav-' + x).setAttribute('aria-current', 'page'); }
+}
+addEventListener('hashchange', route);
+drawActive(); drawQueue(); drawCounts(); drawReviews(); drawCapacity(); route();
+}
+</script>
+</body>
+</html>

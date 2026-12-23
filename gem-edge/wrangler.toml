@@ -12,6 +12,8 @@ workers_dev = true
 HUB_ORIGIN = "https://ninadigital2-del.github.io"
 VAPID_SUBJECT = "https://ninadigital2-del.github.io/NinaAgent-Hub/"
 TASK_HUB_URL = "__TASK_HUB_URL__"
+# Production Hub routes (/prod/*) stay off in production until the pilot (13 §19, D-099).
+PROD_HUB = "off"
 
 [[d1_databases]]
 binding = "DB"
@@ -26,4 +28,32 @@ migrations_dir = "migrations"
 crons = ["*/2 * * * *", "30 1 * * MON-FRI"]
 
 [observability]
+enabled = true
+
+# ---------------------------------------------------------------- staging (D-099)
+# Separate Worker + separate D1 database for building and testing the Production Hub.
+# Deployed only by a manual run of .github/workflows/gem-edge.yml with target = staging.
+# No cron: staging never pulls the Task Hub feed or sends real notifications.
+# It shares the Cloudflare account's free quota with production — the usage meter (D-106)
+# counts each Worker in its own database.
+[env.staging]
+name = "gem-edge-staging"
+workers_dev = true
+
+[env.staging.vars]
+HUB_ORIGIN = "https://ninadigital2-del.github.io"
+VAPID_SUBJECT = "https://ninadigital2-del.github.io/NinaAgent-Hub/"
+TASK_HUB_URL = "__TASK_HUB_URL__"
+PROD_HUB = "on"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "gem-edge-staging"
+database_id = "__D1_ID_STAGING__"
+migrations_dir = "migrations"
+
+[env.staging.triggers]
+crons = []
+
+[env.staging.observability]
 enabled = true

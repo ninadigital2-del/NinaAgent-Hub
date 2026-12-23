@@ -14,7 +14,7 @@
 | P-01 | Access Level + Module Access + Permission Matrix (U-1…U-5) | 1 | D-032 | ต้องมีก่อนเปิดโมดูลใหม่ให้หลายบทบาท | ≈ 2 วัน |
 | P-03 | Cloudflare Queues สำหรับงาน PDF/เสียงยาว; Workers Paid เฉพาะเมื่อ CPU เกิน | 1 | D-035 | Queues ฟรีแล้ว; Paid ขึ้นกับผล POC P-2 | 0.5 วัน |
 | P-05 | Manager triage Inbox (ปัจจุบัน COO คนเดียว) | 1 | ไปกับ D-032 / Q-U4 | ลดคอขวดที่ COO | ≈ 0.5 วัน |
-| P-06 | **Production Hub** = Production Allocation DB (Task × Designer × Date, Planned/Actual Hr) + หน้าใหม่แทนชีทกราฟิกส่วนตัว 7 ไฟล์ เชื่อม Capacity Board ผ่าน Notion | 2 | D-008, D-042 (รอ Q-A1) | ข้อมูลเดียว, capacity เป็นชั่วโมงไม่ใช่จำนวนแถว ([06](06_GRAPHIC_PRODUCTION_REDESIGN.md)) | ออกแบบหลัง Q-A1 |
+| P-06 | **Production Hub** = Production Allocation DB (Task × Designer × Date, Planned/Actual Hr) + หน้าใหม่แทนชีทกราฟิกส่วนตัว 7 ไฟล์ เชื่อม Capacity Board ผ่าน Notion | 2 | D-008, D-042 (รอ Q-A1) | ข้อมูลเดียว, capacity เป็นชั่วโมงไม่ใช่จำนวนแถว ([06](06_GRAPHIC_PRODUCTION_REDESIGN.md)) · **Design Review v3.1 2026-12-21: [13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) — Execution Layer แทนชีทกราฟิก (ไม่แทน Capacity Board) · รวม Status Matrix + IR-1…IR-10 + Read-only Audit · MVP PH-1…PH-13 ≈ 24 วัน (รวมเชื่อม Content Planner — D-094) · Future F-60…F-68 · อนุมัติผ่าน Checklist §23 (D-081…D-087, D-089…D-094)** | ออกแบบหลัง Q-A1 |
 | P-07 | Content Performance: เปลี่ยน static Web Approval Code เป็น Task Hub session | 1 | — | ความเสี่ยงระดับกลาง (เหมือนที่ทำกับ Content Planner ใน PR #95) | ≈ 0.5 วัน |
 | P-08 | ยืนยัน D-023 (rules ที่ต้นทาง, delivery ที่ engine) เป็นหลักของ notification | 1 | D-023 | ใช้เป็นกติกาเมื่อโมดูลอื่นเพิ่ม notification | — |
 
@@ -52,6 +52,8 @@
 | ID | Feature | Phase | หมายเหตุ |
 |---|---|---|---|
 | F-30 | Unified Work Visibility (งานทุกประเภทต่อคน/ทีม) | 3 | COO Priority 5 |
+| F-30a | **PM Workspace** (ต่อยอด PM Task Status Board — **Approved Direction D-088**) · MVP: Overview/Action Required · Production View · Follow-up View (Task Hub API) · Delivery Calendar (วันส่งงาน) · Bulk Update ผ่านกติกาเจ้าของ (preview/confirm/partial/retry, ห้าม bulk approve/execution) · Shared Filters | 3 | อยู่ใต้ F-30 · กติกาสถานะ [14](14_STATUS_OWNERSHIP_MATRIX.md) · Production Hub ต้องรองรับ IR-1…IR-10 ([13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §20) · **ยังไม่ออกแบบ UI / ไม่ implement** · Design Review แยกภายหลัง |
+| F-30b | PM Workspace — Future: Project 360, analytics, AI recommendation, auto allocation | 3–5 | หลัง F-30a · AI/auto ตาม D-010 (F-33) |
 | F-31 | Traffic: คิวงานผลิต, urgent insertion (PM ตัดสิน — D-006) | 4 | COO Priority 6 · หลัง D-009 |
 | F-32 | Executive dashboard | 3 | ใช้ข้อมูลจาก F-30 |
 | F-33 | AI recommendation / auto-allocation | 5 | Deferred ตาม D-010 |
