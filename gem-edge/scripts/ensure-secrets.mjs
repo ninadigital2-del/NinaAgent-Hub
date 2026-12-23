@@ -29,7 +29,7 @@ await ensure('VAPID_PRIVATE_JWK', generateVapidJwk);
 await ensure('SESSION_PEPPER', () => crypto.randomBytes(32).toString('hex'));
 const key = await ensure('EDGE_NOTIFY_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
 
-// LINE (D-082): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
+// LINE (D-105): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
 // never in chat) and are copied into Cloudflare Secrets on every deploy. Missing = skipped, not an error.
 for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_ALLOWED_USER_IDS']) {
   const v = (process.env[name] || '').trim();

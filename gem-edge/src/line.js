@@ -1,4 +1,4 @@
-// gem-edge — LINE Messaging API webhook (L-1, D-082).
+// gem-edge — LINE Messaging API webhook (L-1, D-105).
 //
 //   POST /line/webhook   called by LINE only; every request must carry a valid X-Line-Signature
 //                        (HMAC-SHA256 of the raw body with the channel secret).

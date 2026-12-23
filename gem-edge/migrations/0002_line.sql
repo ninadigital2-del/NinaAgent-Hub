@@ -1,4 +1,4 @@
--- LINE (L-1, D-082). Message CONTENT is never stored here: only an event id (dedupe),
+-- LINE (L-1, D-105). Message CONTENT is never stored here: only an event id (dedupe),
 -- a peppered hash of the sender (rate limit) and what the system did with it.
 CREATE TABLE IF NOT EXISTS line_events (
   event_id   TEXT PRIMARY KEY,
