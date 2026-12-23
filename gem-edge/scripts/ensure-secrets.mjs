@@ -9,7 +9,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { generateVapidJwk } from '../src/webpush.js';
 
-const run = (args, input) => execFileSync('npx', ['wrangler', ...args], { encoding: 'utf8', input,
+// TARGET=staging: the staging Worker gets its own secrets and no edge-notify key
+// (staging has no cron and never calls the Task Hub feed).
+const STAGING = process.env.TARGET === 'staging';
+const ENV_ARGS = STAGING ? ['--env', 'staging'] : [];
+const run = (args, input) => execFileSync('npx', ['wrangler', ...args, ...ENV_ARGS], { encoding: 'utf8', input,
   stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'inherit'] });
 
 const existing = new Set(JSON.parse(run(['secret', 'list', '--format', 'json'])).map(s => s.name));
@@ -27,7 +31,7 @@ async function ensure(name, make, force) {
 
 await ensure('VAPID_PRIVATE_JWK', generateVapidJwk);
 await ensure('SESSION_PEPPER', () => crypto.randomBytes(32).toString('hex'));
-const key = await ensure('EDGE_NOTIFY_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
+const key = STAGING ? null : await ensure('EDGE_NOTIFY_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
 
 // LINE (D-105): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
 // never in chat) and are copied into Cloudflare Secrets on every deploy. Missing = skipped, not an error.
