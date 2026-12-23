@@ -91,6 +91,17 @@ async function step(name, fn) {
     assert.ok(/09:5\d|10:00|09:4\d/.test(await d.page.textContent('[data-ln-left]')));
     if (SHOTS) await d.page.screenshot({ path: path.join(SHOTS, 'real-d-code.png') });
   });
+  await step('the new code is scrolled into view even when the row is at the bottom of a short window', async () => {
+    await d.page.setViewportSize({ width: 900, height: 520 });
+    await d.page.click('.ln-row:nth-of-type(3) .hp-btn.pri');
+    await d.page.waitForSelector('[data-ln-code="personal"]');
+    await d.page.waitForTimeout(700);
+    const ok = await d.page.evaluate(() => { const r = document.querySelector('[data-ln-code="personal"] .ln-num').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+    assert.ok(ok, 'code number is outside the window');
+    await d.page.click('.ln-row:nth-of-type(3) .ln-top .hp-btn.lk');
+    await d.page.waitForFunction(() => !document.querySelector('[data-ln-code="personal"]'));
+    await d.page.setViewportSize({ width: 900, height: 900 });
+  });
   await step('the panel updates by itself when LINE confirms the link', async () => {
     d.st.linked.team = Date.now(); delete d.st.pending.team;
     await d.page.waitForSelector('.ln-badge.ok', { timeout: 8000 });
