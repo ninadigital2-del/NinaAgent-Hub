@@ -429,6 +429,7 @@
   function close() {
     if (!overlay) return;
     lineStop();
+    document.documentElement.classList.remove('hp-lock');
     overlay.remove(); overlay = null;
     document.removeEventListener('keydown', onKey);
     if (open._from) try { open._from.focus(); } catch (e) { /* ignore */ }
@@ -450,6 +451,7 @@
       ])
     ]);
     document.body.appendChild(overlay);
+    document.documentElement.classList.add('hp-lock');
     document.addEventListener('keydown', onKey);
     overlay.querySelector('.hp-x').focus();
     line.loaded = false; line.hidden = false; line.error = ''; line.codes = {}; line.expired = false;
