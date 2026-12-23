@@ -1,5 +1,5 @@
 // Production Hub PH-1 tests: state machine, idempotency, version lock, roles,
-// "my work" scope, history paging, query plans (D-105), usage meter + brake (D-106).
+// "my work" scope, history paging, query plans (D-107), usage meter + brake (D-106).
 // Fake ids and data only. Run: node --test gem-edge/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -141,7 +141,7 @@ test('history: own task or reviewer/traffic only, 20 per page', async () => {
   await rejects(history(db, GB, { taskId: 'task-0009' }), 'FORBIDDEN');
 });
 
-test('D-105 FE-3: every production / usage query uses a key or index (no table scan)', async () => {
+test('D-107 FE-3: every production / usage query uses a key or index (no table scan)', async () => {
   const db = setup();
   // Run every path once so the shim records each SQL text.
   await assign(db, { requestId: rid(), taskId: 'task-0010', memberId: GA, actorId: PM }, T0);

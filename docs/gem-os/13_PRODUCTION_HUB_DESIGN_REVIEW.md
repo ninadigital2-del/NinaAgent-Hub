@@ -251,7 +251,7 @@ flowchart LR
 
 ---
 
-### 6.4 หลักการ "เร็วและประหยัด" (D-105 — COO 2026-12-23 · ใช้กับทุกการออกแบบหลังจากนี้)
+### 6.4 หลักการ "เร็วและประหยัด" (D-107 — COO 2026-12-23 · ใช้กับทุกการออกแบบหลังจากนี้)
 > COO: "คำนึงถึงความรวดเร็วในการใช้งาน และความประหยัด · ไม่เอาประเภทเข้ามาโหลดที ต้องอ่านข้อมูลที่ไม่จำเป็นเต็มไปหมด"
 
 | # | กติกา | ตัวอย่าง |
@@ -643,7 +643,7 @@ sequenceDiagram
 
 ## 15. D1 Data Model · Integration · API
 
-### 15.1 ตาราง (migration `0002_production.sql` — ไม่แตะตารางเดิม)
+### 15.1 ตาราง (migration `0003_production.sql` — ไม่แตะตารางเดิม)
 | ตาราง | หลัก | หมายเหตุ |
 |---|---|---|
 | `prod_task_cache` | `task_id` PK, `notion_page_id`, `assignee_key`, `priority`, `due_date`, `scheduled_date`, `estimated_hr`, `brief_link_present`, `work_type`, `project_key`, `brand_key`, `pm_key`, `lifecycle_status`, `title_cache`, `synced_at` | แคช ไม่ใช่ SoT · ใช้ filter ร่วม (IR-9) |
@@ -661,7 +661,7 @@ sequenceDiagram
 | `prod_config` | `key`, `value` | เวลางาน, วันหยุด, เกณฑ์, สีอายุคิว, `review_policy.<work_type>` (§7.2a), lead time Calendar Import (§7.6) |
 **ไม่เก็บ:** ชื่องานถาวร · บรีฟ · ไฟล์ · ข้อมูลลูกค้า · อีเมล · session token
 
-**PH-1 ที่สร้างจริง (2026-12-23, `gem-edge/migrations/0002_production.sql`):** `prod_execution` (state ตาม D-083: queued · active · blocked · in_review · revision · approved · delivered · closed — ไม่มี Paused/Single Active จึงไม่มี `prod_active`/`prod_sessions`) · `prod_events` (audit + `request_id`) · `prod_outbox` (`seq` ต่องาน) · `prod_blockers` · `prod_config` (รายชื่อ reviewer / traffic / ผู้รับแจ้งเตือนโควตา — member id เท่านั้น) · `usage_daily` (D-106) · ตารางที่เหลือ (`prod_task_cache`, `prod_member_day`, `prod_member_map`, `prod_exceptions`, `prod_reconcile`) มากับ PH-2/PH-3/PH-6/PH-11 · ทุก query มี index — เทสต์ตรวจ query plan (FE-3)
+**PH-1 ที่สร้างจริง (2026-12-23, `gem-edge/migrations/0003_production.sql`):** `prod_execution` (state ตาม D-083: queued · active · blocked · in_review · revision · approved · delivered · closed — ไม่มี Paused/Single Active จึงไม่มี `prod_active`/`prod_sessions`) · `prod_events` (audit + `request_id`) · `prod_outbox` (`seq` ต่องาน) · `prod_blockers` · `prod_config` (รายชื่อ reviewer / traffic / ผู้รับแจ้งเตือนโควตา — member id เท่านั้น) · `usage_daily` (D-106) · ตารางที่เหลือ (`prod_task_cache`, `prod_member_day`, `prod_member_map`, `prod_exceptions`, `prod_reconcile`) มากับ PH-2/PH-3/PH-6/PH-11 · ทุก query มี index — เทสต์ตรวจ query plan (FE-3)
 
 ### 15.2 Integration
 | เส้นทาง | วิธี |

@@ -6,7 +6,7 @@
 // request_id makes a repeated press return the first answer (CC-2).
 // Notion is written later from prod_outbox (PH-2) — the button never waits for it.
 //
-// D-105: every query is served by a primary key or index (checked in tests);
+// D-107: every query is served by a primary key or index (checked in tests);
 // "my work" reads only the caller's open tasks; history loads 20 at a time on demand.
 
 export class ProdError extends Error {

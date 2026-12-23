@@ -2,7 +2,7 @@
 -- New tables only: the Web Push tables of 0001 are not touched.
 -- No task titles, briefs, files, customer data, e-mails or session tokens are stored here.
 -- Every query in src/production.js and src/usage.js is served by a primary key or an
--- index below (D-105 FE-3, checked by test/production.test.mjs).
+-- index below (D-107 FE-3, checked by test/production.test.mjs).
 
 -- One row per production task (key = Notion page id, DI-1). Graphic owns `state` (D-104).
 -- state: queued | active | blocked | in_review | revision | approved | delivered | closed
