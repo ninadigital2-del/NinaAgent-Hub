@@ -927,5 +927,78 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.deepStrictEqual(Array.from(c.HOLIDAYS), ['2026-12-31']);
   });
 
+  console.log('QW-3 / QW-4 fewer requests around a save');
+  const hubQ = env => env.fetchLog.filter(f => /databases\/db-hub\/query$/.test(f.url)).length;
+  const pageGets = (env, id) => env.fetchLog.filter(f => f.url.indexOf('pages/' + id) !== -1 && f.method === 'get').length;
+  await test('QW-3 getBoard carries the two tab badges, equal to listTasks totals', () => {
+    const env = setup(); const coo = env.as(IDS.coo), pm = env.as(IDS.pm);
+    coo('createTask', { subject: 'ให้ยู้', ownerId: IDS.pm, nextAction: 'x' });
+    coo('createTask', { subject: 'ไม่มีคนรับ' });
+    [coo, pm].forEach(who => {
+      const b = who('getBoard').data;
+      const my = who('listTasks', { view: 'my', card: 'acknowledgementPending', pageSize: 1 });
+      const att = who('listTasks', { view: 'attention', pageSize: 1 });
+      assert.strictEqual(b.tabCounts.myNew, my.ok ? my.data.total : null);
+      assert.strictEqual(b.tabCounts.attention, att.ok ? att.data.total : null);
+    });
+    assert.strictEqual(pm('getBoard').data.tabCounts.myNew, 1);
+  });
+  await test('QW-4 a save with the right pageId reads that page, no database query', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo, nextAction: 'a' }).data.task;
+    const q0 = hubQ(env), g0 = pageGets(env, t.pageId);
+    const r = coo('updateTask', { taskId: t.taskId, pageId: t.pageId, nextAction: 'b', expectedVersion: t.version });
+    assert.strictEqual(r.ok, true, JSON.stringify(r.error));
+    assert.strictEqual(r.data.task.nextAction, 'b');
+    assert.strictEqual(hubQ(env) - q0, 0, 'no Task ID query');
+    assert.ok(pageGets(env, t.pageId) - g0 >= 1);
+    const g = coo('getTask', { taskId: t.taskId, pageId: t.pageId });
+    assert.strictEqual(g.data.task.nextAction, 'b');
+    assert.strictEqual(hubQ(env) - q0, 0);
+  });
+  await test('QW-4 a pageId of ANOTHER task is ignored: the Task ID decides what is changed', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const a = coo('createTask', { subject: 'A', ownerId: IDS.coo, nextAction: 'a' }).data.task;
+    const b = coo('createTask', { subject: 'B', ownerId: IDS.coo, nextAction: 'b' }).data.task;
+    const r = coo('updateTask', { taskId: a.taskId, pageId: b.pageId, nextAction: 'ใหม่', expectedVersion: a.version });
+    assert.strictEqual(r.ok, true, JSON.stringify(r.error));
+    assert.strictEqual(r.data.task.taskId, a.taskId);
+    assert.strictEqual(coo('getTask', { taskId: b.taskId }).data.task.nextAction, 'b', 'B untouched');
+    assert.strictEqual(coo('getTask', { taskId: a.taskId }).data.task.nextAction, 'ใหม่');
+  });
+  await test('QW-4 pageId does not open a task the person may not see', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'ลับ', ownerId: IDS.coo, nextAction: 'a' }).data.task;
+    const r = env.as(IDS.gfx)('getTask', { taskId: t.taskId, pageId: t.pageId });
+    assert.strictEqual(r.ok, false);
+    // same answer as without pageId (does not reveal that the task exists)
+    assert.strictEqual(r.error.code, env.as(IDS.gfx)('getTask', { taskId: t.taskId }).error.code);
+    assert.strictEqual(env.as(IDS.gfx)('updateTask', { taskId: t.taskId, pageId: t.pageId, nextAction: 'แก้', expectedVersion: t.version }).ok, false);
+  });
+  await test('QW-4 junk / wrong-database pageId falls back to the Task ID', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'x', ownerId: IDS.coo, nextAction: 'a' }).data.task;
+    assert.strictEqual(coo('getTask', { taskId: t.taskId, pageId: 'not-a-page' }).data.task.taskId, t.taskId);
+    assert.strictEqual(coo('getTask', { taskId: t.taskId, pageId: IDS.pm }).data.task.taskId, t.taskId); // a Team Member page
+  });
+  await test('QW-4 ledger row is remembered at begin, and still found if rows moved', () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const I = env.g('Idempotency');
+    const rec = I.begin(IDS.coo, 'createTask', 'qw4-row-test-01', { subject: 'x' });
+    assert.ok(rec._row >= 2);
+    const keyCol = env.tabs.Requests[0].indexOf('key');
+    assert.strictEqual(env.tabs.Requests[rec._row - 1][keyCol], rec.key);
+    I.save(rec, { state: 'SUCCEEDED' });
+    assert.strictEqual(env.tabs.Requests[rec._row - 1][env.tabs.Requests[0].indexOf('state')], 'SUCCEEDED');
+    // an older row is removed (retention) -> rows shift up by one
+    const rec2 = I.begin(IDS.coo, 'createTask', 'qw4-row-test-02', { subject: 'y' });
+    env.tabs.Requests.splice(1, 1);
+    I.save(rec2, { state: 'SUCCEEDED' });
+    const row = env.tabs.Requests.filter(r => r[keyCol] === rec2.key)[0];
+    assert.strictEqual(row[env.tabs.Requests[0].indexOf('state')], 'SUCCEEDED');
+    assert.strictEqual(env.tabs.Requests.filter(r => r[env.tabs.Requests[0].indexOf('state')] === 'SUCCEEDED' && r[keyCol] !== rec2.key).length, 0, 'no other row overwritten');
+    assert.ok(coo('createTask', { subject: 'z' }).ok);
+  });
+
   done();
 })();

@@ -177,6 +177,10 @@
   function savePending(list) { store.set('pending', list); renderPending(); }
 
   function write(action, data, label) {
+    // QW-4: send the open task's pageId too, so the server reads that page
+    // directly (it checks the page really is this Task ID).
+    var cur = state.current;
+    if (data && data.taskId && !data.pageId && cur && cur.taskId === data.taskId && cur.pageId) data = Object.assign({}, data, { pageId: cur.pageId });
     var item = { requestId: uuid(), action: action, data: data, label: label, at: Date.now() };
     savePending(pendingList().concat([item]));
     return send(item);
@@ -199,6 +203,7 @@
       } else {
         toast(res.error.message, true);
       }
+      if (res && typeof res === 'object') res.sent = item.data;   // for afterWrite (this page only)
       return res;
     });
   }
@@ -231,8 +236,22 @@
     })).then(renderPending);
   }
 
+  // QW-3: the save's answer already holds the task as it is now, so the open
+  // task window shows it without asking again. Only a save that wrote a note
+  // (progress / reason) re-reads the task, to show the new note line.
   function afterWrite(res) {
-    if (res && res.ok) { loadBoard(); loadList(); if (state.current && res.data.task) openTask(res.data.task.taskId); }
+    if (!(res && res.ok)) return res;
+    loadBoard(); loadList();
+    var t = res.data && res.data.task, sent = res.sent || {};
+    if (!state.current || !t) return res;
+    var wroteNote = ['note', 'reason'].some(function (k) { return typeof sent[k] === 'string' && sent[k].trim(); });
+    var full = typeof t.subject === 'string' && t.can && t.pageId === state.current.pageId;
+    if (wroteNote || !full) { openTask(t.taskId, t.pageId); return res; }
+    t.progressNotes = state.current.progressNotes || [];
+    state.current = t;
+    state.drawerSnap = null;
+    $('dTaskId').textContent = t.taskId;
+    renderDrawer(t);
     return res;
   }
 
@@ -317,7 +336,13 @@
       renderBanners(r.data.banners || []);
       renderCards();
       renderTabs();
-      loadMyNewCount();
+      // QW-3: newer API sends the tab badges with the board; older one: ask.
+      var tc = r.data.tabCounts;
+      if (tc) {
+        if (typeof tc.myNew === 'number') state.myNew = tc.myNew;
+        if (typeof tc.attention === 'number') state.attentionCount = tc.attention;
+        renderTabs();
+      } else loadMyNewCount();
       renderUpcoming();
     });
   }
@@ -923,7 +948,7 @@
       tf ? el('span', { class: 'flag' + (HOT_FLAGS.indexOf(tf) !== -1 ? ' hot' : ''), title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '),
         text: FLAG_LABELS[tf] }) : null,
       more > 0 ? el('span', { class: 'more-flags', title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '), text: '+' + more }) : null];
-    return el('button', { class: 'task', type: 'button', title: t.taskId, onclick: function () { openTask(t.taskId); } }, [
+    return el('button', { class: 'task', type: 'button', title: t.taskId, onclick: function () { openTask(t.taskId, t.pageId); } }, [
       el('span', { class: 'subj' }, [urgentPri ? el('b', { class: 'pri', title: t.priority, text: '!' }) : null, document.createTextNode(t.subject)]),
       el('span', { class: 'due' + (late ? ' late' : dueNow ? ' now' : '') + (due ? '' : ' none'), text: due ? 'ครบ ' + shortDate(due) : 'ไม่มี Due' }),
       t.nextAction ? el('span', { class: 'nx', text: t.nextAction }) : null,
@@ -949,12 +974,12 @@
   }
 
   // ---------- drawer ----------
-  function openTask(taskId) {
+  function openTask(taskId, pageId) {
     $('drawer').hidden = false; $('drawerShade').hidden = false;
     $('dTaskId').textContent = taskId;
     var body = clear($('drawerBody'));
     body.appendChild(el('p', { class: 'muted' }, [el('span', { class: 'spinner' }), ' กำลังโหลด...']));
-    api('getTask', { taskId: taskId }).then(function (r) {
+    api('getTask', pageId ? { taskId: taskId, pageId: pageId } : { taskId: taskId }).then(function (r) {
       clear(body);
       if (!r.ok) { body.appendChild(el('div', { class: 'error-box', text: r.error.message })); return; }
       state.current = r.data.task;

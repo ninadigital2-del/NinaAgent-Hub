@@ -61,8 +61,24 @@ var OpsStore = (function () {
     return o;
   }
 
+  // Returns the row it most likely went to (the last row right after the
+  // append). Callers that keep it must check the row before reusing it.
   function append(name, obj) {
-    tab(name).appendRow(toRow(name, obj));
+    var sh = tab(name);
+    sh.appendRow(toRow(name, obj));
+    try { return sh.getLastRow(); } catch (e) { return 0; }
+  }
+
+  // Update row rowIndex only if its `field` still holds `value` (rows can
+  // move when old ones are removed). Returns false if it did not.
+  function updateIfMatch(name, rowIndex, field, value, obj) {
+    if (!(rowIndex >= 2)) return false;
+    var sh = tab(name);
+    var col = headers(name).indexOf(field) + 1;
+    if (col < 1 || rowIndex > sh.getLastRow()) return false;
+    if (String(sh.getRange(rowIndex, col, 1, 1).getValues()[0][0]) !== String(value)) return false;
+    update(name, rowIndex, obj);
+    return true;
   }
 
   function readAll(name) {
@@ -115,6 +131,6 @@ var OpsStore = (function () {
     return book().getId();
   }
 
-  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update, removeRow: removeRow,
+  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update, updateIfMatch: updateIfMatch, removeRow: removeRow,
     removeOlderThan: removeOlderThan, setup: setup, _reset: function () { ss = null; } };
 })();

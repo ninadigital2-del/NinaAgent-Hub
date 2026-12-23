@@ -760,8 +760,24 @@ var OpsStore = (function () {
     return o;
   }
 
+  // Returns the row it most likely went to (the last row right after the
+  // append). Callers that keep it must check the row before reusing it.
   function append(name, obj) {
-    tab(name).appendRow(toRow(name, obj));
+    var sh = tab(name);
+    sh.appendRow(toRow(name, obj));
+    try { return sh.getLastRow(); } catch (e) { return 0; }
+  }
+
+  // Update row rowIndex only if its `field` still holds `value` (rows can
+  // move when old ones are removed). Returns false if it did not.
+  function updateIfMatch(name, rowIndex, field, value, obj) {
+    if (!(rowIndex >= 2)) return false;
+    var sh = tab(name);
+    var col = headers(name).indexOf(field) + 1;
+    if (col < 1 || rowIndex > sh.getLastRow()) return false;
+    if (String(sh.getRange(rowIndex, col, 1, 1).getValues()[0][0]) !== String(value)) return false;
+    update(name, rowIndex, obj);
+    return true;
   }
 
   function readAll(name) {
@@ -814,7 +830,7 @@ var OpsStore = (function () {
     return book().getId();
   }
 
-  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update, removeRow: removeRow,
+  return { tab: tab, append: append, readAll: readAll, findBy: findBy, update: update, updateIfMatch: updateIfMatch, removeRow: removeRow,
     removeOlderThan: removeOlderThan, setup: setup, _reset: function () { ss = null; } };
 })();
 
@@ -1408,7 +1424,7 @@ var Idempotency = (function () {
       payloadHash: payloadHash(data), state: LEDGER.PENDING, pageId: '', taskId: '', response: '',
       logState: 'PENDING', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     try {
-      OpsStore.append('Requests', rec);
+      rec._row = OpsStore.append('Requests', rec) || 0;   // QW-4: no column scan at save
     } catch (e) {
       throw apiError('UPSTREAM', 'ระบบบันทึกคำขอไม่พร้อม ยังไม่ได้บันทึกงาน กรุณาลองใหม่', true);
     }
@@ -1420,7 +1436,10 @@ var Idempotency = (function () {
     Object.assign(rec, fields, { updatedAt: new Date().toISOString() });
     cachePut(rec);
     try {
-      var row = rec._row ? rec : OpsStore.findBy('Requests', 'key', rec.key);
+      // The remembered row is used only if it still holds this request
+      // (old rows can be removed meanwhile); otherwise look it up.
+      if (rec._row && OpsStore.updateIfMatch('Requests', rec._row, 'key', rec.key, rec)) return true;
+      var row = OpsStore.findBy('Requests', 'key', rec.key);
       if (row) { rec._row = row._row; OpsStore.update('Requests', row._row, rec); return true; }
     } catch (e) { /* cache holds the outcome; reconcile repairs the row */ }
     return false;
@@ -1950,6 +1969,8 @@ var TaskService = (function () {
       canTriage: Permissions.has(p, 'inbox.triage'), canInsights: Permissions.has(p, 'summary.team'),
       inboxNew: Permissions.has(p, 'inbox.triage') ? inboxNew(tasks, p) : 0, version: rowsVersion(),
       upcoming: Insights.upcoming(tasks, now, cfg(), p.memberId, canTeam, names),
+      // QW-3: the two tab badges, so the page needs no extra listTasks calls.
+      tabCounts: { myNew: tabCount(p, { view: 'my', card: 'acknowledgementPending' }), attention: tabCount(p, { view: 'attention' }) },
       banners: (p.isAdmin ? Jobs.healthBanners() : []).concat(Drafts.expiringBanners(p)) };
   }
 
@@ -2071,6 +2092,12 @@ var TaskService = (function () {
     return { tasks: out.slice(offset, offset + size), total: out.length, nextCursor: offset + size < out.length ? String(offset + size) : null };
   }
 
+  // Same numbers listTasks(...).total gives the page; null if this person
+  // cannot open that view (the page then simply shows no badge).
+  function tabCount(p, d) {
+    try { return listTasks(p, Object.assign({ pageSize: 1 }, d)).total; } catch (e) { return null; }
+  }
+
   function searchTasks(p, d) {
     var q = String(d.q || '').trim();
     if (q.length < 2) throw apiError('VALIDATION', 'พิมพ์คำค้นอย่างน้อย 2 ตัวอักษร');
@@ -2092,12 +2119,27 @@ var TaskService = (function () {
     return { tasks: out };
   }
 
-  function loadVisible(p, ref) {
+  // QW-4: the page sends the task's pageId with its Task ID. Reading the page
+  // directly is one GET instead of a database query; it is used only if that
+  // page really is this Task ID in the Task Hub database, else the query runs.
+  function loadVisible(p, ref, pageId) {
     if (!ref) throw apiError('VALIDATION', 'ต้องระบุ taskId');
-    var t = NotionRepo.getTask(ref);
+    var t = null;
+    if (pageId && /^[0-9A-Za-z-]{6,64}$/.test(String(pageId))) {   // safe in a URL path; db + Task ID checked below
+      t = NotionRepo.getTaskByPageId(String(pageId));
+      if (t && !sameTaskId(t.taskId, ref)) t = null;
+    }
+    if (!t) t = NotionRepo.getTask(ref);
     if (!t) throw apiError('NOT_FOUND', 'ไม่พบงานนี้');
     Permissions.assertSee(p, t);
     return t;
+  }
+
+  // 'HUB-12' must match exactly; a bare '12' matches by number.
+  function sameTaskId(taskId, ref) {
+    var r = String(ref || '').trim(), t = String(taskId || '');
+    if (/^\d+$/.test(r)) { var n = /-(\d+)$/.exec(t); return !!n && n[1] === String(parseInt(r, 10)); }
+    return t === r;
   }
 
   function progressNotes(pageId, limit) {
@@ -2121,7 +2163,7 @@ var TaskService = (function () {
   }
 
   function getTask(p, d) {
-    var t = loadVisible(p, d.taskId);
+    var t = loadVisible(p, d.taskId, d.pageId);
     var v = view(t, p, Date.now(), memberNames());
     v.progressNotes = progressNotes(t.pageId, 20);
     return { task: v };
@@ -2541,7 +2583,7 @@ var TaskService = (function () {
   // Generic recover for updates: the ledger says PENDING/UNCERTAIN, so the
   // handler simply runs again; applyPatch/version logic keeps it safe.
   function updateHandler(fn) {
-    return { execute: function (p, d, rec) { var t = loadVisible(p, d.taskId); return fn(p, d, t, rec); } };
+    return { execute: function (p, d, rec) { var t = loadVisible(p, d.taskId, d.pageId); return fn(p, d, t, rec); } };
   }
 
   var updateTask = updateHandler(function (p, d, t, rec) {
