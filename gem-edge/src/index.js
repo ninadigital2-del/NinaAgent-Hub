@@ -11,7 +11,12 @@
 // No route lets a browser notify anyone but themselves.
 //
 // Production Hub (PH-1, only where PROD_HUB = "on" — staging until pilot):
-//   /prod/me           my open production tasks
+//   /prod/me           "งานของฉัน": my open jobs + Notion details, today's start/close, review rounds,
+//                      sent today, old jobs to clear (PH-3, src/prodday.js)
+//   /prod/day          start (plan) · skip · close the day (D-083)
+//   /prod/cleanup      graphic answers the old-job clean-up (D-108)
+//   /prod/cleanup-list PM / traffic: answers waiting for a decision
+//   /prod/cleanup-decide PM / traffic: deliver · use the proposed date · return · handled
 //   /prod/transition   start · requeue · wait_info · info_sent · submit · approve · revise · reopen · deliver
 //   /prod/history      one task's history, 20 at a time
 //   /prod/summary      PM / traffic / reviewer: counts per graphic + "ต้องจัดการ" (IR-4)
@@ -33,7 +38,8 @@ import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
 import { handleLineWebhook, pruneLine } from './line.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
-import { transition, myWork, history, ProdError } from './production.js';
+import { transition, history, ProdError } from './production.js';
+import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide } from './prodday.js';
 import { syncQueue, drainOutbox, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -294,6 +300,7 @@ const prodReady = env => env.PROD_HUB === 'on' && !!env.CAPACITY_BOARD_URL && !!
 async function runProd(env, deps) {
   const out = {};
   try { out.sync = await syncQueue(env, deps); } catch (e) { out.sync = { error: String(e && e.message) }; console.error('prod sync: ' + (e && e.message)); }
+  try { const n = await autoCloseDays(env.DB, deps.now()); if (n) out.autoClosed = n; } catch (e) { console.error('prod day close: ' + (e && e.message)); }
   try { out.outbox = await drainOutbox(env, deps); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
   const now = deps.now();
   if (new Date(now).getUTCMinutes() < 2) await pruneProd(env, now).catch(e => console.error('prod prune: ' + (e && e.message)));
@@ -383,7 +390,22 @@ const ROUTES = {
 };
 
 const PROD_ROUTES = {
-  async '/prod/me'(env, deps, memberId) { return myWork(env.DB, memberId); },
+  async '/prod/me'(env, deps, memberId) { return myDay(env.DB, memberId, deps.now()); },
+  async '/prod/day'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return dayAction(env.DB, memberId, body, deps.now());
+  },
+  async '/prod/cleanup'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    const out = await cleanupSubmit(env.DB, memberId, body, deps.now());
+    return Object.assign(out, { me: await myDay(env.DB, memberId, deps.now()) });
+  },
+  async '/prod/cleanup-list'(env, deps, memberId) { return cleanupList(env.DB, memberId); },
+  async '/prod/cleanup-decide'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    const out = await cleanupDecide(env.DB, memberId, body, deps.now());
+    return Object.assign(out, { list: await cleanupList(env.DB, memberId) });
+  },
   async '/prod/transition'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     return transition(env.DB, memberId, body, deps.now());

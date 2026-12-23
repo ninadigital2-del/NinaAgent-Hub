@@ -143,7 +143,8 @@ export async function drainOutbox(env, deps) {
       if (calls >= CALLS_PER_RUN) return out;
       calls++;
       const res = await capacityBoard(env, deps, { action: 'prodLifecycle', taskId, eventId: r.event_id,
-        status: r.kind === 'lifecycle' ? p.status : undefined, stage: r.kind === 'stage' ? p.stage : undefined })
+        status: r.kind === 'lifecycle' ? p.status : undefined, stage: r.kind === 'stage' ? p.stage : undefined,
+        due: r.kind === 'due' ? p.due : undefined })
         .catch(e => ({ ok: false, error: String(e && e.message || e) }));
       if (res && res.ok) { await done(r.id, res.conflict || null, res.status === 'conflict'); out.sent++; continue; }
       if (res && res.permanent) { await done(r.id, String(res.error).slice(0, 200)); out.failed++; continue; }

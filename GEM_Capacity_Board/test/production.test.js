@@ -121,5 +121,18 @@ test('prodLifecycle refuses non-production tasks, bad values; deleted page is a 
   assert.deepStrictEqual([gone.ok, gone.permanent], [false, true]);
 });
 
+test('prodLifecycle writes Due Date only when a PM accepted a new date (D-108); bad date refused', () => {
+  const env = load();
+  const r = env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, due: '2026-12-29', eventId: 'req-9:due' });
+  assert.deepStrictEqual([r.ok, r.due], [true, 'set']);
+  const patch = env.notion.filter(c => c.method === 'PATCH');
+  assert.deepStrictEqual(patch[0].body.properties, { 'Due Date': { date: { start: '2026-12-29' } } });
+  assert.match(env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, due: '29/12/2026' }).error, /VALIDATION/);
+  const same = load({ page: { properties: { 'Graphic Assignee': { select: { name: 'มด' } }, Status: { status: { name: 'In progress' } },
+    'Due Date': { date: { start: '2026-12-29' } } } } });
+  assert.strictEqual(same.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, due: '2026-12-29' }).due, 'same');
+  assert.strictEqual(same.notion.filter(c => c.method === 'PATCH').length, 0);
+});
+
 if (failures) { console.log(failures + ' failed'); process.exit(1); }
 console.log('all passed');

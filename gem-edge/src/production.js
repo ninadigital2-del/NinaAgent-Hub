@@ -222,6 +222,41 @@ export async function closeExternal(db, { requestId, taskId, to, reason }, now) 
   return view(await readExec(db, taskId));
 }
 
+// D-108: PM / traffic confirms that an old job the graphic marked "เสร็จแล้ว" is delivered.
+// Works from any open state (the job never went through review here); Notion gets Done
+// (D-082: only a PM confirmation sets Done) and Production Stage = Delivered.
+export async function deliverOld(db, { requestId, taskId, actorId }, now) {
+  if (!idOk(requestId) || !idOk(taskId)) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
+  const again = await replay(db, requestId);
+  if (again) return again;
+  const ex = await readExec(db, taskId);
+  if (!ex) throw new ProdError(404, 'NOT_FOUND', 'ไม่พบงานนี้ในระบบผลิต');
+  if (ex.state === 'delivered' || ex.state === 'closed') return view(ex);
+  const v = ex.version, v2 = v + 1;
+  const res = await db.batch([
+    db.prepare(`INSERT INTO prod_events (request_id, task_id, actor_id, type, from_state, to_state, reason, version, at)
+      SELECT ?, ?, ?, 'cleanup_deliver', ?, 'delivered', 'old_job', ?, ? WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)
+      .bind(requestId, taskId, actorId, ex.state, v2, now, taskId, v),
+    outboxStmt(db, requestId, 'lifecycle', taskId, v, { status: 'Done', source: 'production_hub', by: actorId }, now),
+    outboxStmt(db, requestId, 'stage', taskId, v, { stage: STAGE.delivered }, now),
+    db.prepare(`UPDATE prod_blockers SET closed_by = ?, closed_at = ? WHERE task_id = ? AND closed_at IS NULL
+      AND EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`).bind(actorId, now, taskId, taskId, v),
+    db.prepare("UPDATE prod_execution SET state = 'delivered', blocked_from = NULL, version = ?, updated_at = ? WHERE task_id = ? AND version = ?")
+      .bind(v2, now, taskId, v)
+  ]);
+  if (!(res[res.length - 1].meta && res[res.length - 1].meta.changes === 1)) throw new ProdError(409, 'CONFLICT', 'มีการเปลี่ยนแปลง โหลดใหม่');
+  return view(await readExec(db, taskId));
+}
+
+// D-108: PM / traffic accepted the date the graphic proposed — Notion `Due Date` via the outbox.
+export async function setDue(db, { requestId, taskId, due }, now) {
+  if (!idOk(requestId) || !idOk(taskId) || !/^\d{4}-\d{2}-\d{2}$/.test(String(due))) throw new ProdError(400, 'VALIDATION', 'วันที่ไม่ถูกต้อง');
+  const ex = await readExec(db, taskId);
+  if (!ex) throw new ProdError(404, 'NOT_FOUND', 'ไม่พบงานนี้ในระบบผลิต');
+  const res = await db.batch([outboxStmt(db, requestId, 'due', taskId, ex.version, { due }, now)]);
+  if (!(res[0].meta && res[0].meta.changes === 1)) throw new ProdError(409, 'CONFLICT', 'มีการเปลี่ยนแปลง โหลดใหม่');
+}
+
 // "My work": only the caller's open tasks (FE-1) — about 5–15 rows.
 export async function myWork(db, memberId) {
   const ph = OPEN_STATES.map(() => '?').join(', ');

@@ -20,6 +20,9 @@ content-planner-manual.html
 content-performance.html
 content-creator.html
 hub-push.js
+production.html
+production.css
+production.js
 sw.js
 manifest.webmanifest
 icons/icon-192.png

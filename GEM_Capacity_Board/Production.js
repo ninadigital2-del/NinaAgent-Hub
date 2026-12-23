@@ -6,8 +6,9 @@
 //   prodQueue      read  — production tasks (Graphic Assignee set) changed since
 //                          `since`, or all open ones when `since` is empty
 //                          (daily full sync = reconcile). Small fields only.
-//   prodLifecycle  write — Notion `Status` In progress / Done (only these two) and
-//                          `Production Stage` (D-098) for ONE production task.
+//   prodLifecycle  write — Notion `Status` In progress / Done (only these two),
+//                          `Production Stage` (D-098) and — only when a PM accepted a new
+//                          date in the old-job clean-up (D-108) — `Due Date`, for ONE production task.
 //
 // Rules (13 §14.3):
 //   * never overwrite a newer human decision: Done is never moved back to
@@ -102,7 +103,9 @@ function prodLifecycle_(body) {
   const stage = body.stage ? String(body.stage) : '';
   if (status && PROD_STATUSES_.indexOf(status) === -1) return { ok: false, error: 'VALIDATION: status', permanent: true };
   if (stage && PROD_STAGES_.indexOf(stage) === -1) return { ok: false, error: 'VALIDATION: stage', permanent: true };
-  if (!status && !stage) return { ok: false, error: 'VALIDATION: nothing to write', permanent: true };
+  const due = body.due ? String(body.due) : '';
+  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { ok: false, error: 'VALIDATION: due', permanent: true };
+  if (!status && !stage && !due) return { ok: false, error: 'VALIDATION: nothing to write', permanent: true };
   const eventId = /^[A-Za-z0-9_:-]{6,120}$/.test(String(body.eventId || '')) ? String(body.eventId) : '';
 
   const cache = CacheService.getScriptCache();
@@ -134,6 +137,11 @@ function prodLifecycle_(body) {
         if (!sp || sp.type !== 'select') out.stage = 'no_property';
         else if (sp.select && sp.select.name === stage) out.stage = 'same';
         else { props['Production Stage'] = { select: { name: stage } }; out.stage = 'set'; }
+      }
+      if (due) {
+        const dp = page.properties['Due Date'];
+        if (dp && dp.date && dp.date.start && dp.date.start.slice(0, 10) === due) out.due = 'same';
+        else { props['Due Date'] = { date: { start: due } }; out.due = 'set'; }
       }
       if (Object.keys(props).length) {
         const res = notionFetch_(`pages/${taskId.replace(/-/g, '')}`, 'PATCH', { properties: props }, key);
