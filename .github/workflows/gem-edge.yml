@@ -66,6 +66,9 @@ jobs:
       - name: Secrets (first run creates them; values never printed)
         env:
           ROTATE_EDGE_KEY: ${{ github.event.inputs.rotate_edge_key || 'false' }}
+          LINE_CHANNEL_SECRET: ${{ secrets.LINE_CHANNEL_SECRET }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_ALLOWED_USER_IDS: ${{ secrets.LINE_ALLOWED_USER_IDS }}
         run: node scripts/ensure-secrets.mjs
       - name: Worker address
         run: |
