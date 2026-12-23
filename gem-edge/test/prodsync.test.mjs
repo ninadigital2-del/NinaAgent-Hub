@@ -105,6 +105,10 @@ test('Notion down: error kept for sync-health, nothing else changes; unmapped gr
   w.cb.unmapped = [];
   w.cb.tasks = [];
   await syncQueue(w.env, w.deps); // a change-only round that does not include that task
+  w.cb.tasks = [w.task({ taskId: P2, memberId: GB, assignee: 'คนใหม่' })]; // same page, same edit time, now matched
+  await syncQueue(w.env, w.deps);
+  assert.equal(w.db.raw.prepare('SELECT member_id FROM prod_task_cache WHERE task_id = ?').get(P2).member_id, GB, 'cache follows the new match');
+  w.cb.tasks = [];
   assert.deepEqual((await syncHealth(w.env, w.deps, PM)).unmapped, ['คนใหม่'], 'still listed until the next full sync');
   w.cb.down = true;
   w.clock.now += 6 * 60000;
@@ -112,7 +116,7 @@ test('Notion down: error kept for sync-health, nothing else changes; unmapped gr
   const h = await syncHealth(w.env, w.deps, PM);
   assert.equal(h.lastError, 'Notion timeout');
   assert.equal(h.failCount, 1);
-  assert.equal(h.lagMin, 8);
+  assert.equal(h.lagMin, 6);
   assert.deepEqual(h.unmapped, ['คนใหม่']);
   assert.equal(h.notionWrite, false);
   await assert.rejects(syncHealth(w.env, w.deps, GA), e => e.code === 'FORBIDDEN');

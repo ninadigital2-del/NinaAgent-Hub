@@ -99,14 +99,16 @@ async function syncOne(db, t, { full, first, today, now, out }) {
     return;
   }
   const s = (v, n) => (v == null ? null : String(v).slice(0, n));
-  // Unchanged page (same last_edited_time) = no write, except the daily full sync marks it as seen.
+  // Unchanged page (same last_edited_time) = no write, except the daily full sync marks it as seen
+  // and a graphic who could not be matched before and can be now.
   await db.prepare(`INSERT INTO prod_task_cache (task_id, member_id, assignee, status, due_date, scheduled_date, brief_ok, work_type,
       job_number, title, brand, pm, edited_at, full_day, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(task_id) DO UPDATE SET member_id = excluded.member_id, assignee = excluded.assignee, status = excluded.status,
       due_date = excluded.due_date, scheduled_date = excluded.scheduled_date, brief_ok = excluded.brief_ok, work_type = excluded.work_type,
       job_number = excluded.job_number, title = excluded.title, brand = excluded.brand, pm = excluded.pm, edited_at = excluded.edited_at,
       full_day = CASE WHEN ? THEN excluded.full_day ELSE prod_task_cache.full_day END, synced_at = excluded.synced_at
-    WHERE prod_task_cache.edited_at IS NOT excluded.edited_at OR (? AND prod_task_cache.full_day IS NOT excluded.full_day)`)
+    WHERE prod_task_cache.edited_at IS NOT excluded.edited_at OR prod_task_cache.member_id IS NOT excluded.member_id
+      OR (? AND prod_task_cache.full_day IS NOT excluded.full_day)`)
     .bind(t.taskId, s(t.memberId, 64) || '', s(t.assignee, 60), s(t.status, 40), s(t.dueDate, 30), s(t.scheduledDate, 30), t.briefOk ? 1 : 0,
       s(t.workType, 80), s(t.jobNumber, 40), s(t.title, 120), s(t.brand, 40), s(t.pm, 80), s(t.edited, 40), today, now, full ? 1 : 0, full ? 1 : 0).run();
   if (!t.memberId) return; // graphic not in GEM Team Member: shown in sync-health, no execution row
