@@ -26,6 +26,8 @@ const PROD_STATUSES_ = ['In progress', 'Done'];
 const PROD_MEMBER_CACHE_SEC_ = 600;
 
 function prodNorm_(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+// Same name typed with different Thai tone marks (ท้อป / ท็อป) = same person, if only one person matches.
+function prodLoose_(s) { return prodNorm_(s).replace(/[\u0E47-\u0E4E]/g, ''); }
 
 // Graphic Assignee option (a nickname) → GEM Team Member page id (= Task Hub memberId).
 function prodMemberMap_(key) {
@@ -38,7 +40,10 @@ function prodMemberMap_(key) {
   const map = {};
   res.results.forEach(function (p) {
     const nick = (p.properties['ชื่อเล่น']?.rich_text || []).map(function (t) { return t.plain_text; }).join('').trim();
-    if (nick) map[prodNorm_(nick)] = p.id;
+    if (!nick) return;
+    map[prodNorm_(nick)] = p.id;
+    const loose = '~' + prodLoose_(nick);
+    map[loose] = map[loose] && map[loose] !== p.id ? '' : p.id;   // '' = two people, no guess
   });
   cache.put('prod:members', JSON.stringify(map), PROD_MEMBER_CACHE_SEC_);
   return map;
@@ -50,7 +55,7 @@ function prodTaskView_(p, members) {
   const brief = pp['Brief Link']?.url || '';
   return {
     taskId: p.id,
-    memberId: assignee ? (members[prodNorm_(assignee)] || '') : '',
+    memberId: assignee ? (members[prodNorm_(assignee)] || members['~' + prodLoose_(assignee)] || '') : '',
     assignee: assignee,
     status: pp['Status']?.status?.name || '',
     archived: !!(p.archived || p.in_trash),

@@ -40,7 +40,8 @@ function load(opts) {
       const body = o.payload ? JSON.parse(o.payload) : null;
       notion.push({ url, method: o.method, body });
       let out = { object: 'error', message: 'unexpected' };
-      if (/databases\/092e/.test(url)) out = { results: [{ id: MEMBER, properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: 'มด ' }] } } }] };
+      if (/databases\/092e/.test(url)) out = { results: [{ id: MEMBER, properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: 'มด ' }] } } },
+        { id: 'member-top', properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: 'ท็อป' }] } } }] };
       else if (/databases\/2e69.*\/query/.test(url)) out = { results: opts.tasks || [], has_more: false };
       else if (/pages\//.test(url) && o.method === 'GET') out = opts.pageGone ? { object: 'error', status: 404, code: 'object_not_found', message: 'gone' } : page;
       else if (/pages\//.test(url) && o.method === 'PATCH') out = { object: 'page' };
@@ -81,6 +82,9 @@ test('prodQueue: maps the graphic nickname to a member id; full vs changes-only 
   assert.deepStrictEqual([t.memberId, t.assignee, t.dueDate, t.briefOk, t.jobNumber], [MEMBER, 'มด', '2026-12-28', true, 'JOB-1']);
   assert.deepStrictEqual(full.tasks[1], { taskId: 'x2', assignee: '', status: 'Done', archived: false, edited: '2026-12-23T08:00:00.000Z' });
   assert.deepStrictEqual(full.unmapped, ['คนใหม่']);
+  const top = load({ tasks: [notionTask({ properties: Object.assign({}, notionTask().properties, { 'Graphic Assignee': { select: { name: 'ท้อป' } } }) })] })
+    .post({ action: 'prodQueue', agentKey: KEY_A, since: '' });
+  assert.strictEqual(top.tasks[0].memberId, 'member-top', 'ท้อป in the task = ท็อป in GEM Team Member');
   env.post({ action: 'prodQueue', agentKey: KEY_A, since: '2026-12-23T07:58:00Z' });
   const q2 = env.notion.filter(c => /2e69.*query/.test(c.url)).pop().body;
   assert.strictEqual(q2.filter.timestamp, 'last_edited_time');
