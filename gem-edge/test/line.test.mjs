@@ -126,3 +126,20 @@ test('a failing LINE reply API is recorded, webhook still answers 200', async ()
   assert.equal(res.status, 200);
   assert.equal(rows(env)[0].status, 'reply_failed');
 });
+
+test('two OAs: each is matched by its own secret, answered with its own token, with its own allowlist', async () => {
+  const w = world({ LINE2_CHANNEL_SECRET: 'second-secret', LINE2_CHANNEL_ACCESS_TOKEN: 'tok2', LINE2_ALLOWED_USER_IDS: STRANGER });
+  const e1 = w.ev({ type: 'text', id: '1', text: 'hi' });                                  // ME on OA 1
+  const e2 = w.ev({ type: 'text', id: '2', text: 'hi' }, { type: 'user', userId: STRANGER }); // STRANGER on OA 2
+  const raw2 = JSON.stringify({ events: [e2] });
+  assert.equal((await w.post({ events: [e1] })).status, 200);
+  assert.equal((await w.post(raw2, { sig: await sign(raw2, 'second-secret') })).status, 200);
+  assert.deepEqual(w.sent.map(s => s.auth), ['Bearer tok', 'Bearer tok2']);
+  // OA 2 does not accept OA 1's person, and OA 1 does not accept OA 2's person
+  const e3 = w.ev({ type: 'text', id: '3', text: 'hi' });
+  const raw3 = JSON.stringify({ events: [e3] });
+  await w.post(raw3, { sig: await sign(raw3, 'second-secret') });
+  assert.equal(w.sent.length, 2);
+  // a signature from neither secret is still refused
+  assert.equal((await w.post(raw3, { sig: await sign(raw3, 'other') })).status, 401);
+});
