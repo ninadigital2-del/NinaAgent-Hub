@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Production Hub PH-3 mockup</title>
+<meta name="claude:search" content="Mockup of a designer's daily work screen in a team production hub: start the day by ticking jobs, work a list of jobs in hand with one send button each, see review rounds, waiting-for-info and queue, then close the day. Indigo and slate app layout with a left menu, built on a shared design system. Sample data only.">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;
+--bg:#f8fafc;--surface:#fff;--sunken:#f1f5f9;--line:#e2e8f0;--line-strong:#8391a7;
+--text:#0f172a;--text-2:#475569;--text-3:#64748b;
+--primary:#4f46e5;--primary-hover:#4338ca;--primary-soft:#eef2ff;
+--danger:#b91c1c;--danger-soft:#fef2f2;--warn:#b45309;--warn-soft:#fffbeb;--ok:#047857;--ok-soft:#ecfdf5;
+--r-sm:8px;--r-md:12px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:#312e81;color:var(--text);font:16px/1.55 Prompt,'Noto Sans Thai',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.intro{color:#fff;padding:24px max(16px,4vw) 8px;max-width:1240px;margin:0 auto}
+.intro h1{font-size:clamp(24px,3.4vw,34px);font-weight:600;line-height:1.2}
+.intro p{color:#e0e7ff;margin-top:6px;font-size:15px;max-width:70ch}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pick button{border:1px solid #6366f1;background:transparent;color:#e0e7ff;border-radius:99px;min-height:44px;padding:6px 16px;font-weight:500;font-size:15px}
+.pick button[aria-pressed=true]{background:#fff;color:var(--primary-hover);border-color:#fff}
+.stage{max-width:1240px;margin:0 auto;padding:12px max(16px,4vw) 40px}
+/* ---- app ---- */
+.app{container-type:inline-size;background:var(--bg);border-radius:var(--r-md);overflow:hidden;position:relative;font-size:15px;line-height:1.5}
+.in{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:760px}
+.side{background:var(--surface);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;padding:4px 8px 16px}
+.logo i{width:36px;height:36px;border-radius:var(--r-sm);background:var(--primary);color:#fff;display:grid;place-items:center}
+.nav{flex:1}
+.nav h4{margin:14px 0 4px;padding:0 10px;font-size:13px;font-weight:500;color:var(--text-3)}
+.nav a{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 10px;border-radius:var(--r-sm);color:var(--text-2);font-weight:500;text-decoration:none}
+.nav a:hover{background:var(--sunken);color:var(--text)}
+.nav a[aria-current]{background:var(--primary-soft);color:var(--primary-hover)}
+.acct{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.ava{width:36px;height:36px;border-radius:50%;background:var(--primary-soft);color:var(--primary-hover);display:grid;place-items:center;font-weight:600;flex:none}
+.acct div{font-weight:500;font-size:14px;line-height:1.35}.acct small{display:block;color:var(--text-3);font-weight:400;font-size:13px}
+.top{display:none}
+.main{padding:28px 32px 40px;max-width:980px}
+.ib{width:44px;height:44px;flex:none;border:0;background:none;border-radius:var(--r-sm);display:grid;place-items:center;color:var(--text-3)}
+.ib:hover{background:var(--sunken);color:var(--primary-hover)}
+.pt{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.pt h2{font-size:24px;font-weight:600;line-height:1.3}
+.pt .sub{color:var(--text-2);font-size:14px}
+.pt .r{display:flex;align-items:center;gap:4px;color:var(--text-3);font-size:14px}
+.today{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);margin-top:16px;overflow:hidden}
+.today button{display:flex;flex-direction:column;border:0;background:none;text-align:left;padding:14px 18px;border-left:1px solid var(--line)}
+.today button:first-child{border-left:0}.today button:hover{background:var(--sunken)}
+.today button[aria-pressed=true]{box-shadow:inset 0 -3px var(--primary)}
+.today b{font-size:30px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.today span{font-size:14px;color:var(--text-2)}
+.today .bad{background:var(--danger-soft)}.today .bad b,.today .bad span{color:var(--danger)}
+.today .wait b{color:var(--warn)}
+.round{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 14px;font-size:14px;color:var(--text-2)}
+.round b{color:var(--text);font-weight:500}
+.round .s{border-radius:99px;padding:2px 10px;background:var(--sunken);color:var(--text-2);font-weight:500}
+.round .s.done{text-decoration:line-through}
+.round .s.next{background:var(--primary);color:#fff}
+.round .gap{flex:1}
+.prog{display:flex;align-items:center;gap:8px}
+.prog i{display:block;width:96px;height:8px;border-radius:99px;background:var(--sunken);overflow:hidden}
+.prog i::before{content:'';display:block;height:100%;width:var(--w);background:var(--ok);border-radius:99px}
+.grp{display:flex;justify-content:space-between;align-items:baseline;margin:24px 0 8px;gap:12px}
+.grp h3{font-size:16px;font-weight:600}.grp small{font-size:14px;color:var(--text-3)}
+.rows{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:14px 16px;border-top:1px solid var(--line);align-items:center}
+.job:first-child{border-top:0}
+.rows.now .job{background:var(--primary-soft)}.rows.now{border-color:#c7d2fe}.rows.now .job{border-color:#c7d2fe}
+.job .t{font-weight:500;font-size:16px;line-height:1.45}
+.job .next{font-size:14px;color:var(--text-2)}.job .next.bad{color:var(--danger)}.job .next.wait{color:var(--warn)}
+.job .tg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;color:var(--text-2);grid-column:1}
+.job .d{font-size:14px;font-weight:500;white-space:nowrap;color:var(--text-2);text-align:right;grid-row:1;grid-column:2}
+.job .d.bad{color:var(--danger)}.job .d.wait{color:var(--warn)}
+.job .acts{display:flex;gap:8px;align-items:center;justify-content:flex-end;grid-row:2/4;grid-column:2;flex-wrap:wrap}
+.job.dim .t,.job.dim .tg{opacity:.72}
+.br::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--c)}
+.pill{display:inline-flex;gap:6px;align-items:center;border-radius:99px;padding:2px 9px;font-size:13px;font-weight:500;white-space:nowrap}
+.pill svg{width:14px;height:14px}
+.p-danger{color:var(--danger);background:var(--danger-soft)}.p-warn{color:var(--warn);background:var(--warn-soft)}.p-primary{color:var(--primary-hover);background:var(--surface);border:1px solid #c7d2fe}.p-n{color:var(--text-2);background:var(--sunken)}.p-ok{color:var(--ok);background:var(--ok-soft)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:#fff;font-weight:500;font-size:15px;white-space:nowrap;transition:background-color .15s,transform .08s}
+.btn:hover{background:var(--sunken)}.btn:active:not(:disabled){transform:scale(.97)}.btn:disabled{cursor:progress;opacity:.85}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}.btn.pri:hover{background:var(--primary-hover)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-2)}.btn.ghost:hover{background:var(--sunken)}
+.spin{animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.net{position:absolute;inset:0 0 auto;height:3px;overflow:hidden;z-index:9}
+.net.on::before{content:'';position:absolute;inset:0;width:40%;background:var(--primary);animation:nb 1s ease-in-out infinite}@keyframes nb{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.toast{position:absolute;left:50%;bottom:18px;transform:translate(-50%,12px);opacity:0;pointer-events:none;background:var(--text);color:#fff;border-radius:var(--r-sm);padding:10px 16px;font-size:14px;transition:.2s;width:max-content;max-width:calc(100% - 32px);z-index:9}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.hist{grid-column:1/-1;font-size:14px;color:var(--text-2);border-top:1px dashed var(--line);padding-top:8px;margin-top:4px}
+.hist ol{margin:0;padding-left:20px}
+.banner{display:flex;gap:10px;align-items:flex-start;background:var(--warn-soft);color:var(--warn);border-radius:var(--r-md);padding:12px 14px;margin-top:16px;font-size:15px}
+.banner b{font-weight:600}
+/* start / close */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:4px 16px}
+.ck{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.ck:first-child{border-top:0}
+.ck input{width:22px;height:22px;accent-color:var(--primary);margin:0;flex:none}
+.ck .x{flex:1}.ck .x b{display:block;font-weight:500;font-size:16px}.ck .x span{font-size:14px;color:var(--text-2)}
+.ck .d{font-size:14px;font-weight:500;white-space:nowrap}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.cl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.cl:first-child{border-top:0}.cl b{display:block;font-weight:500;font-size:16px}.cl span{font-size:14px;color:var(--text-2)}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden}
+.seg button{border:0;border-left:1px solid var(--line-strong);background:#fff;min-height:44px;padding:6px 12px;font-size:14px;font-weight:500;color:var(--text-2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--primary);color:#fff}
+/* dialog */
+.ov{position:absolute;inset:0;background:rgb(15 23 42/.45);z-index:8;display:flex;justify-content:center;align-items:flex-start;padding:48px 24px}
+.dlg{background:#fff;width:min(560px,100%);border-radius:var(--r-md);display:flex;flex-direction:column}
+.dlg header{display:flex;justify-content:space-between;align-items:center;padding:12px 12px 12px 20px;border-bottom:1px solid var(--line)}
+.dlg header b{font-size:18px;font-weight:600}.dlg header small{display:block;font-size:14px;color:var(--text-2);font-weight:400}
+.dlg .bd{padding:18px 20px;display:grid;gap:16px}
+.fld{display:grid;gap:6px;font-size:14px;color:var(--text-2)}
+.fld input,.fld textarea{font:inherit;font-size:16px;color:var(--text);width:100%;min-height:44px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:8px 12px;background:#fff}
+.fld .err{color:var(--danger);font-size:14px}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:12px 14px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--primary);background:var(--primary-soft)}
+.opt input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--primary);flex:none}
+.opt b{display:block;font-weight:500;font-size:16px;color:var(--text)}.opt span{font-size:14px;color:var(--text-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:inline-flex;align-items:center;gap:8px;min-height:44px;border:1px solid var(--line-strong);border-radius:99px;padding:6px 14px;font-size:15px;font-weight:500;color:var(--text-2);cursor:pointer}
+.chips label:has(input:checked){border-color:var(--primary);background:var(--primary-soft);color:var(--primary-hover)}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.dlg .ft{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px 18px}
+.notes{background:var(--surface);border-radius:var(--r-md);padding:20px 24px;margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px 32px}
+.notes h3{font-size:17px;font-weight:600;margin-bottom:6px}
+.notes ul{margin:0;padding-left:20px;color:var(--text-2);font-size:15px}.notes li{margin:4px 0}.notes b{color:var(--text);font-weight:500}
+@container (max-width:680px){
+.in{display:block;min-height:0}.side{display:none}
+.top{display:flex;align-items:center;justify-content:space-between;background:var(--surface);border-bottom:1px solid var(--line);padding:8px 8px 8px 12px}.top .logo{padding:0}
+.main{padding:18px 16px 28px}.pt h2{font-size:21px}
+.today button{padding:10px 8px 10px 10px}.today b{font-size:24px}.today span{font-size:13px;line-height:1.3}
+.round .gap{display:none}
+.job{grid-template-columns:minmax(0,1fr) auto;padding:12px}
+.job .tg{grid-column:1/-1}
+.job .acts{grid-row:auto;grid-column:1/-1;justify-content:stretch}
+.job .acts .btn.pri{flex:1}
+.cl{grid-template-columns:minmax(0,1fr)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.seg button{flex-direction:column;gap:2px;justify-content:center;padding:6px 4px;min-height:56px;font-size:13px}
+.grp{flex-wrap:wrap}.grp h3{flex:none}
+.ov{padding:0;align-items:stretch}.dlg{width:100%;border-radius:0}.dlg .ft{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding-bottom:16px}.dlg .ft .btn{flex:1}
+}
+@media(prefers-reduced-motion:reduce){.spin,.net.on::before{animation-duration:3s}.btn:active:not(:disabled){transform:none}*{transition:none!important}}
+</style></head><body>
+<header class="intro">
+<h1>Production Hub · งานของฉัน (PH-3)</h1>
+<p>Mock ตามขั้นตอน v3.5 ที่อนุมัติแล้ว (เริ่มวัน → ส่งเป็นรอบ → ปิดวัน) ใส่หน้าตาตาม Design System กลาง กดปุ่มในจอได้ทุกปุ่ม ข้อมูลทั้งหมดเป็นตัวอย่างสมมติ</p>
+<div class="pick" role="group" aria-label="เลือกช่วงของวัน">
+<button data-scene="start" aria-pressed="false">① เช้า: เริ่มวัน</button>
+<button data-scene="day" aria-pressed="true">② ระหว่างวัน</button>
+<button data-scene="close" aria-pressed="false">③ เย็น: ปิดวัน</button>
+</div>
+</header>
+<div class="stage">
+<div class="app" id="app">
+<div class="net" id="net"></div>
+<div class="top"><span class="logo"><i><svg><use href="#i-layers"/></svg></i>Production Hub</span><button class="ib" aria-label="เมนู"><svg><use href="#i-menu"/></svg></button></div>
+<div class="in">
+<aside class="side">
+<span class="logo"><i><svg><use href="#i-layers"/></svg></i>NinaAgent Hub</span>
+<nav class="nav" aria-label="เมนูหลัก">
+<a href="#day"><svg><use href="#i-house"/></svg>หน้าแรก</a>
+<h4>งานประจำวัน</h4>
+<a href="#day"><svg><use href="#i-list"/></svg>Task Hub</a>
+<h4>ทีมผลิต</h4>
+<a href="#day"><svg><use href="#i-users"/></svg>GEM Capacity Board</a>
+<a href="#day" aria-current="page"><svg><use href="#i-layers"/></svg>Production Hub</a>
+</nav>
+<div class="acct"><span class="ava">A</span><div>ดีไซเนอร์ A<small>Graphic</small></div></div>
+</aside>
+<main class="main" id="main"></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+</div>
+<section class="notes">
+<div><h3>เปลี่ยนจาก v3.5</h3><ul>
+<li><b>หน้าตา</b> เมนูซ้าย สี ฟอนต์ และแถวงานชุดเดียวกับ Hub และ Task Hub</li>
+<li><b>งานที่กำลังทำ</b> ใช้พื้นอ่อน (ไม่ใช่ม่วงเต็ม) · ปุ่มหลักเดียวต่อการ์ดคือ "ส่งงาน"</li>
+<li><b>แถบตัวเลข 4 ช่อง</b> ด้านบน กดเพื่อกรองได้ · ช่องแรกเป็นเรื่องที่ต้องรีบที่สุด</li>
+<li><b>วันที่บอกความด่วนเอง</b> เช่น "เลย 3 วัน" "วันนี้" จึงไม่มีป้ายซ้ำ</li>
+</ul></div>
+<div><h3>ข้อมูลจริงที่ใช้ (จากการซิงก์ PH-2)</h3><ul>
+<li><b>เลขงาน แบรนด์ กำหนดส่ง วันวางแผน</b> จาก Notion</li>
+<li><b>ลิงก์บรีฟ</b> ฟิลด์ใหม่ · ไม่มีลิงก์ = ป้าย "ไม่มีบรีฟ" และไม่ถูกแนะนำเป็นงานถัดไป แต่กด Start ได้</li>
+<li><b>ประวัติงาน</b> โหลดเมื่อกดเท่านั้น (เร็วและประหยัด D-107)</li>
+</ul></div>
+<div><h3>ให้ COO ตัดสินใจ</h3><ul>
+<li>งานที่เลยกำหนดค้างจากระบบเดิม (Staging เจอ 18 จาก 22 งาน) แสดง "เลย n วัน" สีแดงตามจริง หรือรวบเป็นกลุ่ม "ค้างจากระบบเดิม" แยกไว้ด้านล่าง</li>
+<li>รอบตรวจ CD ในตัวอย่างคือ 11:00 · 14:00 · 16:00 · ใช้เวลานี้หรือไม่</li>
+</ul></div>
+</section>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4M13 6h8M13 12h8M13 18h8"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></symbol>
+<symbol id="i-hour" viewBox="0 0 24 24"><path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+<symbol id="i-unlink" viewBox="0 0 24 24"><path d="m18.84 12.25 1.72-1.71h-.02a5 5 0 0 0-7.07-7.07l-1.72 1.71M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71M8 2v3M2 8h3M16 19v3M19 16h3"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+</defs></svg>
+<script>
+{
+const I=n=>`<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const B={A:'#4f46e5',B:'#db2777',C:'#0891b2',D:'#ca8a04'};
+const brand=b=>`<span class="br" style="--c:${B[b]}">Brand ${b}</span>`;
+const now=[
+ {id:'GFX-219',t:'ย่อไซซ์ Story 9:16 โปรโมชันปีใหม่',b:'A',d:'วันนี้',dc:'wait',next:'ส่งก่อนรอบ 14:00 = ได้ผลวันนี้',brief:1},
+ {id:'GFX-208',t:'Key visual แคมเปญปีใหม่',b:'A',d:'เลย 3 วัน',dc:'bad',next:'CD ขอแก้: "ตัวหนังสือหัวข้อเล็กไป ขยายอีกนิด"',nc:'bad',tag:'<span class="pill p-danger">แก้ไข · รอบ 2</span>',brief:1},
+ {id:'GFX-214',t:'โพสต์โปรโมชันวาเลนไทน์ 3 ชิ้น',b:'B',d:'พฤ. 24',brief:1},
+ {id:'VDO-031',t:'วิดีโอสั้น 15 วินาที',b:'C',d:'ศ. 25',brief:0}];
+const review=[{id:'GFX-216',t:'โพสต์ปีใหม่ ชุดที่ 2',b:'C',d:'พฤ. 24',next:'รอตรวจ · รอบ 1 · ส่ง 13:50 · เข้ารอบตรวจ 14:00'}];
+const wait=[{id:'GFX-220',t:'แบนเนอร์เว็บหน้าแรก',b:'D',d:'จ. 29',next:'รอไฟล์/ข้อมูลลูกค้า · ตั้งแต่ 10:20 · แจ้ง PM แล้ว'}];
+const queue=[
+ {id:'GFX-221',t:'ตัวอย่าง Story ไฮไลต์',b:'A',d:'ศ. 25',brief:1,next:'งานถัดไปที่แนะนำ'},
+ {id:'GFX-223',t:'การ์ดอวยพรลูกค้า',b:'B',d:'จ. 29',brief:0,next:'รอบรีฟ · ขาดลิงก์บรีฟ'},
+ {id:'GFX-190',t:'ปกอัลบั้มรูปงานอีเวนต์',b:'D',d:'เลย 12 วัน',dc:'bad',brief:1,next:'ค้างจากระบบเดิม'}];
+const noBrief='<span class="pill p-n">'+I('unlink')+'ไม่มีบรีฟ</span>';
+const row=(j,acts,cls='')=>`<div class="job ${cls}" data-id="${j.id}">
+<div><div class="t">${j.t}</div>${j.next?`<div class="next ${j.nc||''}">${j.next}</div>`:''}</div>
+<div class="d ${j.dc||''}">${j.d}</div>
+<div class="tg">${brand(j.b)}<span>${j.id}</span>${j.tag||''}${j.brief===0?noBrief:''}</div>
+<div class="acts">${acts(j)}</div></div>`;
+const actNow=j=>`<button class="btn ghost" data-dlg="wait" data-job="${j.id}">${I('hour')}รอข้อมูล</button><button class="btn pri" data-dlg="send" data-job="${j.id}">${I('send')}ส่งงาน</button><button class="ib" aria-label="เพิ่มเติม ${j.id}: คืนเข้าคิว">${I('more')}</button>`;
+const scenes={
+day:()=>`<div class="pt"><div><h2>งานของฉัน</h2><div class="sub">พุธ 23 ธ.ค. · เริ่มวัน 09:04</div></div>
+<div class="r">อัปเดต 13:42<button class="ib" data-busy="กำลังโหลด..." data-toast="อัปเดตแล้ว · ไม่มีงานใหม่" aria-label="รีเฟรช">${I('refresh')}</button></div></div>
+<div class="today" role="group" aria-label="สรุปวันนี้">
+<button class="bad" aria-pressed="false"><b>2</b><span>ส่งวันนี้ / เลยกำหนด</span></button>
+<button aria-pressed="false"><b>4</b><span>กำลังทำ</span></button>
+<button aria-pressed="false"><b>1</b><span>รอ CD ตรวจ</span></button>
+<button class="wait" aria-pressed="false"><b>1</b><span>รอข้อมูล</span></button></div>
+<div class="round">${I('clock')}<b>รอบตรวจ CD</b><span class="s done">11:00</span><span class="s next">14:00 · อีก 18 นาที</span><span class="s">16:00</span><span class="gap"></span>
+<span class="prog">ส่งแล้ววันนี้ <b>1 จาก 5</b><i style="--w:20%"></i></span></div>
+<div class="grp"><h3>กำลังทำ ${now.length} งาน</h3><small>เรียงตามกำหนดส่ง</small></div>
+<div class="rows now">${now.map(j=>row(j,actNow)).join('')}</div>
+<div class="grp"><h3>รอ CD ตรวจ ${review.length} งาน</h3></div>
+<div class="rows">${review.map(j=>row(j,j=>`<button class="btn ghost" data-hist="${j.id}">${I('history')}ประวัติ</button>`)).join('')}</div>
+<div class="grp"><h3>รอข้อมูล ${wait.length} งาน</h3></div>
+<div class="rows">${wait.map(j=>row(Object.assign({nc:'wait'},j),j=>`<button class="btn" data-busy="กำลังบันทึก..." data-toast="กลับเข้างานที่กำลังทำแล้ว ${j.id}">ได้ข้อมูลแล้ว · ทำต่อ</button>`)).join('')}</div>
+<div class="grp"><h3>คิวของฉัน ${queue.length} งาน</h3><small>งานพร้อมทำขึ้นก่อน</small></div>
+<div class="rows">${queue.map(j=>row(Object.assign({nc:j.brief?'':'wait'},j),j=>`<button class="btn" data-busy="กำลังเริ่ม..." data-toast="เพิ่มเข้างานที่กำลังทำแล้ว ${j.id}">${I('play')}Start</button>`,j.brief?'':'dim')).join('')}</div>`,
+start:()=>`<div class="pt"><div><h2>อรุณสวัสดิ์ · พุธ 23 ธ.ค.</h2><div class="sub">เลือกงานที่จะทำวันนี้ · ติ๊กไว้ให้แล้วตามกำหนดส่ง</div></div></div>
+<div class="banner">${I('alert')}<div><b>เมื่อวานยังไม่ได้ปิดวัน</b> ระบบปิดให้ตอน 23:59 · มีงานไหนเสร็จแล้วกด "ส่งงาน" จากหน้า "ระหว่างวัน" ได้เลย</div></div>
+<div class="grp"><h3>ค้างจากเมื่อวาน 2 งาน</h3></div>
+<div class="card">${[['Key visual แคมเปญปีใหม่','GFX-208 · Brand A','เลย 3 วัน','bad',1],['วิดีโอสั้น 15 วินาที','VDO-031 · Brand C · ไม่มีบรีฟ','ศ. 25','',1]].map(ck).join('')}</div>
+<div class="grp"><h3>งานในคิว 4 งาน</h3></div>
+<div class="card">${[['ย่อไซซ์ Story 9:16 โปรโมชันปีใหม่','GFX-219 · Brand A','วันนี้','wait',1],['โพสต์โปรโมชันวาเลนไทน์ 3 ชิ้น','GFX-214 · Brand B','พฤ. 24','',1],['ตัวอย่าง Story ไฮไลต์','GFX-221 · Brand A','ศ. 25','',0],['การ์ดอวยพรลูกค้า','GFX-223 · Brand B · ไม่มีบรีฟ','จ. 29','',0]].map(ck).join('')}</div>
+<div class="foot"><button class="btn ghost" data-busy="กำลังบันทึก..." data-toast="ข้ามไปก่อน · PM จะเห็นว่ายังไม่เริ่มวัน">ข้ามไปก่อน</button><button class="btn pri" id="go" data-busy="กำลังเริ่มวัน..." data-toast="เริ่มวันแล้ว · กำลังทำ 4 งาน">${I('sun')}<span>เริ่มวัน (4 งาน)</span></button></div>`,
+close:()=>`<div class="pt"><div><h2>ปิดวัน · พุธ 23 ธ.ค.</h2><div class="sub">เลือกให้ทุกงาน · ตั้ง "ทำต่อพรุ่งนี้" ไว้ให้แล้ว</div></div></div>
+<div class="grp"><h3>กำลังทำ 3 งาน</h3><small>ส่งหลัง 16:00 → CD ตรวจรอบ 11:00 พรุ่งนี้</small></div>
+<div class="card">${now.slice(1).map((j,i)=>`<div class="cl"><div><b>${j.t}</b><span>${j.id} · Brand ${j.b} · ${j.d}</span></div><div class="seg" role="group" aria-label="สถานะ ${j.id}"><button aria-pressed="${i==1}">${I('send')}ส่งงาน</button><button aria-pressed="${i!=1}">${I('arrow')}ทำต่อพรุ่งนี้</button><button aria-pressed="false">${I('hour')}รอข้อมูล</button></div></div>`).join('')}</div>
+<div class="foot"><span class="sub" style="color:var(--text-2);font-size:14px">ไม่กดปิดวัน → 23:59 ระบบปิดให้ (ทุกงาน = ทำต่อพรุ่งนี้)</span><button class="btn pri" data-busy="กำลังปิดวัน..." data-toast="ปิดวันแล้ว · ส่ง 1 · ทำต่อ 2">${I('moon')}ปิดวัน</button></div>`};
+function ck([t,s,d,dc,on]){return `<label class="ck"><input type="checkbox" ${on?'checked':''}><span class="x"><b>${t}</b><span>${s}</span></span><span class="d" style="color:var(--${dc==='bad'?'danger':dc==='wait'?'warn':'text-2'})">${d}</span></label>`}
+const main=document.getElementById('main'),app=document.getElementById('app'),net=document.getElementById('net'),toast=document.getElementById('toast');
+function show(s){main.innerHTML=scenes[s]();document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===s));try{history.replaceState(null,'','#'+s)}catch(e){}}
+function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>toast.classList.remove('on'),2200)}
+function busy(b,label,done){const h=b.innerHTML;b.disabled=true;b.innerHTML=`<svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>${b.classList.contains('ib')?'':label}`;net.classList.add('on');setTimeout(()=>{b.disabled=false;b.innerHTML=h;net.classList.remove('on');done()},1400)}
+const dlgs={
+send:id=>`<div class="ov" role="dialog" aria-modal="true" aria-labelledby="dt"><form class="dlg" novalidate><header><div><b id="dt">ส่งงาน</b><small>${id} · ${(now.find(j=>j.id===id)||{}).t||''}</small></div><button type="button" class="ib" data-close aria-label="ปิด">${I('x')}</button></header>
+<div class="bd"><label class="fld">ลิงก์ชิ้นงาน<input id="link" type="url" inputmode="url" placeholder="วางลิงก์ไฟล์งาน เช่น Google Drive" required><span class="err" hidden>ใส่ลิงก์ชิ้นงานก่อนส่ง เพื่อให้ผู้ตรวจเปิดดูได้</span></label>
+<label class="opt"><input type="radio" name="to" value="cd" checked><span><b>ส่งตรวจ (CD)</b><span>เข้ารอบตรวจ 14:00 · ได้ผลภายในวันนี้</span></span></label>
+<label class="opt"><input type="radio" name="to" value="pm"><span><b>เสร็จ — ส่ง PM เลย</b><span>ไม่ผ่านตรวจ · PM เห็นใน "พร้อมส่งมอบ" ทันที</span></span></label></div>
+<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">${I('send')}ส่งงาน</button></div></form></div>`,
+wait:id=>`<div class="ov" role="dialog" aria-modal="true" aria-labelledby="dt"><form class="dlg"><header><div><b id="dt">รอข้อมูล</b><small>${id} · แจ้ง PM ของงานทันที</small></div><button type="button" class="ib" data-close aria-label="ปิด">${I('x')}</button></header>
+<div class="bd"><div class="fld">รออะไร<div class="chips">${['บรีฟ','ไฟล์/ข้อมูลลูกค้า','คำตอบ PM','อื่น ๆ'].map((c,i)=>`<label><input type="radio" name="why" ${i==1?'checked':''}>${c}</label>`).join('')}</div></div>
+<label class="fld">ข้อความถึง PM (ไม่บังคับ)<textarea id="msg" rows="2" placeholder="เช่น ขอโลโก้ไฟล์ AI"></textarea></label></div>
+<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">${I('hour')}แจ้ง PM</button></div></form></div>`};
+let last=null;
+function openDlg(kind,id,from){last=from;app.insertAdjacentHTML('beforeend',dlgs[kind](id));const ov=app.querySelector('.ov');const f=ov.querySelector('form');(ov.querySelector('input,textarea')||ov.querySelector('button')).focus();
+f.addEventListener('submit',e=>{e.preventDefault();const l=f.querySelector('#link');if(l&&!l.value.trim()){l.nextElementSibling.hidden=false;l.focus();return}
+const ok=f.querySelector('#ok');const to=f.querySelector('input[name=to]:checked');busy(ok,kind==='send'?'กำลังส่ง...':'กำลังแจ้ง...',()=>{close();say(kind==='send'?(to&&to.value==='pm'?'ส่ง PM แล้ว '+id:'ส่งตรวจแล้ว '+id+' · เข้ารอบ 14:00'):'แจ้ง PM แล้ว · '+id+' ย้ายไป "รอข้อมูล"')})})}
+function close(){const ov=app.querySelector('.ov');if(ov){ov.remove();if(last)last.focus()}}
+app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(b.matches('[data-close]'))return close();
+if(b.dataset.dlg)return openDlg(b.dataset.dlg,b.dataset.job,b);
+if(b.dataset.hist){const j=b.closest('.job');const h=j.querySelector('.hist');if(h)return h.remove();busy(b,'กำลังโหลด...',()=>j.insertAdjacentHTML('beforeend','<div class="hist"><ol><li>13:50 ส่งตรวจ รอบ 1 · ลิงก์ชิ้นงาน</li><li>09:12 เริ่มทำ</li><li>เมื่อวาน 16:40 ได้รับงานจาก Traffic</li></ol></div>'));return}
+if(b.dataset.busy)return busy(b,b.dataset.busy,()=>say(b.dataset.toast));
+if(b.closest('.seg')){b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));return}
+if(b.closest('.today')){const on=b.getAttribute('aria-pressed')!=='true';b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b&&on));}});
+app.addEventListener('change',e=>{if(e.target.matches('.ck input')){const n=main.querySelectorAll('.ck input:checked').length;const g=main.querySelector('#go span');if(g)g.textContent=`เริ่มวัน (${n} งาน)`}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+document.querySelectorAll('[data-scene]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.scene)));
+const h=location.hash.slice(1);show(scenes[h]?h:'day');
+addEventListener('hashchange',()=>{const s=location.hash.slice(1);if(scenes[s])show(s)});
+}
+</script>
+</body></html>
