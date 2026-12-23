@@ -90,10 +90,9 @@ function showDashboard(element, skipHash = false) {
     iframeViewEl.style.overflow = 'hidden';
     document.querySelector('.content-scroll').style.padding = '';
 
-    // Clear iframe to save memory
-    const toolFrameEl = document.getElementById('tool-frame');
-    toolFrameEl.src = '';
-    toolFrameEl.style.height = '100%';
+    // Keep a page that can be kept (QW-6), otherwise clear it to save memory
+    parkActiveFrame();
+    document.getElementById('tool-frame').style.height = '100%';
     
     // Close mobile sidebar if open
     if (sidebar) sidebar.classList.remove('open');
@@ -213,6 +212,11 @@ function syncAdminMenu() {
     let session = null;
     try { session = localStorage.getItem('th_session'); } catch (err) { session = null; }
     group.classList.toggle('menu-hidden', !(session && me && me.isAdmin === true));
+    // A different login (or none): pages kept from the old one must go (QW-6).
+    if (session !== syncAdminMenu.lastSession) {
+        if (syncAdminMenu.lastSession !== undefined && typeof dropKeptFrames === 'function') dropKeptFrames();
+        syncAdminMenu.lastSession = session;
+    }
     // Per-page access (จัดการผู้ใช้ → สิทธิ์เข้าหน้า): hide tools this person
     // has no tick for. Not signed in, admin, or an old login without a tools
     // list = show everything (the tools themselves still check on the server).
@@ -311,6 +315,60 @@ window.addEventListener('message', (e) => {
     toolFrame.style.height = height + 'px';
 });
 
+// ---------- keep opened pages alive (QW-6) ----------
+// Switching menus used to blank the tool frame, so coming back reloaded the
+// page and all its data. Pages of this site that check for changes when
+// shown again (event 'ninaHubShown') are now hidden instead, up to
+// KEEP_ALIVE_MAX of them (least recently used goes first). They do not poll
+// while hidden. Apps Script tools still reload each time for now.
+// A different login (or sign-out) drops every kept page.
+const KEEP_ALIVE_PAGES = ['task-hub.html', 'content-planner.html'];
+let keptFrames = [];   // [{ url, el, used }]
+let frameTemplate = null;
+
+function keepAliveMax() { return window.innerWidth <= 768 ? 2 : 3; }
+function canKeepAlive(url) {
+    const page = String(url || '').split('#')[0].split('?')[0];
+    return KEEP_ALIVE_PAGES.indexOf(page) !== -1;
+}
+function newToolFrame() {
+    const f = document.createElement('iframe');
+    f.id = 'tool-frame';
+    f.setAttribute('style', frameTemplate.style);
+    f.setAttribute('onload', frameTemplate.onload);
+    return f;
+}
+// The open page leaves the screen: hide and keep it, or blank it as before.
+function parkActiveFrame() {
+    const f = document.getElementById('tool-frame');
+    if (!f) return;
+    if (!frameTemplate) frameTemplate = { style: f.getAttribute('style') || '', onload: f.getAttribute('onload') || '' };
+    const url = f.dataset.url || '';
+    if (!f.getAttribute('src') || !canKeepAlive(url)) { f.src = ''; delete f.dataset.url; return; }
+    f.removeAttribute('id');
+    f.style.display = 'none';
+    keptFrames = keptFrames.filter(k => k.url !== url);
+    keptFrames.push({ url, el: f, used: Date.now() });
+    while (keptFrames.length > keepAliveMax()) keptFrames.shift().el.remove();
+    f.parentNode.insertBefore(newToolFrame(), f);
+}
+function showKeptFrame(url) {
+    const i = keptFrames.findIndex(k => k.url === url);
+    if (i === -1) return false;
+    const kept = keptFrames.splice(i, 1)[0].el;
+    const blank = document.getElementById('tool-frame');
+    if (blank && blank !== kept) blank.remove();
+    kept.id = 'tool-frame';
+    kept.style.display = '';
+    kept.style.height = '100%';
+    try { kept.contentWindow.dispatchEvent(new kept.contentWindow.Event('ninaHubShown')); } catch (e) { /* page went away */ }
+    return true;
+}
+function dropKeptFrames() {
+    keptFrames.forEach(k => k.el.remove());
+    keptFrames = [];
+}
+
 function loadToolInFrame(element, toolName, url, skipHash = false) {
     if (window.event && window.event.preventDefault) window.event.preventDefault();
     let targetHash = window.location.hash;
@@ -344,9 +402,16 @@ function loadToolInFrame(element, toolName, url, skipHash = false) {
         document.querySelector('.content-scroll').style.padding = '0 1rem';
     }
 
-    // Show loader and set src
-    document.getElementById('iframe-loader').style.display = 'flex';
-    document.getElementById('tool-frame').src = url;
+    // Back to a page opened earlier: show it as it was (QW-6). Otherwise load it.
+    parkActiveFrame();
+    if (showKeptFrame(url)) {
+        document.getElementById('iframe-loader').style.display = 'none';
+    } else {
+        const frame = document.getElementById('tool-frame');
+        document.getElementById('iframe-loader').style.display = 'flex';
+        frame.dataset.url = url;
+        frame.src = url;
+    }
     sizeIframeView();
 
     // Close mobile sidebar if open

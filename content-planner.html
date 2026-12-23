@@ -2523,11 +2523,14 @@ async function toggleLegacyDone(id, box){
   }
 }
 // Coming back from the Task Hub tab: pick up what changed there.
-document.addEventListener('visibilitychange', async () => {
+async function refreshFollowUpsIfStale() {
   if (document.hidden || !API_URL || teamAuthError || Date.now() - fuLoadedAt < 20000) return;
   await loadFollowUps();
   renderFollowUpPanel();
-});
+}
+document.addEventListener('visibilitychange', refreshFollowUpsIfStale);
+// Back from another NinaAgent Hub menu (the Hub keeps this page while hidden).
+window.addEventListener('ninaHubShown', refreshFollowUpsIfStale);
 
 function refreshAll(){
   renderFollowUpPanel();
