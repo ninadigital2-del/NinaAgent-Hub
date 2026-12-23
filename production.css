@@ -141,3 +141,19 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Prompt,'Noto 
 select{appearance:none;-webkit-appearance:none;-moz-appearance:none;padding-right:32px!important;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");background-repeat:no-repeat;background-position:right 10px center;background-size:14px}
 .hint{font-size:13px;color:var(--text-3)}
 .cl .more label,.old .more label{display:inline-flex;gap:8px;align-items:center}
+/* PH-3 part 2: "+ งานแทรก" (D-109) · "แจ้งไม่อยู่" (D-110) */
+.quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.quick .aw{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;font-size:14px;color:var(--text-2)}
+.quick .aw span{border-radius:99px;padding:2px 10px;background:var(--warn-soft,#fef3c7);color:var(--warn,#b45309);font-weight:500}
+.fld select{font:inherit;font-size:16px;color:var(--text);width:100%;min-height:44px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:8px 12px;background-color:#fff}
+.fld .hint,.dlg .hint{font-size:13px;color:var(--text-3)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dlg .seg{width:100%;display:grid;grid-template-columns:1fr 1fr}
+.awl{display:grid;gap:0;border:1px solid var(--line);border-radius:var(--r-sm)}
+.awl div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;font-size:14px;border-top:1px solid var(--line)}
+.awl div:first-child{border-top:0}
+.awl b{font-weight:500;color:var(--text)}
+.pmr .who{color:var(--text);font-weight:500}
+.dlg .seg button{justify-content:center}
+.quick .aw span{white-space:nowrap}
+@container (max-width:680px){.quick .aw{flex-basis:100%}.quick .btn{flex:1;justify-content:center}}

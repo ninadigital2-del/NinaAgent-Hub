@@ -30,7 +30,7 @@ async function rid(prefix, text) {
   return prefix + b64u(h.slice(0, 18));
 }
 
-async function capacityBoard(env, deps, body) {
+export async function capacityBoard(env, deps, body) {
   const res = await deps.fetch(env.CAPACITY_BOARD_URL, { method: 'POST', redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ agentKey: env.EDGE_PRODUCTION_KEY }, body)) });
   try { return await res.json(); } catch (e) { return { ok: false, error: 'Capacity Board ตอบกลับไม่ถูกต้อง (HTTP ' + res.status + ')' }; }
@@ -74,6 +74,14 @@ export async function syncQueue(env, deps) {
       await closeExternal(db, { requestId: await rid('x-', g.task_id + ':missing:' + today), taskId: g.task_id, to: 'closed', reason: 'missing' }, now)
         .catch(e => { out.failed++; console.error('reconcile ' + g.task_id + ': ' + (e && e.message)); });
       out.closed++;
+    }
+  }
+  // D-109: PM names for "ใครสั่ง" ("+ งานแทรก"), sent with the daily full list; written only when changed.
+  if (full && Array.isArray(res.pms)) {
+    const pms = res.pms.map(x => String(x).slice(0, 70)).filter(x => /^PM - /.test(x)).slice(0, 40).join('\n');
+    const cur = await db.prepare("SELECT value FROM prod_config WHERE key = 'pm.list'").first();
+    if (pms && (!cur || cur.value !== pms)) {
+      await db.prepare("INSERT INTO prod_config (key, value) VALUES ('pm.list', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(pms).run();
     }
   }
   // A change-only round sees just the tasks it got back: keep earlier names until the next full sync.
@@ -144,7 +152,7 @@ export async function drainOutbox(env, deps) {
       calls++;
       const res = await capacityBoard(env, deps, { action: 'prodLifecycle', taskId, eventId: r.event_id,
         status: r.kind === 'lifecycle' ? p.status : undefined, stage: r.kind === 'stage' ? p.stage : undefined,
-        due: r.kind === 'due' ? p.due : undefined })
+        due: r.kind === 'due' ? p.due : undefined, unassign: r.kind === 'unassign' ? true : undefined })
         .catch(e => ({ ok: false, error: String(e && e.message || e) }));
       if (res && res.ok) { await done(r.id, res.conflict || null, res.status === 'conflict'); out.sent++; continue; }
       if (res && res.permanent) { await done(r.id, String(res.error).slice(0, 200)); out.failed++; continue; }

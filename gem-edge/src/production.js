@@ -248,6 +248,31 @@ export async function deliverOld(db, { requestId, taskId, actorId }, now) {
   return view(await readExec(db, taskId));
 }
 
+// D-109: the PM did not confirm a "+ งานแทรก" — the job leaves the graphic now; Notion
+// `Graphic Assignee` is cleared through the outbox, so the job waits in the Capacity Board
+// queue where the PM deletes or reassigns it (nothing is deleted here).
+export async function rejectCapture(db, { requestId, taskId, actorId }, now) {
+  if (!idOk(requestId) || !idOk(taskId)) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
+  const again = await replay(db, requestId);
+  if (again) return again;
+  const ex = await readExec(db, taskId);
+  if (!ex) throw new ProdError(404, 'NOT_FOUND', 'ไม่พบงานนี้ในระบบผลิต');
+  if (ex.state === 'delivered' || ex.state === 'closed') return view(ex);
+  const v = ex.version, v2 = v + 1;
+  const res = await db.batch([
+    db.prepare(`INSERT INTO prod_events (request_id, task_id, actor_id, type, from_state, to_state, reason, version, at)
+      SELECT ?, ?, ?, 'capture_reject', ?, 'closed', 'pm_not_confirmed', ?, ? WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)
+      .bind(requestId, taskId, actorId, ex.state, v2, now, taskId, v),
+    outboxStmt(db, requestId, 'unassign', taskId, v, { by: actorId }, now),
+    db.prepare(`UPDATE prod_blockers SET closed_by = ?, closed_at = ? WHERE task_id = ? AND closed_at IS NULL
+      AND EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`).bind(actorId, now, taskId, taskId, v),
+    db.prepare("UPDATE prod_execution SET state = 'closed', blocked_from = NULL, version = ?, updated_at = ? WHERE task_id = ? AND version = ?")
+      .bind(v2, now, taskId, v)
+  ]);
+  if (!(res[res.length - 1].meta && res[res.length - 1].meta.changes === 1)) throw new ProdError(409, 'CONFLICT', 'มีการเปลี่ยนแปลง โหลดใหม่');
+  return view(await readExec(db, taskId));
+}
+
 // D-108: PM / traffic accepted the date the graphic proposed — Notion `Due Date` via the outbox.
 export async function setDue(db, { requestId, taskId, due }, now) {
   if (!idOk(requestId) || !idOk(taskId) || !/^\d{4}-\d{2}-\d{2}$/.test(String(due))) throw new ProdError(400, 'VALIDATION', 'วันที่ไม่ถูกต้อง');

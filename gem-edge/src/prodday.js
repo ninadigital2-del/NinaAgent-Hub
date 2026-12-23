@@ -9,11 +9,16 @@
 //   cleanupSubmit  graphic: done / doing (+ proposed date) / not mine, for each old job
 //   cleanupList    PM / traffic: what graphics answered, waiting for a decision
 //   cleanupDecide  PM / traffic: deliver (Notion Done) · use the proposed date · return · handled
+//   captureCreate  graphic: "+ งานแทรก" (D-109) — new job in Notion (Capacity Board), in hand now
+//   captureDecide  PM / traffic: confirm · not confirmed (job leaves the graphic)
+//   awayAction     graphic: "แจ้งไม่อยู่" (D-110) — leave (full / am / pm) or meeting (start–end); cancel
+//   cleanupList    also carries the งานแทรก waiting for the PM and who is away in the next 7 days
 //
 // D-107: about 3–5 queries per open, each on a key or an index (test/prodday.test.mjs
 // checks the plans); history still loads per job on demand (/prod/history).
 
-import { transition, deliverOld, setDue, rolesOf, ProdError } from './production.js';
+import { transition, assign, deliverOld, setDue, rejectCapture, rolesOf, ProdError } from './production.js';
+import { capacityBoard } from './prodsync.js';
 
 const HOUR = 3600000;
 export const bkkDay = t => new Date(t + 7 * HOUR).toISOString().slice(0, 10);
@@ -22,6 +27,9 @@ const GRAPHIC_STATES = ['queued', 'active', 'blocked', 'in_review', 'revision'];
 const OLD_STATES = ['queued', 'active', 'blocked', 'revision'];
 const DEFAULT_ROUNDS = '11:00,14:00,16:00';
 const CHOICES = ['done', 'doing', 'not_mine'];
+const PARTS = ['full', 'am', 'pm'];
+const isHm = s => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const idOk = s => typeof s === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(s);
 const clean = (s, max) => (s == null ? null : String(s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) || null);
@@ -47,17 +55,20 @@ function isOld(r, cutDay) {
 const JOB_SQL = `SELECT e.task_id, e.member_id, e.state, e.version, e.review_round, e.must_review, e.blocked_from, e.last_submitted_at, e.updated_at,
     c.title, c.job_number, c.brand, c.due_date, c.scheduled_date, c.brief_ok, c.pm, c.assignee,
     k.choice AS cleanup_choice, k.submitted_at AS cleanup_at, k.decided_at AS cleanup_decided,
+    p.created_at AS capture_at, p.decided_at AS capture_decided,
     (SELECT MIN(v.at) FROM prod_events v WHERE v.task_id = e.task_id) AS first_at
   FROM prod_execution e
   LEFT JOIN prod_task_cache c ON c.task_id = e.task_id
-  LEFT JOIN prod_cleanup k ON k.task_id = e.task_id`;
+  LEFT JOIN prod_cleanup k ON k.task_id = e.task_id
+  LEFT JOIN prod_capture p ON p.task_id = e.task_id`;
 
 function job(r) {
   return { taskId: r.task_id, state: r.state, version: r.version, reviewRound: r.review_round, mustReview: !!r.must_review,
     title: r.title || '', jobNumber: r.job_number || '', brand: r.brand || '', due: r.due_date ? String(r.due_date).slice(0, 10) : '',
     scheduled: r.scheduled_date ? String(r.scheduled_date).slice(0, 10) : '', briefOk: !!r.brief_ok, pm: r.pm || '',
     lastSubmittedAt: r.last_submitted_at, updatedAt: r.updated_at,
-    pendingPm: r.cleanup_choice === 'done' && !r.cleanup_decided };
+    pendingPm: r.cleanup_choice === 'done' && !r.cleanup_decided,
+    capture: r.capture_at ? (r.capture_decided ? 'confirmed' : 'waiting') : '' };
 }
 
 // ---------------------------------------------------------------- graphic
@@ -67,7 +78,7 @@ export async function myDay(db, memberId, now) {
   const ph = GRAPHIC_STATES.map(() => '?').join(', ');
   const rows = (await db.prepare(`${JOB_SQL} WHERE e.member_id = ? AND e.state IN (${ph}) ORDER BY e.updated_at DESC LIMIT 100`)
     .bind(memberId, ...GRAPHIC_STATES).all()).results || [];
-  const cfg = await config(db, ['review.rounds', 'cleanup.day']);
+  const cfg = await config(db, ['review.rounds', 'cleanup.day', 'pm.list']);
   const days = (await db.prepare('SELECT day, started_at, skipped_at, plan_json, closed_at, close_mode FROM prod_member_day WHERE member_id = ? AND day IN (?, ?)')
     .bind(memberId, today, yesterday).all()).results || [];
   const blocked = rows.filter(r => r.state === 'blocked').map(r => r.task_id);
@@ -83,6 +94,8 @@ export async function myDay(db, memberId, now) {
   let plan = [];
   try { plan = d && d.plan_json ? JSON.parse(d.plan_json) : []; } catch (e) { plan = []; }
   const old = rows.filter(r => isOld(r, cfg['cleanup.day']));
+  const away = (await db.prepare(`SELECT id, day, kind, part, start_hm, end_hm, note FROM prod_away
+    WHERE member_id = ? AND day >= ? AND cancelled_at IS NULL ORDER BY day, start_hm LIMIT 30`).bind(memberId, today).all()).results || [];
   return {
     now, day: today, roles: await rolesOf(db, memberId),
     today: d ? { startedAt: d.started_at, skippedAt: d.skipped_at, closedAt: d.closed_at, closeMode: d.close_mode, plan } : null,
@@ -90,7 +103,9 @@ export async function myDay(db, memberId, now) {
     rounds: String(cfg['review.rounds'] || DEFAULT_ROUNDS).split(',').map(s => s.trim()).filter(s => /^\d{2}:\d{2}$/.test(s)),
     sentToday: sent ? sent.n : 0,
     tasks: rows.map(r => Object.assign(job(r), r.state === 'blocked' ? { wait: waits[r.task_id] || null } : {})),
-    cleanup: old.map(r => job(r))
+    cleanup: old.map(r => job(r)),
+    away: away.map(awayView),
+    pms: String(cfg['pm.list'] || '').split('\n').filter(Boolean)
   };
 }
 
@@ -151,12 +166,116 @@ export async function cleanupSubmit(db, memberId, body, now) {
   return out;
 }
 
+function awayView(a) {
+  return { id: a.id, day: a.day, kind: a.kind, part: a.part || '', start: a.start_hm || '', end: a.end_hm || '', note: a.note || '',
+    name: a.name || undefined, memberId: a.member_id || undefined };
+}
+
+// ---------------------------------------------------------------- D-109 "+ งานแทรก"
+
+// The job is created in Notion first (Capacity Board, D-080), then put in the graphic's hands.
+// Where Notion writes are off (staging) it lives in D1 only, as 'dry-…', until the next day's sync.
+export async function captureCreate(env, deps, memberId, body) {
+  const db = env.DB, now = deps.now();
+  if (!idOk(body.requestId)) throw new ProdError(400, 'VALIDATION', 'requestId ไม่ถูกต้อง');
+  const title = clean(body.title, 120);
+  if (!title || title.length < 2) throw new ProdError(400, 'VALIDATION', 'ใส่ชื่องาน');
+  const cfg = await config(db, ['pm.list']);
+  const pms = String(cfg['pm.list'] || '').split('\n').filter(Boolean);
+  const pm = String(body.pm || '');
+  if (pms.indexOf(pm) === -1) throw new ProdError(400, 'VALIDATION', 'เลือกว่าใครสั่งงานนี้');
+  const due = body.due ? String(body.due) : '';
+  if (due && !isDay(due)) throw new ProdError(400, 'VALIDATION', 'วันที่ไม่ถูกต้อง');
+  const seen = await db.prepare('SELECT task_id FROM prod_capture WHERE request_id = ?').bind(body.requestId).first();
+  if (seen) return { taskId: seen.task_id, replay: true };
+
+  let taskId, assignee;
+  if (env.PROD_NOTION_WRITE === 'on') {
+    const res = await capacityBoard(env, deps, { action: 'prodCapture', eventId: 'cap-' + body.requestId, memberId, title, pm, due })
+      .catch(e => ({ ok: false, error: String(e && e.message || e) }));
+    if (!res || !res.ok || !idOk(String(res.taskId || ''))) throw new ProdError(502, 'UPSTREAM', 'สร้างงานใน Notion ไม่สำเร็จ ลองอีกครั้ง' + (res && res.error ? ' (' + String(res.error).slice(0, 80) + ')' : ''));
+    taskId = res.taskId; assignee = String(res.assignee || '').slice(0, 60);
+  } else {
+    taskId = 'dry-' + body.requestId.slice(-40);
+    const me = await db.prepare('SELECT assignee FROM prod_task_cache WHERE member_id = ? LIMIT 1').bind(memberId).first();
+    assignee = (me && me.assignee) || clean(body.name, 40) || 'ฉัน';
+  }
+  const key = body.requestId.slice(-40);
+  await db.prepare(`INSERT INTO prod_task_cache (task_id, member_id, assignee, status, due_date, brief_ok, title, pm, full_day, synced_at)
+    VALUES (?, ?, ?, 'In progress', ?, 0, ?, ?, ?, ?) ON CONFLICT(task_id) DO NOTHING`)
+    .bind(taskId, memberId, assignee, due || null, title, pm, bkkDay(now), now).run();
+  await assign(db, { requestId: 'cpa-' + key, taskId, memberId, actorId: memberId, quiet: true }, now);
+  await transition(db, memberId, { requestId: 'cps-' + key, taskId, action: 'start' }, now)
+    .catch(e => { if (!(e instanceof ProdError)) throw e; });     // the sync may have put it in hand already
+  await db.prepare('INSERT INTO prod_capture (task_id, request_id, member_id, pm, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(task_id) DO NOTHING')
+    .bind(taskId, body.requestId, memberId, pm, now).run();
+  return { taskId };
+}
+
+// decision: ok (confirmed: right job, Project sorted) · reject (not a job for this graphic / duplicate)
+export async function captureDecide(db, memberId, body, now) {
+  await requireTraffic(db, memberId);
+  const ids = Array.isArray(body.taskIds) ? body.taskIds.filter(idOk).slice(0, 50) : [];
+  if (!ids.length || ['ok', 'reject'].indexOf(body.decision) === -1) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
+  const out = { ok: 0, skipped: 0 };
+  for (const taskId of ids) {
+    const c = await db.prepare('SELECT decided_at FROM prod_capture WHERE task_id = ?').bind(taskId).first();
+    if (!c || c.decided_at) { out.skipped++; continue; }
+    if (body.decision === 'reject') {
+      await rejectCapture(db, { requestId: 'cpr-' + taskId.replace(/-/g, '').slice(0, 40), taskId, actorId: memberId }, now);
+      await db.prepare('DELETE FROM prod_task_cache WHERE task_id = ?').bind(taskId).run();
+    }
+    await db.prepare('UPDATE prod_capture SET decided_by = ?, decided_at = ?, decision = ? WHERE task_id = ? AND decided_at IS NULL')
+      .bind(memberId, now, body.decision === 'ok' ? 'ok' : 'rejected', taskId).run();
+    out.ok++;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- D-110 "แจ้งไม่อยู่"
+
+export async function awayAction(db, memberId, body, now) {
+  const today = bkkDay(now);
+  if (body.action === 'cancel') {
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id < 1) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
+    await db.prepare('UPDATE prod_away SET cancelled_at = ? WHERE id = ? AND member_id = ? AND cancelled_at IS NULL').bind(now, id, memberId).run();
+    return myDay(db, memberId, now);
+  }
+  if (body.action !== 'add') throw new ProdError(400, 'VALIDATION', 'ไม่รู้จักคำสั่งนี้');
+  if (!idOk(body.requestId)) throw new ProdError(400, 'VALIDATION', 'requestId ไม่ถูกต้อง');
+  const kind = body.kind, from = body.from, to = body.to || body.from;
+  if (kind !== 'leave' && kind !== 'meeting') throw new ProdError(400, 'VALIDATION', 'เลือก ลา หรือ ประชุม / พบลูกค้า');
+  if (!isDay(from) || !isDay(to) || to < from) throw new ProdError(400, 'VALIDATION', 'เลือกวันให้ถูกต้อง');
+  if (from < today || to > addDays(today, 90)) throw new ProdError(400, 'VALIDATION', 'แจ้งได้ตั้งแต่วันนี้ถึง 90 วันข้างหน้า');
+  let part = null, start = null, end = null, note = null;
+  const days = [];
+  if (kind === 'leave') {
+    part = PARTS.indexOf(body.part) === -1 ? 'full' : body.part;
+    for (let d = from; d <= to && days.length < 15; d = addDays(d, 1)) days.push(d);
+    if (days.length > 14) throw new ProdError(400, 'VALIDATION', 'แจ้งลาได้ครั้งละไม่เกิน 14 วัน');
+  } else {
+    if (to !== from) throw new ProdError(400, 'VALIDATION', 'ประชุม / พบลูกค้า แจ้งทีละวัน');
+    start = body.start; end = body.end;
+    if (!isHm(start) || !isHm(end) || end <= start) throw new ProdError(400, 'VALIDATION', 'ใส่เวลาเริ่ม–จบให้ถูกต้อง');
+    note = clean(body.note, 80);
+    days.push(from);
+  }
+  const me = await db.prepare('SELECT assignee FROM prod_task_cache WHERE member_id = ? LIMIT 1').bind(memberId).first();
+  const name = (me && me.assignee) || clean(body.name, 40);
+  await db.batch(days.map((d, i) => db.prepare(`INSERT INTO prod_away (request_id, member_id, name, day, kind, part, start_hm, end_hm, note, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING`)
+    .bind(body.requestId + ':' + i, memberId, name, d, kind, part, start, end, note, now)));
+  return myDay(db, memberId, now);
+}
+
 async function requireTraffic(db, memberId) {
   const r = await rolesOf(db, memberId);
   if (!r.traffic) throw new ProdError(403, 'FORBIDDEN', 'เฉพาะ PM / Traffic');
 }
 
-export async function cleanupList(db, memberId) {
+export async function cleanupList(db, memberId, now) {
+  const today = bkkDay(now == null ? Date.now() : now);
   await requireTraffic(db, memberId);
   const rows = (await db.prepare(`SELECT k.task_id, k.member_id, k.choice, k.proposed_due, k.note, k.submitted_at,
       c.title, c.job_number, c.brand, c.due_date, c.assignee, c.pm, e.state
@@ -173,7 +292,15 @@ export async function cleanupList(db, memberId) {
     items: rows.filter(r => r.state !== 'delivered' && r.state !== 'closed').map(r => ({ taskId: r.task_id, memberId: r.member_id, choice: r.choice,
       proposedDue: r.proposed_due || '', note: r.note || '', submittedAt: r.submitted_at, title: r.title || '', jobNumber: r.job_number || '',
       brand: r.brand || '', due: r.due_date ? String(r.due_date).slice(0, 10) : '', assignee: r.assignee || '', pm: r.pm || '' })),
-    waiting, cleanupDay: cfg['cleanup.day'] || null
+    waiting, cleanupDay: cfg['cleanup.day'] || null,
+    captures: ((await db.prepare(`SELECT p.task_id, p.member_id, p.pm, p.created_at, c.title, c.due_date, c.assignee, e.state
+      FROM prod_capture p LEFT JOIN prod_task_cache c ON c.task_id = p.task_id LEFT JOIN prod_execution e ON e.task_id = p.task_id
+      WHERE p.decided_at IS NULL ORDER BY p.created_at LIMIT 100`).all()).results || [])
+      .filter(r => r.state !== 'closed')
+      .map(r => ({ taskId: r.task_id, memberId: r.member_id, pm: r.pm, createdAt: r.created_at, title: r.title || '',
+        due: r.due_date ? String(r.due_date).slice(0, 10) : '', assignee: r.assignee || '', state: r.state || '' })),
+    away: ((await db.prepare(`SELECT id, member_id, name, day, kind, part, start_hm, end_hm, note FROM prod_away
+      WHERE day >= ? AND day <= ? AND cancelled_at IS NULL ORDER BY day, start_hm LIMIT 200`).bind(today, addDays(today, 7)).all()).results || []).map(awayView)
   };
 }
 

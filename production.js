@@ -1,6 +1,7 @@
 // Production Hub · "งานของฉัน" (PH-3 · D-083, D-093, D-108 · 13 §7.4).
 // One page for the graphic's day: clear old jobs (once) → start the day → work and send
-// in rounds → close the day. PM / traffic get "ยืนยันงานเก่า" (D-108).
+// in rounds → close the day. "+ งานแทรก" (D-109) and "แจ้งไม่อยู่" (D-110) from the day view.
+// PM / traffic get "รอ PM ยืนยัน": งานแทรก, who is away, old jobs (D-108).
 //
 // Talks only to the gem-edge Worker with the Task Hub session already in this browser
 // (localStorage th_session — same login as the Hub). Until the pilot the Worker is the
@@ -16,6 +17,7 @@
   var WAIT_REASONS = [['brief', 'บรีฟ'], ['client_file', 'ไฟล์/ข้อมูลลูกค้า'], ['pm_answer', 'คำตอบ PM'], ['other', 'อื่น ๆ']];
   var WD = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
   var MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  var PARTS = [['full', 'ทั้งวัน'], ['am', 'ครึ่งเช้า'], ['pm', 'ครึ่งบ่าย']];
   var BRAND_COLORS = ['#4f46e5', '#db2777', '#0891b2', '#ca8a04', '#059669', '#7c3aed', '#ea580c'];
 
   var main = document.getElementById('main'), net = document.getElementById('net'), toastEl = document.getElementById('toast');
@@ -75,6 +77,12 @@
     return r.length ? 'พรุ่งนี้ ' + r[0] : '';
   }
   function reasonLabel(c) { for (var i = 0; i < WAIT_REASONS.length; i++) if (WAIT_REASONS[i][0] === c) return WAIT_REASONS[i][1]; return c || ''; }
+  function awayLabel(a, withDay) {
+    var d = new Date(a.day + 'T00:00:00Z'), day = withDay ? WD[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' · ' : '';
+    if (a.kind === 'leave') return day + 'ลา' + (PARTS.filter(function (p) { return p[0] === a.part; })[0] || PARTS[0])[1];
+    return day + a.start + '–' + a.end + ' ' + (a.note || 'ประชุม / พบลูกค้า');
+  }
+  function todayAway() { var d = bkk(nowMs()).day; return (me.away || []).filter(function (a) { return a.day === d; }); }
   function find(id) { return (me.tasks || []).concat(me.cleanup || []).filter(function (t) { return t.taskId === id; })[0]; }
 
   // ---------------------------------------------------------------- load
@@ -111,13 +119,14 @@
     if (view !== 'auto') return view;
     if ((me.cleanup || []).length && sessionStorage.getItem('ph_cleanup_skip') !== me.day) return 'cleanup';
     var t = me.today;
-    if (!t || (!t.startedAt && !t.skippedAt)) return me.tasks.length ? 'start' : 'day';
+    var leave = todayAway().some(function (a) { return a.kind === 'leave' && a.part === 'full'; });
+    if (!leave && (!t || (!t.startedAt && !t.skippedAt))) return me.tasks.length ? 'start' : 'day';
     return 'day';
   }
   function render() {
     var v = pick();
     var tabs = '<nav class="tabs" aria-label="หน้า"><a href="#" data-view="day"' + (v === 'day' || v === 'start' || v === 'close' || v === 'cleanup' ? ' aria-current="page"' : '') + '>งานของฉัน</a>' +
-      (me.roles && me.roles.traffic ? '<a href="#" data-view="pm"' + (v === 'pm' ? ' aria-current="page"' : '') + '>ยืนยันงานเก่า</a>' : '') + '</nav>';
+      (me.roles && me.roles.traffic ? '<a href="#" data-view="pm"' + (v === 'pm' ? ' aria-current="page"' : '') + '>รอ PM ยืนยัน</a>' : '') + '</nav>';
     main.innerHTML = tabs + ({ day: dayView, start: startView, close: closeView, cleanup: cleanupView, pm: pmView }[v])();
     if (v === 'pm' && !pm) loadPm();
   }
@@ -143,7 +152,8 @@
     return '<div class="job ' + (cls || '') + '" data-id="' + esc(t.taskId) + '"><div><div class="t">' + esc(t.title || 'ไม่มีชื่องาน') + '</div>' +
       (next ? '<div class="next ' + (nextCls || '') + '">' + next + '</div>' : '') + '</div>' +
       '<div class="d ' + d.c + '">' + d.t + '</div><div class="tg">' + brandTag(t.brand) + '<span>' + jobNo(t) + '</span>' + (tag || '') +
-      (t.briefOk ? '' : '<span class="pill p-n">' + I('unlink') + 'ไม่มีบรีฟ</span>') + '</div><div class="acts">' + acts + '</div></div>';
+      (t.capture === 'waiting' ? '<span class="pill p-warn">งานแทรก · รอ PM ยืนยัน</span>' : t.capture === 'confirmed' ? '<span class="pill p-n">งานแทรก</span>' : '') +
+      (t.briefOk || t.capture ? '' : '<span class="pill p-n">' + I('unlink') + 'ไม่มีบรีฟ</span>') + '</div><div class="acts">' + acts + '</div></div>';
   }
   function dayView() {
     var g = groups(), now = nowMs(), today = bkk(now).day, h = bkk(now).hm;
@@ -171,7 +181,8 @@
       '<button data-filter="review" aria-pressed="' + f('review') + '"><b>' + g.review.length + '</b><span>รอ CD ตรวจ</span></button>' +
       '<button class="wait" data-filter="wait" aria-pressed="' + f('wait') + '"><b>' + g.wait.length + '</b><span>รอข้อมูล</span></button></div>' +
       (r.length ? '<div class="round">' + I('clock') + '<b>รอบตรวจ CD</b>' + rounds + (nextR ? '' : '<span class="s next">รอบถัดไป พรุ่งนี้ ' + r[0] + '</span>') +
-        '<span class="gap"></span><span class="prog">ส่งแล้ววันนี้ <b>' + sent + ' จาก ' + total + '</b><i style="--w:' + pct + '%"></i></span></div>' : '');
+        '<span class="gap"></span><span class="prog">ส่งแล้ววันนี้ <b>' + sent + ' จาก ' + total + '</b><i style="--w:' + pct + '%"></i></span></div>' : '') +
+      quickBar();
     if (filter === 'urgent') {
       out += '<div class="grp"><h3>ส่งวันนี้ / เลยกำหนด ' + urgent.length + ' งาน</h3></div><div class="rows">' +
         (urgent.length ? urgent.map(function (x) { return anyRow(x); }).join('') : '<div class="empty">ไม่มีงานที่ต้องส่งวันนี้</div>') + '</div>';
@@ -190,6 +201,12 @@
         g.pm.map(function (x) { return row(x, 'บอก PM แล้วว่าเสร็จ · รอ PM ยืนยัน', '', '', 'dim'); }).join('') + '</div>';
     }
     return out;
+  }
+  function quickBar() {
+    var soon = (me.away || []).slice(0, 3);
+    return '<div class="quick"><div class="aw">' + (soon.length ? 'ไม่อยู่: ' + soon.map(function (a) { return '<span>' + esc(awayLabel(a, true)) + '</span>'; }).join('') +
+      ((me.away || []).length > 3 ? '<span>+' + (me.away.length - 3) + '</span>' : '') : '') + '</div>' +
+      '<button class="btn ghost" data-dlg="away">' + I('clock') + 'แจ้งไม่อยู่</button><button class="btn" data-dlg="capture">+ งานแทรก</button></div>';
   }
   function anyRow(t) {
     if (t.state === 'active' || t.state === 'revision') return nowRow(t);
@@ -233,6 +250,7 @@
     var on = function (t) { return t.briefOk && t.due && t.due <= tomorrow; };
     var n = carry.length + q.filter(on).length;
     return '<div class="pt"><div><h2>อรุณสวัสดิ์ · ' + esc(longDay(nowMs())) + '</h2><div class="sub">เลือกงานที่จะทำวันนี้ · ติ๊กไว้ให้แล้วตามกำหนดส่ง (เป็นแผน ไม่ใช่สัญญา)</div></div></div>' +
+      (todayAway().length ? '<div class="banner">' + I('clock') + '<div><b>วันนี้ไม่อยู่บางช่วง:</b> ' + todayAway().map(function (a) { return esc(awayLabel(a)); }).join(' · ') + ' — วางแผนงานให้พอดีเวลา</div></div>' : '') +
       (me.yesterdayAutoClosed ? '<div class="banner">' + I('alert') + '<div><b>เมื่อวานยังไม่ได้ปิดวัน</b> ระบบปิดให้หลัง 23:59 · มีงานไหนเสร็จแล้ว กด "ส่งงาน" ในหน้างานของฉันได้เลย</div></div>' : '') +
       (carry.length ? '<div class="grp"><h3>ค้างจากเมื่อวาน ' + carry.length + ' งาน</h3></div><div class="card">' + carry.map(function (t) { return ck(t, true); }).join('') + '</div>' : '') +
       '<div class="grp"><h3>งานในคิว ' + q.length + ' งาน</h3></div><div class="card">' + (q.length ? q.map(function (t) { return ck(t, on(t)); }).join('') : '<div class="empty">ไม่มีงานในคิว</div>') + '</div>' +
@@ -276,9 +294,22 @@
     if (!pm) return '<div class="loading"><svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>กำลังโหลด...</div>';
     var by = function (c) { return pm.items.filter(function (i) { return i.choice === c; }); };
     var done = by('done'), doing = by('doing'), no = by('not_mine');
+    var caps = pm.captures || [], away = pm.away || [];
+    var capHtml = '<div class="grp"><h3>งานแทรก รอยืนยัน ' + caps.length + ' งาน</h3><small>กราฟิกเริ่มทำแล้ว · ย้าย Project ได้ใน Capacity Board (อยู่ใน Bot Inbox ของ PM ที่สั่ง)</small></div><div class="card">' +
+      (caps.length ? caps.map(function (i) {
+        var d = dueLabel(i.due);
+        return '<label class="pmr"><input type="checkbox" value="' + esc(i.taskId) + '" checked><span class="x"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span><span class="who">' + esc(i.assignee) + '</span> · สั่งโดย ' +
+          esc(String(i.pm).replace(/^PM - /, '')) + ' · บันทึก ' + esc(bkk(i.createdAt).day === bkk(nowMs()).day ? hm(i.createdAt) : longDay(i.createdAt)) + (i.due ? ' · ส่ง ' + d.t : '') + '</span></span></label>';
+      }).join('') : '<div class="empty">ไม่มีงานแทรกรอยืนยัน</div>') + '</div>' +
+      (caps.length ? '<div class="foot"><button class="btn ghost" data-act="cap-reject">ไม่ยืนยัน (เอาออกจากกราฟิก)</button><button class="btn pri" data-act="cap-ok">' + I('send') + 'ยืนยันงานแทรก</button></div>' : '');
+    var awayHtml = '<div class="grp"><h3>ใครไม่อยู่ 7 วันข้างหน้า</h3><small>จาก "แจ้งไม่อยู่" ของกราฟิก</small></div><div class="card">' +
+      (away.length ? away.map(function (a) { return '<div class="pmr"><span class="x"><b>' + esc(a.name || 'ไม่ทราบชื่อ') + '</b><span>' + esc(awayLabel(a, true)) + '</span></span></div>'; }).join('')
+        : '<div class="empty">ไม่มีใครแจ้งไม่อยู่</div>') + '</div>';
+    var oldOn = pm.cleanupDay || pm.items.length;
     var meta = function (i) { var d = dueLabel(i.due); return esc(i.jobNumber || 'ยังไม่มีเลขงาน') + (i.brand ? ' · ' + esc(i.brand) : '') + ' · ' + esc(i.assignee) + (i.due ? ' · ' + d.t : ''); };
-    return '<div class="pt"><div><h2>ยืนยันงานเก่า</h2><div class="sub">จากการเคลียร์งานเก่าของกราฟิก' + (pm.cleanupDay ? ' · งานก่อน ' + esc(pm.cleanupDay) : '') + '</div></div>' +
+    return '<div class="pt"><div><h2>รอ PM ยืนยัน</h2><div class="sub">งานแทรก · ใครไม่อยู่ · งานเก่า' + (pm.cleanupDay ? ' (ก่อน ' + esc(pm.cleanupDay) + ')' : '') + '</div></div>' +
       '<div class="r"><button class="ib" data-act="pm-reload" aria-label="รีเฟรช">' + I('refresh') + '</button></div></div>' +
+      capHtml + awayHtml + (oldOn ? '<h2 style="margin-top:28px;font-size:20px">ยืนยันงานเก่า</h2>' +
       '<div class="today" role="group" aria-label="สรุป"><button disabled><b>' + done.length + '</b><span>กราฟิกบอกว่าเสร็จแล้ว</span></button><button class="wait" disabled><b>' + doing.length +
       '</b><span>ยังทำอยู่ / ขอวันใหม่</span></button><button class="bad" disabled><b>' + no.length + '</b><span>ไม่ใช่งานของคนนี้</span></button><button disabled><b>' + pm.waiting + '</b><span>รอกราฟิกเลือก</span></button></div>' +
       '<div class="grp"><h3>เสร็จแล้ว รอยืนยันส่งมอบ ' + done.length + ' งาน</h3><small>ยืนยัน = ตั้ง Done ใน Notion</small></div><div class="card">' +
@@ -294,7 +325,7 @@
       (no.length ? no.map(function (i) {
         return '<div class="pmr"><span class="x"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span>' + meta(i) + (i.note ? ' · "' + esc(i.note) + '"' : '') + '</span></span><span class="a">' +
           '<button class="btn" data-act="pm-handled" data-id="' + esc(i.taskId) + '">จัดการใน Capacity Board แล้ว</button></span></div>';
-      }).join('') : '<div class="empty">ไม่มีรายการ</div>') + '</div>';
+      }).join('') : '<div class="empty">ไม่มีรายการ</div>') + '</div>' : '');
   }
   function pmDecide(btn, ids, decision, label, msg) {
     if (!ids.length) return say('ยังไม่ได้เลือกงาน');
@@ -359,6 +390,9 @@
       case 'pm-deliver': return pmDecide(b, checked(), 'deliver', 'กำลังบันทึก...', 'ยืนยันส่งมอบแล้ว {n} งาน · ตั้ง Done ใน Notion');
       case 'pm-return': return pmDecide(b, checked(), 'return', 'กำลังบันทึก...', 'ส่งคืนกราฟิกแล้ว {n} งาน');
       case 'pm-due': return pmDecide(b, [id], 'use_due', 'กำลังบันทึก...', 'ใช้วันที่เสนอแล้ว · อัปเดต Due Date ใน Notion');
+      case 'cap-ok': return capDecide(b, 'ok');
+      case 'cap-reject': return capDecide(b, 'reject');
+      case 'away-cancel': return awayCancel(b, Number(b.dataset.aid));
       case 'pm-handled': return pmDecide(b, [id], 'handled', 'กำลังบันทึก...', 'บันทึกแล้ว');
     }
   });
@@ -368,7 +402,22 @@
       if (s) s.textContent = 'เริ่มวัน (' + n + ' งาน)';
     }
   });
-  function checked() { return Array.prototype.map.call(main.querySelectorAll('.pmr input[type=checkbox]:checked'), function (x) { return x.value; }); }
+  function checked(cap) {
+    return Array.prototype.filter.call(main.querySelectorAll('.pmr input[type=checkbox]:checked'), function (x) { return (pm.captures || []).some(function (c) { return c.taskId === x.value; }) === !!cap; })
+      .map(function (x) { return x.value; });
+  }
+  function capDecide(btn, decision) {
+    var ids = checked(true);
+    if (!ids.length) return say('ยังไม่ได้เลือกงาน');
+    if (decision === 'reject' && !confirm('ไม่ยืนยัน ' + ids.length + ' งาน? งานจะออกจากกราฟิก และกลับไปรอ assign ใน Capacity Board')) return;
+    var done = busy(btn, 'กำลังบันทึก...');
+    api('/prod/capture-decide', { taskIds: ids, decision: decision }).then(function (r) {
+      done();
+      if (!r.ok) return say(r.error.message);
+      pm = r.data.list; render();
+      say(decision === 'ok' ? 'ยืนยันงานแทรกแล้ว ' + r.data.ok + ' งาน' : 'เอาออกจากกราฟิกแล้ว ' + r.data.ok + ' งาน · ไปจัดการต่อใน Capacity Board');
+    });
+  }
 
   function dayAct(btn, body, label, msg) {
     var done = busy(btn, label);
@@ -462,6 +511,7 @@
 
   // ---------------------------------------------------------------- dialogs (send / wait)
   function openDlg(kind, id, from) {
+    if (kind === 'capture' || kind === 'away') return openForm(kind, from);
     var t = find(id); if (!t) return;
     lastFocus = from;
     var head = '<header><div><b id="dt">' + (kind === 'send' ? 'ส่งงาน' : 'รอข้อมูล') + '</b><small>' + jobNo(t) + ' · ' + esc(t.title) + '</small></div>' +
@@ -492,6 +542,94 @@
         press(ok, { taskId: id, action: 'wait_info', reason: f.querySelector('input[name=why]:checked').value, note: f.querySelector('#msg').value },
           'กำลังบันทึก...', 'ย้ายไป "รอข้อมูล" แล้ว').then(function (done) { if (done) closeDlg(); });
       }
+    });
+  }
+  function awayList() {
+    var a = me.away || [];
+    return a.length ? '<div class="fld">ที่แจ้งไว้<div class="awl">' + a.map(function (x) {
+      return '<div><b>' + esc(awayLabel(x, true)) + '</b><button type="button" class="btn ghost" data-act="away-cancel" data-aid="' + x.id + '">ยกเลิก</button></div>';
+    }).join('') + '</div></div>' : '';
+  }
+  function awayCancel(btn, id) {
+    var done = busy(btn, 'กำลังยกเลิก...');
+    api('/prod/away', { action: 'cancel', id: id }).then(function (r) {
+      done();
+      if (!r.ok) return say(r.error.message);
+      me = r.data; loadedAt = Date.now(); render();
+      var l = document.querySelector('.ov .awl'); if (l) l.closest('.fld').outerHTML = awayList();
+      say('ยกเลิกแล้ว');
+    });
+  }
+  function openForm(kind, from) {
+    lastFocus = from;
+    var today = bkk(nowMs()).day, pms = me.pms || [];
+    var head = '<header><div><b id="dt">' + (kind === 'capture' ? 'บันทึกงานแทรก' : 'แจ้งไม่อยู่') + '</b><small>' +
+      (kind === 'capture' ? 'งานใหม่ที่มีคนสั่งตรงมา · เริ่มทำได้เลย PM ยืนยันตามหลัง' : 'ไม่อยู่โต๊ะตั้งแต่ 1 ชั่วโมง · PM เห็นเวลา assign งาน') + '</small></div>' +
+      '<button type="button" class="ib" data-close aria-label="ปิด">' + I('x') + '</button></header>';
+    var body = kind === 'capture'
+      ? '<div class="bd"><label class="fld">ชื่องาน<input id="ct" maxlength="120" placeholder="เช่น ป้ายหน้าร้าน BR ขนาด A1"><span class="err" hidden>ใส่ชื่องาน</span></label>' +
+        '<label class="fld">ใครสั่ง' + (pms.length ? '<select id="cp"><option value="">เลือก PM</option>' + pms.map(function (p) { return '<option value="' + esc(p) + '">' + esc(p.replace(/^PM - /, '')) + '</option>'; }).join('') + '</select>'
+          : '<span class="err">ยังไม่มีรายชื่อ PM — ระบบดึงจาก Notion วันละครั้ง ลองใหม่พรุ่งนี้</span>') + '<span class="err" hidden>เลือกว่าใครสั่งงานนี้</span></label>' +
+        '<label class="fld">ต้องส่งเมื่อไร (ไม่บังคับ)<input id="cd" type="date" min="' + today + '"></label>' +
+        '<span class="hint">ใช้กับงานใหม่ที่ยังไม่อยู่ในคิว · งานแก้ของงานเดิม หรืองานไม่กี่นาที ไม่ต้องบันทึก</span></div>' +
+        '<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok"' + (pms.length ? '' : ' disabled') + '>' + I('play') + 'บันทึกและเริ่มทำ</button></div>'
+      : '<div class="bd"><div class="seg" role="group" aria-label="ประเภท"><button type="button" data-k="leave" aria-pressed="true">ลา</button><button type="button" data-k="meeting" aria-pressed="false">ประชุม / พบลูกค้า</button></div>' +
+        '<div id="lv"><div class="two"><label class="fld">ตั้งแต่<input id="lf" type="date" min="' + today + '" value="' + today + '"></label><label class="fld">ถึง (ไม่บังคับ)<input id="lt" type="date" min="' + today + '"></label></div>' +
+        '<div class="fld" style="margin-top:12px">ช่วง<div class="chips">' + PARTS.map(function (p, i) { return '<label><input type="radio" name="part" value="' + p[0] + '"' + (i ? '' : ' checked') + '>' + p[1] + '</label>'; }).join('') + '</div></div></div>' +
+        '<div id="mt" hidden><label class="fld">วันที่<input id="md" type="date" min="' + today + '" value="' + today + '"></label>' +
+        '<div class="two" style="margin-top:12px"><label class="fld">เริ่ม<input id="ms" type="time" value="13:00"></label><label class="fld">จบ<input id="me" type="time" value="15:00"></label></div>' +
+        '<label class="fld" style="margin-top:12px">หัวข้อ (ไม่บังคับ)<input id="mn" maxlength="80" placeholder="เช่น พบลูกค้า BR"></label></div>' +
+        '<span class="err" id="aerr" style="color:var(--danger);font-size:14px" hidden></span>' + awayList() + '</div>' +
+        '<div class="ft"><button type="button" class="btn" data-close>ปิด</button><button class="btn pri" id="ok">' + I('clock') + 'บันทึก</button></div>';
+    document.getElementById('app').insertAdjacentHTML('beforeend', '<div class="ov" role="dialog" aria-modal="true" aria-labelledby="dt"><form class="dlg" novalidate>' + head + body + '</form></div>');
+    var ov = document.querySelector('.ov'), f = ov.querySelector('form');
+    (f.querySelector('#ct') || f.querySelector('.seg button')).focus();
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || e.target.closest('[data-close]')) return closeDlg();
+      var k = e.target.closest('.seg button');
+      if (k) {
+        k.parentElement.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === k ? 'true' : 'false'); });
+        f.querySelector('#lv').hidden = k.dataset.k !== 'leave'; f.querySelector('#mt').hidden = k.dataset.k === 'leave';
+      }
+      var c = e.target.closest('[data-act=away-cancel]');
+      if (c) awayCancel(c, Number(c.dataset.aid));
+    });
+    f.addEventListener('input', function (e) { var er = e.target.nextElementSibling; if (er && er.classList.contains('err')) er.hidden = true; });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var ok = f.querySelector('#ok'), done;
+      if (kind === 'capture') {
+        var t = f.querySelector('#ct'), p = f.querySelector('#cp');
+        t.nextElementSibling.hidden = t.value.trim().length >= 2; p.nextElementSibling.hidden = !!p.value;
+        if (t.value.trim().length < 2) return t.focus();
+        if (!p.value) return p.focus();
+        done = busy(ok, 'กำลังสร้างงาน...');
+        api('/prod/capture', { requestId: rid(), title: t.value.trim(), pm: p.value, due: f.querySelector('#cd').value || undefined }).then(function (r) {
+          done();
+          if (!r.ok) return say(r.error.message);
+          me = r.data.me; loadedAt = Date.now(); view = 'auto'; filter = ''; closeDlg(); render();
+          say('บันทึกงานแทรกแล้ว · อยู่ใน "กำลังทำ" · รอ PM ยืนยัน');
+        });
+        return;
+      }
+      var leave = f.querySelector('.seg [aria-pressed=true]').dataset.k === 'leave', err = f.querySelector('#aerr'), body;
+      if (leave) {
+        var lf = f.querySelector('#lf').value, lt = f.querySelector('#lt').value;
+        body = { kind: 'leave', from: lf, to: lt || lf, part: f.querySelector('input[name=part]:checked').value };
+        err.textContent = !lf ? 'เลือกวันที่ลา' : lt && lt < lf ? 'วันที่ "ถึง" ต้องไม่ก่อนวันเริ่ม' : '';
+      } else {
+        body = { kind: 'meeting', from: f.querySelector('#md').value, start: f.querySelector('#ms').value, end: f.querySelector('#me').value, note: f.querySelector('#mn').value };
+        err.textContent = !body.from ? 'เลือกวันที่' : !body.start || !body.end || body.end <= body.start ? 'เวลาจบต้องหลังเวลาเริ่ม' : '';
+      }
+      err.hidden = !err.textContent;
+      if (err.textContent) return;
+      done = busy(ok, 'กำลังบันทึก...');
+      api('/prod/away', Object.assign({ action: 'add', requestId: rid() }, body)).then(function (r) {
+        done();
+        if (!r.ok) { err.textContent = r.error.message; err.hidden = false; return; }
+        me = r.data; loadedAt = Date.now(); closeDlg(); render();
+        say(leave ? 'แจ้งลาแล้ว · PM เห็นในหน้า "รอ PM ยืนยัน"' : 'แจ้งไม่อยู่แล้ว ' + body.start + '–' + body.end);
+      });
     });
   }
   function closeDlg() { var ov = document.querySelector('.ov'); if (ov) { ov.remove(); if (lastFocus && lastFocus.isConnected) lastFocus.focus(); } }

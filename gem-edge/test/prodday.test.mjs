@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
 import { assign, transition, ProdError } from '../src/production.js';
-import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, bkkDay } from '../src/prodday.js';
+import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction, bkkDay } from '../src/prodday.js';
 
 const NOW = Date.parse('2026-12-28T03:00:00Z');          // Monday 10:00 Bangkok
 const BEFORE = Date.parse('2026-12-20T03:00:00Z');       // assigned before go-live
@@ -156,13 +156,90 @@ test('D-107 FE-3: day and clean-up queries use a key or index (no table scan)', 
   await cleanupSubmit(db, GA, { items: [{ taskId: 'task-q01', choice: 'doing', due: '2027-01-04' }] }, NOW);
   await cleanupList(db, PM);
   await cleanupDecide(db, PM, { taskIds: ['task-q01'], decision: 'use_due' }, NOW);
+  const env = capEnv(db, 'off');
+  const c = await captureCreate(env, env.deps, GA, { requestId: rid(), title: 'งานแทรก', pm: 'PM - เอ' });
+  await awayAction(db, GA, { action: 'add', requestId: rid(), kind: 'leave', from: '2026-12-29', part: 'am' }, NOW);
+  await awayAction(db, GA, { action: 'cancel', id: 1 }, NOW);
+  await cleanupList(db, PM, NOW);
+  await captureDecide(db, PM, { taskIds: [c.taskId], decision: 'reject' }, NOW);
   const bad = [];
   for (const sql of db.sqlLog) {
     if (!/prod_/.test(sql)) continue;
     const args = (sql.match(/\?/g) || []).map(() => null);
     db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(r => r.detail)
-      .filter(d => /^SCAN (prod_|e\b|c\b|k\b|v\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 140)));
+      .filter(d => /^SCAN (prod_|e\b|c\b|k\b|v\b|p\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 140)));
   }
   assert.deepEqual(bad, [], 'full table scans found');
   assert.equal(bkkDay(Date.parse('2026-12-28T17:30:00Z')), '2026-12-29', 'Bangkok day turns at 17:00 UTC');
+});
+
+// ---------------------------------------------------------------- PH-3 part 2
+
+function capEnv(db, write, answer) {
+  db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('pm.list', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run('PM - เอ\nPM - บี');
+  const calls = [];
+  const deps = { now: () => NOW, fetch: async (url, init) => { calls.push(JSON.parse(init.body)); return { status: 200, json: async () => answer || { ok: true, taskId: 'aaaaaaaa-0000-0000-0000-000000000001', assignee: 'มด' } }; } };
+  return { DB: db, PROD_NOTION_WRITE: write, CAPACITY_BOARD_URL: 'https://cb.example/exec', EDGE_PRODUCTION_KEY: 'k'.repeat(64), deps, calls };
+}
+
+test('D-109 งานแทรก: created in Notion via the Capacity Board, in hand now, waiting for the PM; retry = same job', async () => {
+  const db = setup(null);
+  const env = capEnv(db, 'on');
+  const req = rid();
+  await rejects(captureCreate(env, env.deps, GA, { requestId: rid(), title: 'ป้ายด่วน', pm: 'PM - ไม่มี' }), 'VALIDATION');
+  await rejects(captureCreate(env, env.deps, GA, { requestId: rid(), title: '', pm: 'PM - เอ' }), 'VALIDATION');
+  const r = await captureCreate(env, env.deps, GA, { requestId: req, title: 'ป้ายด่วน', pm: 'PM - เอ', due: '2026-12-29' });
+  assert.equal(r.taskId, 'aaaaaaaa-0000-0000-0000-000000000001');
+  assert.equal(env.calls.length, 1);
+  assert.deepEqual([env.calls[0].action, env.calls[0].memberId, env.calls[0].pm, env.calls[0].due], ['prodCapture', GA, 'PM - เอ', '2026-12-29']);
+  const again = await captureCreate(env, env.deps, GA, { requestId: req, title: 'ป้ายด่วน', pm: 'PM - เอ' });
+  assert.equal(again.replay, true); assert.equal(env.calls.length, 1, 'a retry does not create a second Notion page');
+  const me = await myDay(db, GA, NOW);
+  const t = me.tasks.find(x => x.taskId === r.taskId);
+  assert.deepEqual([t.state, t.capture, t.title, t.due], ['active', 'waiting', 'ป้ายด่วน', '2026-12-29']);
+  assert.deepEqual(me.pms, ['PM - เอ', 'PM - บี']);
+  const fail = capEnv(setup(null), 'on', { ok: false, error: 'Notion down' });
+  await rejects(captureCreate(fail, fail.deps, GA, { requestId: rid(), title: 'ป้ายด่วน', pm: 'PM - เอ' }), 'UPSTREAM');
+  assert.equal(fail.DB.raw.prepare('SELECT COUNT(*) AS n FROM prod_capture').get().n, 0, 'nothing kept when Notion refused');
+});
+
+test('D-109: staging (no Notion write) keeps the job in D1 only; PM confirms or takes it off the graphic', async () => {
+  const db = setup(null);
+  const env = capEnv(db, 'off');
+  const a = await captureCreate(env, env.deps, GA, { requestId: rid(), title: 'งานแทรก A', pm: 'PM - บี' });
+  const b = await captureCreate(env, env.deps, GA, { requestId: rid(), title: 'งานแทรก B', pm: 'PM - บี' });
+  assert.match(a.taskId, /^dry-/); assert.equal(env.calls.length, 0);
+  await rejects(captureDecide(db, GA, { taskIds: [a.taskId], decision: 'ok' }, NOW), 'FORBIDDEN');
+  let list = await cleanupList(db, PM, NOW);
+  assert.deepEqual(list.captures.map(c => c.title), ['งานแทรก A', 'งานแทรก B']);
+  await captureDecide(db, PM, { taskIds: [a.taskId], decision: 'ok' }, NOW + 1000);
+  await captureDecide(db, PM, { taskIds: [b.taskId], decision: 'reject' }, NOW + 2000);
+  assert.deepEqual(await captureDecide(db, PM, { taskIds: [a.taskId, b.taskId], decision: 'reject' }, NOW + 3000), { ok: 0, skipped: 2 });
+  list = await cleanupList(db, PM, NOW);
+  assert.deepEqual(list.captures, []);
+  assert.deepEqual(outbox(db, b.taskId).filter(o => o.kind === 'unassign').length, 1, 'Graphic Assignee cleared in Notion');
+  assert.equal(outbox(db, a.taskId).filter(o => o.kind === 'unassign').length, 0);
+  const me = await myDay(db, GA, NOW);
+  assert.equal(me.tasks.find(x => x.taskId === a.taskId).capture, 'confirmed');
+  assert.equal(me.tasks.find(x => x.taskId === b.taskId), undefined, 'not confirmed: gone from my work');
+});
+
+test('D-110 แจ้งไม่อยู่: leave range / meeting, my list, PM list for 7 days, cancel, limits', async () => {
+  const db = setup(null);
+  await job(db, 'task-w01', GA, NOW - 60000);
+  await rejects(awayAction(db, GA, { action: 'add', requestId: rid(), kind: 'leave', from: '2026-12-27' }, NOW), 'VALIDATION');   // yesterday
+  await rejects(awayAction(db, GA, { action: 'add', requestId: rid(), kind: 'meeting', from: '2026-12-29', start: '15:00', end: '13:00' }, NOW), 'VALIDATION');
+  await rejects(awayAction(db, GA, { action: 'add', requestId: rid(), kind: 'leave', from: '2026-12-29', to: '2027-01-20' }, NOW), 'VALIDATION');
+  await awayAction(db, GA, { action: 'add', requestId: rid(), kind: 'leave', from: '2026-12-30', to: '2027-01-01', part: 'full' }, NOW);
+  let me = await awayAction(db, GA, { action: 'add', requestId: rid(), kind: 'meeting', from: '2026-12-28', start: '13:00', end: '16:00', note: 'พบลูกค้า BR' }, NOW);
+  assert.deepEqual(me.away.map(a => [a.day, a.kind, a.part || a.start + '-' + a.end]),
+    [['2026-12-28', 'meeting', '13:00-16:00'], ['2026-12-30', 'leave', 'full'], ['2026-12-31', 'leave', 'full'], ['2027-01-01', 'leave', 'full']]);
+  await awayAction(db, GB, { action: 'add', requestId: rid(), kind: 'leave', from: '2027-01-10', part: 'pm' }, NOW);   // beyond 7 days
+  const list = await cleanupList(db, PM, NOW);
+  assert.deepEqual(list.away.map(a => [a.day, a.name]), [['2026-12-28', 'ทดสอบ'], ['2026-12-30', 'ทดสอบ'], ['2026-12-31', 'ทดสอบ'], ['2027-01-01', 'ทดสอบ']]);
+  const mine = me.away[0].id;
+  await awayAction(db, GB, { action: 'cancel', id: mine }, NOW);
+  assert.equal((await myDay(db, GA, NOW)).away.length, 4, 'only my own entries can be cancelled');
+  me = await awayAction(db, GA, { action: 'cancel', id: mine }, NOW);
+  assert.equal(me.away.length, 3);
 });

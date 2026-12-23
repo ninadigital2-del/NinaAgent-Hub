@@ -332,6 +332,7 @@ stateDiagram-v2
 ยังไม่เริ่มวัน · กำลังทำ · ว่าง (แจ้งแล้ว) · **Unknown/Unconfirmed** (รวมกรณี sync ล้ม — ไม่โทษคน) · ติดทุกงาน · พัก/ลา/วันหยุด · ปิดวันแล้ว
 
 #### 7.3a แจ้งลาล่วงหน้า (D-097 — COO อนุมัติ 2026-12-22)
+> **ขยายโดย D-110 (COO 2026-12-23):** ปุ่มชื่อ **"แจ้งไม่อยู่"** มี 2 แบบ — **ลา** (ตามข้อด้านล่าง) และ **ประชุม / พบลูกค้า** (วัน + เวลาเริ่ม–จบ + หัวข้อสั้น ไม่บังคับ) · ใช้เมื่อไม่อยู่โต๊ะ ≥ 1 ชั่วโมง · กติกาป้าย Capacity Board / เตือนตอน assign / ไม่เปลี่ยนตัวเลข ใช้เหมือนลา (ป้ายแสดงช่วงเวลา) · หน้าเริ่มวันแสดงนัดของวันนั้น · Future: ดึงจาก Google Calendar
 **วันนี้:** กราฟิกพิมพ์ "ลา" ลงช่องวันที่ในชีท → PM/Traffic เห็นแล้วไม่ assign วันนั้น (มีระบบวันลาของบริษัทแยกต่างหาก) · **ปิดชีทแล้วข้อมูลนี้หาย** (MG-6 ไม่ย้ายแถวลา) → ต้องมีที่แทน
 - **แจ้งลา** ใน Production Hub: เลือกวัน (เต็มวัน/ครึ่งเช้า/ครึ่งบ่าย) → บันทึก D1 · แก้/ยกเลิกเองได้ · ไม่ใช่การอนุมัติลา (ระบบวันลาของบริษัทยังเป็นตัวจริง)
 - **Capacity Board:** ป้าย "ลา" บนการ์ดคนในวันนั้น + ในรายการวัน −14…+7 · **ไม่เปลี่ยนตัวเลข/สี** (§8.2a)
@@ -667,6 +668,8 @@ sequenceDiagram
 
 **PH-3 ที่สร้างจริง (2026-12-23, ส่วนที่ 1):** `0005_prod_day.sql` = `prod_member_day` (เริ่มวัน/ข้าม/ปิดวัน + `close_mode` manual/auto) · `prod_cleanup` (D-108: คำตอบกราฟิก done/doing/not_mine + การตัดสินของ PM) · งานเก่า = เปิดอยู่ ไม่อยู่ระหว่างตรวจ และ Due Date ก่อน `cleanup.day` หรือไม่มี Due Date และเข้าระบบก่อนวันนั้น (`cleanup.day` ตั้งใน `prod_config` ต่อ environment = วันเปิดใช้ · ไม่ตั้ง = ไม่มีหน้าเคลียร์) · รอบตรวจ CD = `review.rounds` (ค่าเริ่ม 11:00,14:00,16:00) · ปิดอัตโนมัติ = cron หลังเที่ยงคืน (เวลาไทย) ปิดวันที่เริ่มแล้วแต่ยังไม่ปิด · outbox kind ใหม่ `due` → `prodLifecycle` เขียน `Due Date`
 
+**PH-3 ส่วนที่ 2 (2026-12-23):** `0006_prod_capture_away.sql` = `prod_capture` (D-109: งานแทรก + การยืนยันของ PM) · `prod_away` (D-110: ลา full/am/pm หรือประชุม start–end ต่อวัน) · index `prod_task_cache(member_id)` · API `/prod/capture` `/prod/capture-decide` `/prod/away` · Capacity Board `prodCapture` (edge key: สร้างงาน In progress ให้กราฟิก ใน Bot Inbox ของ PM ที่เลือก) + `prodLifecycle unassign` + `prodQueue` full ส่งรายชื่อ PM (`prod_config pm.list`) · staging ไม่เขียน Notion → งานแทรกอยู่ใน D1 (`dry-…`) จนถึง full sync วันถัดไป · ป้ายไม่อยู่ใน Capacity Board + เตือนตอน assign = PH-5
+
 ### 15.2 Integration
 | เส้นทาง | วิธี |
 |---|---|
@@ -674,7 +677,7 @@ sequenceDiagram
 | Graphic → D1 | `POST /prod/transition` · whoami · ตรวจเจ้าของงาน · D1 batch · version |
 | D1 → Notion | outbox → `prodLifecycle` (Lifecycle Service) + อัปเดต `Production Stage` · retry · > 30 นาที → E9 |
 | Capacity Board / PM Workspace อ่าน | `GET /prod/summary` (scoped key) · cache 60 วินาที · Worker ล่ม → แสดง Unknown บอร์ดยังใช้ได้ |
-| Fast Capture | → Capacity Board `createTask` (ไม่มี assignee) + ธง "ขอรับเอง" |
+| Fast Capture ("+ งานแทรก", D-109) | → Capacity Board `createTask` + ธง "ขอรับเอง" · เข้า "กำลังทำ" ของกราฟิกทันที · PM ยืนยันตามหลัง (ผูก Project, ตรวจซ้ำ) · ไม่ยืนยัน → ปิดงาน |
 | แจ้งเตือน | `events` เดิม (Web Push) + outbox `line` (§12) |
 
 ### 15.3 API
@@ -872,7 +875,7 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 |---|---|---|:-:|
 | PH-1 | D1 migration + module `production/` (transition, งานที่กำลังทำหลายงาน (D-083), audit, idempotency) | A (D-018) + N | 3 |
 | PH-2 | Integration: `prodQueue`/`prodLifecycle`, sync, outbox, `/prod/summary` (+filter IR-4), `/prod/sync-health` | R + N | 2.5 |
-| PH-3 | My Production ตาม D-083 (เริ่มวัน, งานที่กำลังทำหลายงาน, คิว, Brief Ready, ส่งงาน, รอ CD ตรวจ, รอข้อมูล → Push PM, ปิดวัน + ปิดอัตโนมัติ 23:59, รอบตรวจ CD, Fast Capture "+ งานที่รับนอกระบบ") | N | 3 |
+| PH-3 | My Production ตาม D-083 (เริ่มวัน, งานที่กำลังทำหลายงาน, คิว, Brief Ready, ส่งงาน, รอ CD ตรวจ, รอข้อมูล → Push PM, ปิดวัน + ปิดอัตโนมัติ 23:59, รอบตรวจ CD, Fast Capture "+ งานแทรก" — D-109) | N | 3 |
 | PH-4 | รอตรวจ (= Review Queue ใหม่: แท็บ, ตัวนับ, เรียง, สีอายุคิว, feedback, รอส่งมอบ) | R | 1.5 |
 | PH-5 | Capacity Board refactor + สูตร §8.2 + shadow run + badge + `Brief Link` | R | 3 |
 | PH-6 | Exception E1–E7, E9 + config + โหมดสังเกตการณ์ | N | 1.5 |
