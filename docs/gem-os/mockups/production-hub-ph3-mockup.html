@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Production Hub PH-3 mockup</title>
-<meta name="claude:search" content="Mockup of a designer's daily work screen in a team production hub: start the day by ticking jobs, work a list of jobs in hand with one send button each, see review rounds, waiting-for-info and queue, then close the day. Indigo and slate app layout with a left menu, built on a shared design system. Sample data only.">
+<meta name="claude:search" content="Mockup of a designer's daily work screen, a one-time clean-up of old jobs with a PM confirmation view in a team production hub: start the day by ticking jobs, work a list of jobs in hand with one send button each, see review rounds, waiting-for-info and queue, then close the day. Indigo and slate app layout with a left menu, built on a shared design system. Sample data only.">
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;
@@ -107,6 +107,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .seg button{border:0;border-left:1px solid var(--line-strong);background:#fff;min-height:44px;padding:6px 12px;font-size:14px;font-weight:500;color:var(--text-2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .seg button:first-child{border-left:0}
 .seg button[aria-pressed=true]{background:var(--primary);color:#fff}
+.old{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.old:first-child{border-top:0}.old b{display:block;font-weight:500;font-size:16px}.old span.m{font-size:14px;color:var(--text-2)}
+.old .more{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px;color:var(--text-2)}
+.old .more input{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:6px 10px;color:var(--text)}
+.seg button[aria-pressed=true].done{background:var(--ok)}
+.seg button[aria-pressed=true].no{background:var(--text-2)}
+.pmr{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.pmr:first-child{border-top:0}.pmr .x{flex:1;min-width:200px}.pmr b{display:block;font-weight:500;font-size:16px}.pmr span{font-size:14px;color:var(--text-2)}
+.pmr input[type=checkbox]{width:22px;height:22px;accent-color:var(--primary);margin:0}
+.pmr .a{display:flex;gap:8px;flex-wrap:wrap}
 /* dialog */
 .ov{position:absolute;inset:0;background:rgb(15 23 42/.45);z-index:8;display:flex;justify-content:center;align-items:flex-start;padding:48px 24px}
 .dlg{background:#fff;width:min(560px,100%);border-radius:var(--r-md);display:flex;flex-direction:column}
@@ -138,7 +148,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .job .tg{grid-column:1/-1}
 .job .acts{grid-row:auto;grid-column:1/-1;justify-content:stretch}
 .job .acts .btn.pri{flex:1}
-.cl{grid-template-columns:minmax(0,1fr)}
+.cl,.old{grid-template-columns:minmax(0,1fr)}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.seg button{flex-direction:column;gap:2px;justify-content:center;padding:6px 4px;min-height:56px;font-size:13px}
 .grp{flex-wrap:wrap}.grp h3{flex:none}
 .ov{padding:0;align-items:stretch}.dlg{width:100%;border-radius:0}.dlg .ft{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding-bottom:16px}.dlg .ft .btn{flex:1}
@@ -149,9 +159,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 <h1>Production Hub · งานของฉัน (PH-3)</h1>
 <p>Mock ตามขั้นตอน v3.5 ที่อนุมัติแล้ว (เริ่มวัน → ส่งเป็นรอบ → ปิดวัน) ใส่หน้าตาตาม Design System กลาง กดปุ่มในจอได้ทุกปุ่ม ข้อมูลทั้งหมดเป็นตัวอย่างสมมติ</p>
 <div class="pick" role="group" aria-label="เลือกช่วงของวัน">
+<button data-scene="cleanup" aria-pressed="false">⓪ ครั้งแรก: เคลียร์งานเก่า</button>
 <button data-scene="start" aria-pressed="false">① เช้า: เริ่มวัน</button>
 <button data-scene="day" aria-pressed="true">② ระหว่างวัน</button>
 <button data-scene="close" aria-pressed="false">③ เย็น: ปิดวัน</button>
+<button data-scene="pm" aria-pressed="false">PM: ยืนยันงานเก่า</button>
 </div>
 </header>
 <div class="stage">
@@ -169,7 +181,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <a href="#day"><svg><use href="#i-users"/></svg>GEM Capacity Board</a>
 <a href="#day" aria-current="page"><svg><use href="#i-layers"/></svg>Production Hub</a>
 </nav>
-<div class="acct"><span class="ava">A</span><div>ดีไซเนอร์ A<small>Graphic</small></div></div>
+<div class="acct" id="acct"><span class="ava">A</span><div>ดีไซเนอร์ A<small>Graphic</small></div></div>
 </aside>
 <main class="main" id="main"></main>
 </div>
@@ -230,6 +242,13 @@ const queue=[
  {id:'GFX-221',t:'ตัวอย่าง Story ไฮไลต์',b:'A',d:'ศ. 25',brief:1,next:'งานถัดไปที่แนะนำ'},
  {id:'GFX-223',t:'การ์ดอวยพรลูกค้า',b:'B',d:'จ. 29',brief:0,next:'รอบรีฟ · ขาดลิงก์บรีฟ'},
  {id:'GFX-190',t:'ปกอัลบั้มรูปงานอีเวนต์',b:'D',d:'เลย 12 วัน',dc:'bad',brief:1,next:'ค้างจากระบบเดิม'}];
+const olds=[
+ ['Key visual แคมเปญปีใหม่','GFX-208 · Brand A','เลย 3 วัน','bad'],
+ ['ปกอัลบั้มรูปงานอีเวนต์','GFX-190 · Brand D','เลย 12 วัน','bad'],
+ ['อินโฟกราฟิกรายงานประจำปี','GFX-171 · Brand C','เลย 21 วัน','bad'],
+ ['โพสต์เปิดตัวสินค้าใหม่ 5 ชิ้น','GFX-166 · Brand B','ไม่มีกำหนดส่ง',''],
+ ['ป้าย Roll-up งานสัมมนา','GFX-152 · Brand A','ไม่มีกำหนดส่ง',''],
+ ['ไอคอนเมนูแอป','GFX-148 · Brand D','ไม่มีกำหนดส่ง','']];
 const noBrief='<span class="pill p-n">'+I('unlink')+'ไม่มีบรีฟ</span>';
 const row=(j,acts,cls='')=>`<div class="job ${cls}" data-id="${j.id}">
 <div><div class="t">${j.t}</div>${j.next?`<div class="next ${j.nc||''}">${j.next}</div>`:''}</div>
@@ -255,6 +274,22 @@ day:()=>`<div class="pt"><div><h2>งานของฉัน</h2><div class="su
 <div class="rows">${wait.map(j=>row(Object.assign({nc:'wait'},j),j=>`<button class="btn" data-busy="กำลังบันทึก..." data-toast="กลับเข้างานที่กำลังทำแล้ว ${j.id}">ได้ข้อมูลแล้ว · ทำต่อ</button>`)).join('')}</div>
 <div class="grp"><h3>คิวของฉัน ${queue.length} งาน</h3><small>งานพร้อมทำขึ้นก่อน</small></div>
 <div class="rows">${queue.map(j=>row(Object.assign({nc:j.brief?'':'wait'},j),j=>`<button class="btn" data-busy="กำลังเริ่ม..." data-toast="เพิ่มเข้างานที่กำลังทำแล้ว ${j.id}">${I('play')}Start</button>`,j.brief?'':'dim')).join('')}</div>`,
+cleanup:()=>`<div class="pt"><div><h2>เคลียร์งานเก่าก่อนเริ่มใช้</h2><div class="sub">ทำครั้งเดียว · งานใน Notion ที่เลยกำหนดหรือไม่มีกำหนดส่ง · ใช้เวลาประมาณ 10 นาที</div></div></div>
+<div class="banner" style="background:var(--primary-soft);color:var(--primary-hover)">${I('alert')}<div>เลือกให้ทุกงาน แล้วกดส่งให้ PM · <b>งานจะปิดเมื่อ PM ยืนยัน</b> · งานที่ยังทำอยู่จะเข้า "กำลังทำ" ทันที</div></div>
+<div class="grp"><h3>งานเก่า ${olds.length} งาน</h3><small id="left">เลือกแล้ว 0 จาก ${olds.length}</small></div>
+<div class="card">${olds.map(([t,m,d,dc],i)=>`<div class="old" data-i="${i}"><div><b>${t}</b><span class="m">${m} · <span style="color:var(--${dc?'danger':'text-2'})">${d}</span></span></div>
+<div class="seg" role="group" aria-label="งานนี้"><button class="done" data-v="done" aria-pressed="false">${I('send')}เสร็จแล้ว</button><button data-v="doing" aria-pressed="false">${I('play')}ยังทำอยู่</button><button class="no" data-v="no" aria-pressed="false">${I('x')}ไม่ใช่ของฉัน</button></div>
+<div class="more" hidden></div></div>`).join('')}</div>
+<div class="foot"><span class="sub" style="color:var(--text-2);font-size:14px">ข้ามไปก่อนได้ · หน้านี้จะขึ้นทุกเช้าจนกว่าจะเคลียร์ครบ</span><button class="btn pri" id="sendOld" disabled data-busy="กำลังส่ง..." data-toast="ส่งให้ PM แล้ว · เสร็จ 3 · ทำต่อ 2 · ไม่ใช่ของฉัน 1">${I('send')}<span>เลือกให้ครบก่อน (เหลือ ${olds.length})</span></button></div>`,
+pm:()=>`<div class="pt"><div><h2>ยืนยันงานเก่า</h2><div class="sub">จากการเคลียร์งานเก่าของกราฟิก · งานของ Project ที่คุณดูแล</div></div></div>
+<div class="today" role="group" aria-label="สรุป"><button aria-pressed="false"><b>3</b><span>กราฟิกบอกว่าเสร็จแล้ว</span></button><button class="wait" aria-pressed="false"><b>2</b><span>ขอวันส่งใหม่</span></button><button class="bad" aria-pressed="false"><b>1</b><span>ไม่ใช่งานของคนนี้</span></button><button aria-pressed="false"><b>2</b><span>รอกราฟิกเลือก</span></button></div>
+<div class="grp"><h3>เสร็จแล้ว รอยืนยันส่งมอบ 3 งาน</h3><small>ยืนยัน = ตั้ง Done ใน Notion</small></div>
+<div class="card">${[['อินโฟกราฟิกรายงานประจำปี','GFX-171 · Brand C · ดีไซเนอร์ A · เลย 21 วัน'],['ป้าย Roll-up งานสัมมนา','GFX-152 · Brand A · ดีไซเนอร์ A'],['ไอคอนเมนูแอป','GFX-148 · Brand D · ดีไซเนอร์ B']].map(([t,m])=>`<label class="pmr"><input type="checkbox" checked><span class="x"><b>${t}</b><span>${m}</span></span></label>`).join('')}</div>
+<div class="foot"><span></span><button class="btn pri" data-busy="กำลังบันทึก..." data-toast="ยืนยันส่งมอบแล้ว 3 งาน · ตั้ง Done ใน Notion แล้ว">${I('send')}ยืนยันส่งมอบ (3 งาน)</button></div>
+<div class="grp"><h3>ขอวันส่งใหม่ 2 งาน</h3></div>
+<div class="card">${[['Key visual แคมเปญปีใหม่','GFX-208 · ดีไซเนอร์ A · เดิม 20 ธ.ค. → เสนอ ศ. 25'],['โพสต์เปิดตัวสินค้าใหม่ 5 ชิ้น','GFX-166 · ดีไซเนอร์ A · ไม่มีกำหนดส่ง → เสนอ จ. 29']].map(([t,m])=>`<div class="pmr"><span class="x"><b>${t}</b><span>${m}</span></span><span class="a"><button class="btn" data-busy="กำลังบันทึก..." data-toast="แก้วันส่งแล้ว">แก้วัน</button><button class="btn" data-busy="กำลังบันทึก..." data-toast="ใช้วันที่เสนอแล้ว · อัปเดต Due Date ใน Notion">ใช้วันที่เสนอ</button></span></div>`).join('')}</div>
+<div class="grp"><h3>ไม่ใช่งานของคนนี้ 1 งาน</h3></div>
+<div class="card"><div class="pmr"><span class="x"><b>ปกอัลบั้มรูปงานอีเวนต์</b><span>GFX-190 · ดีไซเนอร์ A · "งานนี้ยกเลิกไปแล้วตั้งแต่เดือนก่อน"</span></span><span class="a"><button class="btn" data-busy="กำลังโหลด..." data-toast="เปิด Capacity Board เพื่อเปลี่ยนคน">เปลี่ยนคน</button><button class="btn" data-busy="กำลังบันทึก..." data-toast="ยกเลิกงานแล้ว GFX-190">ยกเลิกงาน</button></span></div></div>`,
 start:()=>`<div class="pt"><div><h2>อรุณสวัสดิ์ · พุธ 23 ธ.ค.</h2><div class="sub">เลือกงานที่จะทำวันนี้ · ติ๊กไว้ให้แล้วตามกำหนดส่ง</div></div></div>
 <div class="banner">${I('alert')}<div><b>เมื่อวานยังไม่ได้ปิดวัน</b> ระบบปิดให้ตอน 23:59 · มีงานไหนเสร็จแล้วกด "ส่งงาน" จากหน้า "ระหว่างวัน" ได้เลย</div></div>
 <div class="grp"><h3>ค้างจากเมื่อวาน 2 งาน</h3></div>
@@ -268,7 +303,7 @@ close:()=>`<div class="pt"><div><h2>ปิดวัน · พุธ 23 ธ.ค.<
 <div class="foot"><span class="sub" style="color:var(--text-2);font-size:14px">ไม่กดปิดวัน → 23:59 ระบบปิดให้ (ทุกงาน = ทำต่อพรุ่งนี้)</span><button class="btn pri" data-busy="กำลังปิดวัน..." data-toast="ปิดวันแล้ว · ส่ง 1 · ทำต่อ 2">${I('moon')}ปิดวัน</button></div>`};
 function ck([t,s,d,dc,on]){return `<label class="ck"><input type="checkbox" ${on?'checked':''}><span class="x"><b>${t}</b><span>${s}</span></span><span class="d" style="color:var(--${dc==='bad'?'danger':dc==='wait'?'warn':'text-2'})">${d}</span></label>`}
 const main=document.getElementById('main'),app=document.getElementById('app'),net=document.getElementById('net'),toast=document.getElementById('toast');
-function show(s){main.innerHTML=scenes[s]();document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===s));try{history.replaceState(null,'','#'+s)}catch(e){}}
+function show(s){main.innerHTML=scenes[s]();document.getElementById('acct').innerHTML=s==='pm'?'<span class="ava">P</span><div>PM ตัวอย่าง<small>Project Manager</small></div>':'<span class="ava">A</span><div>ดีไซเนอร์ A<small>Graphic</small></div>';document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===s));try{history.replaceState(null,'','#'+s)}catch(e){}}
 function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>toast.classList.remove('on'),2200)}
 function busy(b,label,done){const h=b.innerHTML;b.disabled=true;b.innerHTML=`<svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>${b.classList.contains('ib')?'':label}`;net.classList.add('on');setTimeout(()=>{b.disabled=false;b.innerHTML=h;net.classList.remove('on');done()},1400)}
 const dlgs={
@@ -291,7 +326,7 @@ if(b.matches('[data-close]'))return close();
 if(b.dataset.dlg)return openDlg(b.dataset.dlg,b.dataset.job,b);
 if(b.dataset.hist){const j=b.closest('.job');const h=j.querySelector('.hist');if(h)return h.remove();busy(b,'กำลังโหลด...',()=>j.insertAdjacentHTML('beforeend','<div class="hist"><ol><li>13:50 ส่งตรวจ รอบ 1 · ลิงก์ชิ้นงาน</li><li>09:12 เริ่มทำ</li><li>เมื่อวาน 16:40 ได้รับงานจาก Traffic</li></ol></div>'));return}
 if(b.dataset.busy)return busy(b,b.dataset.busy,()=>say(b.dataset.toast));
-if(b.closest('.seg')){b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));return}
+if(b.closest('.seg')){b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));const o=b.closest('.old');if(o){const m=o.querySelector('.more');const v=b.dataset.v;m.hidden=v==='done';m.innerHTML=v==='doing'?'<label>เสนอวันส่งใหม่ให้ PM <input type="date" value="2026-12-29"></label>':v==='no'?'<label style="flex:1">บอก PM สั้น ๆ (ไม่บังคับ) <input style="width:100%" placeholder="เช่น งานนี้ยกเลิกไปแล้ว"></label>':'';const n=main.querySelectorAll('.old .seg [aria-pressed=true]').length,t=main.querySelectorAll('.old').length,sb=main.querySelector('#sendOld');main.querySelector('#left').textContent=`เลือกแล้ว ${n} จาก ${t}`;sb.disabled=n<t;sb.querySelector('span').textContent=n<t?`เลือกให้ครบก่อน (เหลือ ${t-n})`:`ส่งให้ PM (${t} งาน)`}return}
 if(b.closest('.today')){const on=b.getAttribute('aria-pressed')!=='true';b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b&&on));}});
 app.addEventListener('change',e=>{if(e.target.matches('.ck input')){const n=main.querySelectorAll('.ck input:checked').length;const g=main.querySelector('#go span');if(g)g.textContent=`เริ่มวัน (${n} งาน)`}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
