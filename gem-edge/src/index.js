@@ -413,7 +413,14 @@ async function handleMetered(req, env, deps) {
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
       const st = await env.DB.prepare('SELECT last_ok_at FROM feed_state WHERE id = 1').first();
-      return json(env, 200, { ok: true, feedLastOkAt: st ? st.last_ok_at : null });
+      const out = { ok: true, feedLastOkAt: st ? st.last_ok_at : null };
+      if (env.PROD_HUB === 'on') {   // staging / pilot: is the Notion sync configured and alive? (no details)
+        const ps = await env.DB.prepare("SELECT value FROM prod_config WHERE key = 'sync.state'").first();
+        let sync = {};
+        try { sync = ps ? JSON.parse(ps.value) : {}; } catch (e) { /* ignore */ }
+        out.prod = { ready: prodReady(env), syncOkAt: sync.okAt || null, syncFailing: !!sync.error };
+      }
+      return json(env, 200, out);
     }
     if (req.method === 'GET' && url.pathname === '/push/config') {
       if (!env.VAPID_PRIVATE_JWK) throw new HttpError(503, 'NOT_READY', 'ระบบแจ้งเตือนยังไม่พร้อม');
