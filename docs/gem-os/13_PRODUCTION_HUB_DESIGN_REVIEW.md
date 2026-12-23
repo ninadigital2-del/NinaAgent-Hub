@@ -674,7 +674,7 @@ sequenceDiagram
 | Graphic → D1 | `POST /prod/transition` · whoami · ตรวจเจ้าของงาน · D1 batch · version |
 | D1 → Notion | outbox → `prodLifecycle` (Lifecycle Service) + อัปเดต `Production Stage` · retry · > 30 นาที → E9 |
 | Capacity Board / PM Workspace อ่าน | `GET /prod/summary` (scoped key) · cache 60 วินาที · Worker ล่ม → แสดง Unknown บอร์ดยังใช้ได้ |
-| Fast Capture | → Capacity Board `createTask` (ไม่มี assignee) + ธง "ขอรับเอง" |
+| Fast Capture ("+ งานแทรก", D-109) | → Capacity Board `createTask` + ธง "ขอรับเอง" · เข้า "กำลังทำ" ของกราฟิกทันที · PM ยืนยันตามหลัง (ผูก Project, ตรวจซ้ำ) · ไม่ยืนยัน → ปิดงาน |
 | แจ้งเตือน | `events` เดิม (Web Push) + outbox `line` (§12) |
 
 ### 15.3 API
@@ -872,7 +872,7 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 |---|---|---|:-:|
 | PH-1 | D1 migration + module `production/` (transition, งานที่กำลังทำหลายงาน (D-083), audit, idempotency) | A (D-018) + N | 3 |
 | PH-2 | Integration: `prodQueue`/`prodLifecycle`, sync, outbox, `/prod/summary` (+filter IR-4), `/prod/sync-health` | R + N | 2.5 |
-| PH-3 | My Production ตาม D-083 (เริ่มวัน, งานที่กำลังทำหลายงาน, คิว, Brief Ready, ส่งงาน, รอ CD ตรวจ, รอข้อมูล → Push PM, ปิดวัน + ปิดอัตโนมัติ 23:59, รอบตรวจ CD, Fast Capture "+ งานที่รับนอกระบบ") | N | 3 |
+| PH-3 | My Production ตาม D-083 (เริ่มวัน, งานที่กำลังทำหลายงาน, คิว, Brief Ready, ส่งงาน, รอ CD ตรวจ, รอข้อมูล → Push PM, ปิดวัน + ปิดอัตโนมัติ 23:59, รอบตรวจ CD, Fast Capture "+ งานแทรก" — D-109) | N | 3 |
 | PH-4 | รอตรวจ (= Review Queue ใหม่: แท็บ, ตัวนับ, เรียง, สีอายุคิว, feedback, รอส่งมอบ) | R | 1.5 |
 | PH-5 | Capacity Board refactor + สูตร §8.2 + shadow run + badge + `Brief Link` | R | 3 |
 | PH-6 | Exception E1–E7, E9 + config + โหมดสังเกตการณ์ | N | 1.5 |
