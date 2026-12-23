@@ -699,6 +699,14 @@ function teamAuth_(session, serviceKey, action) {
   if (serviceKey) {
     const want = props.getProperty('PLANNER_SERVICE_KEY');
     if (want && (action === 'bulkCreate' || action === 'syncBrands' || action === 'postsByTask') && constantTimeEquals_(String(serviceKey), want)) return { ok: true, via: 'service' };
+    // A separate key from PLANNER_SERVICE_KEY (not shared with the Capacity
+    // Board) so a leak of one key never grants the other's capability --
+    // this one can only ever flip a content item's own Status, nothing else.
+    // Used by the Make.com scenario behind the LINE reminder cards' "✅
+    // โพสแล้ว"/"✅ พร้อมแล้ว" buttons (see "Client brand theming"'s sibling
+    // section in SETUP.md, "LINE postback buttons").
+    const lineKey = props.getProperty('LINE_STATUS_KEY');
+    if (lineKey && action === 'updateStatus' && constantTimeEquals_(String(serviceKey), lineKey)) return { ok: true, via: 'line' };
     return { ok: false, error: 'AUTH_INVALID' };
   }
   if (!session || typeof session !== 'string' || session.length > 200) return { ok: false, error: 'AUTH_REQUIRED' };
@@ -763,6 +771,21 @@ function setupCapacityBoardKey() {
   const key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty('PLANNER_SERVICE_KEY', key);
   return 'สร้าง PLANNER_SERVICE_KEY แล้ว — คัดลอกค่าจาก Script Properties ไปวางใน Capacity Board';
+}
+
+/**
+ * Run once from the Apps Script editor. Makes LINE_STATUS_KEY, the key the
+ * Make.com "GEM-PM B" scenario sends (as serviceKey) so the LINE reminder
+ * cards' status buttons can call action=updateStatus without a real Task
+ * Hub login. Copy the value straight from Script Properties into that
+ * scenario's "Make a request" module (the one calling this project's
+ * /exec with action=updateStatus) — never through chat or email. See
+ * SETUP.md, "LINE postback buttons".
+ */
+function setupLineStatusKey() {
+  const key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('LINE_STATUS_KEY', key);
+  return 'สร้าง LINE_STATUS_KEY แล้ว — คัดลอกค่าจาก Script Properties ไปวางใน Make.com scenario (GEM-PM B)';
 }
 
 // ---------- Client brand theming ----------
