@@ -270,6 +270,152 @@
     body.appendChild(el('p', { class: 'hp-foot', text: 'เงียบ 20:00–08:00 และเสาร์–อาทิตย์ (งานใหม่ช่วงนั้นรวมในสรุปเช้า) · กดข้อความเพื่อเปิดงานนั้น' }));
   }
 
+
+  // ---------- LINE link (L-2, D-106) ----------
+  // One row per LINE channel this person may link. A code is shown only right
+  // after it is issued (the server keeps just a hash), then the panel polls
+  // until the person types  ผูก <code>  in LINE and the link appears.
+  var line = { loaded: false, hidden: false, error: '', channels: [], codes: {}, busy: {}, tick: null, poll: null };
+
+  function lineStop() { clearInterval(line.tick); clearInterval(line.poll); line.tick = line.poll = null; }
+
+  function lineLoad() {
+    return edge('/line/me', {}).then(function (r) {
+      line.loaded = true;
+      if (!r.ok) {
+        // an older gem-edge without LINE answers 404: show nothing rather than an error
+        line.hidden = !!(r.error && r.error.code === 'NOT_FOUND');
+        line.error = line.hidden ? '' : failMsg(r);
+        renderLine(); return;
+      }
+      line.error = ''; line.hidden = false;
+      line.channels = r.data.channels || [];
+      Object.keys(line.codes).forEach(function (id) {
+        var c = line.channels.filter(function (x) { return x.id === id; })[0];
+        if (!c || c.linked || !c.pendingUntil) delete line.codes[id];
+      });
+      renderLine(); lineTimers();
+    });
+  }
+
+  function lineTimers() {
+    var waiting = Object.keys(line.codes).length > 0;
+    if (!waiting) { lineStop(); return; }
+    if (!line.tick) line.tick = setInterval(lineCountdown, 1000);
+    if (!line.poll) line.poll = setInterval(function () {
+      edge('/line/me', {}).then(function (r) {
+        if (!r.ok || !overlay) return;
+        var was = Object.keys(line.codes).filter(function (id) { return line.codes[id]; });
+        line.channels = r.data.channels || [];
+        was.forEach(function (id) {
+          var c = line.channels.filter(function (x) { return x.id === id; })[0];
+          if (c && c.linked) { delete line.codes[id]; toast('เชื่อม ' + c.name + ' แล้ว ✅'); }
+        });
+        renderLine(); lineTimers();
+      });
+    }, 3000);
+  }
+
+  function lineCountdown() {
+    var now = Date.now(), changed = false;
+    Object.keys(line.codes).forEach(function (id) {
+      var left = line.codes[id].expiresAt - now;
+      var n = overlay && overlay.querySelector('[data-ln-left="' + id + '"]');
+      if (left <= 0) { line.codes[id].expired = true; changed = true; }
+      else if (n) { var s = Math.ceil(left / 1000); n.textContent = ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2); }
+    });
+    if (changed) { Object.keys(line.codes).forEach(function (id) { if (line.codes[id].expired) delete line.codes[id]; }); line.expired = true; renderLine(); lineTimers(); }
+  }
+
+  function lineStart(id, btn) {
+    var done = busy(btn, 'กำลังขอรหัส...');
+    edge('/line/link/start', { channel: id }).then(function (r) {
+      if (!r.ok) { done(); toast(failMsg(r)); return; }
+      line.expired = false;
+      line.codes[id] = { code: r.data.code, expiresAt: r.data.expiresAt };
+      return lineLoad();
+    });
+  }
+
+  function lineRow(c) {
+    var code = line.codes[c.id];
+    var badge = c.linked ? el('span', { class: 'ln-badge ok', text: '✓ เชื่อมแล้ว' })
+      : (code || c.pendingUntil) ? el('span', { class: 'ln-badge wait', text: 'รอการยืนยันใน LINE' }) : el('span', { class: 'ln-badge', text: 'ยังไม่เชื่อม' });
+    var sub = [el('small', { text: c.hint })];
+    if (c.linked) sub.push(el('small', { text: 'เชื่อมเมื่อ ' + thaiDate(c.linkedAt) + (c.memberName ? ' · บัญชี “' + c.memberName + '”' : '') }));
+    var side;
+    if (c.linked) {
+      side = el('button', { class: 'hp-btn lk', type: 'button', text: 'ยกเลิกการเชื่อม', onclick: function (e) {
+        if (!window.confirm('ยกเลิกการเชื่อม ' + c.name + ' ?\nข้อความที่ส่งมาจาก LINE จะไม่นับเป็นของคุณอีก')) return;
+        var done = busy(e.currentTarget, 'กำลังยกเลิก...');
+        edge('/line/unlink', { channel: c.id }).then(function (r) {
+          done();
+          if (!r.ok) { toast(failMsg(r)); return; }
+          line.channels = r.data.channels; renderLine(); toast('ยกเลิกการเชื่อมแล้ว');
+        });
+      } });
+    } else if (code) {
+      side = el('button', { class: 'hp-btn lk', type: 'button', text: 'ยกเลิกรหัส', onclick: function (e) {
+        var done = busy(e.currentTarget, 'กำลังยกเลิก...');
+        edge('/line/link/cancel', { channel: c.id }).then(function (r) {
+          done(); delete line.codes[c.id];
+          if (r.ok) line.channels = r.data.channels;
+          renderLine(); lineTimers();
+        });
+      } });
+    } else {
+      side = el('button', { class: 'hp-btn pri', type: 'button', text: c.pendingUntil ? 'ขอรหัสใหม่' : 'ขอรหัสเชื่อม', onclick: function (e) { lineStart(c.id, e.currentTarget); } });
+    }
+    var node = el('div', { class: 'ln-row' }, [el('div', { class: 'ln-top' }, [el('div', {}, [el('b', {}, [c.name, badge])].concat(sub)), side])]);
+    if (code) {
+      var s = Math.max(0, Math.ceil((code.expiresAt - Date.now()) / 1000));
+      var cmd = 'ผูก ' + code.code;
+      node.appendChild(el('div', { class: 'ln-code' }, [
+        el('div', { class: 'ln-num', 'aria-label': 'รหัส ' + code.code.split('').join(' '), text: code.code.slice(0, 3) + ' ' + code.code.slice(3) }),
+        el('div', { class: 'ln-cnt' }, ['หมดอายุใน ', el('b', { 'data-ln-left': c.id, text: ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2) })]),
+        el('ol', { class: 'ln-steps' }, [
+          el('li', {}, ['เปิดแชท LINE กับ ', el('b', { text: c.name })]),
+          el('li', {}, ['พิมพ์ ', el('span', { class: 'ln-cmd', text: cmd }), ' แล้วกดส่ง']),
+          el('li', { text: 'บอทตอบ “ผูกกับบัญชีของคุณแล้ว ✅” หน้านี้จะอัปเดตเอง' })
+        ]),
+        el('div', { class: 'hp-btns' }, [
+          el('button', { class: 'hp-btn', type: 'button', text: 'คัดลอกคำสั่ง', onclick: function (e) {
+            var b = e.currentTarget;
+            try { navigator.clipboard.writeText(cmd).then(function () { toast('คัดลอก “' + cmd + '” แล้ว'); }, function () { toast('คัดลอกไม่ได้ — พิมพ์ ' + cmd + ' เอง'); }); }
+            catch (err) { toast('คัดลอกไม่ได้ — พิมพ์ ' + cmd + ' เอง'); }
+            b.blur();
+          } }),
+          el('button', { class: 'hp-btn lk', type: 'button', text: 'ขอรหัสใหม่', onclick: function (e) { lineStart(c.id, e.currentTarget); } })
+        ])
+      ]));
+    } else if (!c.linked && line.expired) {
+      node.appendChild(el('div', { class: 'ln-err', text: 'รหัสหมดอายุแล้ว (เกิน 10 นาที) — กด “ขอรหัสใหม่” เพื่อรับรหัสใหม่' }));
+    }
+    return node;
+  }
+
+  function renderLine() {
+    if (!overlay) return;
+    var box = overlay.querySelector('.hp-line');
+    if (!box) return;
+    clear(box);
+    if (!session() || line.hidden) return;
+    if (!line.loaded) { box.appendChild(el('div', { class: 'hp-loading' }, [el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }), ' กำลังโหลด LINE...'])); return; }
+    if (line.error) {
+      box.appendChild(el('p', { class: 'hp-state warn', text: 'โหลดสถานะ LINE ไม่สำเร็จ: ' + line.error }));
+      box.appendChild(el('button', { class: 'hp-btn', type: 'button', text: 'ลองใหม่', onclick: function (e) { busy(e.currentTarget, 'กำลังโหลด...'); lineLoad(); } }));
+      return;
+    }
+    if (!line.channels.length) return;
+    var sec = el('div', { class: 'ln-sec' }, [
+      el('div', { class: 'ln-h' }, [el('span', { class: 'ln-ico', 'aria-hidden': 'true', text: '💬' }),
+        el('div', {}, [el('b', { text: 'เชื่อม LINE' }), el('small', { text: 'ส่งข้อความหรือรูปให้บอทอ่านเป็นงานผ่าน LINE ได้' })])])
+    ]);
+    line.channels.forEach(function (c) { sec.appendChild(lineRow(c)); });
+    sec.appendChild(el('p', { class: 'hp-foot', text: 'รหัสออกจากหน้านี้เท่านั้น ใช้ได้ครั้งเดียว หมดอายุใน 10 นาที · ยกเลิกการเชื่อมได้ทุกเมื่อ' }));
+    box.appendChild(sec);
+  }
+
   function deviceName() {
     var os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || isIOS ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'อุปกรณ์';
     var br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
@@ -278,6 +424,7 @@
 
   function close() {
     if (!overlay) return;
+    lineStop();
     overlay.remove(); overlay = null;
     document.removeEventListener('keydown', onKey);
     if (open._from) try { open._from.focus(); } catch (e) { /* ignore */ }
@@ -294,12 +441,15 @@
           el('h2', { id: 'hp-title', text: 'การแจ้งเตือน' }),
           el('button', { class: 'hp-x', type: 'button', 'aria-label': 'ปิด', text: '✕', onclick: close })
         ]),
-        el('div', { class: 'hp-body' })
+        el('div', { class: 'hp-body' }),
+        el('div', { class: 'hp-line' })
       ])
     ]);
     document.body.appendChild(overlay);
     document.addEventListener('keydown', onKey);
     overlay.querySelector('.hp-x').focus();
+    line.loaded = false; line.hidden = false; line.error = ''; line.codes = {}; line.expired = false;
+    renderLine(); lineLoad();
     if (supported) load(); else render();
   }
 
