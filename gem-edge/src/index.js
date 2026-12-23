@@ -7,6 +7,7 @@
 //   /push/prefs        switches: assigned / digest
 //   /push/test         send a test to my own devices
 // Public: GET /health, GET /push/config (VAPID public key).
+// LINE: POST /line/webhook (signature-checked, see line.js).
 // No route lets a browser notify anyone but themselves.
 //
 // Cron: every 2 min — new assignments (Task Hub notifyFeed) + retries.
@@ -16,6 +17,7 @@
 // Vars: HUB_ORIGIN, VAPID_SUBJECT, TASK_HUB_URL (set by the deploy workflow).
 
 import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
+import { handleLineWebhook, pruneLine } from './line.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, TEST_MESSAGE } from './messages.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -187,6 +189,7 @@ async function prune(env, now) {
     env.DB.prepare("DELETE FROM events WHERE created_at < ? AND status != 'deferred'").bind(old),
     env.DB.prepare('DELETE FROM deliveries WHERE updated_at < ?').bind(old)
   ]);
+  await pruneLine(env, now);
 }
 
 async function runFeed(env, deps) {
@@ -326,6 +329,7 @@ export async function handleFetch(req, env, deps) {
       if (!env.VAPID_PRIVATE_JWK) throw new HttpError(503, 'NOT_READY', 'ระบบแจ้งเตือนยังไม่พร้อม');
       return json(env, 200, { ok: true, data: { publicKey: (await loadVapid(env.VAPID_PRIVATE_JWK)).publicKey } });
     }
+    if (url.pathname === '/line/webhook') return handleLineWebhook(req, env, deps);   // LINE servers, signature-checked, no browser CORS
     const route = ROUTES[url.pathname];
     if (!route || req.method !== 'POST') throw new HttpError(404, 'NOT_FOUND', 'not found');
     const origin = req.headers.get('Origin');

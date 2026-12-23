@@ -29,6 +29,16 @@ await ensure('VAPID_PRIVATE_JWK', generateVapidJwk);
 await ensure('SESSION_PEPPER', () => crypto.randomBytes(32).toString('hex'));
 const key = await ensure('EDGE_NOTIFY_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
 
+// LINE (D-105): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
+// never in chat) and are copied into Cloudflare Secrets on every deploy. Missing = skipped, not an error.
+for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_ALLOWED_USER_IDS']) {
+  const v = (process.env[name] || '').trim();
+  if (!v) { summary.push(`- ${name}: ยังไม่ได้ตั้งใน GitHub Actions secrets (ข้าม)`); continue; }
+  console.log('::add-mask::' + v);
+  run(['secret', 'put', name], v);
+  summary.push(`- ${name}: ตั้งค่าแล้ว`);
+}
+
 if (key) {
   const hash = crypto.createHash('sha256').update(key).digest('hex');
   summary.push('', '### ต้องทำใน Task Hub (Apps Script) ครั้งเดียว',
