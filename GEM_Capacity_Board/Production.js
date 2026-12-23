@@ -8,7 +8,10 @@
 //                          (daily full sync = reconcile). Small fields only.
 //   prodLifecycle  write — Notion `Status` In progress / Done (only these two),
 //                          `Production Stage` (D-098) and — only when a PM accepted a new
-//                          date in the old-job clean-up (D-108) — `Due Date`, for ONE production task.
+//                          date in the old-job clean-up (D-108) — `Due Date`, for ONE production task;
+//                          `unassign` clears `Graphic Assignee` (PM did not confirm a "+ งานแทรก", D-109)
+//   prodCapture    write — D-109 "+ งานแทรก": creates ONE production task for the graphic who
+//                          pressed it — In progress, in the Bot Inbox of the PM they named
 //
 // Rules (13 §14.3):
 //   * never overwrite a newer human decision: Done is never moved back to
@@ -93,7 +96,10 @@ function prodQueue_(body) {
   });
   const unmapped = {};
   tasks.forEach(function (t) { if (t.assignee && !t.memberId) unmapped[t.assignee] = 1; });
-  return { ok: true, full: full, now: startedAt, tasks: tasks, unmapped: Object.keys(unmapped) };
+  const out = { ok: true, full: full, now: startedAt, tasks: tasks, unmapped: Object.keys(unmapped) };
+  // Once a day: PM names for "ใครสั่ง" in the "+ งานแทรก" form (D-109).
+  if (full) out.pms = getActivePmTeamMembers_(key).map(function (m) { return m.ownerName; }).sort(function (a, b) { return a.localeCompare(b, 'th'); });
+  return out;
 }
 
 function prodLifecycle_(body) {
@@ -105,7 +111,8 @@ function prodLifecycle_(body) {
   if (stage && PROD_STAGES_.indexOf(stage) === -1) return { ok: false, error: 'VALIDATION: stage', permanent: true };
   const due = body.due ? String(body.due) : '';
   if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { ok: false, error: 'VALIDATION: due', permanent: true };
-  if (!status && !stage && !due) return { ok: false, error: 'VALIDATION: nothing to write', permanent: true };
+  const unassign = body.unassign === true;
+  if (!status && !stage && !due && !unassign) return { ok: false, error: 'VALIDATION: nothing to write', permanent: true };
   const eventId = /^[A-Za-z0-9_:-]{6,120}$/.test(String(body.eventId || '')) ? String(body.eventId) : '';
 
   const cache = CacheService.getScriptCache();
@@ -143,6 +150,7 @@ function prodLifecycle_(body) {
         if (dp && dp.date && dp.date.start && dp.date.start.slice(0, 10) === due) out.due = 'same';
         else { props['Due Date'] = { date: { start: due } }; out.due = 'set'; }
       }
+      if (unassign) { props['Graphic Assignee'] = { select: null }; out.unassign = 'set'; }
       if (Object.keys(props).length) {
         const res = notionFetch_(`pages/${taskId.replace(/-/g, '')}`, 'PATCH', { properties: props }, key);
         if (!res || res.object === 'error') return { ok: false, error: (res && res.message) || 'Notion ไม่รับการแก้ไข' };
@@ -150,5 +158,60 @@ function prodLifecycle_(body) {
     }
   } finally { lock.releaseLock(); }
   if (eventId && out.ok) cache.put('prod:ev:' + eventId, JSON.stringify(out), 21600);
+  return out;
+}
+
+// D-109 "+ งานแทรก": the graphic was given a new job directly (LINE, in person, in a meeting).
+// The job starts now — In progress, assigned to them — in the Bot Inbox of the PM they named;
+// the PM confirms it later in Production Hub and moves it to the right Project if needed.
+function prodCapture_(body) {
+  const memberId = String(body.memberId || '');
+  if (!/^[0-9a-f-]{32,36}$/i.test(memberId)) return { ok: false, error: 'VALIDATION: memberId', permanent: true };
+  const title = String(body.title || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
+  if (title.length < 2) return { ok: false, error: 'VALIDATION: title', permanent: true };
+  const pm = String(body.pm || '').trim();
+  if (!/^PM - .{1,60}$/.test(pm)) return { ok: false, error: 'VALIDATION: pm', permanent: true };
+  const due = body.due ? String(body.due) : '';
+  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { ok: false, error: 'VALIDATION: due', permanent: true };
+  const eventId = /^[A-Za-z0-9_:-]{6,120}$/.test(String(body.eventId || '')) ? String(body.eventId) : '';
+
+  const cache = CacheService.getScriptCache();
+  if (eventId) { const seen = cache.get('prod:ev:' + eventId); if (seen) return Object.assign(JSON.parse(seen), { replay: true }); }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let out;
+  try {
+    const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+    const member = notionFetch_('pages/' + memberId.replace(/-/g, ''), 'GET', null, key);
+    const nick = member && member.properties ? (member.properties['ชื่อเล่น']?.rich_text || []).map(function (t) { return t.plain_text; }).join('').trim() : '';
+    if (!nick) return { ok: false, error: 'ไม่พบชื่อเล่นของกราฟิกใน GEM Team Member', permanent: true };
+    // Graphic Assignee spelled as in Notion (ท้อป / ท็อป = same person if only one option matches).
+    const schema = notionFetch_('databases/' + PROD_TASKS_DB_ID_, 'GET', null, key);
+    const sp = (schema && schema.properties) || {};
+    const opts = sp['Graphic Assignee']?.select?.options || [];
+    const exact = opts.filter(function (o) { return prodNorm_(o.name) === prodNorm_(nick); });
+    const loose = opts.filter(function (o) { return prodLoose_(o.name) === prodLoose_(nick); });
+    const assignee = exact.length ? exact[0].name : loose.length === 1 ? loose[0].name : nick;
+    const inbox = getOrCreateBotInboxProjectId_(pm, key);
+    if (!inbox.ok) return { ok: false, error: inbox.error, permanent: true };
+    const properties = {
+      'Name': { title: [{ text: { content: title } }] },
+      'Status': { status: { name: 'In progress' } },
+      'Graphic Assignee': { select: { name: assignee } },
+      'Project': { relation: [{ id: inbox.id }] }
+    };
+    if (due) properties['Due Date'] = { date: { start: due } };
+    if (sp['Production Stage'] && sp['Production Stage'].type === 'select') properties['Production Stage'] = { select: { name: 'In Progress' } };
+    properties[CREATED_BY_HUB_PROP] = { relation: [{ id: memberId }] };
+    let res = notionFetch_('pages', 'POST', { parent: { database_id: PROD_TASKS_DB_ID_ }, properties: properties }, key);
+    if (!res || res.object === 'error') {   // "Created By (Hub)" missing or renamed: create without it
+      delete properties[CREATED_BY_HUB_PROP];
+      res = notionFetch_('pages', 'POST', { parent: { database_id: PROD_TASKS_DB_ID_ }, properties: properties }, key);
+    }
+    if (!res || res.object === 'error') return { ok: false, error: (res && res.message) || 'สร้างงานใน Notion ไม่สำเร็จ' };
+    out = { ok: true, taskId: res.id, assignee: assignee };
+  } finally { lock.releaseLock(); }
+  if (eventId) cache.put('prod:ev:' + eventId, JSON.stringify(out), 21600);
   return out;
 }

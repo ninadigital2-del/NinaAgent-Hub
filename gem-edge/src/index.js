@@ -17,6 +17,9 @@
 //   /prod/cleanup      graphic answers the old-job clean-up (D-108)
 //   /prod/cleanup-list PM / traffic: answers waiting for a decision
 //   /prod/cleanup-decide PM / traffic: deliver · use the proposed date · return · handled
+//   /prod/capture      graphic: "+ งานแทรก" (D-109) — new job via the Capacity Board, in hand now
+//   /prod/capture-decide PM / traffic: confirm · not confirmed
+//   /prod/away         graphic: "แจ้งไม่อยู่" (D-110) — add leave / meeting · cancel
 //   /prod/transition   start · requeue · wait_info · info_sent · submit · approve · revise · reopen · deliver
 //   /prod/history      one task's history, 20 at a time
 //   /prod/summary      PM / traffic / reviewer: counts per graphic + "ต้องจัดการ" (IR-4)
@@ -39,7 +42,7 @@ import { handleLineWebhook, pruneLine } from './line.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
-import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide } from './prodday.js';
+import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { syncQueue, drainOutbox, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -400,11 +403,26 @@ const PROD_ROUTES = {
     const out = await cleanupSubmit(env.DB, memberId, body, deps.now());
     return Object.assign(out, { me: await myDay(env.DB, memberId, deps.now()) });
   },
-  async '/prod/cleanup-list'(env, deps, memberId) { return cleanupList(env.DB, memberId); },
+  async '/prod/cleanup-list'(env, deps, memberId) { return cleanupList(env.DB, memberId, deps.now()); },
   async '/prod/cleanup-decide'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     const out = await cleanupDecide(env.DB, memberId, body, deps.now());
-    return Object.assign(out, { list: await cleanupList(env.DB, memberId) });
+    return Object.assign(out, { list: await cleanupList(env.DB, memberId, deps.now()) });
+  },
+  async '/prod/capture'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    if (env.PROD_NOTION_WRITE === 'on' && !prodReady(env)) throw new HttpError(503, 'NOT_READY', 'ยังไม่ได้เชื่อม Capacity Board');
+    const out = await captureCreate(env, deps, memberId, body);
+    return Object.assign(out, { me: await myDay(env.DB, memberId, deps.now()) });
+  },
+  async '/prod/capture-decide'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    const out = await captureDecide(env.DB, memberId, body, deps.now());
+    return Object.assign(out, { list: await cleanupList(env.DB, memberId, deps.now()) });
+  },
+  async '/prod/away'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return awayAction(env.DB, memberId, body, deps.now());
   },
   async '/prod/transition'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');

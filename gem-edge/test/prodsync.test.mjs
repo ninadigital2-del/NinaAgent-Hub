@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
-import { transition } from '../src/production.js';
+import { transition, rejectCapture } from '../src/production.js';
 import { syncQueue, drainOutbox, summary, syncHealth } from '../src/prodsync.js';
 import { runCron, handleFetch } from '../src/index.js';
 
@@ -28,7 +28,7 @@ function world(opts = {}) {
     assert.equal(b.agentKey, env.EDGE_PRODUCTION_KEY);
     cb.calls.push(b);
     if (cb.down) return res({ ok: false, error: 'Notion timeout' });
-    if (b.action === 'prodQueue') return res({ ok: true, full: !b.since, now: new Date(clock.now).toISOString(), tasks: cb.tasks, unmapped: cb.unmapped || [] });
+    if (b.action === 'prodQueue') return res(Object.assign({ ok: true, full: !b.since, now: new Date(clock.now).toISOString(), tasks: cb.tasks, unmapped: cb.unmapped || [] }, !b.since && cb.pms ? { pms: cb.pms } : {}));
     if (b.action === 'prodLifecycle') { cb.lifecycle.push(b); return res(cb.answer ? cb.answer(b) : { ok: true, status: b.status ? 'set' : null, stage: b.stage ? 'set' : null }); }
     return res({ ok: false, error: 'Unknown action' });
   } };
@@ -212,4 +212,16 @@ test('D-107 FE-3: sync / outbox / summary / health queries use a key or index', 
       .filter(d => /^SCAN (prod_|e\b|c\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 120)));
   }
   assert.deepEqual(bad, [], 'full table scans found');
+});
+
+test('D-109: the full sync keeps the PM list (written only when it changes); a rejected งานแทรก clears the graphic in Notion', async () => {
+  const w = world({ write: true });
+  w.cb.tasks = [w.task()];
+  w.cb.pms = ['PM - เอ', 'PM - บี', 'ไม่ใช่ PM'];
+  await syncQueue(w.env, w.deps);
+  assert.equal(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'pm.list'").get().value, 'PM - เอ\nPM - บี');
+  await rejectCapture(w.db, { requestId: rid(), taskId: P1, actorId: PM }, w.clock.now);
+  await drainOutbox(w.env, w.deps);
+  assert.deepEqual(w.cb.lifecycle.filter(c => c.unassign).map(c => [c.taskId, c.unassign]), [[P1, true]]);
+  assert.equal(w.db.raw.prepare('SELECT state FROM prod_execution WHERE task_id = ?').get(P1).state, 'closed');
 });

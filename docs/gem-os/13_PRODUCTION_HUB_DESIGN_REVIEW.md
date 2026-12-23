@@ -668,6 +668,8 @@ sequenceDiagram
 
 **PH-3 ที่สร้างจริง (2026-12-23, ส่วนที่ 1):** `0005_prod_day.sql` = `prod_member_day` (เริ่มวัน/ข้าม/ปิดวัน + `close_mode` manual/auto) · `prod_cleanup` (D-108: คำตอบกราฟิก done/doing/not_mine + การตัดสินของ PM) · งานเก่า = เปิดอยู่ ไม่อยู่ระหว่างตรวจ และ Due Date ก่อน `cleanup.day` หรือไม่มี Due Date และเข้าระบบก่อนวันนั้น (`cleanup.day` ตั้งใน `prod_config` ต่อ environment = วันเปิดใช้ · ไม่ตั้ง = ไม่มีหน้าเคลียร์) · รอบตรวจ CD = `review.rounds` (ค่าเริ่ม 11:00,14:00,16:00) · ปิดอัตโนมัติ = cron หลังเที่ยงคืน (เวลาไทย) ปิดวันที่เริ่มแล้วแต่ยังไม่ปิด · outbox kind ใหม่ `due` → `prodLifecycle` เขียน `Due Date`
 
+**PH-3 ส่วนที่ 2 (2026-12-23):** `0006_prod_capture_away.sql` = `prod_capture` (D-109: งานแทรก + การยืนยันของ PM) · `prod_away` (D-110: ลา full/am/pm หรือประชุม start–end ต่อวัน) · index `prod_task_cache(member_id)` · API `/prod/capture` `/prod/capture-decide` `/prod/away` · Capacity Board `prodCapture` (edge key: สร้างงาน In progress ให้กราฟิก ใน Bot Inbox ของ PM ที่เลือก) + `prodLifecycle unassign` + `prodQueue` full ส่งรายชื่อ PM (`prod_config pm.list`) · staging ไม่เขียน Notion → งานแทรกอยู่ใน D1 (`dry-…`) จนถึง full sync วันถัดไป · ป้ายไม่อยู่ใน Capacity Board + เตือนตอน assign = PH-5
+
 ### 15.2 Integration
 | เส้นทาง | วิธี |
 |---|---|

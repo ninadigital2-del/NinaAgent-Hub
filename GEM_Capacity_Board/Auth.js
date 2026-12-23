@@ -220,6 +220,7 @@ function cbEdgeKeyOk_(agentKey) {
 const CB_EDGE_ACTIONS = {
   prodQueue: b => prodQueue_(b),
   prodLifecycle: b => prodLifecycle_(b),
+  prodCapture: b => prodCapture_(b),
 };
 
 function cbHandlePost_(body) {
@@ -238,6 +239,14 @@ function cbHandlePost_(body) {
     if (body.action === 'prodLifecycle' && res && res.status === 'set') {
       cbBumpDataVersion_();
       cbLog_({ memberId: '', nickname: 'edge-production', via: 'edge-production' }, 'prodLifecycle', { taskId: clean.taskId, status: clean.status }, 'ok');
+    }
+    if (body.action === 'prodCapture' && res && res.ok && !res.replay) {
+      cbBumpDataVersion_();
+      cbLog_({ memberId: clean.memberId, nickname: res.assignee, via: 'edge-production' }, 'prodCapture', { taskId: res.taskId, pm: clean.pm }, 'ok');
+    }
+    if (body.action === 'prodLifecycle' && res && res.unassign === 'set') {
+      cbBumpDataVersion_();
+      cbLog_({ memberId: '', nickname: 'edge-production', via: 'edge-production' }, 'prodLifecycle', { taskId: clean.taskId, unassign: true }, 'ok');
     }
     return res;
   }

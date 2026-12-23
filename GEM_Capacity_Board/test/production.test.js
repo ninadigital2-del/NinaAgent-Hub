@@ -43,6 +43,10 @@ function load(opts) {
       if (/databases\/092e/.test(url)) out = { results: [{ id: MEMBER, properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: 'มด ' }] } } },
         { id: 'member-top', properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: 'ท็อป' }] } } }] };
       else if (/databases\/2e69.*\/query/.test(url)) out = { results: opts.tasks || [], has_more: false };
+      else if (/databases\/2e69/.test(url) && o.method === 'GET') out = { properties: { 'Graphic Assignee': { select: { options: [{ name: 'มด' }, { name: 'ท้อป' }] } },
+        'Production Stage': { type: 'select' } } };
+      else if (/pages\/aaaaaaaa/.test(url) && o.method === 'GET') out = { object: 'page', id: MEMBER, properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: opts.nick || 'มด' }] } } };
+      else if (/pages$/.test(url) && o.method === 'POST') out = opts.createFails ? { object: 'error', message: 'nope' } : { object: 'page', id: 'new-page-id' };
       else if (/pages\//.test(url) && o.method === 'GET') out = opts.pageGone ? { object: 'error', status: 404, code: 'object_not_found', message: 'gone' } : page;
       else if (/pages\//.test(url) && o.method === 'PATCH') out = { object: 'page' };
       return { getContentText: () => JSON.stringify(out) };
@@ -132,6 +136,50 @@ test('prodLifecycle writes Due Date only when a PM accepted a new date (D-108); 
     'Due Date': { date: { start: '2026-12-29' } } } } });
   assert.strictEqual(same.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, due: '2026-12-29' }).due, 'same');
   assert.strictEqual(same.notion.filter(c => c.method === 'PATCH').length, 0);
+});
+
+test('prodCapture (D-109): In progress task for the graphic, in the PM Bot Inbox; retry returns the same page', () => {
+  const env = load({ nick: 'ท็อป' });
+  const r0 = env.post({ action: 'prodCapture', agentKey: KEY_A, memberId: MEMBER, title: 'ป้ายด่วน', pm: 'PM - ไม่มีจริง', eventId: 'cap-1' });
+  assert.strictEqual(r0.ok, false); assert.strictEqual(r0.permanent, true);
+  assert.match(env.post({ action: 'prodCapture', agentKey: KEY_A, memberId: MEMBER, title: 'x', pm: 'PM - A' }).error, /VALIDATION: title/);
+  assert.match(env.post({ action: 'prodCapture', agentKey: KEY_A, memberId: MEMBER, title: 'ป้ายด่วน', pm: 'นาย A' }).error, /VALIDATION: pm/);
+  assert.match(env.post({ action: 'prodCapture', session: 's'.repeat(48), memberId: MEMBER, title: 'ป้ายด่วน', pm: 'PM - A' }).error || '', /AUTH_INVALID|Unknown/);
+});
+
+test('prodCapture writes the task with the Notion spelling of the graphic; logged once', () => {
+  const env = load({ nick: 'ท็อป' });
+  // The fake team list answers every GEM Team Member query: 'มด' doubles as a PM ("PM - มด").
+  const ok = env.post({ action: 'prodCapture', agentKey: KEY_A, memberId: MEMBER, title: 'ป้ายด่วน', pm: 'PM - มด', due: '2026-12-30', eventId: 'cap-0003' });
+  assert.strictEqual(ok.ok, true, JSON.stringify(ok));
+  assert.strictEqual(ok.taskId, 'new-page-id');
+  assert.strictEqual(ok.assignee, 'ท้อป');                         // Notion option, not the typed nickname
+  const post = env.notion.filter(c => c.method === 'POST' && /pages$/.test(c.url)).pop().body;
+  assert.strictEqual(post.properties.Status.status.name, 'In progress');
+  assert.strictEqual(post.properties['Graphic Assignee'].select.name, 'ท้อป');
+  assert.deepStrictEqual(post.properties['Due Date'], { date: { start: '2026-12-30' } });
+  assert.strictEqual(post.properties['Production Stage'].select.name, 'In Progress');
+  assert.deepStrictEqual(post.properties['Created By (Hub)'], { relation: [{ id: MEMBER }] });
+  const again = env.post({ action: 'prodCapture', agentKey: KEY_A, memberId: MEMBER, title: 'ป้ายด่วน', pm: 'PM - มด', eventId: 'cap-0003' });
+  assert.strictEqual(again.replay, true);
+  assert.strictEqual(env.logRows.filter(x => x[4] === 'prodCapture').length, 1);
+  const fails = load({ createFails: true }).post({ action: 'prodCapture', agentKey: KEY_A, memberId: MEMBER, title: 'ป้ายด่วน', pm: 'PM - มด' });
+  assert.strictEqual(fails.ok, false);
+});
+
+test('prodLifecycle unassign clears Graphic Assignee (PM did not confirm a งานแทรก)', () => {
+  const env = load();
+  const r = env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, unassign: true, eventId: 'cpr-1:unassign' });
+  assert.deepStrictEqual([r.ok, r.unassign], [true, 'set']);
+  assert.deepStrictEqual(env.notion.filter(c => c.method === 'PATCH')[0].body.properties, { 'Graphic Assignee': { select: null } });
+  assert.match(env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, unassign: 'yes' }).error, /VALIDATION/);
+});
+
+test('prodQueue full sync also returns the PM names (D-109); a change-only round does not', () => {
+  const env = load({ tasks: [] });
+  const full = env.post({ action: 'prodQueue', agentKey: KEY_A, since: '' });
+  assert.ok(Array.isArray(full.pms));
+  assert.strictEqual(env.post({ action: 'prodQueue', agentKey: KEY_A, since: '2026-12-23T07:58:00Z' }).pms, undefined);
 });
 
 if (failures) { console.log(failures + ' failed'); process.exit(1); }
