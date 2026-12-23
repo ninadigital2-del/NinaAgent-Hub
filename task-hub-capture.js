@@ -719,7 +719,7 @@
     }).join('') || '<div class="muted">ไม่มีบรรทัดใบเสนอราคาที่เปิดอยู่ (ไม่บังคับ)</div>';
     return '<div class="newproj">' +
       '<label>ชื่อ Project ใหม่ *<input class="sel" data-f="project_name" data-i="' + i + '" value="' + esc(p.project_name) + '" placeholder="เช่น Lumi — Product Launch" maxlength="200"></label>' +
-      '<label>แบรนด์ *<select class="sel" data-f="brand" data-i="' + i + '"><option value="">— เลือกแบรนด์ —</option>' + optionList(S.boot.brands, p.brand, nm, nm) + '</select></label>' +
+      '<label>แบรนด์ *<select class="sel" data-f="brand" data-i="' + i + '"><option value="">— เลือกแบรนด์ —</option>' + optionList(S.boot.brands, p.brand, nm, nm) + (canAddBrand() ? '<option value="' + NEW_BRAND + '">+ เพิ่มแบรนด์ใหม่...</option>' : '') + '</select>' + (p._newBrandNote && p.brand ? '<span class="bm-note">' + esc(p._newBrandNote) + '</span>' : '') + '</label>' +
       '<label>PM *<select class="sel" data-f="owner" data-i="' + i + '"><option value="">— เลือก PM —</option>' + optionList(S.boot.owners, p.owner, self, self) + '</select></label>' +
       '<div class="qt"><span>บรรทัดใบเสนอราคา (ไม่บังคับ)</span><div class="pick-list">' + qt + '</div></div>' +
     '</div>';
@@ -1059,6 +1059,7 @@
         loadQuota(p); renderReview();
         return;
       }
+      if (f === 'brand' && t.value === NEW_BRAND) { var bi = +t.getAttribute('data-i'); renderReview(); openBrandModal(bi); return; }
       if (f) {
         var pr = S.tasks[+t.getAttribute('data-i')]; pr[f] = t.value;
         if (f === 'brand') { pr.scopeItemIds = []; if (pr.match_status === 'new') loadBrandOptions(+t.getAttribute('data-i')); renderReview(); return; }
@@ -1096,6 +1097,170 @@
       addFiles(files);
       host.toast('แนบ ' + files.length + ' ไฟล์จากคลิปบอร์ดแล้ว');
     });
+  }
+
+  // ---------- add a new brand (+ company + contacts) — D-079 ----------
+  var NEW_BRAND = '__new_brand__';
+  var METHODS = { Line: { label: 'เบอร์โทรที่ใช้ LINE', type: 'tel', ph: 'เช่น 08x-xxx-xxxx' }, Email: { label: 'อีเมล', type: 'email', ph: 'name@example.com' }, Call: { label: 'เบอร์โทร', type: 'tel', ph: 'เช่น 08x-xxx-xxxx' } };
+  var BM = null;
+  function canAddBrand() {
+    var me = host.me() || {};
+    return me.isAdmin === true || (me.roles || []).some(function (r) { return r === 'PM' || r === 'COO' || r === 'CEO'; });
+  }
+  function bmNorm(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+  function bmContact() { return { name: '', method: 'Line', value: '' }; }
+  function openBrandModal(i) {
+    BM = { i: i, card: S.tasks[i], step: 1, name: '', code: '', cMode: 'pick', cId: '', cName: '', cQuery: '', coName: '', taxId: '',
+      kMode: 'pick', kPicked: [], kQuery: '', kNew: [bmContact()], lookups: null, lookErr: '', err: '', busy: false, saved: null };
+    bmRender();
+    call('brandLookups', {}).then(function (r) { BM.lookups = r && r.ok ? r : { companies: [], contacts: [] }; if (!(r && r.ok)) BM.lookErr = (r && r.error) || 'โหลดรายการไม่สำเร็จ'; bmRender(); })
+      .catch(function (e) { BM.lookups = { companies: [], contacts: [] }; BM.lookErr = e.message; bmRender(); });
+  }
+  function closeBrandModal() { BM = null; var o = $('bmOverlay'); if (o) o.remove(); }
+  function bmStepDone(n) { return n < BM.step; }
+  function bmTitle() { return ['', 'แบรนด์ใหม่', 'บริษัทของแบรนด์นี้', 'ผู้ติดต่อของลูกค้า'][BM.step]; }
+  function bmField(label, inner, hint) { return '<label class="bm-f">' + label + (hint ? ' <span class="muted">' + hint + '</span>' : '') + inner + '</label>'; }
+  function bmBody() {
+    var L = BM.lookups;
+    if (BM.step === 1) {
+      return bmField('ชื่อแบรนด์ *', '<input class="sel" data-bm="name" value="' + esc(BM.name) + '" maxlength="120" autocomplete="off">') +
+        bmField('Client Code *', '<input class="sel" data-bm="code" value="' + esc(BM.code) + '" maxlength="5" autocomplete="off" style="text-transform:uppercase">', 'A-Z / 0-9 ยาว 2–5 ตัว ใช้ในเลข Job') +
+        '<div class="muted">แบรนด์จะเป็น Active ทันที และเลือกให้ในการ์ดหลังบันทึก</div>';
+    }
+    if (!L) return '<div class="muted"><span class="spinner"></span> กำลังโหลด...</div>';
+    var warn = BM.lookErr ? '<div class="errbox">โหลดรายการที่มีอยู่ไม่สำเร็จ: ' + esc(BM.lookErr) + ' — เพิ่มใหม่แทนได้</div>' : '';
+    if (BM.step === 2) {
+      var q = bmNorm(BM.cQuery);
+      var list = L.companies.filter(function (c) { return !q || bmNorm(c.name).indexOf(q) !== -1; }).slice(0, 30).map(function (c) {
+        return '<label class="bm-pick"><input type="radio" name="bmco" data-bm="cid" value="' + esc(c.id) + '"' + (BM.cId === c.id ? ' checked' : '') + '> ' + esc(c.name) + '</label>';
+      }).join('') || '<div class="muted">ไม่พบบริษัท</div>';
+      return warn + '<div class="bm-tabs"><button type="button" class="btn' + (BM.cMode === 'pick' ? ' on' : '') + '" data-bm-act="cmode" data-m="pick">เลือกบริษัทที่มีอยู่</button><button type="button" class="btn' + (BM.cMode === 'new' ? ' on' : '') + '" data-bm-act="cmode" data-m="new">เพิ่มบริษัทใหม่</button></div>' +
+        (BM.cMode === 'pick' ? '<input class="sel" type="search" data-bm="cq" placeholder="ค้นหาบริษัท" value="' + esc(BM.cQuery) + '"><div class="bm-list">' + list + '</div>'
+          : bmField('ชื่อบริษัท *', '<input class="sel" data-bm="coname" value="' + esc(BM.coName) + '" maxlength="200">') +
+            '<details class="bm-more"' + (BM.taxId ? ' open' : '') + '><summary>เพิ่มเลขประจำตัวผู้เสียภาษี (ถ้ามี)</summary><input class="sel" data-bm="tax" value="' + esc(BM.taxId) + '" maxlength="40" inputmode="numeric"></details>') +
+        '<div class="muted">ข้ามได้ — ผูกบริษัทภายหลังใน Notion</div>';
+    }
+    var k = bmNorm(BM.kQuery), cid = BM.cMode === 'pick' ? BM.cId : '';
+    var contacts = L.contacts.filter(function (c) { return (!k || bmNorm(c.name).indexOf(k) !== -1) && (!cid || !c.companyIds.length || c.companyIds.indexOf(cid) !== -1); }).slice(0, 30).map(function (c) {
+      return '<label class="bm-pick"><input type="checkbox" data-bm="kpick" value="' + esc(c.id) + '"' + (BM.kPicked.indexOf(c.id) !== -1 ? ' checked' : '') + '> ' + esc(c.name) + (c.email ? ' <span class="muted">' + esc(c.email) + '</span>' : '') + '</label>';
+    }).join('') || '<div class="muted">ไม่พบผู้ติดต่อ</div>';
+    var news = BM.kNew.map(function (x, n) {
+      var m = METHODS[x.method];
+      return '<div class="bm-card">' + bmField('ชื่อผู้ติดต่อ', '<input class="sel" data-bm="kname" data-n="' + n + '" value="' + esc(x.name) + '" maxlength="120">') +
+        '<div class="bm-grid">' + bmField('ช่องทางติดต่อหลัก', '<select class="sel" data-bm="kmethod" data-n="' + n + '">' + ['Line', 'Email', 'Call'].map(function (v) { return '<option' + (x.method === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>') +
+        bmField(m.label, '<input class="sel" type="' + m.type + '" data-bm="kvalue" data-n="' + n + '" value="' + esc(x.value) + '" placeholder="' + esc(m.ph) + '" maxlength="120">', 'ไม่บังคับ') + '</div>' +
+        (BM.kNew.length > 1 ? '<button type="button" class="btn btn-ghost" data-bm-act="krm" data-n="' + n + '">ลบคนนี้</button>' : '') + '</div>';
+    }).join('');
+    return warn + '<div class="bm-tabs"><button type="button" class="btn' + (BM.kMode === 'pick' ? ' on' : '') + '" data-bm-act="kmode" data-m="pick">เลือกที่มีอยู่</button><button type="button" class="btn' + (BM.kMode === 'new' ? ' on' : '') + '" data-bm-act="kmode" data-m="new">เพิ่มผู้ติดต่อใหม่</button></div>' +
+      (BM.kMode === 'pick' ? '<input class="sel" type="search" data-bm="kq" placeholder="ค้นหาผู้ติดต่อ" value="' + esc(BM.kQuery) + '"><div class="bm-list">' + contacts + '</div>'
+        : news + '<button type="button" class="btn btn-ghost" data-bm-act="kadd">+ เพิ่มผู้ติดต่ออีกคน</button>') +
+      '<div class="muted">ผู้ติดต่อใช้คำนวณ "Company" ของ Project · ข้ามได้ แต่ Company จะว่างจนกว่าจะเติม</div>' + bmSummary();
+  }
+  function bmPayload() {
+    var contacts = BM.kPicked.map(function (id) { var c = (BM.lookups.contacts.filter(function (x) { return x.id === id; })[0]) || {}; return { id: id, name: c.name || '' }; });
+    BM.kNew.forEach(function (x) { if (String(x.name).trim()) contacts.push({ name: x.name.trim(), method: x.method, value: x.value.trim() }); });
+    var company = null;
+    if (BM.cMode === 'pick' && BM.cId) company = { id: BM.cId, name: BM.cName };
+    else if (BM.cMode === 'new' && BM.coName.trim()) company = { name: BM.coName.trim(), taxId: BM.taxId.trim() };
+    return { brand: { name: BM.name.trim(), code: BM.code.trim().toUpperCase() }, company: company, contacts: contacts };
+  }
+  function bmSummary() {
+    var p = bmPayload();
+    return '<div class="bm-sum"><div><b>แบรนด์</b> ' + esc(p.brand.name) + ' · ' + esc(p.brand.code) + '</div><div><b>บริษัท</b> ' + (p.company ? esc(p.company.name || 'ที่เลือกไว้') : '— ข้าม —') + '</div><div><b>ผู้ติดต่อ</b> ' + (p.contacts.length ? p.contacts.length + ' คน' : '— ข้าม —') + '</div></div>';
+  }
+  function bmRender() {
+    if (!BM) return;
+    var o = $('bmOverlay');
+    if (!o) { o = document.createElement('div'); o.id = 'bmOverlay'; o.className = 'bm-overlay'; document.body.appendChild(o); bmBind(o); }
+    var steps = ['แบรนด์', 'บริษัท', 'ผู้ติดต่อ'].map(function (t, n) {
+      return '<div class="bm-st' + (BM.step === n + 1 ? ' cur' : bmStepDone(n + 1) ? ' done' : '') + '"><i></i>' + (n + 1) + ' ' + t + '</div>';
+    }).join('');
+    var last = BM.step === 3, dis = BM.busy ? ' disabled' : '';
+    var saved = BM.saved && !BM.saved.ok ? '<div class="errbox">บันทึกไม่ครบ: ' + esc(BM.saved.errors.join(', ')) + ' — แบรนด์ถูกสร้างแล้ว กด "ลองบันทึกส่วนที่ไม่สำเร็จ" เพื่อทำต่อ (ไม่สร้างซ้ำ)</div>' : '';
+    o.innerHTML = '<div class="bm-modal" role="dialog" aria-modal="true" aria-label="เพิ่มแบรนด์ใหม่"><div class="bm-head"><h3>' + bmTitle() + '</h3><div class="bm-steps">' + steps + '</div></div>' +
+      '<div class="bm-body">' + (BM.err ? '<div class="errbox">' + esc(BM.err) + '</div>' : '') + saved + bmBody() + '</div>' +
+      '<div class="bm-foot"><button type="button" class="btn btn-ghost" data-bm-act="cancel"' + dis + '>ยกเลิก</button><span class="bm-sp"></span>' +
+      (BM.step > 1 && !BM.saved ? '<button type="button" class="btn" data-bm-act="back"' + dis + '>ย้อนกลับ</button>' : '') +
+      (BM.step > 1 && !BM.saved ? '<button type="button" class="btn btn-ghost" data-bm-act="skip"' + dis + '>ข้ามขั้นนี้</button>' : '') +
+      '<button type="button" class="btn btn-primary" data-bm-act="' + (last ? 'save' : 'next') + '"' + dis + '>' + (BM.saved ? 'ลองบันทึกส่วนที่ไม่สำเร็จ' : last ? 'บันทึกแบรนด์' : 'ถัดไป') + '</button></div></div>';
+  }
+  function bmBind(o) {
+    o.addEventListener('input', function (e) {
+      var t = e.target, k = t.getAttribute('data-bm'), n = +t.getAttribute('data-n');
+      if (k === 'name') BM.name = t.value; else if (k === 'code') BM.code = t.value.toUpperCase();
+      else if (k === 'coname') BM.coName = t.value; else if (k === 'tax') BM.taxId = t.value;
+      else if (k === 'kname') BM.kNew[n].name = t.value; else if (k === 'kvalue') BM.kNew[n].value = t.value;
+      if (k === 'kname' || k === 'kvalue') { var sm = o.querySelector('.bm-sum'); if (sm) sm.outerHTML = bmSummary(); }
+      else if (k === 'cq') { BM.cQuery = t.value; bmRender(); var s = o.querySelector('[data-bm=cq]'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+      else if (k === 'kq') { BM.kQuery = t.value; bmRender(); var s2 = o.querySelector('[data-bm=kq]'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }
+    });
+    o.addEventListener('change', function (e) {
+      var t = e.target, k = t.getAttribute('data-bm'), n = +t.getAttribute('data-n');
+      if (k === 'cid') { BM.cId = t.value; BM.cName = (BM.lookups.companies.filter(function (c) { return c.id === t.value; })[0] || {}).name || ''; }
+      else if (k === 'kpick') { var at = BM.kPicked.indexOf(t.value); if (t.checked && at < 0) BM.kPicked.push(t.value); if (!t.checked && at >= 0) BM.kPicked.splice(at, 1); }
+      else if (k === 'kmethod') { BM.kNew[n].method = t.value; BM.kNew[n].value = ''; bmRender(); }
+    });
+    o.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !BM.busy) closeBrandModal(); });
+    o.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-bm-act]'); if (!t || t.disabled) return;
+      var a = t.getAttribute('data-bm-act'), n = +t.getAttribute('data-n');
+      BM.err = '';
+      if (a === 'cancel') { closeBrandModal(); return; }
+      if (a === 'cmode') { BM.cMode = t.getAttribute('data-m'); bmRender(); return; }
+      if (a === 'kmode') { BM.kMode = t.getAttribute('data-m'); bmRender(); return; }
+      if (a === 'kadd') { BM.kNew.push(bmContact()); bmRender(); return; }
+      if (a === 'krm') { BM.kNew.splice(n, 1); bmRender(); return; }
+      if (a === 'back') { BM.step--; bmRender(); return; }
+      if (a === 'next') {
+        if (BM.step === 1) {
+          if (!BM.name.trim()) { BM.err = 'กรอกชื่อแบรนด์'; bmRender(); return; }
+          if (!/^[A-Z0-9]{2,5}$/.test(BM.code.trim().toUpperCase())) { BM.err = 'Client Code ต้องเป็น A-Z หรือ 0-9 ยาว 2–5 ตัว'; bmRender(); return; }
+          var dup = S.boot.brands.filter(function (b) { return bmNorm(b.name) === bmNorm(BM.name); })[0];
+          if (dup) { BM.err = 'มีแบรนด์ "' + dup.name + '" อยู่แล้ว — เลือกจากรายการแทน'; bmRender(); return; }
+        }
+        if (BM.step === 2 && BM.cMode === 'new' && !BM.coName.trim() && (BM.taxId.trim())) { BM.err = 'กรอกชื่อบริษัท หรือข้ามขั้นนี้'; bmRender(); return; }
+        BM.step++; bmRender(); return;
+      }
+      if (a === 'skip') {
+        if (BM.step === 2) { BM.cId = ''; BM.coName = ''; BM.taxId = ''; }
+        if (BM.step === 3) { BM.kPicked = []; BM.kNew = [bmContact()]; bmSave(t); return; }
+        BM.step++; bmRender(); return;
+      }
+      if (a === 'save') bmSave(t);
+    });
+  }
+  function bmSave(btn) {
+    var p = bmPayload();
+    if (BM.kMode === 'new' && BM.kNew.some(function (x) { return !String(x.name).trim() && String(x.value).trim(); })) { BM.err = 'ผู้ติดต่อที่กรอกเบอร์/อีเมลไว้ ยังไม่มีชื่อ'; bmRender(); return; }
+    var input = p;
+    if (BM.saved) {   // retry: reuse what already exists, redo only what failed
+      var sv = BM.saved;
+      input = { brandId: sv.brand.id, brand: sv.brand, company: sv.company && sv.company.ok ? { id: sv.company.id, name: sv.company.name } : p.company, contacts: p.contacts.map(function (c, n) {
+        var done = sv.contacts.filter(function (x) { return x.index === n && x.ok; })[0]; return done ? { id: done.id, name: done.name } : c; }) };
+    }
+    var restore = host.busy(btn, 'กำลังบันทึก...'); BM.busy = true;
+    var mine = BM;
+    call('createBrand', { input: input }, 90000).then(function (r) {
+      restore(); mine.busy = false;
+      if (BM !== mine) return;
+      if (r.brand && !r.ok) { mine.saved = r; mine.name = r.brand.name || mine.name; bmRender(); host.toast('บันทึกไม่ครบ: ' + r.errors.join(', '), true); return; }
+      if (!r.ok) { mine.err = r.error || 'บันทึกไม่สำเร็จ'; bmRender(); host.toast(mine.err, true); return; }
+      bmDone(r);
+    }).catch(function (e) {
+      restore(); mine.busy = false;
+      if (BM !== mine) return;
+      mine.err = e.message + ' · ตรวจใน Notion ก่อนกดซ้ำ เผื่อบันทึกไปแล้ว'; bmRender(); host.toast(mine.err, true);
+    });
+  }
+  function bmDone(r) {
+    var card = BM.card, i = S.tasks.indexOf(card);
+    S.boot.brands.push({ id: r.brand.id, name: r.brand.name });
+    S.boot.brands.sort(function (a, b) { return a.name.localeCompare(b.name, 'th'); });
+    closeBrandModal();
+    if (i < 0) return;
+    card.brand = r.brand.name; card.scopeItemIds = []; card._newBrandNote = r.profileStatus === 'Complete' ? '' : 'ยังไม่มีผู้ติดต่อ/บริษัทครบ — "Company" ของ Project จะว่างจนกว่าจะเติมใน Notion';
+    loadBrandOptions(i); renderReview();
+    host.toast('เพิ่มแบรนด์ "' + r.brand.name + '" แล้ว (โปรไฟล์ ' + r.profileStatus + ')' + (r.plannerSync === 'ok' ? ' · ซิงก์ Content Planner แล้ว' : r.plannerSync ? ' · Content Planner จะเห็นหลังรอบซิงก์ 07:00' : ''));
   }
 
   window.THCapture = {

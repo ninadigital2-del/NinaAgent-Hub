@@ -141,10 +141,13 @@ function cbRequireEdit_(p, action, body) {
 function cbWhoami(session) { const p = cbPrincipal_(session); return { nickname: p.nickname, canEdit: p.canEdit }; }
 
 // Reads (any active Task Hub user)
-function getAllData(session) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return getAllData_(); }
+function getAllData(session) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return getAllDataCached_(); }
 function getNotionBrands(session) { cbPrincipal_(session); return getNotionBrands_(); }
 function getNotionProjects(session) { cbPrincipal_(session); return getNotionProjects_(); }
 function getProjectOwnerOptions(session) { cbPrincipal_(session); return getProjectOwnerOptions_(); }
+function cbBrandLookups(session) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbBrandLookups_(); }
+// New Brand (+ Company + Contacts) — PM / COO / CEO only (D-079).
+function cbCreateBrand(session, input) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'createBrand', input); return cbDo_(p, 'createBrand', input, () => cbCreateBrand_(input)); }
 function getContactsForBrand(session, brandId) { cbPrincipal_(session); return getContactsForBrand_(brandId); }
 function getScopeItemsForBrand(session, brandId) { cbPrincipal_(session); return getScopeItemsForBrand_(brandId); }
 function getServiceTypeOptions(session) { cbPrincipal_(session); return getServiceTypeOptions_(); }
@@ -159,6 +162,8 @@ function handleUnassignTask(session, body) { const p = cbRequireTool_(cbPrincipa
 function handleMarkDone(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbDo_(p, 'markDone', body, () => handleMarkDone_(body)); }
 function analyzeCalendarImage(session, input) { cbRequireTool_(cbPrincipal_(session), 'capacity'); return analyzeCalendarImage_(input); }
 function handleBulkCreateCalendarPlan(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); const b = cbStampCreator_(body, p); return cbDo_(p, 'calendarImport', b, () => handleBulkCreateCalendarPlan_(b)); }
+// Edit modal: ลง Content Planner ให้งานที่สร้างไว้แล้ว (เหมือนการแก้ไขงาน → PM / COO / CEO)
+function pushTaskToPlanner(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); cbRequireEdit_(p, 'pushToPlanner', body); return cbDo_(p, 'pushToPlanner', body, () => pushTaskToPlanner_(body)); }
 function pushPostsToContentPlanner(session, body) { const p = cbRequireTool_(cbPrincipal_(session), 'capacity'); return cbDo_(p, 'pushToPlanner', body, () => pushPostsToContentPlanner_(body)); }
 
 // Edit / delete / settings (PM, COO, CEO)

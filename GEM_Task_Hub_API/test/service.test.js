@@ -809,5 +809,123 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(env.call('getBoard', {}, { session: s }).error.code, 'UNAUTHENTICATED');
   });
 
+  console.log('QW-1 working-set cache (large sets)');
+  // ~1,230 chars per task (all-Thai text) -> 100 tasks ≈ 123k chars / 140 KB:
+  // over the old 95,000-char cut-off and over one 100 KB cache value.
+  function seedLarge(env, n) {
+    const th = k => 'ก'.repeat(k);
+    for (let i = 0; i < n; i++) env.call('createTask', { subject: 'งาน ' + i + ' ' + th(36), ownerId: IDS.coo, context: th(30), nextAction: 'NA ' + th(10) },
+      { session: env.session(IDS.coo), requestId: 'seed-large-' + String(i).padStart(4, '0') });
+    env.clock.now += 61000; // the 60 s cache window from seeding has passed
+  }
+  function hubQueries(env) { return env.fetchLog.filter(f => /databases\/db-hub\/query$/.test(f.url)).length; }
+  function rowKeys(env) { return [...env.cacheStore.keys()].filter(k => /^rows:/.test(k) && k !== 'rows:ver'); }
+
+  await test('QW-1 a working set over 95k chars is cached: repeat reads make no Notion query', () => {
+    const env = setup(); seedLarge(env, 100); const coo = env.as(IDS.coo);
+    const q0 = hubQueries(env);
+    const a = coo('listTasks', { view: 'all', pageSize: 100 });
+    assert.strictEqual(a.ok, true, JSON.stringify(a.error));
+    assert.strictEqual(a.data.total, 100);
+    assert.strictEqual(hubQueries(env) - q0, 1);
+    const b = coo('listTasks', { view: 'all', pageSize: 100 });
+    assert.ok(coo('getBoard').ok);
+    assert.ok(coo('listTasks', { view: 'attention', pageSize: 1 }).ok);
+    assert.strictEqual(hubQueries(env) - q0, 1, 'cached reads must not query Notion');
+    assert.deepStrictEqual(b.data.tasks.map(t => t.taskId), a.data.tasks.map(t => t.taskId));
+  });
+  await test('QW-1 every cached piece fits Apps Script\'s 100 KB value limit', () => {
+    const env = setup(); seedLarge(env, 100);
+    env.as(IDS.coo)('getBoard');
+    const keys = rowKeys(env);
+    assert.ok(keys.length > 1, 'expected the set to be split into pieces');
+    keys.forEach(k => assert.ok(Buffer.byteLength(env.cacheStore.get(k).v, 'utf8') <= 100 * 1024, k));
+  });
+  await test('QW-1 pieces never split an emoji (surrogate pair) and join back exactly', () => {
+    const env = setup();
+    const split = env.g('TaskService')._splitPieces;
+    const s = 'a' + '\uD83D\uDE00'.repeat(20000); // char 29,999 is the first half of an emoji
+    const parts = split(s);
+    assert.strictEqual(parts.join(''), s);
+    parts.forEach(p => { assert.ok(!/[\uD800-\uDBFF]$/.test(p)); assert.ok(!/^[\uDC00-\uDFFF]/.test(p)); assert.ok(p.length <= 30000); });
+  });
+  await test('QW-1 a write still invalidates the cache for everyone', () => {
+    const env = setup(); seedLarge(env, 100); const coo = env.as(IDS.coo);
+    coo('listTasks', { view: 'all', pageSize: 100 });
+    env.as(IDS.pm)('createTask', { subject: 'งานใหม่หลังแคช', ownerId: IDS.coo });
+    const q0 = hubQueries(env);
+    const r = coo('listTasks', { view: 'all', pageSize: 100 });
+    assert.strictEqual(r.data.total, 101);
+    assert.strictEqual(hubQueries(env) - q0, 1);
+  });
+  await test('QW-1 a missing piece falls back to Notion, never to partial data', () => {
+    const env = setup(); seedLarge(env, 100); const coo = env.as(IDS.coo);
+    coo('getBoard');
+    const head = 'rows:' + env.cacheStore.get('rows:ver').v;
+    const [n, id] = env.cacheStore.get(head).v.split(':');
+    assert.ok(+n > 1);
+    env.cacheStore.delete(head + '#' + id + ':1');
+    const q0 = hubQueries(env);
+    const r = coo('listTasks', { view: 'all', pageSize: 100 });
+    assert.strictEqual(r.data.total, 100);
+    assert.strictEqual(hubQueries(env) - q0, 1);
+  });
+  await test('QW-1 cache refusing a write never fails the request', () => {
+    const env = setup(); seedLarge(env, 100); const coo = env.as(IDS.coo);
+    const put = env.cache.put;
+    env.cache.put = (k, v, t) => { if (/^rows:/.test(k) && k !== 'rows:ver') throw new Error('cache unavailable'); return put(k, v, t); };
+    const r = coo('listTasks', { view: 'all', pageSize: 100 });
+    assert.strictEqual(r.ok, true, JSON.stringify(r.error));
+    assert.strictEqual(r.data.total, 100);
+  });
+  await test('QW-1 edits made in Notion directly still show once the 60 s window passes', () => {
+    const env = setup(); seedLarge(env, 100); const coo = env.as(IDS.coo);
+    const first = coo('listTasks', { view: 'all', pageSize: 100 }).data.tasks[0];
+    env.notion.humanEdit(first.pageId, { 'Next Action': { rich_text: [{ text: { content: 'แก้ใน Notion' } }] } }, 'user-x');
+    env.clock.now += 61000;
+    const again = coo('listTasks', { view: 'all', pageSize: 100 }).data.tasks.filter(t => t.pageId === first.pageId)[0];
+    assert.strictEqual(again.nextAction, 'แก้ใน Notion');
+  });
+
+  console.log('QW-2 Config tab cached between executions');
+  // Config._reset() = a new Apps Script execution (the per-execution copy is gone).
+  function freshLoad(env) { env.g('Config')._reset(); return env.g('Config').load(); }
+  await test('QW-2 overrides apply, and a warm cache needs no sheet read', () => {
+    const env = setup();
+    env.tabs.Config.push(['STALE_THRESHOLD_BD', 5, '']);
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 5);
+    env.setSheetFail(true); // any sheet read would now fail
+    const c = freshLoad(env);
+    env.setSheetFail(false);
+    assert.strictEqual(c.STALE_THRESHOLD_BD, 5);
+    assert.strictEqual(env.as(IDS.coo)('getBoard').ok, true);
+  });
+  await test('QW-2 an edit to the Config tab shows within 5 minutes', () => {
+    const env = setup();
+    env.tabs.Config.push(['STALE_THRESHOLD_BD', 5, '']);
+    freshLoad(env);
+    env.tabs.Config[env.tabs.Config.length - 1][1] = 7;
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 5, 'cached value inside the window');
+    env.clock.now += 301000;
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 7);
+  });
+  await test('QW-2 a failed sheet read is not cached (defaults only for that request)', () => {
+    const env = setup();
+    env.tabs.Config.push(['STALE_THRESHOLD_BD', 5, '']);
+    env.cacheStore.clear();
+    env.setSheetFail(true);
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 3);
+    env.setSheetFail(false);
+    assert.strictEqual(freshLoad(env).STALE_THRESHOLD_BD, 5);
+  });
+  await test('QW-2 unknown keys in the tab are ignored; JSON values keep their type', () => {
+    const env = setup();
+    env.tabs.Config.push(['NOT_A_SETTING', 'x', ''], ['HOLIDAYS', '["2026-12-31"]', '']);
+    freshLoad(env);
+    const c = freshLoad(env); // from cache
+    assert.strictEqual(c.NOT_A_SETTING, undefined);
+    assert.deepStrictEqual(Array.from(c.HOLIDAYS), ['2026-12-31']);
+  });
+
   done();
 })();

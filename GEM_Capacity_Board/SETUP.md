@@ -70,3 +70,12 @@ The old open GET reads (`?action=getAll|getTasks|getCapacity|getBrands`) now ans
 - **Every other function must end with `_`.** Apps Script lets anyone with the URL call any function without `_`.
 - Pages call the server with `cbRun()` instead of `google.script.run`.
 - Test: `node GEM_Capacity_Board/test/auth.test.js`
+- Test the read cache: `node GEM_Capacity_Board/test/cache.test.js`
+
+## Read cache (QW-7, 2026-12-22)
+
+Script file **`CbCache`** (paste `CbCache.js`) keeps the board's main read (`getAllData`) for 60 seconds.
+
+- Every change made through the board goes through `cbDo_` (`ActivityLog.js`), which drops the cache, so the read after a change is always fresh. **A new write path must go through `cbDo_`**, or the board can show old data for up to 60 s.
+- An edit made straight in a Graphic Sheet or in Notion shows within 60 s (as the auto-refresh did before).
+- A hidden browser tab no longer auto-refreshes; it catches up when shown again.

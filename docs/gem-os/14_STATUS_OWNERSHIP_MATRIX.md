@@ -27,7 +27,7 @@
 | **Content Planner** (Sheet) | `Status` โพสต์ | Draft · Review · Revision · Approved · Ready · Scheduled · Posted · Cancelled | Content Planner (ลิงก์ลูกค้าตั้งได้เฉพาะ Review/Revision/Approved) |
 | **Meeting Agent** | สถานะงานย่อย | Not started · In progress · Done (UI ค่าเริ่มต้น Not started) | **สร้าง และแก้งานเดิม** (งานย่อยที่มี page id ถูกส่ง Status/Due Date/Work Type ทับ) |
 | ชีทกราฟิก 7 ไฟล์ (ช่อง Check) | สถานะ execution ปัจจุบัน | ข้อความในชีท | Graphic (กำลังจะถูกแทน — D-080) |
-| **D1 Production Hub** [Proposed, 13 §7] | Execution | Queued · Active · Paused · Blocked · InReview · Revision · Approved · Delivered | Graphic (D-079) / Reviewer · Delivered = PM ยืนยันส่งมอบ |
+| **D1 Production Hub** [Proposed, 13 §7] | Execution | Queued · Active · Paused · Blocked · InReview · Revision · Approved · Delivered | Graphic (D-104) / Reviewer · Delivered = PM ยืนยันส่งมอบ |
 | **D1** [Proposed] | Availability ต่อคนต่อวัน | 7 สถานะ (13 §7.3) | Graphic / Traffic |
 
 ---
@@ -57,7 +57,7 @@ R = อ่าน · W = เขียน · **O = เจ้าของ (ระ�
 | **Production Task Lifecycle** (`Status`) | เก็บ (SoT) | — | R + ขอเปลี่ยนผ่าน service | **O** (Production Lifecycle Service) | ขอเปลี่ยนผ่าน service (Start ครั้งแรก → In progress) | — | ขอปิดผ่าน service (`confirmDelivery`) เมื่อ Posted/Scheduled เท่านั้น | สร้างเป็น Not started · **แก้งานเดิมไม่แตะ `Status`** | M1 ขอปิดผ่าน service · M2–M5 ปิด |
 | **Allocation** (`Graphic Assignee`, `Scheduled Date`*, `Estimated Hour`) | เก็บ (SoT) | — | R | **O** | R | — | — | — | — (ไม่มี scenario เขียน — ตรวจแล้ว) |
 | **Delivery Deadline** (`Due Date`) | เก็บ (SoT) | — | R + แก้ผ่าน Capacity Board | **O** | R (ไม่เปลี่ยนอัตโนมัติ) | — | ห้ามใช้เป็นวันโพสต์ (§7) | ตั้งตอนสร้าง · แก้งานเดิมได้ (PM) + audit | ตั้งตอนสร้างเท่านั้น (M2, M4 — จะปิด) |
-| **Execution Status** | `Production Stage`* = M | — | R (จาก API สรุป) | R (badge) | **O** (Graphic — D-079) | — | — | — | — |
+| **Execution Status** | `Production Stage`* = M | — | R (จาก API สรุป) | R (badge) | **O** (Graphic — D-104) | — | — | — | — |
 | **Review Status / Round** | `Production Stage`* = M | — | R | R | เก็บใน D1 | **O** (Reviewer) | — | — | — |
 | **Availability** | — | — | R | R | **O** | — | — | — | — |
 | **Personal Follow-up** (Task Hub `Status`, Waiting, Completion Note) | เก็บ (SoT) | **O** (`Rules.js`) | R + เขียนผ่าน Task Hub API เท่านั้น | — | — | — | สร้างผ่าน agent key | สร้างผ่าน `createTask` | — |
@@ -86,7 +86,7 @@ R = อ่าน · W = เขียน · **O = เจ้าของ (ระ�
 4. **ห้าม bulk:** อนุมัติงานครีเอทีฟ, Start/Submit execution (ต้องเป็นของคนทำ/คนตรวจทีละงาน)
 5. **Task Hub ทุกการเปลี่ยนผ่าน Task Hub API** → Completion Note / Waiting For / Follow-up Date ยังบังคับเหมือนเดิม (bulk ที่ขาดข้อมูล = รายการนั้นล้ม ไม่ใช่ข้าม)
 6. **ไม่เปลี่ยนความหมาย Lifecycle เดิมโดยไม่อนุมัติ** — ไม่เพิ่มค่า `Status`, ไม่เปลี่ยนความหมาย Pending
-7. **ทุกการเปลี่ยนที่ไม่ใช่เจ้าของทำ (override) ต้องมีเหตุผล + audit** (D-079)
+7. **ทุกการเปลี่ยนที่ไม่ใช่เจ้าของทำ (override) ต้องมีเหตุผล + audit** (D-104)
 8. **Sync ล้ม ต้องเห็นได้** — outbox ที่ retry ไม่ผ่านต้องโผล่ใน PM Workspace "Sync failed" ไม่ใช่แค่ log
 
 ---

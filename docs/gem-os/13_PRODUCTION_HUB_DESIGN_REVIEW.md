@@ -2,7 +2,7 @@
 
 > **v3.1 · 2026-12-21** — ปิดช่องว่างจาก Independent Review 14 ข้อ (§1) ในส่วนที่แก้ด้วย Design + Acceptance Criteria ได้ · เพิ่มผล **Read-only Audit** (Make.com, Content Planner, Calendar Import, Meeting Agent, ผู้เขียน `Status` อื่น — §4.1) · ปรับ Checklist §23 ให้ตรง Matrix · **ไม่ใช่ Design Review ฉบับใหม่** — แก้ในเอกสารเดิม ไม่เปลี่ยน Architecture/Roadmap
 > **v3.1 + IR2-C1…C4 · 2026-12-22** — Independent Review รอบ 2: **Conditional Pass — Ready for COO Approval** · เพิ่มเงื่อนไข Implementation AC 4 ข้อ (§20.1) · ไม่มี Design Review รอบใหญ่
-> ฐาน: **v3** (v2 + [14 Status Ownership Matrix](14_STATUS_OWNERSHIP_MATRIX.md) + IR-1…IR-10 ของ D-088) · **Supporting spec** ของ Phase 2 · Priority 4 (Roadmap §1) · **Proposed ทั้งเอกสาร** ยกเว้น D-079/D-080/D-088 (Accepted) · **ยังไม่มี implementation** (ไม่มีโค้ด ไม่แก้ Notion schema ไม่แตะระบบจริง ไม่แก้ Make.com)
+> ฐาน: **v3** (v2 + [14 Status Ownership Matrix](14_STATUS_OWNERSHIP_MATRIX.md) + IR-1…IR-10 ของ D-088) · **Supporting spec** ของ Phase 2 · Priority 4 (Roadmap §1) · **Proposed ทั้งเอกสาร** ยกเว้น D-104/D-080/D-088 (Accepted) · **ยังไม่มี implementation** (ไม่มีโค้ด ไม่แก้ Notion schema ไม่แตะระบบจริง ไม่แก้ Make.com)
 > กติกาความเป็นเจ้าของสถานะข้ามระบบ = [14](14_STATUS_OWNERSHIP_MATRIX.md) (ฉบับเดียว — เอกสารนี้อ้างอิง ไม่เขียนซ้ำ) · ข้อมูลตัวอย่างเป็นข้อมูลสมมติทั้งหมด · ไม่มี ID/อีเมล/ชื่อคน/ชื่อลูกค้าจริง
 
 ---
@@ -72,7 +72,7 @@
 | **D-060/D-061 ขอบเขต push** | event งานผลิต + LINE กลุ่ม | ⚠ D-087 + D-090 |
 | D-070 Waiting On Client (Task Hub) | Blocker "รอลูกค้า" ใช้ความหมายเดียวกัน | ✅ |
 | D-032/D-069 deny-by-default | `TOOLS` + `production` | ✅ |
-| D-079/D-080 Graphic เป็นเจ้าของ execution · เลิกสร้างงานลงชีท | คงไว้ | ✅ |
+| D-104/D-080 Graphic เป็นเจ้าของ execution · เลิกสร้างงานลงชีท | คงไว้ | ✅ |
 | D-088 PM Workspace (Phase 3) | Production Hub ต้องรองรับ IR-1…IR-10 (ภาคผนวก A) | ✅ |
 
 ---
@@ -264,7 +264,7 @@ flowchart LR
 | Done → In progress | PM / COO | เปิดงานใหม่ + เหตุผล |
 | อื่น ๆ | — | ปฏิเสธ |
 
-### 7.2 Execution Status (D1 — Graphic เป็นเจ้าของ, D-079)
+### 7.2 Execution Status (D1 — Graphic เป็นเจ้าของ, D-104)
 ```mermaid
 stateDiagram-v2
   [*] --> Queued: Assign
@@ -677,7 +677,7 @@ sequenceDiagram
 | ยืนยันส่งมอบ (Done) | — | — | ✅ | — | ✅ |
 | Override execution | — | ✅ + เหตุผล | ✅ + เหตุผล | — | ✅ + เหตุผล |
 | ดูสถานะทีม | ◐ ใครว่าง | ✅ | ✅ | ✅ | ✅ |
-Override = event `override` · Capacity Board แสดง "แก้แทน n ครั้ง/สัปดาห์" (ตัวชี้วัดว่า D-079 ใช้ได้จริง)
+Override = event `override` · Capacity Board แสดง "แก้แทน n ครั้ง/สัปดาห์" (ตัวชี้วัดว่า D-104 ใช้ได้จริง)
 
 ### 16.1 Audit Trail — ใครอ่านได้ · เก็บนานเท่าไร (Review #13 — v3.1)
 | ข้อมูล | อ่านได้ | เก็บ |
@@ -894,7 +894,7 @@ R-A (ต่อคน) = ข้อ 1–4 เฉพาะคนนั้น · R-B
 
 ## 23. Decision Approval Checklist (v3.1 — ตรง Review Closure Matrix §1)
 > COO ทำเครื่องหมายทีละข้อ · ทุกข้อมี: **คำถาม · ผลกระทบทางธุรกิจ · ข้อเสนอเดียว · เลื่อนได้ไหม** · "Review #" = ข้อใน Matrix §1 ที่ข้อนี้ปิด · เรียงตามจุดที่ต้องใช้ (ก่อน Build → ก่อน Pilot → ก่อน Go-live → เลื่อนได้)
-> รวม **20 ข้อ**: ก่อน Build 12 · ก่อน Pilot 6 · ก่อน Go-live 0 · เลื่อนได้ 2 · Accepted แล้ว (ไม่ต้องตัดสินซ้ำ): D-079, D-080, D-088, D-094 (+ ข้อที่ ☑ ด้านล่าง)
+> รวม **20 ข้อ**: ก่อน Build 12 · ก่อน Pilot 6 · ก่อน Go-live 0 · เลื่อนได้ 2 · Accepted แล้ว (ไม่ต้องตัดสินซ้ำ): D-104, D-080, D-088, D-094 (+ ข้อที่ ☑ ด้านล่าง)
 
 ### 23.1 ก่อน Build (ไม่อนุมัติ = เริ่ม Build ไม่ได้)
 | ☐ | # | คำถาม | ผลกระทบทางธุรกิจ | ข้อเสนอ (ทางเดียว) | เลื่อนได้ไหม | Review # |

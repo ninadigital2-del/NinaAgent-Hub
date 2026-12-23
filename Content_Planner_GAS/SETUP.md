@@ -250,6 +250,29 @@ blocks the dashboard from loading — a missing theme, a malformed
 `CLIENT_THEMES` value, or a lookup failure all just mean that client sees
 the page's ordinary default look.
 
+### 9a. Brand color (easy tier — no Script Properties edit needed)
+
+For a brand that just wants its own accent color (not a full custom theme),
+a teammate can set one directly from "สร้างลิงก์สำหรับลูกค้า" in the admin
+view: pick the brand, upload its logo (the browser samples the logo's most
+common non-white/black/gray color) or pick a color manually, preview it,
+then "บันทึกสีแบรนด์". No code change, no redeploy.
+
+This is stored per brand in its own **`BrandColors`** sheet tab (`Brand`,
+`Color`, `SetAt`) — deliberately separate from the Notion-synced `Brands`
+tab, which gets fully overwritten on every sync. `getClientTheme_(brand)`
+checks `CLIENT_THEMES` first (full control, see 9 above); only if that
+brand has no entry there does it fall back to a `BrandColors` row, derived
+into a full theme (`deriveThemeFromColor_`) via HSL: the brand/accent
+colors and neutral surface tint come from the seed color, while status
+semantic colors (info/warn/crit) and body text stay fixed, the same way the
+hand-written AIS example above keeps its info/warn/crit colors unrelated to
+its own brand green. A brand with neither an entry in `CLIENT_THEMES` nor a
+`BrandColors` row still gets `null` — today's default unthemed look.
+
+`getBrandColor`/`setBrandColor` are team (admin) actions — same Task Hub
+login as every other admin action, never reachable through a client link.
+
 ## 10. Editing a Notion-linked item syncs title/status back to Notion
 
 An item created together with a GEM Capacity Board task (via its
@@ -350,6 +373,22 @@ Note: the old open admin `GET ?action=list|owners|brands|followups` now answers 
   `.../REPLACE_WITH_YOUR_CONTENT_PLANNER_EXEC_URL/exec`) → replace it with
   this backend's real `/exec` URL. No activation step needed — the scenario
   was never deactivated.
+
+  **This Make module has no Task Hub login available to it**, so its request
+  must carry **`LINE_STATUS_KEY`** as `serviceKey` in the JSON body (alongside
+  `action`/`id`/`status`) — a key scoped to `action=updateStatus` only (never
+  bulkCreate/syncBrands/postsByTask, and never any PLANNER_SERVICE_KEY
+  capability; see `teamAuth_` in Code.gs). Run `setupLineStatusKey()` once
+  from the Apps Script editor, then copy the value from Script Properties
+  straight into that module's JSON body — never through chat or email. A
+  request with no key/session (the state this silently sat in from
+  2026-12-03, when team actions first required a login, until this key was
+  added) gets `AUTH_REQUIRED` and changes nothing — the LINE reply still
+  shows a canned "✅ โพสแล้ว" confirmation either way, since that text is
+  built from the postback data itself, not the backend's actual response, so
+  a broken key here will look fine in LINE while silently not updating
+  Content Planner. If the button stops updating Content Planner again,
+  re-check this key first.
 
   A tap only sends the button-presser's own device a confirmation reply —
   there's no check that the presser is the item's actual Owner, since

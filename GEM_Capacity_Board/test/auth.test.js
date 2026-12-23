@@ -125,6 +125,21 @@ test('every public server function is doGet/doPost or a checked endpoint in Auth
   });
 });
 
+test('every inline script on both pages parses (a broken script = endless spinner)', () => {
+  // The board page is a template string in Code.js: \/ inside it loses its
+  // backslash, so a regex like /^https?:\/\//  turns into a // comment.
+  const code = fs.readFileSync(path.join(DIR, 'Code.js'), 'utf8');
+  const c = {}; vm.createContext(c);
+  vm.runInContext(code.slice(code.indexOf('function getHtml_()')), c);
+  const pages = { board: c.getHtml_(), statusBoard: fs.readFileSync(path.join(DIR, 'PMTaskStatusBoard.html'), 'utf8'),
+    authClient: fs.readFileSync(path.join(DIR, 'AuthClient.html'), 'utf8') };
+  Object.keys(pages).forEach(name => {
+    const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g; let m, n = 0;
+    while ((m = re.exec(pages[name]))) { n++; assert.doesNotThrow(() => new vm.Script(m[1]), name + ' script ' + n); }
+    assert.ok(n > 0, name + ' has scripts');
+  });
+});
+
 test('pages only call the server through cbRun(), and only endpoints that exist', () => {
   const client = fs.readFileSync(path.join(DIR, 'AuthClient.html'), 'utf8');
   const fns = JSON.parse(client.match(/var CB_FNS = (\[[\s\S]*?\]);/)[1].replace(/'/g, '"'));
@@ -155,11 +170,11 @@ test('Task Hub URL missing: a clear "not configured" error', () => {
 
 test('a valid login works; Task Hub is asked once, then cached', () => {
   const { ctx, calls, impl } = load();
-  assert.strictEqual(ctx.getAllData(DESIGNER).fn, 'getAllData_');
+  assert.strictEqual(ctx.getAllData(DESIGNER).fn, 'getAllDataCached_');
   ctx.handleAssign(DESIGNER, { taskId: 't' });
   ctx.getScopeItemsForBrand(DESIGNER, 'b1');
   assert.strictEqual(calls.filter(c => c.action === 'whoami').length, 1);
-  assert.deepStrictEqual(impl, ['getAllData_', 'handleAssign_', 'getScopeItemsForBrand_']);
+  assert.deepStrictEqual(impl, ['getAllDataCached_', 'handleAssign_', 'getScopeItemsForBrand_']);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.cbWhoami(DESIGNER))), { nickname: 'อุ้ม', canEdit: false });
 });
 

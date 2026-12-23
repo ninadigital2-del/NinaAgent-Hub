@@ -64,14 +64,36 @@ var Config = (function () {
     try { return JSON.parse(v); } catch (e) { return v; }
   }
 
+  // The Config tab's overrides are kept in the script cache for
+  // CONFIG_CACHE_SEC (QW-2), so a request no longer opens the Ops sheet just
+  // to read settings. An edit to the tab takes effect within that window.
+  // Only a successful read is cached: if the tab cannot be read, the request
+  // runs on defaults and the next request tries the sheet again.
+  var CONFIG_CACHE_KEY = 'cfg:overrides:v1', CONFIG_CACHE_SEC = 300;
+
+  function readOverrides() {
+    var cache = null;
+    try {
+      cache = CacheService.getScriptCache();
+      var hit = cache.get(CONFIG_CACHE_KEY);
+      if (hit) return JSON.parse(hit);
+    } catch (e) { /* cache unavailable: read the sheet */ }
+    var over = {};
+    OpsStore.readAll('Config').forEach(function (r) {
+      if (r.key && Object.prototype.hasOwnProperty.call(CONFIG_DEFAULTS, r.key)) over[r.key] = r.value;
+    });
+    try { if (cache) cache.put(CONFIG_CACHE_KEY, JSON.stringify(over), CONFIG_CACHE_SEC); } catch (e) { /* too big / unavailable: fine */ }
+    return over;
+  }
+
   // Tunables: defaults < Ops sheet Config tab. Read once per execution.
   function load() {
     if (memo) return memo;
     var cfg = JSON.parse(JSON.stringify(CONFIG_DEFAULTS));
     try {
-      var rows = OpsStore.readAll('Config');
-      rows.forEach(function (r) {
-        if (r.key && Object.prototype.hasOwnProperty.call(CONFIG_DEFAULTS, r.key)) cfg[r.key] = parse(r.value);
+      var over = readOverrides();
+      Object.keys(over).forEach(function (k) {
+        if (Object.prototype.hasOwnProperty.call(CONFIG_DEFAULTS, k)) cfg[k] = parse(over[k]);
       });
     } catch (e) {
       // Config tab unavailable: run on defaults, never fail a request for it.
@@ -1797,14 +1819,80 @@ var TaskService = (function () {
   function rowsVersion() { return CacheService.getScriptCache().get('rows:ver') || '0'; }
   function bumpVersion() { CacheService.getScriptCache().put('rows:ver', String(Date.now()) + Math.random().toString(36).slice(2, 6), 21600); }
 
+  // ---------- large cache values (QW-1) ----------
+  // CacheService rejects a value over 100 KB, and a working set of ~80 tasks
+  // is already bigger than that. Big JSON is stored as pieces under one put id:
+  //   <key>          = '<pieceCount>:<putId>'   (written last)
+  //   <key>#<putId>:<i> = piece i
+  // A piece holds at most PIECE_CHARS chars = < 100 KB even when every char is
+  // 3-byte Thai, and never ends inside a surrogate pair. Readers take only the
+  // pieces of the put the head names; anything missing or unreadable is a miss
+  // (re-read from Notion). Cache errors never fail a request.
+  var PIECE_CHARS = 30000, MAX_PIECES = 40;
+
+  function bigGet(key) {
+    try {
+      var c = CacheService.getScriptCache();
+      var head = c.get(key);
+      var m = head && /^(\d+):([A-Za-z0-9]+)$/.exec(head);
+      if (!m) return null;
+      var n = parseInt(m[1], 10);
+      if (!(n > 0 && n <= MAX_PIECES)) return null;
+      var keys = [];
+      for (var i = 0; i < n; i++) keys.push(key + '#' + m[2] + ':' + i);
+      var got = c.getAll(keys), parts = [];
+      for (var j = 0; j < n; j++) {
+        if (typeof got[keys[j]] !== 'string') return null;
+        parts.push(got[keys[j]]);
+      }
+      return JSON.parse(parts.join(''));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function splitPieces(s) {
+    var out = [], at = 0;
+    while (at < s.length) {
+      var end = Math.min(s.length, at + PIECE_CHARS);
+      var code = s.charCodeAt(end - 1);
+      if (end < s.length && code >= 0xD800 && code <= 0xDBFF) end--; // keep surrogate pairs whole
+      out.push(s.slice(at, end));
+      at = end;
+    }
+    return out.length ? out : [''];
+  }
+
+  function bigPut(key, value, ttl) {
+    try {
+      var pieces = splitPieces(JSON.stringify(value));
+      if (pieces.length > MAX_PIECES) return false;
+      var id = Math.random().toString(36).slice(2, 8) || 'p';
+      var obj = {};
+      pieces.forEach(function (piece, i) { obj[key + '#' + id + ':' + i] = piece; });
+      var c = CacheService.getScriptCache();
+      c.putAll(obj, ttl);
+      c.put(key, pieces.length + ':' + id, ttl); // head last: a reader sees a whole set or nothing
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Per-execution copy, so several reads in one request parse the set once.
+  // Same version + same 60 s window as the shared cache.
+  var memoRows = null;
+
   function workingSet() {
-    var c = CacheService.getScriptCache();
-    var key = 'rows:' + rowsVersion();
-    var hit = c.get(key);
-    if (hit) return JSON.parse(hit);
-    var rows = NotionRepo.queryWorkingSet();
-    var s = JSON.stringify(rows);
-    if (s.length < 95000) c.put(key, s, cfg().ROWS_CACHE_SEC);
+    var ver = rowsVersion(), now = Date.now(), ttl = cfg().ROWS_CACHE_SEC;
+    if (memoRows && memoRows.ver === ver && now - memoRows.at < ttl * 1000) return memoRows.rows;
+    var key = 'rows:' + ver;
+    var rows = bigGet(key);
+    if (!rows) {
+      rows = NotionRepo.queryWorkingSet();
+      bigPut(key, rows, ttl);
+    }
+    memoRows = { ver: ver, at: now, rows: rows };
     return rows;
   }
 
@@ -1899,8 +1987,8 @@ var TaskService = (function () {
       var throttle = 'insights:fresh:' + p.memberId;
       if (!c.get(throttle)) { c.remove(key); c.put(throttle, '1', 30); }
     }
-    var hit = c.get(key);
-    if (hit) return JSON.parse(hit);
+    var hit = bigGet(key);
+    if (hit) return hit;
     var now = Date.now();
     var since = Rules.addDays(Insights.weekStart(Rules.localDate(now, cfg())), -21);
     var byId = {};
@@ -1914,8 +2002,7 @@ var TaskService = (function () {
     try { lookup(p, { type: 'brands' }).items.forEach(function (b) { brandNames[b.id] = b.name; }); } catch (e) { /* names optional */ }
     var out = Insights.overview(tasks, now, cfg(), members, brandNames);
     out.generatedAt = new Date(now).toISOString();
-    var s = JSON.stringify(out);
-    if (s.length < 95000) c.put(key, s, cfg().INSIGHTS_CACHE_SEC);
+    bigPut(key, out, cfg().INSIGHTS_CACHE_SEC);
     return out;
   }
 
@@ -2048,9 +2135,8 @@ var TaskService = (function () {
     if (type === 'members') return { items: Principal.listActiveMembers().map(function (m) { return { id: m.id, name: m.nickname, roles: m.roles }; }) };
     var spec = LOOKUP_DBS[type];
     if (!spec) throw apiError('VALIDATION', 'unknown lookup type');
-    var cache = CacheService.getScriptCache();
     var key = 'lookup:' + type;
-    if (!q) { var hit = cache.get(key); if (hit) return { items: JSON.parse(hit) }; }
+    if (!q) { var hit = bigGet(key); if (hit) return { items: hit }; }
     var filters = [];
     if (spec.filter) filters.push(spec.filter);
     if (q) filters.push({ property: spec.title, title: { contains: q } });
@@ -2063,7 +2149,7 @@ var TaskService = (function () {
       return item;
     }).filter(function (i) { return i.name; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'th'); });
-    if (!q) { var str = JSON.stringify(items); if (str.length < 95000) cache.put(key, str, 600); }
+    if (!q) bigPut(key, items, 600);
     return { items: items };
   }
 
@@ -2681,7 +2767,8 @@ var TaskService = (function () {
   }
 
   return { handle: handle, isKnown: function (a) { return !!(READS[a] || WRITES[a]); },
-    workingSet: workingSet, bumpVersion: bumpVersion, markDuplicates: markDuplicates, progressNotes: progressNotes };
+    workingSet: workingSet, bumpVersion: bumpVersion, _splitPieces: splitPieces,
+    resetMemo: function () { memoRows = null; }, markDuplicates: markDuplicates, progressNotes: progressNotes };
 })();
 
 
@@ -3371,6 +3458,8 @@ function doPost(e) {
 function handleRequest_(e) {
   var req = null;
   try {
+    // One request = one Apps Script execution; start without a per-request copy.
+    TaskService.resetMemo();
     var cfg = Config.load();
     req = Guard.parse(e, cfg);
     if (req.action === 'loginStart') return ok(Auth.loginStart());
