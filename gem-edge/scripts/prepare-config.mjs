@@ -28,6 +28,10 @@ const m = hub.match(/production:\s*'(https:\/\/script\.google\.com\/macros\/s\/[
 if (!m) throw new Error('Task Hub production URL not found in hub-auth.js');
 
 let toml = fs.readFileSync('wrangler.toml', 'utf8');
-toml = toml.replace(PLACEHOLDER, db.uuid).split('__TASK_HUB_URL__').join(m[1]);
+// The Capacity Board address is already public in the Hub page (app.js, line marked "// Capacity Board").
+const app = fs.readFileSync('../app.js', 'utf8');
+const cb = app.match(/'(https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec)',?\s*\/\/ Capacity Board/);
+if (!cb) throw new Error('Capacity Board URL not found in app.js');
+toml = toml.replace(PLACEHOLDER, db.uuid).split('__TASK_HUB_URL__').join(m[1]).split('__CAPACITY_BOARD_URL__').join(cb[1]);
 fs.writeFileSync('wrangler.toml', toml);
 console.log('wrangler.toml ready');

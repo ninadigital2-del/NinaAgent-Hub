@@ -14,6 +14,10 @@
 //   /prod/me           my open production tasks
 //   /prod/transition   start · requeue · wait_info · info_sent · submit · approve · revise · reopen · deliver
 //   /prod/history      one task's history, 20 at a time
+//   /prod/summary      PM / traffic / reviewer: counts per graphic + "ต้องจัดการ" (IR-4)
+//   /prod/sync-health  Notion sync alive? outbox waiting? graphics not mapped? (IR-5)
+//   /prod/refresh      traffic: pull from Notion now
+//   cron (PH-2): Notion → D1 sync + outbox → Notion via the Capacity Board (src/prodsync.js)
 //
 // D-106: every request and cron run is metered (one usage_daily upsert per run);
 // at 50% / 90% of the free quota the COO gets a push, at 50,000 writes a day
@@ -30,6 +34,7 @@ import { handleLineWebhook, pruneLine } from './line.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, myWork, history, ProdError } from './production.js';
+import { syncQueue, drainOutbox, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
 
 const AUTH_TTL_MS = 5 * 60000;
 const LEASE_MS = 90000;
@@ -283,13 +288,30 @@ async function usageAlert(rawEnv, deps, row) {
   return sent;
 }
 
+// Production Hub sync (PH-2) runs only where PROD_HUB = "on" and the Capacity Board key is set.
+const prodReady = env => env.PROD_HUB === 'on' && !!env.CAPACITY_BOARD_URL && !!env.EDGE_PRODUCTION_KEY;
+
+async function runProd(env, deps) {
+  const out = {};
+  try { out.sync = await syncQueue(env, deps); } catch (e) { out.sync = { error: String(e && e.message) }; console.error('prod sync: ' + (e && e.message)); }
+  try { out.outbox = await drainOutbox(env, deps); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
+  const now = deps.now();
+  if (new Date(now).getUTCMinutes() < 2) await pruneProd(env, now).catch(e => console.error('prod prune: ' + (e && e.message)));
+  return out;
+}
+
 export async function runCron(cron, env, deps) {
-  if (!env.VAPID_PRIVATE_JWK || !env.EDGE_NOTIFY_KEY || !env.TASK_HUB_URL) return { skipped: 'not configured' };
+  const push = !!(env.VAPID_PRIVATE_JWK && env.EDGE_NOTIFY_KEY && env.TASK_HUB_URL);
+  const prod = prodReady(env) && cron !== DIGEST_CRON;
+  if (!push && !prod) return { skipped: 'not configured' };
   const m = meter(env.DB);
   const menv = Object.assign({}, env, { DB: m.db });
   try {
     if (await brakeOn(menv.DB, deps.now())) return { skipped: 'write brake' };
-    return await (cron === DIGEST_CRON ? runDigest(menv, deps) : runFeed(menv, deps));
+    if (cron === DIGEST_CRON) return push ? await runDigest(menv, deps) : { skipped: 'not configured' };
+    const out = push ? await runFeed(menv, deps) : {};
+    if (prod) out.prod = await runProd(menv, deps);
+    return out;
   } finally {
     try {
       const row = await flush(env.DB, m.counts, deps.now());
@@ -366,7 +388,14 @@ const PROD_ROUTES = {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     return transition(env.DB, memberId, body, deps.now());
   },
-  async '/prod/history'(env, deps, memberId, body) { return history(env.DB, memberId, body); }
+  async '/prod/history'(env, deps, memberId, body) { return history(env.DB, memberId, body); },
+  async '/prod/summary'(env, deps, memberId, body) { return summary(env, deps, memberId, body); },
+  async '/prod/sync-health'(env, deps, memberId) { return syncHealth(env, deps, memberId); },
+  async '/prod/refresh'(env, deps, memberId) {
+    if (!prodReady(env)) throw new HttpError(503, 'NOT_READY', 'ยังไม่ได้เชื่อม Capacity Board');
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return refreshNow(env, deps, memberId);
+  }
 };
 
 export async function handleFetch(req, env, deps) {

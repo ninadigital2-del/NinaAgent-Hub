@@ -162,7 +162,9 @@ export async function transition(db, actorId, body, now) {
 
 // New assignment or move to another graphic (from the Notion sync in PH-2 / Capacity Board invalidate).
 // Rounds and state are kept on a move (13 §7.4b): the round belongs to the task, not the person.
-export async function assign(db, { requestId, taskId, memberId, actorId, mustReview, note }, now) {
+// quiet: the first full sync seeds existing work without telling anyone (PH-2).
+// A task that was closed (graphic removed in Notion) and is assigned again starts over in the queue.
+export async function assign(db, { requestId, taskId, memberId, actorId, mustReview, note, quiet }, now) {
   if (!idOk(requestId) || !idOk(taskId) || !idOk(memberId)) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
   const again = await replay(db, requestId);
   if (again) return again;
@@ -174,24 +176,48 @@ export async function assign(db, { requestId, taskId, memberId, actorId, mustRev
         .bind(taskId, memberId, mr, now),
       db.prepare(`INSERT INTO prod_events (request_id, task_id, actor_id, type, to_state, payload_json, version, at) VALUES (?, ?, ?, 'assign', 'queued', ?, 1, ?)`)
         .bind(requestId, taskId, actorId, JSON.stringify({ to: memberId, note: clean(note, 500) || undefined }), now),
-      outboxStmt(db, requestId, 'notify', taskId, 1, { event: 'assign', to: 'assignee' }, now),
+      ...(quiet ? [] : [outboxStmt(db, requestId, 'notify', taskId, 1, { event: 'assign', to: 'assignee' }, now)]),
       outboxStmt(db, requestId, 'stage', taskId, 1, { stage: STAGE.queued }, now)
     ]);
     return view(await readExec(db, taskId));
   }
-  if (ex.member_id === memberId && ex.must_review === mr) return view(ex);
+  const reopen = ex.state === 'closed';
+  if (!reopen && ex.member_id === memberId && ex.must_review === mr) return view(ex);
   const v = ex.version, v2 = v + 1;
-  const type = ex.member_id === memberId ? 'set_review' : 'reassign';
+  const type = reopen ? 'reassign' : ex.member_id === memberId ? 'set_review' : 'reassign';
+  const state = reopen ? 'queued' : ex.state;
   const stmts = [
     db.prepare(`INSERT INTO prod_events (request_id, task_id, actor_id, type, from_state, to_state, payload_json, version, at)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)
-      .bind(requestId, taskId, actorId, type, ex.state, ex.state,
+      .bind(requestId, taskId, actorId, type, ex.state, state,
         JSON.stringify({ from: ex.member_id, to: memberId, mustReview: !!mr, note: clean(note, 500) || undefined }), v2, now, taskId, v)
   ];
-  if (type === 'reassign') stmts.push(outboxStmt(db, requestId, 'notify', taskId, v, { event: 'reassign', to: 'assignee', from: ex.member_id }, now));
-  stmts.push(db.prepare('UPDATE prod_execution SET member_id = ?, must_review = ?, version = ?, updated_at = ? WHERE task_id = ? AND version = ?')
-    .bind(memberId, mr, v2, now, taskId, v));
+  if (type === 'reassign' && !quiet) stmts.push(outboxStmt(db, requestId, 'notify', taskId, v, { event: 'reassign', to: 'assignee', from: ex.member_id }, now));
+  if (reopen) stmts.push(outboxStmt(db, requestId, 'stage', taskId, v, { stage: STAGE.queued }, now));
+  stmts.push(db.prepare('UPDATE prod_execution SET member_id = ?, must_review = ?, state = ?, blocked_from = NULL, version = ?, updated_at = ? WHERE task_id = ? AND version = ?')
+    .bind(memberId, mr, state, v2, now, taskId, v));
   const res = await db.batch(stmts);
+  if (!(res[res.length - 1].meta && res[res.length - 1].meta.changes === 1)) throw new ProdError(409, 'CONFLICT', 'มีการเปลี่ยนแปลง โหลดใหม่');
+  return view(await readExec(db, taskId));
+}
+
+// Notion changed under us (PH-2 sync): Done there = delivered here; graphic removed or page
+// deleted = closed. Recorded as a system event; Status is not written back (it came from Notion).
+export async function closeExternal(db, { requestId, taskId, to, reason }, now) {
+  if (!idOk(requestId) || !idOk(taskId) || (to !== 'delivered' && to !== 'closed')) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
+  const ex = await readExec(db, taskId);
+  if (!ex || ex.state === 'delivered' || ex.state === 'closed') return ex ? view(ex) : null;
+  const v = ex.version, v2 = v + 1;
+  const res = await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO prod_events (request_id, task_id, actor_id, type, from_state, to_state, reason, version, at)
+      SELECT ?, ?, 'notion', 'external_close', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)
+      .bind(requestId, taskId, ex.state, to, clean(reason, 40), v2, now, taskId, v),
+    outboxStmt(db, requestId, 'stage', taskId, v, { stage: STAGE[to] }, now),
+    db.prepare(`UPDATE prod_blockers SET closed_by = 'notion', closed_at = ? WHERE task_id = ? AND closed_at IS NULL
+      AND EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`).bind(now, taskId, taskId, v),
+    db.prepare('UPDATE prod_execution SET state = ?, blocked_from = NULL, version = ?, updated_at = ? WHERE task_id = ? AND version = ?')
+      .bind(to, v2, now, taskId, v)
+  ]);
   if (!(res[res.length - 1].meta && res[res.length - 1].meta.changes === 1)) throw new ProdError(409, 'CONFLICT', 'มีการเปลี่ยนแปลง โหลดใหม่');
   return view(await readExec(db, taskId));
 }

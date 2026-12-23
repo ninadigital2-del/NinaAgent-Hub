@@ -1,0 +1,206 @@
+// PH-2 tests: Notion → D1 sync, outbox → Notion, summary, sync-health, query plans.
+// The Capacity Board is faked. Fake ids and data only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeD1 } from './d1-shim.mjs';
+import { transition } from '../src/production.js';
+import { syncQueue, drainOutbox, summary, syncHealth } from '../src/prodsync.js';
+import { runCron, handleFetch } from '../src/index.js';
+
+const T0 = Date.parse('2026-12-23T03:00:00Z'); // 10:00 Bangkok
+const GA = 'member-graphic-a', GB = 'member-graphic-b', PM = 'member-traffic', CD = 'member-reviewer';
+const P1 = 'page-0001-aaaa', P2 = 'page-0002-bbbb';
+let n = 0;
+const rid = () => 'req-' + (++n).toString().padStart(6, '0');
+
+function world(opts = {}) {
+  const db = makeD1();
+  db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('role.reviewer', ?), ('role.traffic', ?)").run(CD, PM);
+  const cb = { tasks: [], calls: [], lifecycle: [], down: false, answer: null };
+  const clock = { now: T0 };
+  const env = { DB: db, PROD_HUB: 'on', CAPACITY_BOARD_URL: 'https://cb.example/exec', EDGE_PRODUCTION_KEY: 'e'.repeat(64),
+    PROD_NOTION_WRITE: opts.write ? 'on' : 'off', HUB_ORIGIN: 'https://hub.example', TASK_HUB_URL: 'https://th.example/exec', SESSION_PEPPER: 'p' };
+  const deps = { now: () => clock.now, sleep: async () => {}, fetch: async (url, init) => {
+    const b = JSON.parse(init.body);
+    const res = o => ({ status: 200, json: async () => o });
+    if (url === env.TASK_HUB_URL) return res(b.session === 's'.repeat(40) ? { ok: true, data: { me: { memberId: PM, tools: ['taskhub'] } } } : { ok: false, error: { code: 'UNAUTHENTICATED' } });
+    assert.equal(url, env.CAPACITY_BOARD_URL);
+    assert.equal(b.agentKey, env.EDGE_PRODUCTION_KEY);
+    cb.calls.push(b);
+    if (cb.down) return res({ ok: false, error: 'Notion timeout' });
+    if (b.action === 'prodQueue') return res({ ok: true, full: !b.since, now: new Date(clock.now).toISOString(), tasks: cb.tasks, unmapped: cb.unmapped || [] });
+    if (b.action === 'prodLifecycle') { cb.lifecycle.push(b); return res(cb.answer ? cb.answer(b) : { ok: true, status: b.status ? 'set' : null, stage: b.stage ? 'set' : null }); }
+    return res({ ok: false, error: 'Unknown action' });
+  } };
+  const task = (over = {}) => Object.assign({ taskId: P1, memberId: GA, assignee: 'มด', status: 'Not started', dueDate: '2026-12-24',
+    briefOk: true, title: 'โพสต์ทดสอบ', jobNumber: 'JOB-1', brand: 'BR1', pm: 'PM - เอ', edited: '2026-12-23T02:00:00.000Z' }, over);
+  return { db, env, deps, cb, clock, task };
+}
+const count = (db, sql, ...a) => db.raw.prepare(sql).get(...a).c;
+
+test('first sync seeds existing work quietly; later assignments notify; Done in Notion = delivered', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2, memberId: GB, assignee: 'บี' })];
+  let r = await syncQueue(w.env, w.deps);
+  assert.deepEqual([r.full, r.added], [true, 2]);
+  assert.equal(w.cb.calls[0].since, '', 'first run asks for everything');
+  assert.equal(count(w.db, "SELECT COUNT(*) AS c FROM prod_outbox WHERE kind = 'notify'"), 0, 'no notification storm on the first sync');
+  assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_task_cache'), 2);
+
+  w.clock.now += 120000;
+  w.cb.tasks = [w.task({ taskId: 'page-0003-cccc', edited: '2026-12-23T03:01:00.000Z' })];
+  r = await syncQueue(w.env, w.deps);
+  assert.equal(r.full, false);
+  assert.ok(w.cb.calls[1].since, 'second run asks only for changes');
+  assert.equal(count(w.db, "SELECT COUNT(*) AS c FROM prod_outbox WHERE kind = 'notify' AND task_id = 'page-0003-cccc'"), 1);
+
+  w.clock.now += 120000;
+  w.cb.tasks = [w.task({ status: 'Done', edited: '2026-12-23T03:03:00.000Z' }), w.task({ taskId: P2, memberId: GA, assignee: 'มด', edited: '2026-12-23T03:03:00.000Z' })];
+  r = await syncQueue(w.env, w.deps);
+  assert.deepEqual([r.closed, r.moved], [1, 1]);
+  assert.equal(w.db.raw.prepare('SELECT state FROM prod_execution WHERE task_id = ?').get(P1).state, 'delivered');
+  assert.equal(w.db.raw.prepare('SELECT member_id FROM prod_execution WHERE task_id = ?').get(P2).member_id, GA, 'moved in Notion = moved here');
+  assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_task_cache WHERE task_id = ?', P1), 0, 'Done leaves the cache');
+});
+
+test('unassigned in Notion closes the task; assigned again it starts over in the queue', async () => {
+  const w = world();
+  w.cb.tasks = [w.task()];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  w.clock.now += 120000;
+  w.cb.tasks = [{ taskId: P1, assignee: '', status: 'Not started', edited: '2026-12-23T03:01:00.000Z' }];
+  await syncQueue(w.env, w.deps);
+  assert.equal(w.db.raw.prepare('SELECT state FROM prod_execution WHERE task_id = ?').get(P1).state, 'closed');
+  w.clock.now += 120000;
+  w.cb.tasks = [w.task({ memberId: GB, assignee: 'บี', edited: '2026-12-23T03:03:00.000Z' })];
+  await syncQueue(w.env, w.deps);
+  const ex = w.db.raw.prepare('SELECT state, member_id FROM prod_execution WHERE task_id = ?').get(P1);
+  assert.deepEqual([ex.state, ex.member_id], ['queued', GB]);
+});
+
+test('daily full sync closes what disappeared; unchanged tasks cost no writes', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 })];
+  await syncQueue(w.env, w.deps);
+  w.clock.now += 120000;
+  w.cb.tasks = [w.task()]; // nothing changed since
+  const before = w.db.raw.prepare('SELECT synced_at FROM prod_task_cache WHERE task_id = ?').get(P1).synced_at;
+  await syncQueue(w.env, w.deps);
+  assert.equal(w.db.raw.prepare('SELECT synced_at FROM prod_task_cache WHERE task_id = ?').get(P1).synced_at, before, 'same edited time = no write');
+  w.clock.now += 86400000; // next Bangkok day → full again, P2 is gone (deleted in Notion)
+  const r = await syncQueue(w.env, w.deps);
+  assert.equal(r.full, true);
+  assert.equal(w.db.raw.prepare('SELECT state FROM prod_execution WHERE task_id = ?').get(P2).state, 'closed');
+  assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_task_cache'), 1);
+});
+
+test('Notion down: error kept for sync-health, nothing else changes; unmapped graphics are listed', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2, memberId: '', assignee: 'คนใหม่' })];
+  w.cb.unmapped = ['คนใหม่'];
+  await syncQueue(w.env, w.deps);
+  assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_execution WHERE task_id = ?', P2), 0, 'no member id = no execution row');
+  w.cb.down = true;
+  w.clock.now += 6 * 60000;
+  await syncQueue(w.env, w.deps);
+  const h = await syncHealth(w.env, w.deps, PM);
+  assert.equal(h.lastError, 'Notion timeout');
+  assert.equal(h.failCount, 1);
+  assert.equal(h.lagMin, 6);
+  assert.deepEqual(h.unmapped, ['คนใหม่']);
+  assert.equal(h.notionWrite, false);
+  await assert.rejects(syncHealth(w.env, w.deps, GA), e => e.code === 'FORBIDDEN');
+});
+
+test('outbox: staging closes rows as dry-run and never calls Notion', async () => {
+  const w = world();
+  w.cb.tasks = [w.task()];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  const r = await drainOutbox(w.env, w.deps);
+  assert.equal(r.sent, 0);
+  assert.equal(w.cb.lifecycle.length, 0);
+  assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_outbox WHERE done_at IS NULL'), 0);
+});
+
+test('outbox: per-task order, newest stage only, retry with back-off, Done-conflict recorded', async () => {
+  const w = world({ write: true });
+  w.cb.tasks = [w.task()];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'submit' }, w.clock.now);
+  let r = await drainOutbox(w.env, w.deps);
+  assert.deepEqual(w.cb.lifecycle.map(c => c.status || c.stage), ['In progress', 'In Review'], 'stage Queued / In Progress skipped — only the latest stage is written');
+  assert.ok(w.cb.lifecycle.every(c => c.eventId && c.taskId === P1));
+  assert.equal(r.skipped, 3, 'two older stages + one notify (PH-7)');
+
+  // Notion fails: the row waits 1 minute, and rows after it on the same task wait too.
+  await transition(w.db, CD, { requestId: rid(), taskId: P1, action: 'approve' }, w.clock.now);
+  await transition(w.db, PM, { requestId: rid(), taskId: P1, action: 'deliver' }, w.clock.now);
+  w.cb.answer = () => ({ ok: false, error: 'Notion 502' });
+  const calls = w.cb.lifecycle.length;
+  r = await drainOutbox(w.env, w.deps);
+  assert.equal(r.retry, 1);
+  assert.equal(w.cb.lifecycle.length, calls + 1, 'stopped after the first failure on this task');
+  r = await drainOutbox(w.env, w.deps);
+  assert.equal(w.cb.lifecycle.length, calls + 1, 'not retried before its time');
+  w.clock.now += 61000;
+  w.cb.answer = b => (b.status ? { ok: true, status: 'conflict', conflict: 'Notion เป็น Done แล้ว — ไม่ย้อนกลับ' } : { ok: true, stage: 'set' });
+  r = await drainOutbox(w.env, w.deps);
+  assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_outbox WHERE done_at IS NULL'), 0);
+  assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_outbox WHERE conflict = 1'), 1);
+});
+
+test('summary: counts per graphic, "ต้องจัดการ", filters; PM / traffic / reviewer only', async () => {
+  const w = world();
+  w.cb.tasks = [w.task({ dueDate: '2026-12-23' }), w.task({ taskId: P2, memberId: GB, assignee: 'บี', briefOk: false, brand: 'BR2', dueDate: '2027-01-10' })];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'wait_info', reason: 'client_file' }, w.clock.now);
+  const s = await summary(w.env, w.deps, PM, {});
+  assert.equal(s.total, 2);
+  assert.deepEqual(s.people.find(p => p.memberId === GA).counts, { blocked: 1 });
+  assert.deepEqual(s.attention.map(a => a.kind + ':' + a.taskId).sort(), ['at_risk:' + P1, 'blocked:' + P1, 'no_brief:' + P2].sort());
+  assert.equal((await summary(w.env, w.deps, PM, { brand: 'br2' })).total, 1);
+  assert.equal((await summary(w.env, w.deps, PM, { assignee: 'มด' })).total, 1);
+  assert.equal((await summary(w.env, w.deps, CD, { to: '2026-12-31' })).total, 1);
+  await assert.rejects(summary(w.env, w.deps, GA, {}), e => e.code === 'FORBIDDEN');
+});
+
+test('cron: staging (no edge-notify key) still runs the production sync; production with PROD_HUB off does nothing', async () => {
+  const w = world();
+  w.cb.tasks = [w.task()];
+  const r = await runCron('*/2 * * * *', w.env, w.deps);
+  assert.equal(r.prod.sync.added, 1);
+  const off = world();
+  off.env.PROD_HUB = 'off';
+  assert.deepEqual(await runCron('*/2 * * * *', off.env, off.deps), { skipped: 'not configured' });
+  assert.equal(off.cb.calls.length, 0);
+  // /prod/summary over HTTP
+  const res = await handleFetch(new Request('https://edge.example/prod/summary', { method: 'POST', headers: { Origin: w.env.HUB_ORIGIN },
+    body: JSON.stringify({ session: 's'.repeat(40) }) }), w.env, w.deps);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).data.total, 1);
+});
+
+test('D-107 FE-3: sync / outbox / summary / health queries use a key or index', async () => {
+  const w = world({ write: true });
+  w.cb.tasks = [w.task(), w.task({ taskId: P2, memberId: GB })];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  await drainOutbox(w.env, w.deps);
+  w.clock.now += 86400000;
+  w.cb.tasks = [{ taskId: P1, assignee: '', status: 'Done', edited: 'x' }];
+  await syncQueue(w.env, w.deps);
+  await summary(w.env, w.deps, PM, {});
+  await syncHealth(w.env, w.deps, PM);
+  const bad = [];
+  for (const sql of w.db.sqlLog) {
+    if (!/prod_/.test(sql)) continue;
+    const args = (sql.match(/\?/g) || []).map(() => null);
+    w.db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(r => r.detail)
+      .filter(d => /^SCAN (prod_|e\b|c\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 120)));
+  }
+  assert.deepEqual(bad, [], 'full table scans found');
+});

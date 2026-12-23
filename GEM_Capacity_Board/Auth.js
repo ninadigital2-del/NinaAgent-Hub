@@ -24,9 +24,12 @@
 //
 // Script Properties:
 //   TASK_HUB_API_URL          the Task Hub /exec URL (required)
-//   EDGE_PRODUCTION_KEY_HASH  SHA-256 (hex) of the `edge-production` key.
-//                             That key may only create UNASSIGNED tasks via
-//                             doPost. Leave empty to switch it off.
+//   EDGE_PRODUCTION_KEY_HASH  SHA-256 (hex) of the `edge-production` key(s),
+//                             comma-separated. That key may only create
+//                             UNASSIGNED tasks, read the production queue
+//                             (prodQueue) and set Status In progress/Done +
+//                             Production Stage (prodLifecycle, Production.js).
+//                             Leave empty to switch it off.
 // ============================================================
 
 const CB_AUTH_CACHE_SEC = 300;
@@ -200,17 +203,44 @@ const CB_POST_ACTIONS = {
   addSetting: { edit: true, log: 'addOption', run: b => addDropdownSetting_(b.type, b.newValue) },
 };
 
+// EDGE_PRODUCTION_KEY_HASH may hold several hashes separated by commas
+// (one per caller: staging Worker, production Worker — D-087 "key แยกต่อผู้เรียก").
 function cbEdgeKeyOk_(agentKey) {
-  const want = String(PropertiesService.getScriptProperties().getProperty('EDGE_PRODUCTION_KEY_HASH') || '').trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(want)) return false;
+  const want = String(PropertiesService.getScriptProperties().getProperty('EDGE_PRODUCTION_KEY_HASH') || '')
+    .split(',').map(s => s.trim().toLowerCase()).filter(s => /^[0-9a-f]{64}$/.test(s));
+  if (!want.length) return false;
   if (typeof agentKey !== 'string' || agentKey.length < 32 || agentKey.length > 200) return false;
-  return cbConstantTimeEquals_(cbSha256Hex_(agentKey), want);
+  const got = cbSha256Hex_(agentKey);
+  let ok = false;
+  want.forEach(w => { if (cbConstantTimeEquals_(got, w)) ok = true; });
+  return ok;
 }
+
+// What the edge-production key may do (13 §15.2, D-087). Nothing else.
+const CB_EDGE_ACTIONS = {
+  prodQueue: b => prodQueue_(b),
+  prodLifecycle: b => prodLifecycle_(b),
+};
 
 function cbHandlePost_(body) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'invalid request' };
+  const edgeOnly = Object.prototype.hasOwnProperty.call(CB_EDGE_ACTIONS, body.action);
   const route = Object.prototype.hasOwnProperty.call(CB_POST_ACTIONS, body.action) ? CB_POST_ACTIONS[body.action] : null;
-  if (!route) return { ok: false, error: 'Unknown action' };
+  if (!route && !edgeOnly) return { ok: false, error: 'Unknown action' };
+
+  if (edgeOnly) {
+    if (body.agentKey === undefined || !cbEdgeKeyOk_(body.agentKey)) return { ok: false, error: 'AUTH_INVALID' };
+    const clean = Object.assign({}, body);
+    delete clean.agentKey;
+    let res;
+    try { res = CB_EDGE_ACTIONS[body.action](clean); } catch (e) { res = { ok: false, error: String(e && e.message || e).slice(0, 200) }; }
+    // Only a real Status change is logged (prodQueue runs every 2 minutes; stage writes follow every press).
+    if (body.action === 'prodLifecycle' && res && res.status === 'set') {
+      cbBumpDataVersion_();
+      cbLog_({ memberId: '', nickname: 'edge-production', via: 'edge-production' }, 'prodLifecycle', { taskId: clean.taskId, status: clean.status }, 'ok');
+    }
+    return res;
+  }
 
   if (body.agentKey !== undefined) {
     if (!cbEdgeKeyOk_(body.agentKey)) return { ok: false, error: 'AUTH_INVALID' };

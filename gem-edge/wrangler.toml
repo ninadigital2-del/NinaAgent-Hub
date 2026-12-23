@@ -14,6 +14,10 @@ VAPID_SUBJECT = "https://ninadigital2-del.github.io/NinaAgent-Hub/"
 TASK_HUB_URL = "__TASK_HUB_URL__"
 # Production Hub routes (/prod/*) stay off in production until the pilot (13 §19, D-099).
 PROD_HUB = "off"
+# Capacity Board /exec (public in app.js) — filled by the workflow; used only when PROD_HUB = "on".
+CAPACITY_BOARD_URL = "__CAPACITY_BOARD_URL__"
+# Writes Status / Production Stage to Notion from the outbox (PH-2). Off = rows closed as dry-run.
+PROD_NOTION_WRITE = "off"
 
 [[d1_databases]]
 binding = "DB"
@@ -33,7 +37,8 @@ enabled = true
 # ---------------------------------------------------------------- staging (D-099)
 # Separate Worker + separate D1 database for building and testing the Production Hub.
 # Deployed only by a manual run of .github/workflows/gem-edge.yml with target = staging.
-# No cron: staging never pulls the Task Hub feed or sends real notifications.
+# Cron every 2 minutes for the Production Hub sync only: staging never pulls the Task Hub
+# feed, never sends real task notifications and never writes to Notion (PROD_NOTION_WRITE = "off").
 # It shares the Cloudflare account's free quota with production — the usage meter (D-106)
 # counts each Worker in its own database.
 [env.staging]
@@ -45,6 +50,9 @@ HUB_ORIGIN = "https://ninadigital2-del.github.io"
 VAPID_SUBJECT = "https://ninadigital2-del.github.io/NinaAgent-Hub/"
 TASK_HUB_URL = "__TASK_HUB_URL__"
 PROD_HUB = "on"
+CAPACITY_BOARD_URL = "__CAPACITY_BOARD_URL__"
+# Staging reads the real Notion queue but never writes to it.
+PROD_NOTION_WRITE = "off"
 
 [[env.staging.d1_databases]]
 binding = "DB"
@@ -52,8 +60,10 @@ database_name = "gem-edge-staging"
 database_id = "__D1_ID_STAGING__"
 migrations_dir = "migrations"
 
+# PH-2: pull the Notion queue every 2 minutes (read-only on staging). No digest, no Task Hub feed
+# (staging has no edge-notify key, so the Web Push part of the cron skips itself).
 [env.staging.triggers]
-crons = []
+crons = ["*/2 * * * *"]
 
 [env.staging.observability]
 enabled = true

@@ -1,0 +1,121 @@
+'use strict';
+// PH-2: the Production Hub gateway (prodQueue / prodLifecycle) — edge key only,
+// never moves Done back, writes Production Stage only when the property exists.
+// Fake ids and names only. Run with: node GEM_Capacity_Board/test/production.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const crypto = require('crypto');
+
+const DIR = path.join(__dirname, '..');
+let failures = 0;
+function test(name, fn) {
+  try { fn(); console.log('  ok - ' + name); }
+  catch (err) { failures++; console.log('  FAIL - ' + name); console.log('    ' + (err.stack || err.message)); }
+}
+const KEY_A = 'a'.repeat(64), KEY_B = 'b'.repeat(64);
+const sha = s => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+const PAGE = '11111111-2222-3333-4444-555555555555';
+const MEMBER = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+function load(opts) {
+  opts = opts || {};
+  const props = { NOTION_API_KEY: 'test', TASK_HUB_API_URL: 'https://hub.example/exec' };
+  if (opts.edge !== false) props.EDGE_PRODUCTION_KEY_HASH = sha(KEY_A) + ', ' + sha(KEY_B);
+  const cache = {}, notion = [], logRows = [];
+  const page = Object.assign({ object: 'page', id: PAGE, archived: false, properties: {
+    'Graphic Assignee': { select: { name: 'มด' } }, Status: { status: { name: 'Not started' } },
+    'Production Stage': { type: 'select', select: null } } }, opts.page || {});
+  const ctx = {
+    console,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
+    Utilities: { DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (a, s) => Array.from(crypto.createHash('sha256').update(String(s), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    SpreadsheetApp: { openById: () => ({ getSheetByName: () => ({ appendRow: r => logRows.push(r) }) }) },
+    ContentService: { createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }), MimeType: { JSON: 'JSON' } },
+    UrlFetchApp: { fetch(url, o) {
+      const body = o.payload ? JSON.parse(o.payload) : null;
+      notion.push({ url, method: o.method, body });
+      let out = { object: 'error', message: 'unexpected' };
+      if (/databases\/092e/.test(url)) out = { results: [{ id: MEMBER, properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: 'มด ' }] } } }] };
+      else if (/databases\/2e69.*\/query/.test(url)) out = { results: opts.tasks || [], has_more: false };
+      else if (/pages\//.test(url) && o.method === 'GET') out = opts.pageGone ? { object: 'error', status: 404, code: 'object_not_found', message: 'gone' } : page;
+      else if (/pages\//.test(url) && o.method === 'PATCH') out = { object: 'page' };
+      return { getContentText: () => JSON.stringify(out) };
+    } },
+  };
+  props.ACTIVITY_LOG_SHEET_ID = 'LOG';
+  vm.createContext(ctx);
+  fs.readdirSync(DIR).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
+  const post = b => ctx.doPost({ postData: { contents: JSON.stringify(b) } });
+  return { post, notion, logRows, cache, props };
+}
+
+const notionTask = (over) => Object.assign({ id: PAGE, last_edited_time: '2026-12-23T08:00:00.000Z', properties: {
+  Name: { title: [{ plain_text: 'โพสต์ทดสอบ A' }] }, Status: { status: { name: 'Not started' } },
+  'Graphic Assignee': { select: { name: 'มด' } }, 'Due Date': { date: { start: '2026-12-28' } },
+  'Work Type': { multi_select: [{ name: 'Artwork' }] }, 'Job Number': { formula: { string: 'JOB-1' } },
+  'Brief Link': { url: 'https://drive.example/brief' } } }, over || {});
+
+test('only the edge-production key reaches prodQueue / prodLifecycle; two callers can hold keys', () => {
+  const env = load();
+  assert.strictEqual(env.post({ action: 'prodQueue', session: 'p'.repeat(48) }).error, 'AUTH_INVALID');
+  assert.strictEqual(env.post({ action: 'prodQueue', agentKey: 'x'.repeat(64) }).error, 'AUTH_INVALID');
+  assert.strictEqual(env.post({ action: 'prodQueue', agentKey: KEY_A }).ok, true);
+  assert.strictEqual(env.post({ action: 'prodQueue', agentKey: KEY_B }).ok, true);
+  assert.strictEqual(load({ edge: false }).post({ action: 'prodQueue', agentKey: KEY_A }).error, 'AUTH_INVALID');
+  assert.match(env.post({ action: 'assign', agentKey: KEY_A, taskId: 't' }).error, /FORBIDDEN/);
+});
+
+test('prodQueue: maps the graphic nickname to a member id; full vs changes-only query', () => {
+  const env = load({ tasks: [notionTask(), notionTask({ id: 'x2', properties: { Status: { status: { name: 'Done' } }, 'Graphic Assignee': { select: null } } }),
+    notionTask({ id: 'x3', properties: Object.assign({}, notionTask().properties, { 'Graphic Assignee': { select: { name: 'คนใหม่' } } }) })] });
+  const full = env.post({ action: 'prodQueue', agentKey: KEY_A, since: '' });
+  assert.strictEqual(full.full, true);
+  const q = env.notion.find(c => /2e69.*query/.test(c.url)).body;
+  assert.ok(JSON.stringify(q).includes('is_not_empty'));
+  const t = full.tasks[0];
+  assert.deepStrictEqual([t.memberId, t.assignee, t.dueDate, t.briefOk, t.jobNumber], [MEMBER, 'มด', '2026-12-28', true, 'JOB-1']);
+  assert.deepStrictEqual(full.tasks[1], { taskId: 'x2', assignee: '', status: 'Done', archived: false, edited: '2026-12-23T08:00:00.000Z' });
+  assert.deepStrictEqual(full.unmapped, ['คนใหม่']);
+  env.post({ action: 'prodQueue', agentKey: KEY_A, since: '2026-12-23T07:58:00Z' });
+  const q2 = env.notion.filter(c => /2e69.*query/.test(c.url)).pop().body;
+  assert.strictEqual(q2.filter.timestamp, 'last_edited_time');
+  assert.strictEqual(env.logRows.length, 0, 'reading the queue is not logged');
+});
+
+test('prodLifecycle: In progress + stage in one write, logged once; retry returns the first answer', () => {
+  const env = load();
+  const r = env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, status: 'In progress', stage: 'In Progress', eventId: 'req-1:lifecycle' });
+  assert.deepStrictEqual([r.ok, r.status, r.stage], [true, 'set', 'set']);
+  const patch = env.notion.filter(c => c.method === 'PATCH');
+  assert.strictEqual(patch.length, 1);
+  assert.deepStrictEqual(Object.keys(patch[0].body.properties).sort(), ['Production Stage', 'Status']);
+  assert.strictEqual(env.logRows.length, 1);
+  const again = env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, status: 'In progress', eventId: 'req-1:lifecycle' });
+  assert.strictEqual(again.replay, true);
+  assert.strictEqual(env.notion.filter(c => c.method === 'PATCH').length, 1);
+});
+
+test('prodLifecycle never moves Done back; stage skipped until the Notion field exists', () => {
+  const done = load({ page: { properties: { 'Graphic Assignee': { select: { name: 'มด' } }, Status: { status: { name: 'Done' } } } } });
+  const r = done.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, status: 'In progress', stage: 'Revision' });
+  assert.deepStrictEqual([r.ok, r.status, r.stage], [true, 'conflict', 'no_property']);
+  assert.strictEqual(done.notion.filter(c => c.method === 'PATCH').length, 0);
+  assert.strictEqual(done.logRows.length, 0);
+});
+
+test('prodLifecycle refuses non-production tasks, bad values; deleted page is a permanent error', () => {
+  const env = load({ page: { properties: { 'Graphic Assignee': { select: null }, Status: { status: { name: 'Not started' } } } } });
+  assert.strictEqual(env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, status: 'Done' }).permanent, true);
+  assert.match(env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, status: 'Cancelled' }).error, /VALIDATION/);
+  assert.match(env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, stage: 'Whatever' }).error, /VALIDATION/);
+  const gone = load({ pageGone: true }).post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, status: 'Done' });
+  assert.deepStrictEqual([gone.ok, gone.permanent], [false, true]);
+});
+
+if (failures) { console.log(failures + ' failed'); process.exit(1); }
+console.log('all passed');
