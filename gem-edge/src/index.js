@@ -39,6 +39,7 @@
 
 import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
 import { handleLineWebhook, pruneLine } from './line.js';
+import { LINE_ROUTES } from './line-link.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
@@ -100,8 +101,8 @@ async function authenticate(env, deps, session) {
   if (typeof session !== 'string' || session.length < 32 || session.length > 128) throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
   const now = deps.now();
   const hash = await sha256(env.SESSION_PEPPER + ':' + session);
-  const hit = await env.DB.prepare('SELECT member_id FROM auth_cache WHERE hash = ? AND exp > ?').bind(hash, now).first();
-  if (hit) return hit.member_id;
+  const hit = await env.DB.prepare('SELECT member_id, exec, name FROM auth_cache WHERE hash = ? AND exp > ?').bind(hash, now).first();
+  if (hit) return { memberId: hit.member_id, exec: !!hit.exec, name: hit.name || '' };
   const r = await taskHub(env, deps, { action: 'whoami', session });
   if (!r.ok) {
     if (r.error && r.error.code === 'UNAUTHENTICATED') throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบใหม่');
@@ -110,8 +111,11 @@ async function authenticate(env, deps, session) {
   const me = r.data && r.data.me;
   if (!me || !me.memberId) throw new HttpError(502, 'UPSTREAM', 'Task Hub ตอบกลับไม่ถูกต้อง');
   if (!me.isAdmin && (me.tools || []).indexOf('taskhub') === -1) throw new HttpError(403, 'FORBIDDEN', 'บัญชีนี้ไม่มีสิทธิ์ใช้ Task Hub');
-  await env.DB.prepare('INSERT OR REPLACE INTO auth_cache (hash, member_id, exp) VALUES (?, ?, ?)').bind(hash, me.memberId, now + AUTH_TTL_MS).run();
-  return me.memberId;
+  // Executive / admin may link the personal LINE (D-106). Cached with the session check (5 min).
+  const exec = !!me.isAdmin || me.accessLevel === 'Executive';
+  const name = String(me.nickname || '').slice(0, 40);
+  await env.DB.prepare('INSERT OR REPLACE INTO auth_cache (hash, member_id, exp, exec, name) VALUES (?, ?, ?, ?, ?)').bind(hash, me.memberId, now + AUTH_TTL_MS, exec ? 1 : 0, name).run();
+  return { memberId: me.memberId, exec, name };
 }
 
 // ---------------------------------------------------------------- sending
@@ -467,7 +471,7 @@ async function handleMetered(req, env, deps) {
       return json(env, 200, { ok: true, data: { publicKey: (await loadVapid(env.VAPID_PRIVATE_JWK)).publicKey } });
     }
     if (url.pathname === '/line/webhook') return handleLineWebhook(req, env, deps);   // LINE servers, signature-checked, no browser CORS
-    const route = ROUTES[url.pathname] || (env.PROD_HUB === 'on' ? PROD_ROUTES[url.pathname] : null);
+    const route = ROUTES[url.pathname] || LINE_ROUTES[url.pathname] || (env.PROD_HUB === 'on' ? PROD_ROUTES[url.pathname] : null);
     if (!route || req.method !== 'POST') throw new HttpError(404, 'NOT_FOUND', 'not found');
     const origin = req.headers.get('Origin');
     if (origin && origin !== env.HUB_ORIGIN) throw new HttpError(403, 'FORBIDDEN', 'เว็บนี้เรียกระบบแจ้งเตือนไม่ได้');
@@ -476,10 +480,10 @@ async function handleMetered(req, env, deps) {
     let body;
     try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'VALIDATION', 'invalid JSON'); }
     if (!body || typeof body !== 'object') throw new HttpError(400, 'VALIDATION', 'invalid JSON');
-    const memberId = await authenticate(env, deps, body.session);
-    return json(env, 200, { ok: true, data: await route(env, deps, memberId, body, req) });
+    const me = await authenticate(env, deps, body.session);
+    return json(env, 200, { ok: true, data: await route(env, deps, me.memberId, body, req, me) });
   } catch (e) {
-    if (e instanceof HttpError) return json(env, e.status, { ok: false, error: { code: e.code, message: e.message } });
+    if (e instanceof HttpError || (e && e.isRouteError)) return json(env, e.status, { ok: false, error: { code: e.code, message: e.message } });
     if (e instanceof ProdError) return json(env, e.status, { ok: false, error: Object.assign({ code: e.code, message: e.message }, e.extra || {}) });
     console.error('gem-edge error: ' + (e && e.message));
     return json(env, 500, { ok: false, error: { code: 'INTERNAL', message: 'เกิดข้อผิดพลาดภายในระบบ' } });
