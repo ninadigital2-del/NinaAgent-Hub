@@ -3,6 +3,7 @@
 //   POST /line/webhook   called by LINE only; every request must carry a valid X-Line-Signature
 //                        (HMAC-SHA256 of the raw body with the channel secret).
 //
+// L-2: the text  ผูก 123456  links this LINE user to a Hub member (see line-link.js); allowed for anyone holding a valid code.
 // L-1 scope: 1:1 chats only. Group / room / follow / other events are dropped without a trace.
 // Text and images from an ALLOWED person are acknowledged (nothing is read or saved yet — the
 // reader and the review card come in L-3). Audio / video / files get a short "not supported" reply.
@@ -13,6 +14,8 @@
 //   <P>CHANNEL_SECRET, <P>CHANNEL_ACCESS_TOKEN, <P>ALLOWED_USER_IDS (comma separated LINE user ids;
 //   empty = nobody gets replies except "myid"). The account is found by which channel secret validates
 //   X-Line-Signature, so a request can never be answered with the other account's token.
+
+import { channelByPrefix, redeemLinkCode, pruneLink } from './line-link.js';
 
 const MAX_BODY = 64 * 1024;
 const RATE_PER_MIN = 20;
@@ -40,7 +43,7 @@ const PREFIXES = ['LINE_', 'LINE2_'];
 
 export function channels(env) {
   return PREFIXES.filter(p => env[p + 'CHANNEL_SECRET']).map(p => ({
-    prefix: p, secret: env[p + 'CHANNEL_SECRET'], token: env[p + 'CHANNEL_ACCESS_TOKEN'],
+    prefix: p, id: (channelByPrefix(p) || {}).id, secret: env[p + 'CHANNEL_SECRET'], token: env[p + 'CHANNEL_ACCESS_TOKEN'],
     allowed: String(env[p + 'ALLOWED_USER_IDS'] || '').split(',').map(x => x.trim()).filter(Boolean)
   }));
 }
@@ -77,15 +80,22 @@ async function handleEvent(env, deps, ev, ch) {
   if (!ins.meta || ins.meta.changes !== 1) return 'duplicate';       // LINE retried a delivery we already handled
 
   const setStatus = s => env.DB.prepare('UPDATE line_events SET status = ? WHERE event_id = ?').bind(s, id).run();
+  const bindMatch = kind === 'text' ? /^\s*ผูก\s*(\d{6})\s*$/.exec(String(ev.message.text || '')) : null;
   const isMyId = kind === 'text' && /^\s*my\s*id\s*$/i.test(String(ev.message.text || ''));
   const isAllowed = allowed.indexOf(src.userId) !== -1;
-  if (!isAllowed && !isMyId) { await setStatus('not_allowed'); return 'not_allowed'; }   // silent: strangers get nothing
+  if (!isAllowed && !isMyId && !bindMatch) { await setStatus('not_allowed'); return 'not_allowed'; }   // silent: strangers get nothing
 
   const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM line_events WHERE user_hash = ? AND created_at > ?').bind(userHash, now - 60000).first();
   if (recent && recent.n > RATE_PER_MIN) {
     await setStatus('rate_limited');
     if (recent.n === RATE_PER_MIN + 1) await reply(ch, deps, ev.replyToken, TEXT.slow);
     return 'rate_limited';
+  }
+  if (bindMatch) {
+    const r = await redeemLinkCode(env, deps, ch, src.userId, userHash, bindMatch[1]);
+    const okSend = await reply(ch, deps, ev.replyToken, r.text);
+    await setStatus(r.status === 'bound' ? (okSend ? 'bound' : 'reply_failed') : r.status);
+    return r.status;
   }
   let text;
   if (isMyId) text = 'LINE user id ของคุณ:\n' + src.userId + '\n(ส่งให้ผู้ดูแลระบบเพื่อเปิดสิทธิ์ — ห้ามโพสต์ในที่สาธารณะ)';
@@ -122,4 +132,5 @@ export async function handleLineWebhook(req, env, deps) {
 
 export async function pruneLine(env, now) {
   await env.DB.prepare('DELETE FROM line_events WHERE created_at < ?').bind(now - KEEP_MS).run();
+  await pruneLink(env, now);
 }
