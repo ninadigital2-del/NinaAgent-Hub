@@ -1573,6 +1573,41 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  console.log('QW-5 brand / project / member lists kept in the browser');
+  await test('QW-5 opening Task Hub again within 10 min skips the lookup requests; sign-out clears them', async () => {
+    const env = setup();
+    addBrands(env);
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    const asked = [];
+    page.on('request', r => { if (!/fake-api/.test(r.url())) return; let b = null; try { b = JSON.parse(r.postData() || 'null'); } catch (e) { b = null; } if (b && b.action === 'lookup') asked.push(b.data.type); });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => document.querySelectorAll('#fOwner option').length > 1 && document.querySelectorAll('#fBrand option').length > 2);
+      const first = asked.slice().sort();
+      assert.ok(first.indexOf('brands') !== -1 && first.indexOf('members') !== -1, 'first open asks: ' + first);
+      asked.length = 0;
+      await page.reload();
+      await page.waitForFunction(() => document.querySelectorAll('#fOwner option').length > 1 && document.querySelectorAll('#fBrand option').length > 2);
+      await page.waitForTimeout(300);
+      assert.deepStrictEqual(asked, [], 'reopen within 10 min asked again: ' + asked);
+      // the kept lists still fill the form and filters
+      assert.ok(await page.locator('#fBrand option', { hasText: 'AIS' }).count() === 1);
+      // a link that names a brand asks the server (the brand may be new)
+      await page.goto(url + '&new=1&brand=AIS');
+      await page.waitForFunction(() => document.querySelectorAll('#fBrand option').length > 2);
+      assert.ok(asked.indexOf('brands') !== -1, 'brand link must ask: ' + asked);
+      // sign-out clears the kept lists
+      await page.goto(url);
+      await page.waitForSelector('#logoutBtn');
+      await page.click('#logoutBtn');
+      await page.waitForSelector('#loginView:not([hidden])');
+      const left = await page.evaluate(() => Object.keys(localStorage).filter(k => /^th_lk_/.test(k)));
+      assert.deepStrictEqual(left, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await browser.close();
   srv.close();
   done();

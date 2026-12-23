@@ -105,7 +105,22 @@
   // Content Planner on the same site — shares it until it expires on the
   // server (4 h idle / 12 h max) or someone signs out. Everything else stays
   // per tab in sessionStorage.
-  var SHARED_KEYS = ['session', 'me', 'groupBrand', 'openGroups'];
+  var SHARED_KEYS = ['session', 'me', 'groupBrand', 'openGroups', 'lk_brands', 'lk_projects', 'lk_members'];
+
+  // Brand / project / team-member lists change rarely: keep a copy in this
+  // browser for LOOKUP_KEEP_MS (QW-5) so opening Task Hub skips those
+  // requests. Names only, cleared at sign-out, tied to the person signed in.
+  var LOOKUP_KEEP_MS = 10 * 60 * 1000;
+  function lookupCached(type) {
+    var c = store.get('lk_' + type), me = store.get('me');
+    if (!c || !Array.isArray(c.items) || !me || c.who !== me.memberId) return null;
+    if (!(Date.now() - c.at < LOOKUP_KEEP_MS)) return null;
+    return c.items;
+  }
+  function lookupKeep(type, items) {
+    var me = store.get('me');
+    if (me && Array.isArray(items)) store.set('lk_' + type, { who: me.memberId, at: Date.now(), items: items });
+  }
   function bucket(k) {
     try { return SHARED_KEYS.indexOf(k) !== -1 ? localStorage : sessionStorage; } catch (e) { return null; }
   }
@@ -269,6 +284,7 @@
   function signedOut(msg) {
     $('logoutBtn').disabled = false; $('logoutBtn').classList.remove('is-busy'); $('logoutBtn').textContent = 'ออกจากระบบ';
     store.del('session'); store.del('me'); store.del('view'); state.me = null;
+    ['brands', 'projects', 'members'].forEach(function (t) { store.del('lk_' + t); });
     showLogin(msg);
   }
 
@@ -560,9 +576,15 @@
   // (one cache read on the server). If so, reload board + list in place.
   // Never while a task or the capture form is open: then right after it closes.
   var POLL_MS = 60000;
+  // Hidden = this tab is hidden, or the Hub has put this page aside while
+  // another menu is open (QW-6: the frame is kept, display:none).
+  function pageHidden() {
+    if (document.hidden) return true;
+    try { var f = window.frameElement; return !!(f && f.getClientRects().length === 0); } catch (e) { return false; }
+  }
   function formOpen() { return !$('drawer').hidden || !$('captureModal').hidden; }
   function checkForChanges() {
-    if (!state.me || !state.version || document.hidden || state.polling === false) return;
+    if (!state.me || !state.version || pageHidden() || state.polling === false) return;
     api('getVersion', {}, null, { quiet: true }).then(function (r) {
       if (!r.ok) { if (r.error && r.error.code === 'VALIDATION') state.polling = false; return; } // old Apps Script
       if (r.data.version === state.version) return;
@@ -1382,11 +1404,15 @@
   function loadBrands() {
     state.lookups = state.lookups || {};
     if (state.lookups.brands) return Promise.resolve(state.lookups.brands);
+    // A link that names a brand (?brand=) may name one just created: ask the server.
+    var kept = (state.prefillBrand || deepLink.get('brand')) ? null : lookupCached('brands');
+    if (kept) { state.lookups.brands = kept; return Promise.resolve(kept); }
     if (!state.brandsP) {
       state.brandsP = api('lookup', { type: 'brands' }).then(function (r) {
         state.brandsP = null;
         if (!r.ok) throw r.error;
         state.lookups.brands = r.data.items;
+        lookupKeep('brands', r.data.items);
         return r.data.items;
       });
     }
@@ -1400,11 +1426,14 @@
   function loadProjects() {
     state.lookups = state.lookups || {};
     if (state.lookups.projects) return Promise.resolve(state.lookups.projects);
+    var kept = lookupCached('projects');
+    if (kept) { state.lookups.projects = kept; return Promise.resolve(kept); }
     if (!state.projectsP) {
       state.projectsP = api('lookup', { type: 'projects' }).then(function (r) {
         state.projectsP = null;
         if (!r.ok) throw r.error;
         state.lookups.projects = r.data.items;
+        lookupKeep('projects', r.data.items);
         return r.data.items;
       });
     }
@@ -1440,9 +1469,12 @@
   }
 
   function loadMembers() {
-    return api('lookup', { type: 'members' }).then(function (r) {
+    var kept = lookupCached('members');
+    var got = kept ? Promise.resolve({ ok: true, data: { items: kept } }) : api('lookup', { type: 'members' });
+    return got.then(function (r) {
       if (!r.ok) return;
       state.members = r.data.items;
+      if (!kept) lookupKeep('members', r.data.items);
       var own = $('captureForm').ownerId, fo = $('fOwner');
       state.members.forEach(function (m) { own.appendChild(opt(m.id, m.name)); fo.appendChild(opt(m.id, m.name)); });
     });
@@ -1537,6 +1569,7 @@
     setInterval(renderBoardTime, 60000);
     setInterval(checkForChanges, POLL_MS);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForChanges(); });
+    window.addEventListener('ninaHubShown', checkForChanges);   // back from another Hub menu
     $('expandAll').addEventListener('click', function () {
       var o = openGroups(), all = (state.groupIds || []).every(function (x) { return o[x]; }), n = {};
       if (!all) (state.groupIds || []).forEach(function (x) { n[x] = true; });
