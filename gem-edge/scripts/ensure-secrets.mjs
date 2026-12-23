@@ -33,6 +33,17 @@ await ensure('VAPID_PRIVATE_JWK', generateVapidJwk);
 await ensure('SESSION_PEPPER', () => crypto.randomBytes(32).toString('hex'));
 const key = STAGING ? null : await ensure('EDGE_NOTIFY_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
 
+// edge-production key (PH-2): the Worker's key for the Capacity Board (prodQueue / prodLifecycle).
+// Staging only for now — production gets its own key at the pilot (PROD_HUB stays off there).
+const prodKey = STAGING ? await ensure('EDGE_PRODUCTION_KEY', () => crypto.randomBytes(32).toString('hex')) : null;
+if (prodKey) {
+  const hash = crypto.createHash('sha256').update(prodKey).digest('hex');
+  summary.push('', '### ต้องทำใน Capacity Board (Apps Script) ครั้งเดียว',
+    'Project Settings → Script Properties → `EDGE_PRODUCTION_KEY_HASH` = ค่านี้ (ถ้ามีค่าเดิม ให้คั่นด้วยจุลภาค):', '',
+    '```', hash, '```', '', 'ค่านี้เป็น hash — ไม่ใช่กุญแจจริง เปิดเผยได้');
+  console.log('::notice title=edge-production key hash (staging)::' + hash);
+}
+
 // LINE (D-105): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
 // never in chat) and are copied into Cloudflare Secrets on every deploy. Missing = skipped, not an error.
 for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_ALLOWED_USER_IDS',

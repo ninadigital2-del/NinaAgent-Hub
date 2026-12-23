@@ -663,6 +663,10 @@ sequenceDiagram
 
 **PH-1 ที่สร้างจริง (2026-12-23, `gem-edge/migrations/0003_production.sql`):** `prod_execution` (state ตาม D-083: queued · active · blocked · in_review · revision · approved · delivered · closed — ไม่มี Paused/Single Active จึงไม่มี `prod_active`/`prod_sessions`) · `prod_events` (audit + `request_id`) · `prod_outbox` (`seq` ต่องาน) · `prod_blockers` · `prod_config` (รายชื่อ reviewer / traffic / ผู้รับแจ้งเตือนโควตา — member id เท่านั้น) · `usage_daily` (D-106) · ตารางที่เหลือ (`prod_task_cache`, `prod_member_day`, `prod_member_map`, `prod_exceptions`, `prod_reconcile`) มากับ PH-2/PH-3/PH-6/PH-11 · ทุก query มี index — เทสต์ตรวจ query plan (FE-3)
 
+**PH-2 ที่สร้างจริง (2026-12-23):** `0004_prod_sync.sql` = `prod_task_cache` (+ `full_day` สำหรับ reconcile) · sync state เก็บใน `prod_config` key `sync.state` (ไม่มีตาราง `prod_reconcile` แยก) · `Graphic Assignee` (ชื่อเล่น) → member id จับคู่ที่ Capacity Board จาก GEM Team Member `ชื่อเล่น` (ไม่มี `prod_member_map` — คนที่จับคู่ไม่ได้แสดงใน `/prod/sync-health`)
+
+**PH-3 ที่สร้างจริง (2026-12-23, ส่วนที่ 1):** `0005_prod_day.sql` = `prod_member_day` (เริ่มวัน/ข้าม/ปิดวัน + `close_mode` manual/auto) · `prod_cleanup` (D-108: คำตอบกราฟิก done/doing/not_mine + การตัดสินของ PM) · งานเก่า = เปิดอยู่ ไม่อยู่ระหว่างตรวจ และ Due Date ก่อน `cleanup.day` หรือไม่มี Due Date และเข้าระบบก่อนวันนั้น (`cleanup.day` ตั้งใน `prod_config` ต่อ environment = วันเปิดใช้ · ไม่ตั้ง = ไม่มีหน้าเคลียร์) · รอบตรวจ CD = `review.rounds` (ค่าเริ่ม 11:00,14:00,16:00) · ปิดอัตโนมัติ = cron หลังเที่ยงคืน (เวลาไทย) ปิดวันที่เริ่มแล้วแต่ยังไม่ปิด · outbox kind ใหม่ `due` → `prodLifecycle` เขียน `Due Date`
+
 ### 15.2 Integration
 | เส้นทาง | วิธี |
 |---|---|

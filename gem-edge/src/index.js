@@ -11,9 +11,18 @@
 // No route lets a browser notify anyone but themselves.
 //
 // Production Hub (PH-1, only where PROD_HUB = "on" — staging until pilot):
-//   /prod/me           my open production tasks
+//   /prod/me           "งานของฉัน": my open jobs + Notion details, today's start/close, review rounds,
+//                      sent today, old jobs to clear (PH-3, src/prodday.js)
+//   /prod/day          start (plan) · skip · close the day (D-083)
+//   /prod/cleanup      graphic answers the old-job clean-up (D-108)
+//   /prod/cleanup-list PM / traffic: answers waiting for a decision
+//   /prod/cleanup-decide PM / traffic: deliver · use the proposed date · return · handled
 //   /prod/transition   start · requeue · wait_info · info_sent · submit · approve · revise · reopen · deliver
 //   /prod/history      one task's history, 20 at a time
+//   /prod/summary      PM / traffic / reviewer: counts per graphic + "ต้องจัดการ" (IR-4)
+//   /prod/sync-health  Notion sync alive? outbox waiting? graphics not mapped? (IR-5)
+//   /prod/refresh      traffic: pull from Notion now
+//   cron (PH-2): Notion → D1 sync + outbox → Notion via the Capacity Board (src/prodsync.js)
 //
 // D-106: every request and cron run is metered (one usage_daily upsert per run);
 // at 50% / 90% of the free quota the COO gets a push, at 50,000 writes a day
@@ -29,7 +38,9 @@ import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
 import { handleLineWebhook, pruneLine } from './line.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
-import { transition, myWork, history, ProdError } from './production.js';
+import { transition, history, ProdError } from './production.js';
+import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide } from './prodday.js';
+import { syncQueue, drainOutbox, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
 
 const AUTH_TTL_MS = 5 * 60000;
 const LEASE_MS = 90000;
@@ -283,13 +294,31 @@ async function usageAlert(rawEnv, deps, row) {
   return sent;
 }
 
+// Production Hub sync (PH-2) runs only where PROD_HUB = "on" and the Capacity Board key is set.
+const prodReady = env => env.PROD_HUB === 'on' && !!env.CAPACITY_BOARD_URL && !!env.EDGE_PRODUCTION_KEY;
+
+async function runProd(env, deps) {
+  const out = {};
+  try { out.sync = await syncQueue(env, deps); } catch (e) { out.sync = { error: String(e && e.message) }; console.error('prod sync: ' + (e && e.message)); }
+  try { const n = await autoCloseDays(env.DB, deps.now()); if (n) out.autoClosed = n; } catch (e) { console.error('prod day close: ' + (e && e.message)); }
+  try { out.outbox = await drainOutbox(env, deps); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
+  const now = deps.now();
+  if (new Date(now).getUTCMinutes() < 2) await pruneProd(env, now).catch(e => console.error('prod prune: ' + (e && e.message)));
+  return out;
+}
+
 export async function runCron(cron, env, deps) {
-  if (!env.VAPID_PRIVATE_JWK || !env.EDGE_NOTIFY_KEY || !env.TASK_HUB_URL) return { skipped: 'not configured' };
+  const push = !!(env.VAPID_PRIVATE_JWK && env.EDGE_NOTIFY_KEY && env.TASK_HUB_URL);
+  const prod = prodReady(env) && cron !== DIGEST_CRON;
+  if (!push && !prod) return { skipped: 'not configured' };
   const m = meter(env.DB);
   const menv = Object.assign({}, env, { DB: m.db });
   try {
     if (await brakeOn(menv.DB, deps.now())) return { skipped: 'write brake' };
-    return await (cron === DIGEST_CRON ? runDigest(menv, deps) : runFeed(menv, deps));
+    if (cron === DIGEST_CRON) return push ? await runDigest(menv, deps) : { skipped: 'not configured' };
+    const out = push ? await runFeed(menv, deps) : {};
+    if (prod) out.prod = await runProd(menv, deps);
+    return out;
   } finally {
     try {
       const row = await flush(env.DB, m.counts, deps.now());
@@ -361,12 +390,34 @@ const ROUTES = {
 };
 
 const PROD_ROUTES = {
-  async '/prod/me'(env, deps, memberId) { return myWork(env.DB, memberId); },
+  async '/prod/me'(env, deps, memberId) { return myDay(env.DB, memberId, deps.now()); },
+  async '/prod/day'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return dayAction(env.DB, memberId, body, deps.now());
+  },
+  async '/prod/cleanup'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    const out = await cleanupSubmit(env.DB, memberId, body, deps.now());
+    return Object.assign(out, { me: await myDay(env.DB, memberId, deps.now()) });
+  },
+  async '/prod/cleanup-list'(env, deps, memberId) { return cleanupList(env.DB, memberId); },
+  async '/prod/cleanup-decide'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    const out = await cleanupDecide(env.DB, memberId, body, deps.now());
+    return Object.assign(out, { list: await cleanupList(env.DB, memberId) });
+  },
   async '/prod/transition'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     return transition(env.DB, memberId, body, deps.now());
   },
-  async '/prod/history'(env, deps, memberId, body) { return history(env.DB, memberId, body); }
+  async '/prod/history'(env, deps, memberId, body) { return history(env.DB, memberId, body); },
+  async '/prod/summary'(env, deps, memberId, body) { return summary(env, deps, memberId, body); },
+  async '/prod/sync-health'(env, deps, memberId) { return syncHealth(env, deps, memberId); },
+  async '/prod/refresh'(env, deps, memberId) {
+    if (!prodReady(env)) throw new HttpError(503, 'NOT_READY', 'ยังไม่ได้เชื่อม Capacity Board');
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return refreshNow(env, deps, memberId);
+  }
 };
 
 export async function handleFetch(req, env, deps) {
@@ -384,7 +435,14 @@ async function handleMetered(req, env, deps) {
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
       const st = await env.DB.prepare('SELECT last_ok_at FROM feed_state WHERE id = 1').first();
-      return json(env, 200, { ok: true, feedLastOkAt: st ? st.last_ok_at : null });
+      const out = { ok: true, feedLastOkAt: st ? st.last_ok_at : null };
+      if (env.PROD_HUB === 'on') {   // staging / pilot: is the Notion sync configured and alive? (no details)
+        const ps = await env.DB.prepare("SELECT value FROM prod_config WHERE key = 'sync.state'").first();
+        let sync = {};
+        try { sync = ps ? JSON.parse(ps.value) : {}; } catch (e) { /* ignore */ }
+        out.prod = { ready: prodReady(env), syncOkAt: sync.okAt || null, syncFailing: !!sync.error };
+      }
+      return json(env, 200, out);
     }
     if (req.method === 'GET' && url.pathname === '/push/config') {
       if (!env.VAPID_PRIVATE_JWK) throw new HttpError(503, 'NOT_READY', 'ระบบแจ้งเตือนยังไม่พร้อม');
