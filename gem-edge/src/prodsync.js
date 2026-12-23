@@ -76,7 +76,10 @@ export async function syncQueue(env, deps) {
       out.closed++;
     }
   }
-  const unmapped = (res.unmapped || []).slice(0, 20).join(',');
+  // A change-only round sees just the tasks it got back: keep earlier names until the next full sync.
+  const names = new Set(full ? [] : String(st.unmapped || '').split(',').filter(Boolean));
+  (res.unmapped || []).forEach(x => names.add(String(x).slice(0, 40)));
+  const unmapped = [...names].slice(0, 20).join(',');
   const busy = out.added || out.moved || out.closed || out.failed;
   if (full || busy || st.error || unmapped !== (st.unmapped || '') || !st.okAt || now - st.okAt >= STATE_EVERY_MS) {
     await writeState(db, { since: res.now, okAt: now, fullDay: full ? today : st.fullDay, unmapped, fails: 0 });

@@ -101,13 +101,18 @@ test('Notion down: error kept for sync-health, nothing else changes; unmapped gr
   w.cb.unmapped = ['คนใหม่'];
   await syncQueue(w.env, w.deps);
   assert.equal(count(w.db, 'SELECT COUNT(*) AS c FROM prod_execution WHERE task_id = ?', P2), 0, 'no member id = no execution row');
+  w.clock.now += 120000;
+  w.cb.unmapped = [];
+  w.cb.tasks = [];
+  await syncQueue(w.env, w.deps); // a change-only round that does not include that task
+  assert.deepEqual((await syncHealth(w.env, w.deps, PM)).unmapped, ['คนใหม่'], 'still listed until the next full sync');
   w.cb.down = true;
   w.clock.now += 6 * 60000;
   await syncQueue(w.env, w.deps);
   const h = await syncHealth(w.env, w.deps, PM);
   assert.equal(h.lastError, 'Notion timeout');
   assert.equal(h.failCount, 1);
-  assert.equal(h.lagMin, 6);
+  assert.equal(h.lagMin, 8);
   assert.deepEqual(h.unmapped, ['คนใหม่']);
   assert.equal(h.notionWrite, false);
   await assert.rejects(syncHealth(w.env, w.deps, GA), e => e.code === 'FORBIDDEN');
