@@ -42,7 +42,7 @@ var Idempotency = (function () {
       payloadHash: payloadHash(data), state: LEDGER.PENDING, pageId: '', taskId: '', response: '',
       logState: 'PENDING', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     try {
-      OpsStore.append('Requests', rec);
+      rec._row = OpsStore.append('Requests', rec) || 0;   // QW-4: no column scan at save
     } catch (e) {
       throw apiError('UPSTREAM', 'ระบบบันทึกคำขอไม่พร้อม ยังไม่ได้บันทึกงาน กรุณาลองใหม่', true);
     }
@@ -54,7 +54,10 @@ var Idempotency = (function () {
     Object.assign(rec, fields, { updatedAt: new Date().toISOString() });
     cachePut(rec);
     try {
-      var row = rec._row ? rec : OpsStore.findBy('Requests', 'key', rec.key);
+      // The remembered row is used only if it still holds this request
+      // (old rows can be removed meanwhile); otherwise look it up.
+      if (rec._row && OpsStore.updateIfMatch('Requests', rec._row, 'key', rec.key, rec)) return true;
+      var row = OpsStore.findBy('Requests', 'key', rec.key);
       if (row) { rec._row = row._row; OpsStore.update('Requests', row._row, rec); return true; }
     } catch (e) { /* cache holds the outcome; reconcile repairs the row */ }
     return false;

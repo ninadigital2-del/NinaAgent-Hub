@@ -8,8 +8,11 @@
 // reader and the review card come in L-3). Audio / video / files get a short "not supported" reply.
 // Message content is never stored; D1 keeps only an event id, a peppered hash of the sender and a status.
 //
-// Secrets (Cloudflare Secrets only): LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN,
-//   LINE_ALLOWED_USER_IDS (comma separated LINE user ids; empty = nobody gets replies except "myid").
+// Up to two Official Accounts share this one URL (e.g. team + personal). Each is a set of secrets with
+// its own prefix: LINE_ (team) and LINE2_ (second). Per account:
+//   <P>CHANNEL_SECRET, <P>CHANNEL_ACCESS_TOKEN, <P>ALLOWED_USER_IDS (comma separated LINE user ids;
+//   empty = nobody gets replies except "myid"). The account is found by which channel secret validates
+//   X-Line-Signature, so a request can never be answered with the other account's token.
 
 const MAX_BODY = 64 * 1024;
 const RATE_PER_MIN = 20;
@@ -33,8 +36,13 @@ async function sha256Hex(s) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-export function allowedIds(env) {
-  return String(env.LINE_ALLOWED_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+const PREFIXES = ['LINE_', 'LINE2_'];
+
+export function channels(env) {
+  return PREFIXES.filter(p => env[p + 'CHANNEL_SECRET']).map(p => ({
+    prefix: p, secret: env[p + 'CHANNEL_SECRET'], token: env[p + 'CHANNEL_ACCESS_TOKEN'],
+    allowed: String(env[p + 'ALLOWED_USER_IDS'] || '').split(',').map(x => x.trim()).filter(Boolean)
+  }));
 }
 
 const TEXT = {
@@ -44,25 +52,26 @@ const TEXT = {
   slow: 'ส่งถี่เกินไป รอสักครู่แล้วลองใหม่นะครับ'
 };
 
-async function reply(env, deps, replyToken, text) {
-  if (!replyToken || !env.LINE_CHANNEL_ACCESS_TOKEN) return false;
+async function reply(ch, deps, replyToken, text) {
+  if (!replyToken || !ch.token) return false;
   try {
     const r = await deps.fetch('https://api.line.me/v2/bot/message/reply', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.LINE_CHANNEL_ACCESS_TOKEN },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ch.token },
       body: JSON.stringify({ replyToken, messages: [{ type: 'text', text }] }) });
     return r.status >= 200 && r.status < 300;
   } catch (e) { return false; }
 }
 
 // One event. Returns the status recorded for it.
-async function handleEvent(env, deps, ev, allowed) {
+async function handleEvent(env, deps, ev, ch) {
+  const allowed = ch.allowed;
   const now = deps.now();
   const src = ev && ev.source;
   if (!ev || ev.type !== 'message' || !src || src.type !== 'user' || typeof src.userId !== 'string' || !ev.message) return 'ignored';
   const id = String(ev.webhookEventId || (ev.message && ev.message.id) || '');
   if (!id) return 'ignored';
   const kind = String(ev.message.type || 'unknown').slice(0, 20);
-  const userHash = (await sha256Hex((env.SESSION_PEPPER || '') + ':line:' + src.userId)).slice(0, 32);
+  const userHash = (await sha256Hex((env.SESSION_PEPPER || '') + ':line:' + ch.prefix + src.userId)).slice(0, 32);
   const ins = await env.DB.prepare('INSERT OR IGNORE INTO line_events (event_id, user_hash, kind, status, created_at) VALUES (?, ?, ?, ?, ?)')
     .bind(id, userHash, kind, 'received', now).run();
   if (!ins.meta || ins.meta.changes !== 1) return 'duplicate';       // LINE retried a delivery we already handled
@@ -75,7 +84,7 @@ async function handleEvent(env, deps, ev, allowed) {
   const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM line_events WHERE user_hash = ? AND created_at > ?').bind(userHash, now - 60000).first();
   if (recent && recent.n > RATE_PER_MIN) {
     await setStatus('rate_limited');
-    if (recent.n === RATE_PER_MIN + 1) await reply(env, deps, ev.replyToken, TEXT.slow);
+    if (recent.n === RATE_PER_MIN + 1) await reply(ch, deps, ev.replyToken, TEXT.slow);
     return 'rate_limited';
   }
   let text;
@@ -83,7 +92,7 @@ async function handleEvent(env, deps, ev, allowed) {
   else if (kind === 'text') text = TEXT.textOk;
   else if (kind === 'image') text = TEXT.imageOk;
   else text = TEXT.noAudio;
-  const ok = await reply(env, deps, ev.replyToken, text);
+  const ok = await reply(ch, deps, ev.replyToken, text);
   await setStatus(ok ? 'replied' : 'reply_failed');
   return ok ? 'replied' : 'reply_failed';
 }
@@ -91,19 +100,21 @@ async function handleEvent(env, deps, ev, allowed) {
 export async function handleLineWebhook(req, env, deps) {
   const plain = (status, msg) => new Response(msg, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
   if (req.method !== 'POST') return plain(405, 'method not allowed');
-  if (!env.LINE_CHANNEL_SECRET) return plain(503, 'LINE is not configured');
+  const chs = channels(env);
+  if (!chs.length) return plain(503, 'LINE is not configured');
   const raw = await req.text();
   if (raw.length > MAX_BODY) return plain(413, 'too large');
   const sig = req.headers.get('X-Line-Signature') || '';
-  if (!sameString(sig, await hmacB64(env.LINE_CHANNEL_SECRET, raw))) return plain(401, 'bad signature');
+  let ch = null;
+  for (const c of chs) if (sameString(sig, await hmacB64(c.secret, raw))) { ch = c; break; }
+  if (!ch) return plain(401, 'bad signature');
   let body;
   try { body = JSON.parse(raw); } catch (e) { return plain(400, 'invalid JSON'); }
   const events = Array.isArray(body && body.events) ? body.events.slice(0, 20) : [];   // LINE's "Verify" sends an empty list
-  const allowed = allowedIds(env);
   const out = {};
   for (const ev of events) {
     let s;
-    try { s = await handleEvent(env, deps, ev, allowed); } catch (e) { console.error('line event: ' + (e && e.message)); s = 'error'; }
+    try { s = await handleEvent(env, deps, ev, ch); } catch (e) { console.error('line event: ' + (e && e.message)); s = 'error'; }
     out[s] = (out[s] || 0) + 1;
   }
   return plain(200, 'ok');   // always 200 once the signature is good, so LINE does not retry-storm

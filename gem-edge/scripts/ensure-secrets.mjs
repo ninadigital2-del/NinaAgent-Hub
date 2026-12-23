@@ -46,7 +46,8 @@ if (prodKey) {
 
 // LINE (D-105): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
 // never in chat) and are copied into Cloudflare Secrets on every deploy. Missing = skipped, not an error.
-for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_ALLOWED_USER_IDS']) {
+for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_ALLOWED_USER_IDS',
+  'LINE2_CHANNEL_SECRET', 'LINE2_CHANNEL_ACCESS_TOKEN', 'LINE2_ALLOWED_USER_IDS']) {
   const v = (process.env[name] || '').trim();
   if (!v) { summary.push(`- ${name}: ยังไม่ได้ตั้งใน GitHub Actions secrets (ข้าม)`); continue; }
   console.log('::add-mask::' + v);

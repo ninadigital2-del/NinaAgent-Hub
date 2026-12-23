@@ -1573,6 +1573,83 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
+  console.log('QW-3 / QW-4 fewer requests after a save');
+  await test('QW-3 a save shows the answer in the task window without getTask; tabs come with getBoard; a note re-reads once', async () => {
+    const env = setup(); const coo = env.as(IDS.coo);
+    const t = coo('createTask', { subject: 'ส่งใบเสนอราคา', ownerId: IDS.coo, nextAction: 'โทรหาลูกค้า', dueDate: '2026-12-20' }).data.task;
+    coo('createTask', { subject: 'รอรับทราบ', ownerId: IDS.coo, nextAction: 'x' });
+    const { page, ctx, errors } = await newPage(browser, env, IDS.coo);
+    const calls = [];
+    page.on('request', r => { if (!/fake-api/.test(r.url())) return; let b = null; try { b = JSON.parse(r.postData() || 'null'); } catch (e) { b = null; } if (b && b.action) calls.push(b); });
+    try {
+      await page.goto(url + '&task=' + t.taskId);
+      await page.waitForSelector('.drawer-body .nx-focus');
+      await page.waitForTimeout(400);
+      assert.strictEqual(calls.filter(c => c.action === 'listTasks' && c.data.pageSize === 1).length, 0, 'tab badges must come with getBoard');
+      calls.length = 0;
+      // plain field save: no getTask, pageId sent, drawer shows the new value
+      await page.click('.nx-edit');
+      await page.fill('.nx-focus input', 'ส่งอีเมลใบเสนอราคา');
+      await page.click('.nx-focus .btn-primary');
+      await page.waitForFunction(() => /ส่งอีเมลใบเสนอราคา/.test((document.querySelector('.nx-text') || {}).textContent || ''));
+      await page.waitForTimeout(400);
+      const up = calls.filter(c => c.action === 'updateTask')[0];
+      assert.ok(up && up.data.pageId === t.pageId, 'save sends the pageId');
+      assert.deepStrictEqual(calls.map(c => c.action).filter(a => a !== 'updateTask' && a !== 'getVersion').sort(), ['getBoard', 'listTasks'], 'after save: ' + calls.map(c => c.action));
+      // the drawer still works on the new version: a second save is not a conflict
+      await page.click('.nx-edit');
+      await page.fill('.nx-focus input', 'นัดคุยวันศุกร์');
+      await page.click('.nx-focus .btn-primary');
+      await page.waitForFunction(() => /นัดคุยวันศุกร์/.test((document.querySelector('.nx-text') || {}).textContent || ''));
+      assert.strictEqual(coo('getTask', { taskId: t.taskId }).data.task.nextAction, 'นัดคุยวันศุกร์');
+      // a progress note: the task is read once more, to show the note line
+      calls.length = 0;
+      await page.click('.sbtn-prog');
+      await page.fill('.spanel textarea', 'คุยกับลูกค้าแล้ว รอเลือกแพ็กเกจ');
+      await page.click('button:has-text("บันทึกความคืบหน้า")');
+      await page.waitForFunction(() => /รอเลือกแพ็กเกจ/.test(document.getElementById('drawerBody').textContent));
+      assert.strictEqual(calls.filter(c => c.action === 'getTask').length, 1, 'note → one getTask');
+      assert.deepStrictEqual(errors, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  console.log('QW-5 brand / project / member lists kept in the browser');
+  await test('QW-5 opening Task Hub again within 10 min skips the lookup requests; sign-out clears them', async () => {
+    const env = setup();
+    addBrands(env);
+    const { page, ctx } = await newPage(browser, env, IDS.coo);
+    const asked = [];
+    page.on('request', r => { if (!/fake-api/.test(r.url())) return; let b = null; try { b = JSON.parse(r.postData() || 'null'); } catch (e) { b = null; } if (b && b.action === 'lookup') asked.push(b.data.type); });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => document.querySelectorAll('#fOwner option').length > 1 && document.querySelectorAll('#fBrand option').length > 2);
+      const first = asked.slice().sort();
+      assert.ok(first.indexOf('brands') !== -1 && first.indexOf('members') !== -1, 'first open asks: ' + first);
+      asked.length = 0;
+      await page.reload();
+      await page.waitForFunction(() => document.querySelectorAll('#fOwner option').length > 1 && document.querySelectorAll('#fBrand option').length > 2);
+      await page.waitForTimeout(300);
+      assert.deepStrictEqual(asked, [], 'reopen within 10 min asked again: ' + asked);
+      // the kept lists still fill the form and filters
+      assert.ok(await page.locator('#fBrand option', { hasText: 'AIS' }).count() === 1);
+      // a link that names a brand asks the server (the brand may be new)
+      await page.goto(url + '&new=1&brand=AIS');
+      await page.waitForFunction(() => document.querySelectorAll('#fBrand option').length > 2);
+      assert.ok(asked.indexOf('brands') !== -1, 'brand link must ask: ' + asked);
+      // sign-out clears the kept lists
+      await page.goto(url);
+      await page.waitForSelector('#logoutBtn');
+      await page.click('#logoutBtn');
+      await page.waitForSelector('#loginView:not([hidden])');
+      const left = await page.evaluate(() => Object.keys(localStorage).filter(k => /^th_lk_/.test(k)));
+      assert.deepStrictEqual(left, []);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await browser.close();
   srv.close();
   done();
