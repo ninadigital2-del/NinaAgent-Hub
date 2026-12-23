@@ -661,6 +661,8 @@ sequenceDiagram
 | `prod_config` | `key`, `value` | เวลางาน, วันหยุด, เกณฑ์, สีอายุคิว, `review_policy.<work_type>` (§7.2a), lead time Calendar Import (§7.6) |
 **ไม่เก็บ:** ชื่องานถาวร · บรีฟ · ไฟล์ · ข้อมูลลูกค้า · อีเมล · session token
 
+**PH-1 ที่สร้างจริง (2026-12-23, `gem-edge/migrations/0002_production.sql`):** `prod_execution` (state ตาม D-083: queued · active · blocked · in_review · revision · approved · delivered · closed — ไม่มี Paused/Single Active จึงไม่มี `prod_active`/`prod_sessions`) · `prod_events` (audit + `request_id`) · `prod_outbox` (`seq` ต่องาน) · `prod_blockers` · `prod_config` (รายชื่อ reviewer / traffic / ผู้รับแจ้งเตือนโควตา — member id เท่านั้น) · `usage_daily` (D-106) · ตารางที่เหลือ (`prod_task_cache`, `prod_member_day`, `prod_member_map`, `prod_exceptions`, `prod_reconcile`) มากับ PH-2/PH-3/PH-6/PH-11 · ทุก query มี index — เทสต์ตรวจ query plan (FE-3)
+
 ### 15.2 Integration
 | เส้นทาง | วิธี |
 |---|---|

@@ -9,6 +9,15 @@
 // Public: GET /health, GET /push/config (VAPID public key).
 // No route lets a browser notify anyone but themselves.
 //
+// Production Hub (PH-1, only where PROD_HUB = "on" — staging until pilot):
+//   /prod/me           my open production tasks
+//   /prod/transition   start · requeue · wait_info · info_sent · submit · approve · revise · reopen · deliver
+//   /prod/history      one task's history, 20 at a time
+//
+// D-106: every request and cron run is metered (one usage_daily upsert per run);
+// at 50% / 90% of the free quota the COO gets a push, at 50,000 writes a day
+// production writes stop (reads keep working) until 00:00 UTC.
+//
 // Cron: every 2 min — new assignments (Task Hub notifyFeed) + retries.
 //       01:30 UTC Mon–Fri (08:30 Bangkok) — morning digest (dueDigest).
 //
@@ -16,7 +25,9 @@
 // Vars: HUB_ORIGIN, VAPID_SUBJECT, TASK_HUB_URL (set by the deploy workflow).
 
 import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
-import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, TEST_MESSAGE } from './messages.js';
+import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
+import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
+import { transition, myWork, history, ProdError } from './production.js';
 
 const AUTH_TTL_MS = 5 * 60000;
 const LEASE_MS = 90000;
@@ -200,7 +211,8 @@ async function runFeed(env, deps) {
     out.retried = await retryDue(env, deps, ctx);
     await env.DB.prepare('UPDATE feed_state SET cursor = ?, last_ok_at = ? WHERE id = 1').bind(out.now, now).run();
     if (new Date(now).getUTCMinutes() < 2) await prune(env, now); // hourly
-    await logRun(env.DB, 'feed', now, true, JSON.stringify(out));
+    // FE-5: a quiet round writes nothing to job_runs — feed_state.last_ok_at already says it ran.
+    if (out.pushed || out.retried || out.seen) await logRun(env.DB, 'feed', now, true, JSON.stringify(out));
     return out;
   } catch (e) {
     await logRun(env.DB, 'feed', now, false, e.message);
@@ -247,9 +259,40 @@ async function runDigest(env, deps) {
   }
 }
 
+// D-106: push the COO (prod_config 'alert.members') once per level per UTC day.
+async function usageAlert(rawEnv, deps, row) {
+  const level = levelOf(row);
+  if (!row || level <= row.alerted) return 0;
+  const cfg = await rawEnv.DB.prepare("SELECT value FROM prod_config WHERE key = 'alert.members'").first();
+  const members = cfg ? cfg.value.split(',').map(x => x.trim()).filter(Boolean) : [];
+  const ctx = { vapid: await loadVapid(rawEnv.VAPID_PRIVATE_JWK), budget: MAX_DEVICES, failed: 0 };
+  const msg = usageMessage(level, percentOf(row));
+  let sent = 0;
+  for (const m of members) {
+    const key = 'usage:' + row.day + ':' + level + ':' + m;
+    const ins = await rawEnv.DB.prepare("INSERT OR IGNORE INTO events (event_key, member_id, kind, body, status, created_at) VALUES (?, ?, 'usage', ?, 'sent', ?)")
+      .bind(key, m, msg.body, deps.now()).run();
+    if (!ins.meta || ins.meta.changes !== 1) continue;
+    try { sent += await deliver(rawEnv, deps, ctx, key, m, msg, null); }
+    catch (e) { console.error('usage alert: ' + (e && e.message)); } // a bad device must not stop the alert to others
+  }
+  await rawEnv.DB.prepare('UPDATE usage_daily SET alerted = ? WHERE day = ? AND alerted < ?').bind(level, row.day, level).run();
+  return sent;
+}
+
 export async function runCron(cron, env, deps) {
   if (!env.VAPID_PRIVATE_JWK || !env.EDGE_NOTIFY_KEY || !env.TASK_HUB_URL) return { skipped: 'not configured' };
-  return cron === DIGEST_CRON ? runDigest(env, deps) : runFeed(env, deps);
+  const m = meter(env.DB);
+  const menv = Object.assign({}, env, { DB: m.db });
+  try {
+    if (await brakeOn(menv.DB, deps.now())) return { skipped: 'write brake' };
+    return await (cron === DIGEST_CRON ? runDigest(menv, deps) : runFeed(menv, deps));
+  } finally {
+    try {
+      const row = await flush(env.DB, m.counts, deps.now());
+      await usageAlert(env, deps, row);
+    } catch (e) { console.error('usage: ' + (e && e.message)); }
+  }
 }
 
 // ---------------------------------------------------------------- browser routes
@@ -314,9 +357,27 @@ const ROUTES = {
   }
 };
 
+const PROD_ROUTES = {
+  async '/prod/me'(env, deps, memberId) { return myWork(env.DB, memberId); },
+  async '/prod/transition'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return transition(env.DB, memberId, body, deps.now());
+  },
+  async '/prod/history'(env, deps, memberId, body) { return history(env.DB, memberId, body); }
+};
+
 export async function handleFetch(req, env, deps) {
-  const url = new URL(req.url);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env) });
+  const m = meter(env.DB);
+  try {
+    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps);
+  } finally {
+    try { await flush(env.DB, m.counts, deps.now()); } catch (e) { console.error('usage flush: ' + (e && e.message)); }
+  }
+}
+
+async function handleMetered(req, env, deps) {
+  const url = new URL(req.url);
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
       const st = await env.DB.prepare('SELECT last_ok_at FROM feed_state WHERE id = 1').first();
@@ -326,7 +387,7 @@ export async function handleFetch(req, env, deps) {
       if (!env.VAPID_PRIVATE_JWK) throw new HttpError(503, 'NOT_READY', 'ระบบแจ้งเตือนยังไม่พร้อม');
       return json(env, 200, { ok: true, data: { publicKey: (await loadVapid(env.VAPID_PRIVATE_JWK)).publicKey } });
     }
-    const route = ROUTES[url.pathname];
+    const route = ROUTES[url.pathname] || (env.PROD_HUB === 'on' ? PROD_ROUTES[url.pathname] : null);
     if (!route || req.method !== 'POST') throw new HttpError(404, 'NOT_FOUND', 'not found');
     const origin = req.headers.get('Origin');
     if (origin && origin !== env.HUB_ORIGIN) throw new HttpError(403, 'FORBIDDEN', 'เว็บนี้เรียกระบบแจ้งเตือนไม่ได้');
@@ -339,6 +400,7 @@ export async function handleFetch(req, env, deps) {
     return json(env, 200, { ok: true, data: await route(env, deps, memberId, body, req) });
   } catch (e) {
     if (e instanceof HttpError) return json(env, e.status, { ok: false, error: { code: e.code, message: e.message } });
+    if (e instanceof ProdError) return json(env, e.status, { ok: false, error: Object.assign({ code: e.code, message: e.message }, e.extra || {}) });
     console.error('gem-edge error: ' + (e && e.message));
     return json(env, 500, { ok: false, error: { code: 'INTERNAL', message: 'เกิดข้อผิดพลาดภายในระบบ' } });
   }
