@@ -90,14 +90,22 @@ async function feedback(env, deps, ev, who) {
   if (!w || now - w.created_at > FB_MS) return false;
   const note = String(ev.message.text || '').trim().slice(0, 1000);
   if (!note) return false;
-  await db.prepare("UPDATE events SET status = 'closed' WHERE event_key = ?").bind('rqfb:' + who.memberId).run();
-  const rv = await db.prepare('SELECT id FROM prod_events WHERE request_id = ?').bind(w.body).first();
+  // The window stays open (30 min) so a comment sent as several messages all lands on the same job; it
+  // moves only when the CD presses "มีปรับแก้" on another card. The reply names the job every time.
+  const rv = await db.prepare('SELECT id, payload_json FROM prod_events WHERE request_id = ?').bind(w.body).first();
   const t = await jobInfo(db, w.task_id);
-  if (!rv || !t || t.state !== 'revision') { await reply(env, deps, ev.replyToken, 'งานนี้เปลี่ยนสถานะแล้ว ไม่ได้แนบความเห็น'); return true; }
-  await db.batch([
-    db.prepare("UPDATE prod_events SET payload_json = json_set(json_remove(COALESCE(payload_json, '{}'), '$.feedbackInChat'), '$.note', ?) WHERE id = ?").bind(note, rv.id),
-    outboxStmt(db, 'fb-' + ev.webhookEventId, 'notify', t.taskId, t.version, { event: 'feedback', to: 'assignee' }, now)]);
-  await reply(env, deps, ev.replyToken, 'แนบความเห็นให้' + (t.assignee || 'กราฟิก') + 'แล้ว · งานกลับไปให้แก้');
+  if (!rv || !t || t.state !== 'revision') {
+    await db.prepare("UPDATE events SET status = 'closed' WHERE event_key = ?").bind('rqfb:' + who.memberId).run();
+    await reply(env, deps, ev.replyToken, 'งานนี้เปลี่ยนสถานะแล้ว ไม่ได้แนบความเห็น'); return true;
+  }
+  let had = '';
+  try { had = String(JSON.parse(rv.payload_json || '{}').note || ''); } catch (e) { /* ignore */ }
+  const all = (had ? had + '\n' + note : note).slice(0, 1000);
+  const stmts = [db.prepare("UPDATE prod_events SET payload_json = json_set(json_remove(COALESCE(payload_json, '{}'), '$.feedbackInChat'), '$.note', ?) WHERE id = ?").bind(all, rv.id)];
+  if (!had) stmts.push(outboxStmt(db, 'fb-' + ev.webhookEventId, 'notify', t.taskId, t.version, { event: 'feedback', to: 'assignee' }, now));   // one push, not one per message
+  await db.batch(stmts);
+  await reply(env, deps, ev.replyToken, '✓ แนบความเห็นให้ ' + name(t) + (t.title && t.jobNumber ? ' · ' + t.title.slice(0, 40) : '') + ' (' + (t.assignee || 'กราฟิก') + ') แล้ว' +
+    (had ? '' : '\nพิมพ์เพิ่มได้อีก จะต่อท้ายงานเดียวกัน'));
   return true;
 }
 
