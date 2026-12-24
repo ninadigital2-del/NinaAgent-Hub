@@ -74,6 +74,13 @@ export function digestMessage(n) {
   return body ? { title: '☀️ งานวันนี้ของคุณ', body, url: 'task-hub.html', tag: 'digest' } : null;
 }
 
+// D-114: the LINE morning reminder for CEO / PM. Sent every working day; with nothing urgent it still points at My Task.
+export function lineDigestText(n, url) {
+  const body = digestBody(n);
+  if (!body) return 'อรุณสวัสดิ์ครับ ☀️ เช้านี้ยังไม่มีงานด่วนใน My Task\n\nเปิดดูภาพรวมงาน\n' + url;
+  return 'อรุณสวัสดิ์ครับ ☀️ เช้านี้ใน My Task\n' + body + '\n\nเปิด My Task\n' + url;
+}
+
 export const TEST_MESSAGE = { title: '🔔 ทดสอบแจ้งเตือน', body: 'ถ้าเห็นข้อความนี้ แปลว่าเครื่องนี้พร้อมรับแจ้งเตือนแล้ว',
   url: 'task-hub.html', tag: 'test' };
 

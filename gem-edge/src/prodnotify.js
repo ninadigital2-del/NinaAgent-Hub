@@ -1,4 +1,4 @@
-// Production Hub PH-7 — notifications (D-114, 13 §11 RQ2–RQ4, §12).
+// Production Hub PH-7 — notifications (D-115, 13 §11 RQ2–RQ4, §12).
 //
 //   notifyRow       one prod_outbox 'notify' row:
 //                     submit → in_review  LINE card 1:1 to each reviewer (Review Queue OA, prefix LINE_RQ_)
@@ -6,7 +6,7 @@
 //   morningSummary  09:30 Bangkok Mon–Fri: one LINE card per reviewer with the jobs waiting (as the old Review Queue)
 //   reviewCard / summaryCard   LINE Flex content (also used by the webhook replies in linereview.js)
 //
-// LINE quota (D-114): one push per submit per reviewer + one summary per weekday. Replies to a press are free.
+// LINE quota (D-115): one push per submit per reviewer + one summary per weekday. Replies to a press are free.
 // Reviewer LINE user ids live in D1 only: prod_config 'line.reviewer' = "memberId=Uxxxx,memberId=Uyyyy".
 // LINE is sent only where PROD_LINE = "on" and the channel token is set; dedupe on events.event_key.
 

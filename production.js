@@ -239,7 +239,7 @@
     if (t.state === 'queued') return queueRow(t);
     return reviewRow(t);
   }
-  // What to change (D-114: typed on the web or after "มีปรับแก้" in LINE) — on the graphic's own row.
+  // What to change (D-115: typed on the web or after "มีปรับแก้" in LINE) — on the graphic's own row.
   function fixText(t) {
     var f = t.fix || {}, who = f.by === 'pm' ? 'ลูกค้า/PM ขอแก้' : 'CD ขอแก้';
     if (f.text) return '<b class="fix">' + who + ':</b> "' + esc(f.text) + '"';

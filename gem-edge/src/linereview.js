@@ -1,4 +1,4 @@
-// gem-edge — webhook for the Review Queue LINE OA (PH-7, D-114). Prefix LINE_RQ_.
+// gem-edge — webhook for the Review Queue LINE OA (PH-7, D-115). Prefix LINE_RQ_.
 //
 //   postback rq=approve|revise&t=<taskId>&r=<round>   a reviewer presses the card (prodnotify.reviewCard)
 //   postback rq=undo&t=<taskId>                       quick reply: undo my approve (5 min, server-checked)

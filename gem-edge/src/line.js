@@ -41,7 +41,7 @@ async function sha256Hex(s) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-const PREFIXES = ['LINE_', 'LINE2_', 'LINE_RQ_'];   // LINE_RQ_ = the Review Queue OA (PH-7, D-114): linereview.js
+const PREFIXES = ['LINE_', 'LINE2_', 'LINE_RQ_'];   // LINE_RQ_ = the Review Queue OA (PH-7, D-115): linereview.js
 
 export function channels(env) {
   return PREFIXES.filter(p => env[p + 'CHANNEL_SECRET']).map(p => ({
