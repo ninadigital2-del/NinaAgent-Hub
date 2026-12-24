@@ -85,6 +85,7 @@ test('LINE press: approve → reply with review time + undo; undo works; second 
   assert.match(m.text, /อนุมัติแล้ว JOB-n11/);
   assert.match(m.text, /รีวิวใช้เวลา 22 นาที/);
   assert.equal(m.quickReply.items[0].action.data, 'rq=undo&t=task-n11');
+  for (const it of m.quickReply.items) assert.ok([...it.action.label].length <= 20, 'LINE limit: quick reply label ≤ 20 characters');
   await w.post({ events: [w.pb('rq=revise&t=task-n11&r=1')] });
   assert.match(lastReply(w).text, /งานนี้ตรวจแล้ว \(อนุมัติ 13:00\) ไม่ได้บันทึกซ้ำ/);
   await w.post({ events: [w.pb('rq=undo&t=task-n11')] });
@@ -105,6 +106,7 @@ test('LINE press: revise → comment typed within 10 min goes to the graphic; ol
   assert.equal(state(w, 'task-n21').state, 'revision');
   assert.match(lastReply(w).text, /บันทึกปรับแก้ JOB-n21 แล้ว/);
   assert.equal(lastReply(w).quickReply.items[0].action.data, 'rq=inchat&t=task-n21');
+  for (const it of lastReply(w).quickReply.items) assert.ok([...it.action.label].length <= 20);
   w.at(NOW + 3 * 60000);
   await w.post({ events: [w.text('โลโก้ใหญ่ไป ขยับลงอีกนิด')] });
   assert.match(lastReply(w).text, /แนบความเห็นให้กราฟิก กแล้ว/);

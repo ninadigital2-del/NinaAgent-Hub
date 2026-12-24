@@ -29,9 +29,15 @@ async function reply(env, deps, token, text, quick) {
   try {
     const r = await deps.fetch(REPLY, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.LINE_RQ_CHANNEL_ACCESS_TOKEN },
       body: JSON.stringify({ replyToken: token, messages: [msg] }) });
-    return r.status >= 200 && r.status < 300;
-  } catch (e) { return false; }
+    if (r.status >= 200 && r.status < 300) return true;
+    let why = '';
+    try { why = typeof r.text === 'function' ? (await r.text()).slice(0, 160) : ''; } catch (e) { /* ignore */ }
+    console.error('rq reply ' + r.status + ' ' + why);
+    lastFail = r.status + ' ' + why;
+    return false;
+  } catch (e) { lastFail = 'fetch ' + String(e && e.message).slice(0, 80); return false; }
 }
+let lastFail = '';
 
 function parseData(s) {
   const o = {};
@@ -53,8 +59,8 @@ async function press(env, deps, ev, who, d) {
       if (t.state === 'in_review' && String(t.round) !== String(d.r)) return reply(env, deps, ev.replyToken, 'มีรอบใหม่แล้ว (รอบที่ ' + t.round + ') ดูการ์ดล่าสุด');
       await run(d.rq, t.version);
       if (d.rq === 'approve') {
-        return reply(env, deps, ev.replyToken, '✓ อนุมัติแล้ว ' + name(t) + '\n' + (t.submittedAt ? 'รีวิวใช้เวลา ' + took(t.submittedAt, now) + ' · ' : '') + 'แจ้งกราฟิกและ PM แล้ว',
-          qr([['↶ ยกเลิกการอนุมัติ (5 นาที)', 'rq=undo&t=' + t.taskId]]));
+        return reply(env, deps, ev.replyToken, '✓ อนุมัติแล้ว ' + name(t) + '\n' + (t.submittedAt ? 'รีวิวใช้เวลา ' + took(t.submittedAt, now) + ' · ' : '') + 'แจ้งกราฟิกและ PM แล้ว\n(กด "ยกเลิกอนุมัติ" ได้ภายใน 5 นาที)',
+          qr([['ยกเลิกอนุมัติ', 'rq=undo&t=' + t.taskId]]));
       }
       await db.prepare("INSERT OR REPLACE INTO events (event_key, member_id, kind, task_id, body, status, created_at) VALUES (?, ?, 'rq_fb', ?, ?, 'open', ?)")
         .bind('rqfb:' + who.memberId, who.memberId, t.taskId, 'line-rev-' + id, now).run();
@@ -121,8 +127,11 @@ export async function handleReviewEvents(env, deps, body, raw, sig, events) {
       .bind(String(ev.webhookEventId), d.rq ? 'rq_' + String(d.rq).slice(0, 10) : 'rq_text', deps.now()).run();
     if (!ins.meta || ins.meta.changes !== 1) continue;                // LINE redelivered
     if (d.rq) {
+      lastFail = '';
       if (!who) await reply(env, deps, ev.replyToken, 'เฉพาะผู้ตรวจที่ได้รับสิทธิ์');
       else await press(env, deps, ev, who, d);
+      await env.DB.prepare('UPDATE line_events SET status = ? WHERE event_id = ?')      // why a reply did not arrive, if it did not
+        .bind(lastFail ? ('reply_failed ' + lastFail).slice(0, 200) : 'done', String(ev.webhookEventId)).run();
       continue;
     }
     if (!(await feedback(env, deps, ev, who))) pass.push(ev);         // ordinary chat / !status → old system
