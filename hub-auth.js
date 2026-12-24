@@ -81,7 +81,7 @@
     box.className = 'hub-account signed-out' + (nudge ? ' nudge' : '');
     box.appendChild(el('div', { class: 'hub-account-msg', role: 'status', 'aria-live': 'polite', text: msg }));
     box.appendChild(el('div', { id: 'hub-gsi', class: 'hub-gsi' }, [el('span', { class: 'hub-spinner', 'aria-hidden': 'true' }), ' กำลังโหลดปุ่มเข้าสู่ระบบ...']));
-    box.appendChild(el('div', { class: 'hub-account-hint', text: 'ใช้บัญชีเดียวกับ GEM Task Hub' }));
+    box.appendChild(el('div', { class: 'hub-account-hint', text: 'ใช้บัญชีเดียวกับ My Task (Task Hub)' }));
     showGoogleButton();
   }
 

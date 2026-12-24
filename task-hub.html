@@ -6,7 +6,7 @@
   <!-- Only our own scripts, Google Sign-In and the Apps Script APIs (Task Hub, Meeting Agent) are allowed. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>GEM Task Hub</title>
+  <title>GEM My Task</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
   <link rel="stylesheet" href="task-hub.css?v=32">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -17,7 +17,7 @@
   <div id="netbar" class="netbar" aria-hidden="true"></div>
   <div id="app" class="app">
     <header class="topbar">
-      <div class="brand">GEM <span>Task Hub</span><em id="envBadge" class="env-badge" hidden>STAGING</em></div>
+      <div class="brand">GEM <span>My Task</span><em id="envBadge" class="env-badge" hidden>STAGING</em></div>
       <a id="backToHub" class="btn btn-ghost back-to-hub" href="index.html" hidden>← NinaAgent Hub</a>
       <div class="topbar-right" id="userArea" hidden>
         <button id="refreshBtn" class="btn btn-refresh" type="button"><span class="ico" aria-hidden="true">⟳</span> รีเฟรช</button>
@@ -31,7 +31,7 @@
     <div id="bannerArea"></div>
 
     <section id="loginView" class="login" hidden>
-      <h1>เข้าสู่ระบบ Task Hub</h1>
+      <h1>เข้าสู่ระบบ My Task (Task Hub)</h1>
       <p>ใช้บัญชี Google ที่ลงทะเบียนไว้ใน GEM Team Member</p>
       <div id="gsiButton"></div>
       <p id="loginMsg" class="muted"></p>
