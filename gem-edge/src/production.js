@@ -57,7 +57,7 @@ function view(ex) {
 }
 
 // Outbox row inserted only if the task is still at the version we read.
-function outboxStmt(db, requestId, kind, taskId, version, payload, now) {
+export function outboxStmt(db, requestId, kind, taskId, version, payload, now) {
   return db.prepare(`INSERT INTO prod_outbox (event_id, kind, task_id, seq, payload_json, next_at)
     SELECT ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM prod_outbox WHERE task_id = ?), ?, ?
     WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)

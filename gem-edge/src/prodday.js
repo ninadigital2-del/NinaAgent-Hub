@@ -19,7 +19,7 @@
 
 import { transition, assign, deliverOld, setDue, rejectCapture, rolesOf, ProdError } from './production.js';
 import { capacityBoard } from './prodsync.js';
-import { toDeliver } from './prodreview.js';
+import { toDeliver, lastEvents, parse } from './prodreview.js';
 
 const HOUR = 3600000;
 export const bkkDay = t => new Date(t + 7 * HOUR).toISOString().slice(0, 10);
@@ -89,6 +89,17 @@ export async function myDay(db, memberId, now) {
     ((await db.prepare(`SELECT task_id, reason_code, note, opened_at FROM prod_blockers WHERE task_id IN (${bp}) AND closed_at IS NULL`)
       .bind(...blocked).all()).results || []).forEach(b => { waits[b.task_id] = { reason: b.reason_code, note: b.note || '', since: b.opened_at }; });
   }
+  // What the CD (or PM) asked to change, shown on the graphic's own row (typed on the web or in LINE).
+  const revIds = rows.filter(r => r.state === 'revision').map(r => r.task_id), notes = {};
+  if (revIds.length) {
+    const ev = await lastEvents(db, revIds, ['revise', 'reopen']);
+    revIds.forEach(id => {
+      const a = ev[id + ':revise'], b = ev[id + ':reopen'], e = a && b ? (a.at > b.at ? a : b) : (a || b);
+      if (!e) return;
+      const p = parse(e.payload_json);
+      notes[id] = { text: String(p.note || p.reason || '').slice(0, 1000), inChat: !!p.feedbackInChat, by: e.type === 'reopen' ? 'pm' : 'cd', at: e.at };
+    });
+  }
   const sent = await db.prepare("SELECT COUNT(*) AS n FROM prod_events WHERE at >= ? AND actor_id = ? AND type = 'submit'")
     .bind(dayStart(today), memberId).first();
   const d = days.find(x => x.day === today), y = days.find(x => x.day === yesterday);
@@ -107,7 +118,7 @@ export async function myDay(db, memberId, now) {
     yesterdayAutoClosed: !!(y && y.close_mode === 'auto'),
     rounds: String(cfg['review.rounds'] || DEFAULT_ROUNDS).split(',').map(s => s.trim()).filter(s => /^\d{2}:\d{2}$/.test(s)),
     sentToday: sent ? sent.n : 0,
-    tasks: rows.map(r => Object.assign(job(r), r.state === 'blocked' ? { wait: waits[r.task_id] || null } : {})),
+    tasks: rows.map(r => Object.assign(job(r), r.state === 'blocked' ? { wait: waits[r.task_id] || null } : {}, notes[r.task_id] ? { fix: notes[r.task_id] } : {})),
     cleanup: old.map(r => job(r)),
     away: away.map(awayView),
     pms: String(cfg['pm.list'] || '').split('\n').filter(Boolean)

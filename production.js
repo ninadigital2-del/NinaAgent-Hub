@@ -36,13 +36,13 @@
     return 'w' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   }
   function netOn(on) { inflight += on ? 1 : -1; net.classList.toggle('on', inflight > 0); }
-  function api(path, data) {
-    netOn(true);
+  function api(path, data, quiet) {
+    if (!quiet) netOn(true);
     return fetch(EDGE + path, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit',
       body: JSON.stringify(Object.assign({ session: session() }, data || {})) })
       .then(function (r) { return r.json(); })
       .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อไม่ได้ กรุณาลองใหม่' } }; })
-      .then(function (r) { netOn(false); return r; });
+      .then(function (r) { if (!quiet) netOn(false); return r; });
   }
   function say(m, act, fn) {
     toastEl.textContent = m; toastEl.classList.toggle('act', !!act);
@@ -129,7 +129,12 @@
   function mineTab() { var r = me.roles || {}; return hasOwn() || !(r.reviewer || r.traffic); }
   function pick() {
     var r = me.roles || {};
-    if (view === 'auto') { if (r.reviewer) return 'review'; if (r.traffic) return 'pm'; return minePick(); }
+    if (view === 'auto') {
+      var want = (/[?&]view=(review|pm)\b/.exec(location.search) || [])[1];   // links in the LINE card / Web Push (PH-7)
+      if (want === 'review' && (r.reviewer || r.traffic)) return 'review';
+      if (want === 'pm' && r.traffic) return 'pm';
+      if (r.reviewer) return 'review'; if (r.traffic) return 'pm'; return minePick();
+    }
     if (view === 'mine') return minePick();
     return view;
   }
@@ -234,9 +239,15 @@
     if (t.state === 'queued') return queueRow(t);
     return reviewRow(t);
   }
+  // What to change (D-115: typed on the web or after "มีปรับแก้" in LINE) — on the graphic's own row.
+  function fixText(t) {
+    var f = t.fix || {}, who = f.by === 'pm' ? 'ลูกค้า/PM ขอแก้' : 'CD ขอแก้';
+    if (f.text) return '<b class="fix">' + who + ':</b> "' + esc(f.text) + '"';
+    return who + ' · รอความเห็นจาก CD';
+  }
   function nowRow(t) {
     var rev = t.state === 'revision';
-    var next = rev ? 'CD ขอแก้ · ดูความเห็นในแชท' : (roundAfter(nowMs()).indexOf('พรุ่งนี้') === 0 ? 'ส่งตอนนี้ → CD ตรวจรอบ ' + esc(roundAfter(nowMs())) : 'ส่งก่อนรอบ ' + esc(roundAfter(nowMs())) + ' = ได้ผลวันนี้');
+    var next = rev ? fixText(t) : (roundAfter(nowMs()).indexOf('พรุ่งนี้') === 0 ? 'ส่งตอนนี้ → CD ตรวจรอบ ' + esc(roundAfter(nowMs())) : 'ส่งก่อนรอบ ' + esc(roundAfter(nowMs())) + ' = ได้ผลวันนี้');
     return row(t, next, rev ? 'bad' : '', '<button class="btn ghost" data-dlg="wait" data-id="' + esc(t.taskId) + '">' + I('hour') + 'รอข้อมูล</button>' +
       '<button class="btn pri" data-dlg="send" data-id="' + esc(t.taskId) + '">' + I('send') + 'ส่งงาน</button>' +
       '<span class="menu"><button class="ib" data-act="more" aria-haspopup="true" aria-expanded="false" aria-label="เพิ่มเติม">' + I('more') + '</button></span>',
@@ -313,6 +324,23 @@
     var done = busy(btn, 'กำลังโหลด...');
     return api('/prod/review-list').then(function (r) { done(); if (!r.ok) { say(r.error.message); return; } rv = r.data; render(); });
   }
+  // While the รอตรวจ tab is on screen it checks once a minute (one small keyed read, D-107) and
+  // shows new jobs without a press; nothing runs when the tab is hidden or a dialog is open.
+  var RV_POLL_MS = 60000;
+  setInterval(function () {
+    if (document.hidden || !me || !rv || pick() !== 'review' || document.querySelector('.ov') || inflight) return;
+    var before = {}; rv.waiting.forEach(function (t) { before[t.taskId] = 1; });
+    api('/prod/review-list', null, true).then(function (r) {      // quiet: no top bar for a background check
+      if (!r.ok || pick() !== 'review' || document.querySelector('.ov') || inflight) return;
+      var fresh = r.data.waiting.filter(function (t) { return !before[t.taskId]; }).length;
+      if (!fresh && r.data.waiting.length === rv.waiting.length) { rv = r.data; return; }   // nothing new: screen untouched
+      var a = document.activeElement;
+      if (a && a !== document.body && main.contains(a)) return;       // CD is choosing / pressing something: show it next minute
+      rv = r.data;
+      var y = window.scrollY; render(); window.scrollTo(0, y);         // keep the CD's place in the list
+      if (fresh && !toastEl.classList.contains('act')) say('งานเข้าใหม่ ' + fresh + ' งาน');   // never hide an undo toast
+    });
+  }, RV_POLL_MS);
   function ageMin(ms) { return Math.max(0, Math.round((nowMs() - ms) / 60000)); }
   function ageText(m) { return m < 60 ? m + ' นาที' : Math.floor(m / 60) + ' ชม.' + (m % 60 ? ' ' + (m % 60) + ' นาที' : ''); }
   function agePill(ms) {
@@ -363,7 +391,7 @@
     } else if (rvf === 'revision') {
       out += '<div class="grp"><h3>ส่งกลับให้แก้ ' + rv.revision.length + ' งาน</h3><small>รอกราฟิกแก้แล้วกดส่งใหม่</small></div><div class="rows">' +
         (rv.revision.length ? rv.revision.map(function (t) {
-          return row(t, esc(t.assignee || '') + ' · ขอแก้ ' + hm(t.reviewedAt) + ' · รอทีมแก้ ' + ageText(ageMin(t.reviewedAt)) + ' · ' + (t.feedback ? '"' + esc(t.feedback) + '"' : 'ความเห็นอยู่ในแชท'), 'bad',
+          return row(t, esc(t.assignee || '') + ' · ขอแก้ ' + hm(t.reviewedAt) + ' · รอทีมแก้ ' + ageText(ageMin(t.reviewedAt)) + ' · ' + (t.feedback ? '"' + esc(t.feedback) + '"' : 'ยังไม่ได้พิมพ์ความเห็น'), 'bad',
             '<button class="btn ghost" data-act="hist" data-id="' + esc(t.taskId) + '">' + I('history') + 'ประวัติ</button>', '', urgentPill(t) + '<span class="pill p-danger">แก้รอบ ' + (t.round + 1) + '</span>');
         }).join('') : '<div class="empty">ไม่มีงานที่ส่งกลับให้แก้</div>') + '</div>';
     } else {
@@ -420,17 +448,16 @@
     document.getElementById('app').insertAdjacentHTML('beforeend', '<div class="ov" role="dialog" aria-modal="true" aria-labelledby="dt"><form class="dlg" novalidate>' +
       '<header><div><b id="dt">ขอแก้</b><small>' + jobNo(t) + ' · ' + esc(t.title) + ' · ' + esc(t.assignee || '') + '</small></div><button type="button" class="ib" data-close aria-label="ปิด">' + I('x') + '</button></header>' +
       '<div class="bd"><label class="fld">สิ่งที่ต้องแก้<textarea id="fb" rows="4" maxlength="1000" placeholder="เช่น โลโก้เล็กไป · เปลี่ยนพื้นหลังเป็นโทนสีแบรนด์"></textarea></label>' +
-      '<label class="opt"><input type="checkbox" id="inchat"><span><b>แจ้งในแชท LINE แล้ว</b><span>ไม่ต้องพิมพ์ซ้ำ · บันทึกว่า "ความเห็นอยู่ในแชท"</span></span></label>' +
-      '<span class="err" id="fberr" hidden>พิมพ์สิ่งที่ต้องแก้ หรือติ๊กว่าแจ้งในแชทแล้ว</span>' +
+      '<span class="err" id="fberr" hidden>พิมพ์สิ่งที่ต้องแก้ก่อนส่ง (กราฟิกเห็นความเห็นในระบบเท่านั้น)</span>' +
       '<span class="hint">กราฟิกได้แจ้งเตือนทันที · งานกลับไปที่ "กำลังทำ" ของกราฟิกเป็นรอบ ' + (t.round + 1) + '</span></div>' +
       '<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">' + I('send') + 'ส่งกลับให้แก้</button></div></form></div>');
-    var ov = document.querySelector('.ov'), fm = ov.querySelector('form'), fb = fm.querySelector('#fb'), chat = fm.querySelector('#inchat'), err = fm.querySelector('#fberr');
+    var ov = document.querySelector('.ov'), fm = ov.querySelector('form'), fb = fm.querySelector('#fb'), err = fm.querySelector('#fberr');
     fb.focus();
     ov.addEventListener('click', function (e) { if (e.target === ov || e.target.closest('[data-close]')) closeDlg(); });
     fm.addEventListener('input', function () { err.hidden = true; });
     fm.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!fb.value.trim() && !chat.checked) { err.hidden = false; fb.focus(); return; }
+      if (!fb.value.trim()) { err.hidden = false; fb.focus(); return; }
       rvPress(fm.querySelector('#ok'), t, 'revise', { feedback: fb.value.trim() }, 'กำลังส่ง...', 'ส่งกลับให้แก้แล้ว ' + (t.jobNumber || '') + ' · แจ้งกราฟิกแล้ว');
     });
   }
@@ -619,13 +646,15 @@
   }
 
   // Close the day: each job's choice is pressed through the usual path first, then the day is closed.
+  // File link is optional (COO 2026-12-24); if typed it must be a real https address, or LINE drops the button.
+  function linkBad(v) { return !!v && !/^https:\/\/[^\s/?#]+\.[a-z]{2,}([/?#]\S*)?$/i.test(v); }
   function closeDay(btn) {
     var rows = Array.prototype.slice.call(main.querySelectorAll('.cl[data-id]')), jobs = [];
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i], v = r.querySelector('.seg [aria-pressed=true]').dataset.v, id = r.dataset.id;
       if (v === 'send') {
         var link = r.querySelector('input[type=url]');
-        if (!link.value.trim()) { r.querySelector('.err').hidden = false; link.focus(); return; }
+        if (linkBad(link.value.trim())) { r.querySelector('.err').hidden = false; link.focus(); return; }
         jobs.push({ taskId: id, action: 'submit', deliverableUrl: link.value.trim(), mode: r.querySelector('input[name=direct-' + i + ']:checked') ? 'direct' : 'review' });
       }
       if (v === 'wait') jobs.push({ taskId: id, action: 'wait_info', reason: r.querySelector('select').value });
@@ -653,9 +682,9 @@
     if (host.classList.contains('cl')) {
       var i = Array.prototype.indexOf.call(main.querySelectorAll('.cl'), host);
       m.hidden = v === 'tomorrow';
-      m.innerHTML = v === 'send' ? '<input type="url" inputmode="url" placeholder="ลิงก์ชิ้นงาน เช่น Google Drive" aria-label="ลิงก์ชิ้นงาน">' +
+      m.innerHTML = v === 'send' ? '<input type="url" inputmode="url" placeholder="ลิงก์ชิ้นงาน (ไม่บังคับ) เช่น Google Drive" aria-label="ลิงก์ชิ้นงาน (ไม่บังคับ)">' +
         (find(host.dataset.id) && find(host.dataset.id).mustReview ? '<span class="hint">งานนี้ต้องส่งตรวจ</span>' : '<label><input type="checkbox" name="direct-' + i + '"> ส่ง PM เลย (ไม่ผ่านตรวจ)</label>') +
-        '<span class="err" style="color:var(--danger)" hidden>ใส่ลิงก์ชิ้นงานก่อนส่ง</span>'
+        '<span class="err" style="color:var(--danger)" hidden>ลิงก์ต้องขึ้นต้นด้วย https:// เช่น ลิงก์ Google Drive</span>'
         : v === 'wait' ? '<label>รออะไร <select aria-label="รออะไร">' + WAIT_REASONS.map(function (w) { return '<option value="' + w[0] + '">' + w[1] + '</option>'; }).join('') + '</select></label>' : '';
       return;
     }
@@ -690,7 +719,7 @@
       '<button type="button" class="ib" data-close aria-label="ปิด">' + I('x') + '</button></header>';
     var r = roundAfter(nowMs());
     var body = kind === 'send'
-      ? '<div class="bd"><label class="fld">ลิงก์ชิ้นงาน<input id="link" type="url" inputmode="url" placeholder="วางลิงก์ไฟล์งาน เช่น Google Drive" required><span class="err" hidden>ใส่ลิงก์ชิ้นงานก่อนส่ง เพื่อให้ผู้ตรวจเปิดดูได้</span></label>' +
+      ? '<div class="bd"><label class="fld">ลิงก์ชิ้นงาน (ไม่บังคับ)<input id="link" type="url" inputmode="url" placeholder="วางลิงก์ไฟล์งาน เช่น Google Drive"><span class="err" hidden>ลิงก์ต้องขึ้นต้นด้วย https:// เช่น ลิงก์ Google Drive</span></label>' +
         '<label class="opt"><input type="radio" name="to" value="review" checked><span><b>ส่งตรวจ (CD)</b><span>เข้ารอบตรวจ ' + esc(r) + (r.indexOf('พรุ่งนี้') === 0 ? '' : ' · ได้ผลภายในวันนี้') + '</span></span></label>' +
         (t.mustReview ? '<span class="hint">งานนี้ PM ตั้งให้ต้องส่งตรวจ</span>' : '<label class="opt"><input type="radio" name="to" value="direct"><span><b>เสร็จ — ส่ง PM เลย</b><span>ไม่ผ่านตรวจ · PM เห็นใน "พร้อมส่งมอบ"</span></span></label>') + '</div>' +
         '<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">' + I('send') + 'ส่งงาน</button></div>'
@@ -706,7 +735,7 @@
       var ok = f.querySelector('#ok');
       if (kind === 'send') {
         var l = f.querySelector('#link'), err = l.nextElementSibling;
-        if (!l.value.trim()) { err.hidden = false; l.focus(); return; }
+        if (linkBad(l.value.trim())) { err.hidden = false; l.focus(); return; }
         var to = f.querySelector('input[name=to]:checked').value;
         press(ok, { taskId: id, action: 'submit', deliverableUrl: l.value.trim(), mode: to }, 'กำลังส่ง...',
           to === 'direct' ? 'ส่ง PM แล้ว ' + (t.jobNumber || '') : 'ส่งตรวจแล้ว ' + (t.jobNumber || '') + ' · เข้ารอบ ' + r).then(function (done) { if (done) closeDlg(); });
