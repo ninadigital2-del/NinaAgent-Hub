@@ -22,6 +22,7 @@
 
   var main = document.getElementById('main'), net = document.getElementById('net'), toastEl = document.getElementById('toast');
   var me = null, loadedAt = 0, view = 'auto', filter = '', pm = null, lastFocus = null, inflight = 0;
+  var rv = null, rvf = 'wait', rvSort = 'old';
 
   // ---------------------------------------------------------------- helpers
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -126,9 +127,12 @@
   function render() {
     var v = pick();
     var tabs = '<nav class="tabs" aria-label="หน้า"><a href="#" data-view="day"' + (v === 'day' || v === 'start' || v === 'close' || v === 'cleanup' ? ' aria-current="page"' : '') + '>งานของฉัน</a>' +
+      (me.roles && (me.roles.reviewer || me.roles.traffic) ? '<a href="#" data-view="review"' + (v === 'review' ? ' aria-current="page"' : '') + '>รอตรวจ' +
+        (me.reviewWaiting ? ' <b class="cnt">' + me.reviewWaiting + '</b>' : '') + '</a>' : '') +
       (me.roles && me.roles.traffic ? '<a href="#" data-view="pm"' + (v === 'pm' ? ' aria-current="page"' : '') + '>รอ PM ยืนยัน</a>' : '') + '</nav>';
-    main.innerHTML = tabs + ({ day: dayView, start: startView, close: closeView, cleanup: cleanupView, pm: pmView }[v])();
+    main.innerHTML = tabs + ({ day: dayView, start: startView, close: closeView, cleanup: cleanupView, pm: pmView, review: reviewView }[v])();
     if (v === 'pm' && !pm) loadPm();
+    if (v === 'review' && !rv) loadRv();
   }
 
   function groups() {
@@ -286,6 +290,94 @@
   }
 
   // ---------------------------------------------------------------- PM / traffic (D-108)
+  // ---------------------------------------------------------------- รอตรวจ (PH-4 · 13 §11)
+  // CD approves / asks for changes one job at a time (D-088: no bulk approve). One request
+  // opens the tab (/prod/review-list); after a press only that list is read again (D-107).
+  function loadRv(btn) {
+    var done = busy(btn, 'กำลังโหลด...');
+    return api('/prod/review-list').then(function (r) { done(); if (!r.ok) { say(r.error.message); return; } rv = r.data; render(); });
+  }
+  function ageMin(ms) { return Math.max(0, Math.round((nowMs() - ms) / 60000)); }
+  function ageText(m) { return m < 60 ? m + ' นาที' : Math.floor(m / 60) + ' ชม.' + (m % 60 ? ' ' + (m % 60) + ' นาที' : ''); }
+  function agePill(ms) {
+    var m = ageMin(ms);
+    return '<span class="pill ' + (m >= rv.ageBadMin ? 'p-danger' : m >= rv.ageWarnMin ? 'p-warn' : 'p-ok') + '">' + I('clock') + 'รอ ' + ageText(m) + '</span>';
+  }
+  function fileBtn(t) {
+    return /^https:\/\//.test(t.fileUrl || '') ? '<a class="btn ghost" href="' + esc(t.fileUrl) + '" target="_blank" rel="noopener">' + I('link') + 'เปิดไฟล์</a>'
+      : '<span class="nofile">ไม่มีลิงก์ไฟล์</span>';
+  }
+  function reviewView() {
+    if (!rv) return '<div class="loading"><svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>กำลังโหลด...</div>';
+    var can = !!me.roles.reviewer, w = rv.waiting.slice();
+    var late = w.filter(function (t) { return ageMin(t.submittedAt) >= rv.ageBadMin; });
+    var oldest = w.reduce(function (a, t) { return Math.min(a, t.submittedAt); }, Infinity);
+    var bySent = function (a, b) { return a.submittedAt - b.submittedAt; };
+    var byDue = function (a, b) { return (a.due || '9999').localeCompare(b.due || '9999') || bySent(a, b); };
+    var f = function (k) { return rvf === k ? 'true' : 'false'; };
+    var out = '<div class="pt"><div><h2>รอตรวจ</h2><div class="sub">' + (rv.rounds.length ? 'รอบตรวจ ' + esc(rv.rounds.join(' · ')) + ' · ' : '') +
+      'อนุมัติทีละงาน' + (can ? '' : ' · ดูอย่างเดียว (เฉพาะผู้ตรวจกดได้)') + '</div></div>' +
+      '<div class="r">อัปเดต ' + hm(rv.now) + '<button class="ib" data-act="rv-reload" aria-label="รีเฟรช">' + I('refresh') + '</button></div></div>' +
+      '<div class="today" role="group" aria-label="สรุปงานรอตรวจ">' +
+      '<button data-rvf="wait" aria-pressed="' + f('wait') + '"><b>' + w.length + '</b><span>รอตรวจ</span></button>' +
+      '<button class="bad" data-rvf="late" aria-pressed="' + f('late') + '"><b>' + late.length + '</b><span>รอเกิน ' + Math.round(rv.ageBadMin / 60) + ' ชม.</span></button>' +
+      '<button class="wait" data-rvf="revision" aria-pressed="' + f('revision') + '"><b>' + rv.revision.length + '</b><span>ส่งกลับให้แก้</span></button>' +
+      '<button data-rvf="approved" aria-pressed="' + f('approved') + '"><b>' + rv.approvedToday.length + '</b><span>อนุมัติวันนี้</span></button></div>';
+    if (rvf === 'wait' || rvf === 'late') {
+      var list = (rvf === 'late' ? late : w).sort(rvSort === 'due' ? byDue : bySent);
+      out += '<div class="grp"><h3>' + (rvf === 'late' ? 'รอเกิน ' + Math.round(rv.ageBadMin / 60) + ' ชม. ' : 'รอตรวจ ') + list.length + ' งาน</h3>' +
+        (w.length ? '<small>งานที่รอนานสุด ' + ageText(ageMin(oldest)) + '</small>' : '') +
+        '<label class="sort">เรียง<select data-act="rv-sort" aria-label="เรียงงาน"><option value="old"' + (rvSort === 'old' ? ' selected' : '') + '>งานเก่าก่อน</option>' +
+        '<option value="due"' + (rvSort === 'due' ? ' selected' : '') + '>งานเร่งก่อน</option></select></label></div><div class="rows">' +
+        (list.length ? list.map(function (t) {
+          return row(t, '<b>' + esc(t.assignee || 'ไม่ทราบชื่อ') + '</b> · รอบ ' + t.round + ' · ส่ง ' + hm(t.submittedAt) + (t.mustReview ? ' · PM ตั้งให้ต้องตรวจ' : ''), '',
+            fileBtn(t) + (can ? '<button class="btn" data-dlg="revise" data-id="' + esc(t.taskId) + '">ขอแก้</button>' +
+              '<button class="btn pri" data-act="rv-approve" data-id="' + esc(t.taskId) + '">' + I('check') + 'อนุมัติ</button>' : ''), '', agePill(t.submittedAt));
+        }).join('') : '<div class="empty">ไม่มีงานรอตรวจ</div>') + '</div>';
+    } else if (rvf === 'revision') {
+      out += '<div class="grp"><h3>ส่งกลับให้แก้ ' + rv.revision.length + ' งาน</h3><small>รอกราฟิกแก้แล้วส่งใหม่</small></div><div class="rows">' +
+        (rv.revision.length ? rv.revision.map(function (t) {
+          return row(t, esc(t.assignee || '') + ' · ขอแก้ ' + hm(t.reviewedAt) + ' · ' + (t.feedback ? '"' + esc(t.feedback) + '"' : 'ความเห็นอยู่ในแชท'), 'bad',
+            '<button class="btn ghost" data-act="hist" data-id="' + esc(t.taskId) + '">' + I('history') + 'ประวัติ</button>', '', '<span class="pill p-danger">แก้รอบ ' + (t.round + 1) + '</span>');
+        }).join('') : '<div class="empty">ไม่มีงานที่ส่งกลับให้แก้</div>') + '</div>';
+    } else {
+      out += '<div class="grp"><h3>อนุมัติวันนี้ ' + rv.approvedToday.length + ' งาน</h3><small>PM ยืนยันส่งมอบในแท็บ "รอ PM ยืนยัน"</small></div><div class="rows">' +
+        (rv.approvedToday.length ? rv.approvedToday.map(function (t) {
+          return row(t, esc(t.assignee || '') + ' · อนุมัติ ' + hm(t.reviewedAt) + (t.byName ? ' โดย ' + esc(t.byName) : '') + ' · รอ PM ส่งมอบ', '', fileBtn(t), 'dim',
+            t.round > 1 ? '<span class="pill p-n">' + t.round + ' รอบ</span>' : '<span class="pill p-ok">ผ่านรอบแรก</span>');
+        }).join('') : '<div class="empty">ยังไม่มีงานที่อนุมัติวันนี้</div>') + '</div>';
+    }
+    return out;
+  }
+  function rvFind(id) { return rv && rv.waiting.filter(function (t) { return t.taskId === id; })[0]; }
+  function rvPress(btn, t, action, extra, label, msg) {
+    var done = busy(btn, label);
+    return api('/prod/transition', Object.assign({ requestId: rid(), taskId: t.taskId, action: action, version: t.version }, extra || {})).then(function (r) {
+      if (!r.ok) { done(); say(r.error.message); if (/CONFLICT|BAD_STATE/.test(r.error.code)) { closeDlg(); loadRv(); } return false; }
+      closeDlg(); say(msg);
+      return loadRv().then(function () { return true; });
+    });
+  }
+  function openRevise(t, from) {
+    lastFocus = from;
+    document.getElementById('app').insertAdjacentHTML('beforeend', '<div class="ov" role="dialog" aria-modal="true" aria-labelledby="dt"><form class="dlg" novalidate>' +
+      '<header><div><b id="dt">ขอแก้</b><small>' + jobNo(t) + ' · ' + esc(t.title) + ' · ' + esc(t.assignee || '') + '</small></div><button type="button" class="ib" data-close aria-label="ปิด">' + I('x') + '</button></header>' +
+      '<div class="bd"><label class="fld">สิ่งที่ต้องแก้<textarea id="fb" rows="4" maxlength="1000" placeholder="เช่น โลโก้เล็กไป · เปลี่ยนพื้นหลังเป็นโทนสีแบรนด์"></textarea></label>' +
+      '<label class="opt"><input type="checkbox" id="inchat"><span><b>แจ้งในแชท LINE แล้ว</b><span>ไม่ต้องพิมพ์ซ้ำ · บันทึกว่า "ความเห็นอยู่ในแชท"</span></span></label>' +
+      '<span class="err" id="fberr" hidden>พิมพ์สิ่งที่ต้องแก้ หรือติ๊กว่าแจ้งในแชทแล้ว</span>' +
+      '<span class="hint">กราฟิกได้แจ้งเตือนทันที · งานกลับไปที่ "กำลังทำ" ของกราฟิกเป็นรอบ ' + (t.round + 1) + '</span></div>' +
+      '<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">' + I('send') + 'ส่งกลับให้แก้</button></div></form></div>');
+    var ov = document.querySelector('.ov'), fm = ov.querySelector('form'), fb = fm.querySelector('#fb'), chat = fm.querySelector('#inchat'), err = fm.querySelector('#fberr');
+    fb.focus();
+    ov.addEventListener('click', function (e) { if (e.target === ov || e.target.closest('[data-close]')) closeDlg(); });
+    fm.addEventListener('input', function () { err.hidden = true; });
+    fm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!fb.value.trim() && !chat.checked) { err.hidden = false; fb.focus(); return; }
+      rvPress(fm.querySelector('#ok'), t, 'revise', { feedback: fb.value.trim() }, 'กำลังส่ง...', 'ส่งกลับให้แก้แล้ว ' + (t.jobNumber || '') + ' · แจ้งกราฟิกแล้ว');
+    });
+  }
+
   function loadPm(btn) {
     var done = busy(btn, 'กำลังโหลด...');
     return api('/prod/cleanup-list').then(function (r) { done(); if (!r.ok) { say(r.error.message); return; } pm = r.data; render(); });
@@ -298,22 +390,32 @@
     var capHtml = '<div class="grp"><h3>งานแทรก รอยืนยัน ' + caps.length + ' งาน</h3><small>กราฟิกเริ่มทำแล้ว · ย้าย Project ได้ใน Capacity Board (อยู่ใน Bot Inbox ของ PM ที่สั่ง)</small></div><div class="card">' +
       (caps.length ? caps.map(function (i) {
         var d = dueLabel(i.due);
-        return '<label class="pmr"><input type="checkbox" value="' + esc(i.taskId) + '" checked><span class="x"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span><span class="who">' + esc(i.assignee) + '</span> · สั่งโดย ' +
+        return '<label class="pmr"><input type="checkbox" data-sec="cap" value="' + esc(i.taskId) + '" checked><span class="x"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span><span class="who">' + esc(i.assignee) + '</span> · สั่งโดย ' +
           esc(String(i.pm).replace(/^PM - /, '')) + ' · บันทึก ' + esc(bkk(i.createdAt).day === bkk(nowMs()).day ? hm(i.createdAt) : longDay(i.createdAt)) + (i.due ? ' · ส่ง ' + d.t : '') + '</span></span></label>';
       }).join('') : '<div class="empty">ไม่มีงานแทรกรอยืนยัน</div>') + '</div>' +
       (caps.length ? '<div class="foot"><button class="btn ghost" data-act="cap-reject">ไม่ยืนยัน (เอาออกจากกราฟิก)</button><button class="btn pri" data-act="cap-ok">' + I('send') + 'ยืนยันงานแทรก</button></div>' : '');
+    var dl = pm.toDeliver || [];
+    var dlvHtml = '<div class="grp"><h3>อนุมัติแล้ว รอส่งมอบ ' + dl.length + ' งาน</h3><small>ยืนยัน = ส่งลูกค้าแล้ว · ตั้ง Done ใน Notion</small></div><div class="card">' +
+      (dl.length ? dl.map(function (i) {
+        return '<div class="pmr"><input type="checkbox" data-sec="dlv" id="dl-' + esc(i.taskId) + '" value="' + esc(i.taskId) + '"><label class="x" for="dl-' + esc(i.taskId) + '"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span>' +
+          esc(i.jobNumber || 'ยังไม่มีเลขงาน') + (i.brand ? ' · ' + esc(i.brand) : '') + ' · <span class="who">' + esc(i.assignee || '') + '</span> · ' +
+          (i.self ? '<span class="pill p-warn">กราฟิกส่งเอง ไม่ผ่าน CD</span>' : 'CD อนุมัติ ' + esc(bkk(i.approvedAt).day === bkk(nowMs()).day ? hm(i.approvedAt) : longDay(i.approvedAt))) +
+          (i.due ? ' · ส่ง ' + dueLabel(i.due).t : '') + '</span></label><span class="a">' + fileBtn(i) +
+          '<button class="btn" data-act="dlv-reopen" data-id="' + esc(i.taskId) + '">ลูกค้าขอแก้</button></span></div>';
+      }).join('') : '<div class="empty">ไม่มีงานรอส่งมอบ</div>') + '</div>' +
+      (dl.length ? '<div class="foot"><span class="hint">เลือกงานที่ส่งลูกค้าแล้ว</span><button class="btn pri" data-act="dlv-ok">' + I('check') + 'ยืนยันส่งมอบ</button></div>' : '');
     var awayHtml = '<div class="grp"><h3>ใครไม่อยู่ 7 วันข้างหน้า</h3><small>จาก "แจ้งไม่อยู่" ของกราฟิก</small></div><div class="card">' +
       (away.length ? away.map(function (a) { return '<div class="pmr"><span class="x"><b>' + esc(a.name || 'ไม่ทราบชื่อ') + '</b><span>' + esc(awayLabel(a, true)) + '</span></span></div>'; }).join('')
         : '<div class="empty">ไม่มีใครแจ้งไม่อยู่</div>') + '</div>';
     var oldOn = pm.cleanupDay || pm.items.length;
     var meta = function (i) { var d = dueLabel(i.due); return esc(i.jobNumber || 'ยังไม่มีเลขงาน') + (i.brand ? ' · ' + esc(i.brand) : '') + ' · ' + esc(i.assignee) + (i.due ? ' · ' + d.t : ''); };
-    return '<div class="pt"><div><h2>รอ PM ยืนยัน</h2><div class="sub">งานแทรก · ใครไม่อยู่ · งานเก่า' + (pm.cleanupDay ? ' (ก่อน ' + esc(pm.cleanupDay) + ')' : '') + '</div></div>' +
+    return '<div class="pt"><div><h2>รอ PM ยืนยัน</h2><div class="sub">รอส่งมอบ · งานแทรก · ใครไม่อยู่ · งานเก่า' + (pm.cleanupDay ? ' (ก่อน ' + esc(pm.cleanupDay) + ')' : '') + '</div></div>' +
       '<div class="r"><button class="ib" data-act="pm-reload" aria-label="รีเฟรช">' + I('refresh') + '</button></div></div>' +
-      capHtml + awayHtml + (oldOn ? '<h2 style="margin-top:28px;font-size:20px">ยืนยันงานเก่า</h2>' +
+      dlvHtml + capHtml + awayHtml + (oldOn ? '<h2 style="margin-top:28px;font-size:20px">ยืนยันงานเก่า</h2>' +
       '<div class="today" role="group" aria-label="สรุป"><button disabled><b>' + done.length + '</b><span>กราฟิกบอกว่าเสร็จแล้ว</span></button><button class="wait" disabled><b>' + doing.length +
       '</b><span>ยังทำอยู่ / ขอวันใหม่</span></button><button class="bad" disabled><b>' + no.length + '</b><span>ไม่ใช่งานของคนนี้</span></button><button disabled><b>' + pm.waiting + '</b><span>รอกราฟิกเลือก</span></button></div>' +
       '<div class="grp"><h3>เสร็จแล้ว รอยืนยันส่งมอบ ' + done.length + ' งาน</h3><small>ยืนยัน = ตั้ง Done ใน Notion</small></div><div class="card">' +
-      (done.length ? done.map(function (i) { return '<label class="pmr"><input type="checkbox" value="' + esc(i.taskId) + '" checked><span class="x"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span>' + meta(i) + '</span></span></label>'; }).join('') : '<div class="empty">ไม่มีรายการ</div>') + '</div>' +
+      (done.length ? done.map(function (i) { return '<label class="pmr"><input type="checkbox" data-sec="old" value="' + esc(i.taskId) + '" checked><span class="x"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span>' + meta(i) + '</span></span></label>'; }).join('') : '<div class="empty">ไม่มีรายการ</div>') + '</div>' +
       (done.length ? '<div class="foot"><button class="btn ghost" data-act="pm-return">ส่งคืนกราฟิก (ยังไม่เสร็จ)</button><button class="btn pri" data-act="pm-deliver">' + I('send') + 'ยืนยันส่งมอบ</button></div>' : '') +
       '<div class="grp"><h3>ยังทำอยู่ ' + doing.length + ' งาน</h3><small>กราฟิกเสนอวันส่งใหม่</small></div><div class="card">' +
       (doing.length ? doing.map(function (i) {
@@ -352,6 +454,9 @@
   }
   function closeMenus() { document.querySelectorAll('.menu .pop').forEach(function (p) { p.remove(); }); document.querySelectorAll('[data-act=more]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); }); }
 
+  main.addEventListener('change', function (e) {
+    if (e.target.matches('select[data-act=rv-sort]')) { rvSort = e.target.value; render(); }
+  });
   main.addEventListener('click', function (e) {
     var a = e.target.closest('a[data-view]');
     if (a) { e.preventDefault(); view = a.dataset.view === 'day' ? 'auto' : a.dataset.view; filter = ''; render(); return; }
@@ -361,6 +466,8 @@
     var id = b.dataset.id || (b.closest('[data-id]') || {}).dataset && b.closest('[data-id]').dataset.id;
     if (b.dataset.view) { view = b.dataset.view; filter = ''; render(); return; }
     if (b.dataset.filter) { filter = filter === b.dataset.filter ? '' : b.dataset.filter; render(); return; }
+    if (b.dataset.rvf) { rvf = b.dataset.rvf; render(); return; }
+    if (b.dataset.dlg === 'revise') { var rt = rvFind(id); return rt && openRevise(rt, b); }
     if (b.dataset.dlg) return openDlg(b.dataset.dlg, b.dataset.id, b);
     if (b.closest('.seg')) return segPress(b);
     switch (b.dataset.act) {
@@ -387,8 +494,10 @@
       case 'cleanup-skip': sessionStorage.setItem('ph_cleanup_skip', me.day); view = 'auto'; render(); return;
       case 'cleanup-send': return sendCleanup(b);
       case 'pm-reload': return loadPm(b);
-      case 'pm-deliver': return pmDecide(b, checked(), 'deliver', 'กำลังบันทึก...', 'ยืนยันส่งมอบแล้ว {n} งาน · ตั้ง Done ใน Notion');
-      case 'pm-return': return pmDecide(b, checked(), 'return', 'กำลังบันทึก...', 'ส่งคืนกราฟิกแล้ว {n} งาน');
+      case 'rv-reload': return loadRv(b);
+      case 'rv-approve': { var at = rvFind(id); return at && rvPress(b, at, 'approve', null, 'กำลังอนุมัติ...', 'อนุมัติแล้ว ' + (at.jobNumber || '') + ' · แจ้งกราฟิกและ PM แล้ว'); }
+      case 'pm-deliver': return pmDecide(b, checked('old'), 'deliver', 'กำลังบันทึก...', 'ยืนยันส่งมอบแล้ว {n} งาน · ตั้ง Done ใน Notion');
+      case 'pm-return': return pmDecide(b, checked('old'), 'return', 'กำลังบันทึก...', 'ส่งคืนกราฟิกแล้ว {n} งาน');
       case 'pm-due': return pmDecide(b, [id], 'use_due', 'กำลังบันทึก...', 'ใช้วันที่เสนอแล้ว · อัปเดต Due Date ใน Notion');
       case 'cap-ok': return capDecide(b, 'ok');
       case 'cap-reject': return capDecide(b, 'reject');
@@ -402,12 +511,11 @@
       if (s) s.textContent = 'เริ่มวัน (' + n + ' งาน)';
     }
   });
-  function checked(cap) {
-    return Array.prototype.filter.call(main.querySelectorAll('.pmr input[type=checkbox]:checked'), function (x) { return (pm.captures || []).some(function (c) { return c.taskId === x.value; }) === !!cap; })
-      .map(function (x) { return x.value; });
+  function checked(sec) {
+    return Array.prototype.map.call(main.querySelectorAll('.pmr input[data-sec="' + sec + '"]:checked'), function (x) { return x.value; });
   }
   function capDecide(btn, decision) {
-    var ids = checked(true);
+    var ids = checked('cap');
     if (!ids.length) return say('ยังไม่ได้เลือกงาน');
     if (decision === 'reject' && !confirm('ไม่ยืนยัน ' + ids.length + ' งาน? งานจะออกจากกราฟิก และกลับไปรอ assign ใน Capacity Board')) return;
     var done = busy(btn, 'กำลังบันทึก...');
