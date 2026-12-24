@@ -2,6 +2,9 @@
 // One page for the graphic's day: clear old jobs (once) → start the day → work and send
 // in rounds → close the day. "+ งานแทรก" (D-109) and "แจ้งไม่อยู่" (D-110) from the day view.
 // PM / traffic get "รอ PM ยืนยัน": งานแทรก, who is away, old jobs (D-108).
+// PH-4: reviewers get "รอตรวจ" (replaces the old Review Queue page, 13 §11): approve / ask for changes
+// one job at a time, undo within 5 min; PM / traffic confirm delivery of approved jobs in "รอ PM ยืนยัน".
+// Tabs follow the role: a CD with no jobs of their own never sees "งานของฉัน".
 //
 // Talks only to the gem-edge Worker with the Task Hub session already in this browser
 // (localStorage th_session — same login as the Hub). Until the pilot the Worker is the
@@ -22,7 +25,7 @@
 
   var main = document.getElementById('main'), net = document.getElementById('net'), toastEl = document.getElementById('toast');
   var me = null, loadedAt = 0, view = 'auto', filter = '', pm = null, lastFocus = null, inflight = 0;
-  var rv = null, rvf = 'wait', rvSort = 'old';
+  var rv = null, rvf = 'wait', rvSort = 'priority';
 
   // ---------------------------------------------------------------- helpers
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -41,7 +44,11 @@
       .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อไม่ได้ กรุณาลองใหม่' } }; })
       .then(function (r) { netOn(false); return r; });
   }
-  function say(m) { toastEl.textContent = m; toastEl.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(function () { toastEl.classList.remove('on'); }, 3200); }
+  function say(m, act, fn) {
+    toastEl.textContent = m; toastEl.classList.toggle('act', !!act);
+    if (act) { var b = document.createElement('button'); b.type = 'button'; b.textContent = act; b.addEventListener('click', function () { fn(b); }); toastEl.appendChild(b); }
+    toastEl.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(function () { toastEl.classList.remove('on', 'act'); }, act ? 10000 : 3200);
+  }
   // Rule 2: the pressed button shows a spinner + label and is disabled until the server answers.
   function busy(btn, label) {
     if (!btn) return function () {};
@@ -116,8 +123,17 @@
   }
 
   // ---------------------------------------------------------------- views
+  // PH-4: tabs by role. A reviewer starts on "รอตรวจ", PM / traffic on "รอ PM ยืนยัน"; "งานของฉัน"
+  // shows only for someone with jobs of their own (or no other role), so a CD is never asked to start a day.
+  function hasOwn() { return !!(me.tasks.length || (me.cleanup || []).length || (me.today && me.today.startedAt)); }
+  function mineTab() { var r = me.roles || {}; return hasOwn() || !(r.reviewer || r.traffic); }
   function pick() {
-    if (view !== 'auto') return view;
+    var r = me.roles || {};
+    if (view === 'auto') { if (r.reviewer) return 'review'; if (r.traffic) return 'pm'; return minePick(); }
+    if (view === 'mine') return minePick();
+    return view;
+  }
+  function minePick() {
     if ((me.cleanup || []).length && sessionStorage.getItem('ph_cleanup_skip') !== me.day) return 'cleanup';
     var t = me.today;
     var leave = todayAway().some(function (a) { return a.kind === 'leave' && a.part === 'full'; });
@@ -126,7 +142,7 @@
   }
   function render() {
     var v = pick();
-    var tabs = '<nav class="tabs" aria-label="หน้า"><a href="#" data-view="day"' + (v === 'day' || v === 'start' || v === 'close' || v === 'cleanup' ? ' aria-current="page"' : '') + '>งานของฉัน</a>' +
+    var tabs = '<nav class="tabs" aria-label="หน้า">' + (mineTab() ? '<a href="#" data-view="day"' + (v === 'day' || v === 'start' || v === 'close' || v === 'cleanup' ? ' aria-current="page"' : '') + '>งานของฉัน</a>' : '') +
       (me.roles && (me.roles.reviewer || me.roles.traffic) ? '<a href="#" data-view="review"' + (v === 'review' ? ' aria-current="page"' : '') + '>รอตรวจ' +
         (me.reviewWaiting ? ' <b class="cnt">' + me.reviewWaiting + '</b>' : '') + '</a>' : '') +
       (me.roles && me.roles.traffic ? '<a href="#" data-view="pm"' + (v === 'pm' ? ' aria-current="page"' : '') + '>รอ PM ยืนยัน</a>' : '') + '</nav>';
@@ -307,43 +323,54 @@
     return /^https:\/\//.test(t.fileUrl || '') ? '<a class="btn ghost" href="' + esc(t.fileUrl) + '" target="_blank" rel="noopener">' + I('link') + 'เปิดไฟล์</a>'
       : '<span class="nofile">ไม่มีลิงก์ไฟล์</span>';
   }
+  var URGENT = /ด่วน|เร่ง/;   // same rule as the old Review Queue
   function reviewView() {
     if (!rv) return '<div class="loading"><svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>กำลังโหลด...</div>';
-    var can = !!me.roles.reviewer, w = rv.waiting.slice();
+    var can = !!me.roles.reviewer, w = rv.waiting.slice(), today = bkk(nowMs()).day;
+    var badH = Math.round(rv.ageBadMin / 60), warnH = Math.round(rv.ageWarnMin / 60);
     var late = w.filter(function (t) { return ageMin(t.submittedAt) >= rv.ageBadMin; });
-    var oldest = w.reduce(function (a, t) { return Math.min(a, t.submittedAt); }, Infinity);
+    var newToday = w.filter(function (t) { return bkk(t.submittedAt).day === today; }).length;
+    var oldest = w.reduce(function (a, t) { return !a || t.submittedAt < a.submittedAt ? t : a; }, null);
     var bySent = function (a, b) { return a.submittedAt - b.submittedAt; };
-    var byDue = function (a, b) { return (a.due || '9999').localeCompare(b.due || '9999') || bySent(a, b); };
+    var sorts = {
+      priority: function (a, b) { return (URGENT.test(b.title) ? 1 : 0) - (URGENT.test(a.title) ? 1 : 0) || bySent(a, b); },
+      oldest: bySent,
+      due: function (a, b) { return (a.due || '9999').localeCompare(b.due || '9999') || bySent(a, b); }
+    };
     var f = function (k) { return rvf === k ? 'true' : 'false'; };
+    var urgentPill = function (t) { return URGENT.test(t.title) ? '<span class="pill p-danger">ด่วน</span>' : ''; };
     var out = '<div class="pt"><div><h2>รอตรวจ</h2><div class="sub">' + (rv.rounds.length ? 'รอบตรวจ ' + esc(rv.rounds.join(' · ')) + ' · ' : '') +
       'อนุมัติทีละงาน' + (can ? '' : ' · ดูอย่างเดียว (เฉพาะผู้ตรวจกดได้)') + '</div></div>' +
       '<div class="r">อัปเดต ' + hm(rv.now) + '<button class="ib" data-act="rv-reload" aria-label="รีเฟรช">' + I('refresh') + '</button></div></div>' +
       '<div class="today" role="group" aria-label="สรุปงานรอตรวจ">' +
-      '<button data-rvf="wait" aria-pressed="' + f('wait') + '"><b>' + w.length + '</b><span>รอตรวจ</span></button>' +
-      '<button class="bad" data-rvf="late" aria-pressed="' + f('late') + '"><b>' + late.length + '</b><span>รอเกิน ' + Math.round(rv.ageBadMin / 60) + ' ชม.</span></button>' +
+      '<button data-rvf="wait" aria-pressed="' + f('wait') + '"><b>' + w.length + '</b><span>รอตรวจ · วันนี้ +' + newToday + '</span></button>' +
+      '<button class="bad" data-rvf="late" aria-pressed="' + f('late') + '"><b>' + late.length + '</b><span>รอเกิน ' + badH + ' ชม.</span></button>' +
       '<button class="wait" data-rvf="revision" aria-pressed="' + f('revision') + '"><b>' + rv.revision.length + '</b><span>ส่งกลับให้แก้</span></button>' +
       '<button data-rvf="approved" aria-pressed="' + f('approved') + '"><b>' + rv.approvedToday.length + '</b><span>อนุมัติวันนี้</span></button></div>';
     if (rvf === 'wait' || rvf === 'late') {
-      var list = (rvf === 'late' ? late : w).sort(rvSort === 'due' ? byDue : bySent);
-      out += '<div class="grp"><h3>' + (rvf === 'late' ? 'รอเกิน ' + Math.round(rv.ageBadMin / 60) + ' ชม. ' : 'รอตรวจ ') + list.length + ' งาน</h3>' +
-        (w.length ? '<small>งานที่รอนานสุด ' + ageText(ageMin(oldest)) + '</small>' : '') +
-        '<label class="sort">เรียง<select data-act="rv-sort" aria-label="เรียงงาน"><option value="old"' + (rvSort === 'old' ? ' selected' : '') + '>งานเก่าก่อน</option>' +
-        '<option value="due"' + (rvSort === 'due' ? ' selected' : '') + '>งานเร่งก่อน</option></select></label></div><div class="rows">' +
-        (list.length ? list.map(function (t) {
+      var list = (rvf === 'late' ? late : w).sort(sorts[rvSort] || sorts.priority);
+      out += '<div class="grp"><h3>' + (rvf === 'late' ? 'รอเกิน ' + badH + ' ชม. ' : 'รอตรวจ ') + list.length + ' งาน</h3>' +
+        (oldest ? '<small>รอนานสุด ' + ageText(ageMin(oldest.submittedAt)) + ' · ' + esc(oldest.title || 'ไม่มีชื่องาน') + '</small>' : '') +
+        '<label class="sort">เรียง<select data-act="rv-sort" aria-label="เรียงงาน">' +
+        [['priority', 'งานเร่งก่อน'], ['oldest', 'งานเก่าก่อน'], ['due', 'กำหนดส่งใกล้ก่อน']].map(function (o) {
+          return '<option value="' + o[0] + '"' + (rvSort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+        '<div class="legend" aria-label="สีตามเวลาที่รอ"><span class="lg ok">ไม่เกิน ' + warnH + ' ชม.</span><span class="lg warn">' + warnH + '–' + badH + ' ชม.</span><span class="lg bad">เกิน ' + badH + ' ชม.</span></div>' +
+        '<div class="rows">' + (list.length ? list.map(function (t) {
           return row(t, '<b>' + esc(t.assignee || 'ไม่ทราบชื่อ') + '</b> · รอบ ' + t.round + ' · ส่ง ' + hm(t.submittedAt) + (t.mustReview ? ' · PM ตั้งให้ต้องตรวจ' : ''), '',
             fileBtn(t) + (can ? '<button class="btn" data-dlg="revise" data-id="' + esc(t.taskId) + '">ขอแก้</button>' +
-              '<button class="btn pri" data-act="rv-approve" data-id="' + esc(t.taskId) + '">' + I('check') + 'อนุมัติ</button>' : ''), '', agePill(t.submittedAt));
-        }).join('') : '<div class="empty">ไม่มีงานรอตรวจ</div>') + '</div>';
+              '<button class="btn pri" data-act="rv-approve" data-id="' + esc(t.taskId) + '">' + I('check') + 'อนุมัติ</button>' : ''), '', urgentPill(t) + agePill(t.submittedAt));
+        }).join('') : '<div class="empty">' + (rvf === 'late' ? 'ไม่มีงานที่รอเกิน ' + badH + ' ชม.' : 'ไม่มีงานรอตรวจ') + '</div>') + '</div>';
     } else if (rvf === 'revision') {
-      out += '<div class="grp"><h3>ส่งกลับให้แก้ ' + rv.revision.length + ' งาน</h3><small>รอกราฟิกแก้แล้วส่งใหม่</small></div><div class="rows">' +
+      out += '<div class="grp"><h3>ส่งกลับให้แก้ ' + rv.revision.length + ' งาน</h3><small>รอกราฟิกแก้แล้วกดส่งใหม่</small></div><div class="rows">' +
         (rv.revision.length ? rv.revision.map(function (t) {
-          return row(t, esc(t.assignee || '') + ' · ขอแก้ ' + hm(t.reviewedAt) + ' · ' + (t.feedback ? '"' + esc(t.feedback) + '"' : 'ความเห็นอยู่ในแชท'), 'bad',
-            '<button class="btn ghost" data-act="hist" data-id="' + esc(t.taskId) + '">' + I('history') + 'ประวัติ</button>', '', '<span class="pill p-danger">แก้รอบ ' + (t.round + 1) + '</span>');
+          return row(t, esc(t.assignee || '') + ' · ขอแก้ ' + hm(t.reviewedAt) + ' · รอทีมแก้ ' + ageText(ageMin(t.reviewedAt)) + ' · ' + (t.feedback ? '"' + esc(t.feedback) + '"' : 'ความเห็นอยู่ในแชท'), 'bad',
+            '<button class="btn ghost" data-act="hist" data-id="' + esc(t.taskId) + '">' + I('history') + 'ประวัติ</button>', '', urgentPill(t) + '<span class="pill p-danger">แก้รอบ ' + (t.round + 1) + '</span>');
         }).join('') : '<div class="empty">ไม่มีงานที่ส่งกลับให้แก้</div>') + '</div>';
     } else {
       out += '<div class="grp"><h3>อนุมัติวันนี้ ' + rv.approvedToday.length + ' งาน</h3><small>PM ยืนยันส่งมอบในแท็บ "รอ PM ยืนยัน"</small></div><div class="rows">' +
         (rv.approvedToday.length ? rv.approvedToday.map(function (t) {
-          return row(t, esc(t.assignee || '') + ' · อนุมัติ ' + hm(t.reviewedAt) + (t.byName ? ' โดย ' + esc(t.byName) : '') + ' · รอ PM ส่งมอบ', '', fileBtn(t), 'dim',
+          var took = t.submittedAt && t.reviewedAt > t.submittedAt ? ' · รีวิวใช้เวลา ' + ageText(Math.max(1, Math.round((t.reviewedAt - t.submittedAt) / 60000))) : '';
+          return row(t, esc(t.assignee || '') + ' · อนุมัติ ' + hm(t.reviewedAt) + took + (t.state === 'delivered' ? ' · ส่งมอบแล้ว' : ' · รอ PM ส่งมอบ'), '', fileBtn(t), 'dim',
             t.round > 1 ? '<span class="pill p-n">' + t.round + ' รอบ</span>' : '<span class="pill p-ok">ผ่านรอบแรก</span>');
         }).join('') : '<div class="empty">ยังไม่มีงานที่อนุมัติวันนี้</div>') + '</div>';
     }
@@ -354,8 +381,38 @@
     var done = busy(btn, label);
     return api('/prod/transition', Object.assign({ requestId: rid(), taskId: t.taskId, action: action, version: t.version }, extra || {})).then(function (r) {
       if (!r.ok) { done(); say(r.error.message); if (/CONFLICT|BAD_STATE/.test(r.error.code)) { closeDlg(); loadRv(); } return false; }
-      closeDlg(); say(msg);
+      closeDlg(); if (msg) say(msg);
       return loadRv().then(function () { return true; });
+    });
+  }
+  // Undo my approve (5 min, server checks it was mine and nothing happened since).
+  function undoApprove(btn, taskId) {
+    var done = busy(btn, 'กำลังยกเลิก...');
+    api('/prod/transition', { requestId: rid(), taskId: taskId, action: 'unapprove' }).then(function (r) {
+      done();
+      if (!r.ok) return say(r.error.message);
+      say('ยกเลิกการอนุมัติแล้ว · งานกลับไปรอตรวจ'); rvf = 'wait'; loadRv();
+    });
+  }
+  function deliverPress(btn) {
+    var ids = checked('dlv');
+    if (!ids.length) return say('ยังไม่ได้เลือกงาน');
+    var done = busy(btn, 'กำลังบันทึก...');
+    api('/prod/deliver', { requestId: rid(), taskIds: ids }).then(function (r) {
+      done();
+      if (!r.ok) return say(r.error.message);
+      pm = r.data.list; render();
+      say('ยืนยันส่งมอบแล้ว ' + r.data.ok + ' งาน · ตั้ง Done ใน Notion' + (r.data.skipped ? ' · ข้าม ' + r.data.skipped + ' งาน (มีการเปลี่ยนแปลง)' : ''));
+    });
+  }
+  function reopenPress(btn, id) {
+    var t = (pm.toDeliver || []).filter(function (x) { return x.taskId === id; })[0];
+    if (!t) return;
+    var done = busy(btn, 'กำลังส่งกลับ...');
+    api('/prod/transition', { requestId: rid(), taskId: id, action: 'reopen', version: t.version }).then(function (r) {
+      done();
+      if (!r.ok) { say(r.error.message); return loadPm(); }
+      say('ส่งกลับให้กราฟิกแก้แล้ว ' + (t.jobNumber || '')); loadPm();
     });
   }
   function openRevise(t, from) {
@@ -459,7 +516,7 @@
   });
   main.addEventListener('click', function (e) {
     var a = e.target.closest('a[data-view]');
-    if (a) { e.preventDefault(); view = a.dataset.view === 'day' ? 'auto' : a.dataset.view; filter = ''; render(); return; }
+    if (a) { e.preventDefault(); view = a.dataset.view === 'day' ? 'mine' : a.dataset.view; filter = ''; render(); return; }
     var b = e.target.closest('button');
     if (!b) { closeMenus(); return; }
     if (!b.closest('.menu')) closeMenus();
@@ -491,11 +548,18 @@
         return dayAct(b, { action: 'start', plan: plan }, 'กำลังเริ่มวัน...', 'เริ่มวันแล้ว · แผนวันนี้ ' + plan.length + ' งาน');
       }
       case 'closeday': return closeDay(b);
-      case 'cleanup-skip': sessionStorage.setItem('ph_cleanup_skip', me.day); view = 'auto'; render(); return;
+      case 'cleanup-skip': sessionStorage.setItem('ph_cleanup_skip', me.day); view = 'mine'; render(); return;
       case 'cleanup-send': return sendCleanup(b);
       case 'pm-reload': return loadPm(b);
       case 'rv-reload': return loadRv(b);
-      case 'rv-approve': { var at = rvFind(id); return at && rvPress(b, at, 'approve', null, 'กำลังอนุมัติ...', 'อนุมัติแล้ว ' + (at.jobNumber || '') + ' · แจ้งกราฟิกและ PM แล้ว'); }
+      case 'rv-approve': {
+        var at = rvFind(id); if (!at) return;
+        return rvPress(b, at, 'approve', null, 'กำลังอนุมัติ...', null).then(function (ok) {
+          if (ok) say('อนุมัติแล้ว ' + (at.jobNumber || at.title) + ' · แจ้งกราฟิกและ PM แล้ว', 'ยกเลิก', function (ub) { undoApprove(ub, at.taskId); });
+        });
+      }
+      case 'dlv-ok': return deliverPress(b);
+      case 'dlv-reopen': return reopenPress(b, id);
       case 'pm-deliver': return pmDecide(b, checked('old'), 'deliver', 'กำลังบันทึก...', 'ยืนยันส่งมอบแล้ว {n} งาน · ตั้ง Done ใน Notion');
       case 'pm-return': return pmDecide(b, checked('old'), 'return', 'กำลังบันทึก...', 'ส่งคืนกราฟิกแล้ว {n} งาน');
       case 'pm-due': return pmDecide(b, [id], 'use_due', 'กำลังบันทึก...', 'ใช้วันที่เสนอแล้ว · อัปเดต Due Date ใน Notion');
@@ -532,7 +596,7 @@
     return api('/prod/day', body).then(function (r) {
       done();
       if (!r.ok) return say(r.error.message);
-      me = r.data; loadedAt = Date.now(); view = 'auto'; render(); say(msg);
+      me = r.data; loadedAt = Date.now(); view = 'mine'; render(); say(msg);
     });
   }
   function toggleHist(btn, id) {
@@ -578,7 +642,7 @@
     step(0).then(function (r) {
       done();
       if (!r.ok) return say(r.error.message);
-      me = r.data; loadedAt = Date.now(); view = 'auto'; render();
+      me = r.data; loadedAt = Date.now(); view = 'mine'; render();
       say(failed.length ? 'ปิดวันแล้ว · ทำไม่สำเร็จ ' + failed.length + ' งาน: ' + failed[0] : 'ปิดวันแล้ว · ส่ง ' + sent + ' · รอข้อมูล ' + waits + ' · ทำต่อพรุ่งนี้ ' + (rows.length - sent - waits));
     });
   }
@@ -612,7 +676,7 @@
     api('/prod/cleanup', { items: items }).then(function (r) {
       done();
       if (!r.ok) return say(r.error.message);
-      me = r.data.me; loadedAt = Date.now(); view = 'auto'; render();
+      me = r.data.me; loadedAt = Date.now(); view = 'mine'; render();
       say('ส่งให้ PM แล้ว · เสร็จ ' + r.data.done + ' · ทำต่อ ' + r.data.doing + ' · ไม่ใช่ของฉัน ' + r.data.not_mine);
     });
   }
@@ -715,7 +779,7 @@
         api('/prod/capture', { requestId: rid(), title: t.value.trim(), pm: p.value, due: f.querySelector('#cd').value || undefined }).then(function (r) {
           done();
           if (!r.ok) return say(r.error.message);
-          me = r.data.me; loadedAt = Date.now(); view = 'auto'; filter = ''; closeDlg(); render();
+          me = r.data.me; loadedAt = Date.now(); view = 'mine'; filter = ''; closeDlg(); render();
           say('บันทึกงานแทรกแล้ว · อยู่ใน "กำลังทำ" · รอ PM ยืนยัน');
         });
         return;

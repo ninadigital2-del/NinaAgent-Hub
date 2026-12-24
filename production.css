@@ -167,3 +167,9 @@ select{appearance:none;-webkit-appearance:none;-moz-appearance:none;padding-righ
 .pmr label.x span{font-size:14px;color:var(--text-2)}
 .dlg .err:not([hidden]){display:block;color:var(--danger);font-size:14px}
 a.btn{text-decoration:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:-2px 0 10px;font-size:13px;color:var(--text-3)}
+.legend .lg::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.legend .ok::before{background:var(--ok)}.legend .warn::before{background:var(--warn)}.legend .bad::before{background:var(--danger)}
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}
+.toast button{font:inherit;font-weight:600;color:#c7d2fe;background:none;border:0;padding:6px 4px;min-height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.toast button svg{width:16px;height:16px}
