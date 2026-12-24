@@ -206,6 +206,19 @@ function loginWith(env, over, opts) {
     assert.strictEqual(page.properties['Created By'].relation[0].id, IDS.pm);
     assert.strictEqual(page.properties['Source'].select.name, 'LINE');
   });
+  await test('delegate (registered by registerEdgeLineKeyHash) creates a Follow-up and can cancel it, only as that member', () => {
+    const env = setup();
+    env.g('registerEdgeLineKeyHash')(env.g('Auth').sha256Hex(DKEY));
+    const c = env.call('createTask', { subject: 'ตามใบเสนอราคา', taskType: 'Follow-up', ownerId: IDS.pm, dueDate: '2026-12-25' }, { agentKey: DKEY, actAs: IDS.pm, requestId: 'line-job0003-0' });
+    assert.strictEqual(c.ok, true, JSON.stringify(c));
+    assert.strictEqual(c.data.task.taskType, 'Follow-up');
+    assert.strictEqual(c.data.task.ownerId, IDS.pm);
+    const x = env.call('cancelTask', { taskId: c.data.task.taskId, reason: 'ยกเลิกจาก LINE' }, { agentKey: DKEY, actAs: IDS.pm, requestId: 'line-cancel01-0' });
+    assert.strictEqual(x.ok, true, JSON.stringify(x));
+    assert.strictEqual(x.data.task.status, 'Cancelled');
+    assert.strictEqual(env.call('completeTask', { taskId: c.data.task.taskId, completionNote: 'x' }, { agentKey: DKEY, actAs: IDS.pm, requestId: 'line-done001-0' }).error.code, 'FORBIDDEN', 'no other action');
+    assert.strictEqual(env.call('lookup', { type: 'brands' }, { agentKey: DKEY, actAs: IDS.pm }).error, undefined, 'brand list is readable');
+  });
   await test('delegate: same requestId twice -> one task', () => {
     const env = delegateEnv();
     const a = env.call('createTask', { subject: 'โทรยืนยันนัด' }, { agentKey: DKEY, actAs: IDS.pm, requestId: 'line-job0002-0' });

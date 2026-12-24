@@ -20,8 +20,8 @@ function world() {
   clock = { now: Date.parse('2026-12-23T03:00:00Z') };
   const sent = [];
   const env = { DB: makeD1(), HUB_ORIGIN: HUB, TASK_HUB_URL: TH, SESSION_PEPPER: 'pepper',
-    LINE_CHANNEL_SECRET: SEC.team, LINE_CHANNEL_ACCESS_TOKEN: 'tok1', LINE_ALLOWED_USER_IDS: '',
-    LINE2_CHANNEL_SECRET: SEC.personal, LINE2_CHANNEL_ACCESS_TOKEN: 'tok2', LINE2_ALLOWED_USER_IDS: '' };
+    LINE_CHANNEL_SECRET: SEC.team, LINE_CHANNEL_ACCESS_TOKEN: 'tok1',
+    LINE2_CHANNEL_SECRET: SEC.personal, LINE2_CHANNEL_ACCESS_TOKEN: 'tok2' };
   const deps = { now: () => clock.now, sleep: async () => {}, fetch: async (url, init) => {
     if (url === TH) {
       const b = JSON.parse(init.body);
