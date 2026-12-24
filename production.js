@@ -36,13 +36,13 @@
     return 'w' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   }
   function netOn(on) { inflight += on ? 1 : -1; net.classList.toggle('on', inflight > 0); }
-  function api(path, data) {
-    netOn(true);
+  function api(path, data, quiet) {
+    if (!quiet) netOn(true);
     return fetch(EDGE + path, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit',
       body: JSON.stringify(Object.assign({ session: session() }, data || {})) })
       .then(function (r) { return r.json(); })
       .catch(function () { return { ok: false, error: { code: 'NETWORK', message: 'เชื่อมต่อไม่ได้ กรุณาลองใหม่' } }; })
-      .then(function (r) { netOn(false); return r; });
+      .then(function (r) { if (!quiet) netOn(false); return r; });
   }
   function say(m, act, fn) {
     toastEl.textContent = m; toastEl.classList.toggle('act', !!act);
@@ -324,12 +324,15 @@
   setInterval(function () {
     if (document.hidden || !me || !rv || pick() !== 'review' || document.querySelector('.ov') || inflight) return;
     var before = {}; rv.waiting.forEach(function (t) { before[t.taskId] = 1; });
-    api('/prod/review-list').then(function (r) {
-      if (!r.ok || pick() !== 'review' || document.querySelector('.ov')) return;
+    api('/prod/review-list', null, true).then(function (r) {      // quiet: no top bar for a background check
+      if (!r.ok || pick() !== 'review' || document.querySelector('.ov') || inflight) return;
       var fresh = r.data.waiting.filter(function (t) { return !before[t.taskId]; }).length;
-      var changed = fresh || r.data.waiting.length !== rv.waiting.length;
+      if (!fresh && r.data.waiting.length === rv.waiting.length) { rv = r.data; return; }   // nothing new: screen untouched
+      var a = document.activeElement;
+      if (a && a !== document.body && main.contains(a)) return;       // CD is choosing / pressing something: show it next minute
       rv = r.data;
-      if (changed) { render(); if (fresh) say('งานเข้าใหม่ ' + fresh + ' งาน'); }
+      var y = window.scrollY; render(); window.scrollTo(0, y);         // keep the CD's place in the list
+      if (fresh && !toastEl.classList.contains('act')) say('งานเข้าใหม่ ' + fresh + ' งาน');   // never hide an undo toast
     });
   }, RV_POLL_MS);
   function ageMin(ms) { return Math.max(0, Math.round((nowMs() - ms) / 60000)); }
