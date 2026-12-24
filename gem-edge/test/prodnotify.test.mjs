@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
 import { assign, transition } from '../src/production.js';
-import { drainOutbox } from '../src/prodsync.js';
+import { drainOutbox, notifyNow } from '../src/prodsync.js';
 import { notifyRow, morningSummary, safeUri } from '../src/prodnotify.js';
 import { handleFetch } from '../src/index.js';
 
@@ -204,4 +204,15 @@ test('file link on the card: only a real https address (a bad one would make LIN
   assert.equal(safeUri('javascript:alert(1)'), '');
   assert.equal(safeUri('https://drive.example/a b?x=ไทย'), 'https://drive.example/a%20b?x=%E0%B9%84%E0%B8%97%E0%B8%A2');
   assert.equal(safeUri('https://drive.example/' + 'a'.repeat(1000)), '');
+});
+
+test('card goes out right after submit (no 2-minute wait); the cron then sends nothing more', async () => {
+  const w = world();
+  await submitted(w, 'task-n31', NOW);
+  assert.equal(await notifyNow(w.env, w.deps, 'task-n31', w.hooks), 1);
+  assert.equal(w.sent.filter(s => /\/push$/.test(s.url)).length, 1, 'card sent at once');
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) n FROM prod_outbox WHERE kind <> 'notify' AND done_at IS NULL").get().n > 0, true, 'Notion rows stay for the cron, in order');
+  await drainOutbox(w.env, w.deps, w.hooks);
+  assert.equal(w.sent.filter(s => /\/push$/.test(s.url)).length, 1, 'cron: no second card');
+  assert.equal(w.db.raw.prepare("SELECT error FROM prod_outbox WHERE kind = 'notify'").get().error, 'line 1');
 });

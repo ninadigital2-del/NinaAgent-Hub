@@ -318,6 +318,20 @@
     var done = busy(btn, 'กำลังโหลด...');
     return api('/prod/review-list').then(function (r) { done(); if (!r.ok) { say(r.error.message); return; } rv = r.data; render(); });
   }
+  // While the รอตรวจ tab is on screen it checks once a minute (one small keyed read, D-107) and
+  // shows new jobs without a press; nothing runs when the tab is hidden or a dialog is open.
+  var RV_POLL_MS = 60000;
+  setInterval(function () {
+    if (document.hidden || !me || !rv || pick() !== 'review' || document.querySelector('.ov') || inflight) return;
+    var before = {}; rv.waiting.forEach(function (t) { before[t.taskId] = 1; });
+    api('/prod/review-list').then(function (r) {
+      if (!r.ok || pick() !== 'review' || document.querySelector('.ov')) return;
+      var fresh = r.data.waiting.filter(function (t) { return !before[t.taskId]; }).length;
+      var changed = fresh || r.data.waiting.length !== rv.waiting.length;
+      rv = r.data;
+      if (changed) { render(); if (fresh) say('งานเข้าใหม่ ' + fresh + ' งาน'); }
+    });
+  }, RV_POLL_MS);
   function ageMin(ms) { return Math.max(0, Math.round((nowMs() - ms) / 60000)); }
   function ageText(m) { return m < 60 ? m + ' นาที' : Math.floor(m / 60) + ' ชม.' + (m % 60 ? ' ' + (m % 60) + ' นาที' : ''); }
   function agePill(ms) {

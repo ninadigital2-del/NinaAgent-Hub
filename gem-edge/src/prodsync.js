@@ -171,6 +171,24 @@ export async function drainOutbox(env, deps, hooks) {
   return out;
 }
 
+// Right after a press on the web (submit → card to the CD, approve → Web Push to the team): send this
+// job's notify rows now instead of waiting for the 2-minute cron. Same rows, same keys: if the cron
+// gets there too, the per-person claim in prodnotify.js (events.event_key) stops a second card.
+export async function notifyNow(env, deps, taskId, hooks) {
+  const db = env.DB, now = deps.now();
+  const rows = (await db.prepare(`SELECT id, kind, seq, payload_json, attempts, event_id, next_at FROM prod_outbox
+    WHERE task_id = ? AND done_at IS NULL ORDER BY seq LIMIT 20`).bind(taskId).all()).results || [];
+  let n = 0;
+  for (const r of rows) {
+    if (r.kind !== 'notify') continue;
+    let st;
+    try { st = await hooks.notify(r, JSON.parse(r.payload_json), taskId); } catch (e) { st = 'error: ' + String(e && e.message).slice(0, 80); }
+    await db.prepare('UPDATE prod_outbox SET done_at = ?, error = ? WHERE id = ? AND done_at IS NULL').bind(now, st, r.id).run();
+    n++;
+  }
+  return n;
+}
+
 export async function pruneProd(env, now) {
   const old = now - 30 * 86400000;
   await env.DB.prepare('DELETE FROM prod_outbox WHERE done_at < ?').bind(old).run();

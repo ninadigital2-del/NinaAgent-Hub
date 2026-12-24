@@ -45,7 +45,7 @@ import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
-import { syncQueue, drainOutbox, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
+import { syncQueue, drainOutbox, notifyNow, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
 import { notifyRow, morningSummary } from './prodnotify.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -309,17 +309,30 @@ async function usageAlert(rawEnv, deps, row) {
 // Production Hub sync (PH-2) runs only where PROD_HUB = "on" and the Capacity Board key is set.
 const prodReady = env => env.PROD_HUB === 'on' && !!env.CAPACITY_BOARD_URL && !!env.EDGE_PRODUCTION_KEY;
 
-async function runProd(env, deps) {
-  const out = {};
-  try { out.sync = await syncQueue(env, deps); } catch (e) { out.sync = { error: String(e && e.message) }; console.error('prod sync: ' + (e && e.message)); }
-  try { const n = await autoCloseDays(env.DB, deps.now()); if (n) out.autoClosed = n; } catch (e) { console.error('prod day close: ' + (e && e.message)); }
-  // PH-7: Web Push for production events (same sender and budget as Task Hub alerts) + LINE cards (prodnotify.js)
+async function notifyHooks(env, deps) {
   let push = null;
   if (env.VAPID_PRIVATE_JWK) {
     const ctx = { vapid: await loadVapid(env.VAPID_PRIVATE_JWK), budget: MAX_DEVICES, failed: 0 };
     push = (memberId, msg, key) => deliver(env, deps, ctx, key, memberId, msg, null);
   }
-  const hooks = { notify: (row, p, taskId) => notifyRow(env, deps, row, p, taskId, push) };
+  return { notify: (row, p, taskId) => notifyRow(env, deps, row, p, taskId, push) };
+}
+
+// After the response: this job's card / push goes out now, not at the next cron (metered on its own).
+async function notifyAfter(rawEnv, deps, taskId) {
+  const m = meter(rawEnv.DB);
+  const env = Object.assign({}, rawEnv, { DB: m.db });
+  try { await notifyNow(env, deps, taskId, await notifyHooks(env, deps)); }
+  catch (e) { console.error('prod notify now: ' + (e && e.message)); }
+  finally { try { await flush(rawEnv.DB, m.counts, deps.now()); } catch (e) { /* ignore */ } }
+}
+
+async function runProd(env, deps) {
+  const out = {};
+  try { out.sync = await syncQueue(env, deps); } catch (e) { out.sync = { error: String(e && e.message) }; console.error('prod sync: ' + (e && e.message)); }
+  try { const n = await autoCloseDays(env.DB, deps.now()); if (n) out.autoClosed = n; } catch (e) { console.error('prod day close: ' + (e && e.message)); }
+  // PH-7: Web Push for production events (same sender and budget as Task Hub alerts) + LINE cards (prodnotify.js)
+  const hooks = await notifyHooks(env, deps);
   try { out.outbox = await drainOutbox(env, deps, hooks); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
   try { const m = await morningSummary(env, deps); if (m) out.summary = m; } catch (e) { console.error('prod summary: ' + (e && e.message)); }
   const now = deps.now();
@@ -463,15 +476,19 @@ const PROD_ROUTES = {
 
 export async function handleFetch(req, env, deps, ctx) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env) });
-  const m = meter(env.DB);
+  const m = meter(env.DB), after = [];
   try {
-    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps, ctx);
+    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps, ctx, after);
   } finally {
     try { await flush(env.DB, m.counts, deps.now()); } catch (e) { console.error('usage flush: ' + (e && e.message)); }
+    for (const taskId of after) {
+      const job = notifyAfter(env, deps, taskId);
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    }
   }
 }
 
-async function handleMetered(req, env, deps, ctx) {
+async function handleMetered(req, env, deps, ctx, after) {
   const url = new URL(req.url);
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
@@ -500,7 +517,9 @@ async function handleMetered(req, env, deps, ctx) {
     try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'VALIDATION', 'invalid JSON'); }
     if (!body || typeof body !== 'object') throw new HttpError(400, 'VALIDATION', 'invalid JSON');
     const me = await authenticate(env, deps, body.session);
-    return json(env, 200, { ok: true, data: await route(env, deps, me.memberId, body, req, me) });
+    const data = await route(env, deps, me.memberId, body, req, me);
+    if (url.pathname === '/prod/transition' && after && body.taskId && (env.PROD_LINE === 'on' || env.VAPID_PRIVATE_JWK)) after.push(String(body.taskId));
+    return json(env, 200, { ok: true, data });
   } catch (e) {
     if (e instanceof HttpError || (e && e.isRouteError)) return json(env, e.status, { ok: false, error: { code: e.code, message: e.message } });
     if (e instanceof ProdError) return json(env, e.status, { ok: false, error: Object.assign({ code: e.code, message: e.message }, e.extra || {}) });
