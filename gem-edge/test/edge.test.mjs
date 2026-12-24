@@ -117,6 +117,13 @@ test('messages: Thai dates, quiet hours, digest lines', () => {
   assert.equal(digestMessage({ overdue: 2, today: 3, tomorrow: 1 }).body, 'เลยกำหนด 2 · ครบวันนี้ 3 · พรุ่งนี้ 1');
   assert.equal(digestMessage({ overdue: 1, today: 2, inbox: 4 }).body, 'เลยกำหนด 1 · ครบวันนี้ 2 · Inbox รอคัด 4');
   assert.equal(digestMessage({}), null, 'nothing = no digest');
+  // D-112: names under the counts
+  assert.equal(digestMessage({ today: 1, tomorrow: 3, items: [{ k: 't', t: 'ตามใบเสนอราคาลูกค้าเอ' }] }).body, 'ครบวันนี้ 1 · พรุ่งนี้ 3\n• ตามใบเสนอราคาลูกค้าเอ');
+  assert.equal(digestMessage({ overdue: 1, today: 2, tomorrow: 1, items: [{ k: 'o', t: 'ส่งสัญญาลูกค้าบี' }, { k: 't', t: 'นัดประชุมแบรนด์ซี' }] }).body,
+    'เลยกำหนด 1 · ครบวันนี้ 2 · พรุ่งนี้ 1\n• เลยกำหนด: ส่งสัญญาลูกค้าบี\n• นัดประชุมแบรนด์ซี\n+ อีก 1 งาน');
+  assert.equal(digestMessage({ today: 1, items: [{ k: 't', t: 'ก'.repeat(60) }] }).body.split('\n')[1], '• ' + 'ก'.repeat(39) + '…', 'long names are clipped');
+  assert.equal(digestMessage({ tomorrow: 3 }).body, 'พรุ่งนี้ 3', 'nothing urgent = counts only');
+  assert.equal(digestMessage({ today: 2 }).body, 'ครบวันนี้ 2', 'an old Task Hub API without names keeps the old text');
   assert.deepEqual(assignedMessage({ byName: 'ชัย', subject: 'ส่งใบเสนอราคา Q1 ให้ Lumi', dueDate: '2026-12-11', taskId: 'HUB-12' }),
     { title: '🆕 งานใหม่จากชัย', body: 'ส่งใบเสนอราคา Q1 ให้ Lumi · ส่งศุกร์ 11 ธ.ค.', url: 'task-hub.html?task=HUB-12', tag: 'task-HUB-12' });
 });

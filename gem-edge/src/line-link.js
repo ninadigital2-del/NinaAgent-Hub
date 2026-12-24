@@ -117,7 +117,7 @@ export async function redeemLinkCode(env, deps, ch, lineUserId, userHash, code) 
     env.DB.prepare('INSERT OR REPLACE INTO line_bindings (channel, line_user_id, member_id, member_name, verified_at, revoked_at, revoked_by) VALUES (?, ?, ?, ?, ?, NULL, NULL)')
       .bind(ch.id, lineUserId, row.member_id, row.member_name || '', now)
   ]);
-  return { status: 'bound', text: 'ผูกกับบัญชี GEM Hub ของคุณ' + (row.member_name ? ' (' + row.member_name + ')' : '') + ' แล้ว ✅\nต่อไปข้อความและรูปที่ส่งมาที่นี่จะนับเป็นของคุณ' };
+  return { status: 'bound', text: 'ผูกกับบัญชี GEM Hub ของคุณ' + (row.member_name ? ' (' + row.member_name + ')' : '') + ' แล้ว ✅\nช่องนี้ไว้ลง งานติดตาม เท่านั้น\nพิมพ์งานสั้น ๆ ได้เลย เช่น\n"ตามใบเสนอราคาลูกค้าเอ ศุกร์นี้"\nหลายงาน: ขึ้นบรรทัดใหม่ (ครั้งละไม่เกิน 5)\nงานผลิต (ภาพ/โพสต์/คลิป) สร้างที่หน้า "ให้ AI อ่าน" ใน Hub' };
 }
 
 export async function pruneLink(env, now) {

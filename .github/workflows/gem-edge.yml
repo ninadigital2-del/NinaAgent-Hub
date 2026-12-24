@@ -75,10 +75,9 @@ jobs:
           ROTATE_EDGE_KEY: ${{ github.event.inputs.rotate_edge_key || 'false' }}
           LINE_CHANNEL_SECRET: ${{ secrets.LINE_CHANNEL_SECRET }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
-          LINE_ALLOWED_USER_IDS: ${{ secrets.LINE_ALLOWED_USER_IDS }}
           LINE2_CHANNEL_SECRET: ${{ secrets.LINE2_CHANNEL_SECRET }}
           LINE2_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE2_CHANNEL_ACCESS_TOKEN }}
-          LINE2_ALLOWED_USER_IDS: ${{ secrets.LINE2_ALLOWED_USER_IDS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/ensure-secrets.mjs
       - name: Worker address
         run: |

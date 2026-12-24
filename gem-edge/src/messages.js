@@ -52,6 +52,8 @@ export function assignedBulkMessage(n) {
   return { title: '🆕 มีงานใหม่ ' + (n || '') + ' งาน', body: 'แตะเพื่อดูรายการงานของคุณ', url: 'task-hub.html', tag: 'task-bulk' };
 }
 
+// D-112: counts first, then the names of up to 2 urgent tasks (overdue before due-today) and "+ อีก N งาน".
+// Without names (old Task Hub API, or nothing urgent) it is the counts only, as before.
 export function digestBody(n) {
   const parts = [];
   if (n.overdue) parts.push('เลยกำหนด ' + n.overdue);
@@ -59,7 +61,12 @@ export function digestBody(n) {
   if (n.tomorrow) parts.push('พรุ่งนี้ ' + n.tomorrow);
   if (n.newTasks) parts.push('งานใหม่ ' + n.newTasks);
   if (n.inbox) parts.push('Inbox รอคัด ' + n.inbox);
-  return parts.join(' · ');
+  const lines = [parts.join(' · ')];
+  const items = Array.isArray(n.items) ? n.items.slice(0, 2) : [];
+  items.forEach(it => { if (it && it.t) lines.push('• ' + (it.k === 'o' ? 'เลยกำหนด: ' : '') + clip(it.t, 40)); });
+  const urgent = (n.overdue || 0) + (n.today || 0);
+  if (items.length && urgent > items.length) lines.push('+ อีก ' + (urgent - items.length) + ' งาน');
+  return parts.length ? lines.join('\n') : '';
 }
 
 export function digestMessage(n) {

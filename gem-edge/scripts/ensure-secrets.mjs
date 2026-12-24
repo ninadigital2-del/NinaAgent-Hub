@@ -32,6 +32,8 @@ async function ensure(name, make, force) {
 await ensure('VAPID_PRIVATE_JWK', generateVapidJwk);
 await ensure('SESSION_PEPPER', () => crypto.randomBytes(32).toString('hex'));
 const key = STAGING ? null : await ensure('EDGE_NOTIFY_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
+// edge-line (L-3, D-111): the delegate key the LINE gateway uses to create follow-up tasks as the linked member.
+const lineKey = STAGING ? null : await ensure('EDGE_LINE_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
 
 // edge-production key (PH-2): the Worker's key for the Capacity Board (prodQueue / prodLifecycle).
 // Staging only for now — production gets its own key at the pilot (PROD_HUB stays off there).
@@ -46,8 +48,10 @@ if (prodKey) {
 
 // LINE (D-105): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
 // never in chat) and are copied into Cloudflare Secrets on every deploy. Missing = skipped, not an error.
-for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN', 'LINE_ALLOWED_USER_IDS',
-  'LINE2_CHANNEL_SECRET', 'LINE2_CHANNEL_ACCESS_TOKEN', 'LINE2_ALLOWED_USER_IDS']) {
+// D-111: the allowlist is retired (being linked is the permission), so LINE*_ALLOWED_USER_IDS are no longer copied.
+// GEMINI_API_KEY (L-3) reads dates and brands from a LINE message; it comes from a GitHub Actions secret the same way.
+for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN',
+  'LINE2_CHANNEL_SECRET', 'LINE2_CHANNEL_ACCESS_TOKEN', 'GEMINI_API_KEY']) {
   const v = (process.env[name] || '').trim();
   if (!v) { summary.push(`- ${name}: ยังไม่ได้ตั้งใน GitHub Actions secrets (ข้าม)`); continue; }
   console.log('::add-mask::' + v);
@@ -62,6 +66,14 @@ if (key) {
     '```', `registerEdgeNotifyKeyHash('<memberId ของ COO>', '${hash}')`, '```',
     '', 'ค่านี้เป็น hash — ไม่ใช่กุญแจจริง เปิดเผยได้');
   console.log('::notice title=edge-notify key hash::' + hash);
+}
+if (lineKey) {
+  const hash = crypto.createHash('sha256').update(lineKey).digest('hex');
+  summary.push('', '### ต้องทำใน Task Hub (Apps Script) ครั้งเดียว — กุญแจ LINE (edge-line)',
+    'เปิด Apps Script โปรเจกต์ Task Hub API → รันฟังก์ชันนี้ (พิมพ์ใน editor):', '',
+    '```', `registerEdgeLineKeyHash('${hash}')`, '```',
+    '', 'ค่านี้เป็น hash — ไม่ใช่กุญแจจริง เปิดเผยได้');
+  console.log('::notice title=edge-line key hash::' + hash);
 }
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## gem-edge secrets\n' + summary.join('\n') + '\n');
 console.log(summary.join('\n'));
