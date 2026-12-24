@@ -107,8 +107,12 @@ export async function linePush(env, deps, to, messages) {
   try {
     const r = await deps.fetch(LINE_PUSH, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.LINE_RQ_CHANNEL_ACCESS_TOKEN },
       body: JSON.stringify({ to, messages }) });
-    return r.status;
-  } catch (e) { return 0; }
+    let detail = '';
+    if (r.status >= 300 && typeof r.text === 'function') {          // LINE says why (bad token, not a friend, bad Flex): keep it for the outbox row
+      try { const j = JSON.parse(await r.text()); detail = String(j.message || '') + (j.details && j.details[0] ? ': ' + (j.details[0].property || '') + ' ' + (j.details[0].message || '') : ''); } catch (e) { /* ignore */ }
+    }
+    return { status: r.status, detail: detail.slice(0, 140) };
+  } catch (e) { return { status: 0, detail: String(e && e.message || '').slice(0, 80) }; }
 }
 
 // Claims a send once (events table, same dedupe as Web Push); false = already sent.
@@ -155,12 +159,13 @@ export async function notifyRow(env, deps, row, p, taskId, push) {
     if (!lineOn(env)) return 'line off';
     if (t.state !== 'in_review' || t.round !== p.round) return 'stale';
     let n = 0;
+    const bad = [];
     for (const r of await reviewerLines(db)) {
       if (!(await claim(db, 'rqline:' + row.id + ':' + r.memberId, r.memberId, 'rq_card', taskId, now))) continue;
-      const code = await linePush(env, deps, r.userId, [reviewCard(t, env, now)]);
-      if (code >= 200 && code < 300) n++; else console.error('line card ' + code);
+      const res = await linePush(env, deps, r.userId, [reviewCard(t, env, now)]);
+      if (res.status >= 200 && res.status < 300) n++; else { bad.push(res.status + (res.detail ? ' ' + res.detail : '')); console.error('line card ' + res.status + ' ' + res.detail); }
     }
-    return 'line ' + n;
+    return 'line ' + n + (bad.length ? ' · failed ' + bad.join(' | ').slice(0, 160) : '');
   }
   if (!push) return 'push off';
   if (isQuiet(now)) return 'quiet';
@@ -194,6 +199,6 @@ export async function morningSummary(env, deps) {
   if (!rows.length) return { sent: 0 };
   const items = rows.map(r => ({ taskId: r.task_id, round: r.review_round, title: r.title || '', jobNumber: r.job_number || '', assignee: r.assignee || '', submittedAt: r.last_submitted_at }));
   let sent = 0;
-  for (const r of lines) { const code = await linePush(env, deps, r.userId, [summaryCard(items, env, now)]); if (code >= 200 && code < 300) sent++; }
+  for (const r of lines) { const res = await linePush(env, deps, r.userId, [summaryCard(items, env, now)]); if (res.status >= 200 && res.status < 300) sent++; else console.error('line summary ' + res.status + ' ' + res.detail); }
   return { sent };
 }
