@@ -301,6 +301,7 @@
 | 12 | เมื่อ COO พร้อม LINE: B-4 → L-1…L-3 (ต้องเพิ่ม `line/` ใน `gem-edge` + re-paste Task Hub สำหรับ `edge-line`) | L-1…L-3 | COO → Claude | Workstream A ส่วน LINE |
 | 13 | งานเก็บกวาด: ลบไฟล์ `MoveMeetingTasks` ใน Apps Script (Task Hub API) · ตั้งงบเตือน/แยก key ของเครื่องมือที่เหลือเมื่อเริ่มใช้ AI มากขึ้น (B-5) | — | COO | — |
 | 14 | Access Management MVP (U-1…U-5) — **backend ทำแล้ว** (Access Level derive จาก Role/Notion, Manager triage, ป้าย ownerInactive, adminSuspendMember, deny-by-default มี test) · เหลือ: หน้า user-admin (คอลัมน์ Access Level + ปุ่มระงับ) ต้อง mock ก่อน · Notion `Access Level` ไม่บังคับ (COO เพิ่มเองเมื่อพร้อม) · **Task Hub API re-paste แล้ว (2026-12-14) — ไม่ต้อง paste อีก** | B-6 ✅ | COO → Claude | Roadmap §2.6 |
+| 15 | **ปิด Project ใน Notion (ยังไม่มีปุ่ม/กฎ — ตอนนี้ปิดได้เฉพาะ task)** — COO รับคำแนะนำ (ChatGPT, 2026-12-24) ให้ทำใน **Phase 3 ตอนเปิด PM Workspace** · ข้อเท็จจริง: ฐาน Projects มีช่อง `Status` (Not started · In Progress · Pending · Done · Archived) + `Billed` + `Price Confirmed` อยู่แล้ว → **ไม่ต้องแก้ schema** · แนวคิดตอนทำ: ปิด = Done, ห้ามปิดถ้ายังมีงานเปิดค้าง, Archived หลังวางบิล · **ยังไม่ตัดสินใจ (ไม่ใช่ D-xxx)** | Phase 3 (PM Workspace, D-088) | COO อนุมัติเมื่อถึงเฟส | — |
 
 ### 10.1 Phase 1 Final Closeout Audit (ณ 2026-12-20)
 > เทียบกับ Master Roadmap ([Roadmap](GEM_OS_ROADMAP.md) §1–§4) และ Decision Log · **ไม่เปลี่ยน Roadmap / Acceptance Gates** · ไม่เริ่ม implementation ของ Phase 2 · ข้อสรุปเรื่อง Go/No-go เป็นข้อเสนอ รอ COO อนุมัติ
