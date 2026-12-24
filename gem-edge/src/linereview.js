@@ -48,6 +48,8 @@ function parseData(s) {
   return o;
 }
 const name = t => t.jobNumber || t.title.slice(0, 30) || 'งานนี้';
+// Job code + name + who: the code is exact, the name is what the CD recognises.
+const label = t => [t.jobNumber, (t.title || '').slice(0, 40)].filter(Boolean).join(' · ') + (t.assignee ? ' (' + t.assignee + ')' : '') || 'งานนี้';
 
 async function press(env, deps, ev, who, d) {
   const db = env.DB, now = deps.now(), id = String(ev.webhookEventId);
@@ -64,7 +66,10 @@ async function press(env, deps, ev, who, d) {
       }
       await db.prepare("INSERT OR REPLACE INTO events (event_key, member_id, kind, task_id, body, status, created_at) VALUES (?, ?, 'rq_fb', ?, ?, 'open', ?)")
         .bind('rqfb:' + who.memberId, who.memberId, t.taskId, 'line-rev-' + id, now).run();
-      return reply(env, deps, ev.replyToken, 'บันทึกปรับแก้ ' + name(t) + ' แล้ว (รอบที่ ' + t.round + ')\n✏️ พิมพ์สิ่งที่ต้องแก้ส่งมาในแชทนี้ได้เลย ระบบจะแนบให้กราฟิกเห็นในระบบ');
+      return reply(env, deps, ev.replyToken, 'บันทึกปรับแก้แล้ว\n' + label(t) + ' · รอบที่ ' + t.round +
+        '\n\n✏️ พิมพ์สิ่งที่ต้องแก้ส่งมาได้เลย\n• ข้อความถัดไปจะแนบเข้างานนี้ (พิมพ์หลายข้อความได้ ภายใน 30 นาที)' +
+        '\n• ขอแก้หลายงาน: กดแล้วพิมพ์ทีละงาน ถ้ากดงานอื่นก่อนพิมพ์ ความเห็นจะไปที่งานที่กดล่าสุด' +
+        '\n• กราฟิกเห็นความเห็นในระบบเท่านั้น');
     }
     if (d.rq === 'undo') {
       await run('unapprove');
@@ -104,7 +109,7 @@ async function feedback(env, deps, ev, who) {
   const stmts = [db.prepare("UPDATE prod_events SET payload_json = json_set(json_remove(COALESCE(payload_json, '{}'), '$.feedbackInChat'), '$.note', ?) WHERE id = ?").bind(all, rv.id)];
   if (!had) stmts.push(outboxStmt(db, 'fb-' + ev.webhookEventId, 'notify', t.taskId, t.version, { event: 'feedback', to: 'assignee' }, now));   // one push, not one per message
   await db.batch(stmts);
-  await reply(env, deps, ev.replyToken, '✓ แนบความเห็นให้ ' + name(t) + (t.title && t.jobNumber ? ' · ' + t.title.slice(0, 40) : '') + ' (' + (t.assignee || 'กราฟิก') + ') แล้ว' +
+  await reply(env, deps, ev.replyToken, '✓ แนบความเห็นแล้ว\n' + label(t) +
     (had ? '' : '\nพิมพ์เพิ่มได้อีก จะต่อท้ายงานเดียวกัน'));
   return true;
 }

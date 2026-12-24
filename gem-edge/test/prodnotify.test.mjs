@@ -105,12 +105,13 @@ test('LINE press: revise → comment typed within 30 min goes to the graphic (se
   await submitted(w, 'task-n21', NOW - 60 * 60000);
   await w.post({ events: [w.pb('rq=revise&t=task-n21&r=1')] });
   assert.equal(state(w, 'task-n21').state, 'revision');
-  assert.match(lastReply(w).text, /บันทึกปรับแก้ JOB-n21 แล้ว/);
+  assert.match(lastReply(w).text, /บันทึกปรับแก้แล้ว\nJOB-n21 · โพสต์ด่วน ปีใหม่ \(กราฟิก ก\) · รอบที่ 1/);
+  assert.match(lastReply(w).text, /กดแล้วพิมพ์ทีละงาน/);
   assert.equal(lastReply(w).quickReply, undefined, 'no "in chat" shortcut: the graphic sees comments only in the system');
   assert.match(lastReply(w).text, /พิมพ์สิ่งที่ต้องแก้/);
   w.at(NOW + 3 * 60000);
   await w.post({ events: [w.text('โลโก้ใหญ่ไป ขยับลงอีกนิด')] });
-  assert.match(lastReply(w).text, /แนบความเห็นให้ JOB-n21 · โพสต์ด่วน ปีใหม่ \(กราฟิก ก\) แล้ว/, 'the reply names the job');
+  assert.match(lastReply(w).text, /แนบความเห็นแล้ว\nJOB-n21 · โพสต์ด่วน ปีใหม่ \(กราฟิก ก\)/, 'the reply names the job');
   const p = JSON.parse(w.db.raw.prepare("SELECT payload_json FROM prod_events WHERE task_id = 'task-n21' AND type = 'revise'").get().payload_json);
   assert.equal(p.note, 'โลโก้ใหญ่ไป ขยับลงอีกนิด');
   assert.equal(p.feedbackInChat, undefined);
