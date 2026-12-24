@@ -2291,14 +2291,17 @@ var TaskService = (function () {
       var r = eligible(m.id);
       if (!r) return;
       var n = { memberId: m.id, overdue: 0, today: 0, tomorrow: 0, inbox: 0 };
+      var urgent = [];   // D-112: names for the push body — overdue first, then due today (oldest due date first)
       open.forEach(function (t) {
         if (t.ownerId === m.id && t.status !== STATUS.INBOX && t.dueDate) {
-          if (Rules.isOverdue(t.dueDate, now, c)) n.overdue++;
-          else if (Rules.isDueToday(t.dueDate, now, c)) n.today++;
+          if (Rules.isOverdue(t.dueDate, now, c)) { n.overdue++; urgent.push({ k: 'o', d: String(t.dueDate), t: t.subject }); }
+          else if (Rules.isDueToday(t.dueDate, now, c)) { n.today++; urgent.push({ k: 't', d: String(t.dueDate), t: t.subject }); }
           else if ((/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate) ? t.dueDate : Rules.localDate(t.dueDate, c)) === tomorrow) n.tomorrow++;
         }
         if (t.status === STATUS.INBOX && Permissions.has(r, 'inbox.triage') && Permissions.canSeeTask(r, t)) n.inbox++;
       });
+      urgent.sort(function (a, b) { return (a.k === b.k ? 0 : a.k === 'o' ? -1 : 1) || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0); });
+      if (urgent.length) n.items = urgent.slice(0, 2).map(function (x) { return { k: x.k, t: String(x.t || '').slice(0, 60) }; });
       if (n.overdue || n.today || n.tomorrow || n.inbox) out.push(n);
     });
     return { date: today, members: out };
@@ -3581,6 +3584,26 @@ function registerContentPlannerKeyHash(memberId, sha256Hex) {
   map[sha256Hex] = { agentId: 'content-planner', memberId: memberId, allowedActions: ['brandTasks'], enabled: true, createdAt: new Date().toISOString() };
   PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
   return 'registered content-planner';
+}
+
+// The LINE gateway's key (gem-edge, D-111): a DELEGATE — every call names the member
+// it acts for (`actAs`, taken from the LINE binding) and that member is re-checked like a
+// session user (Active, pilot, role). It may only create follow-up tasks, read the
+// brand/member lists, and cancel what it just created. Source = LINE.
+// Run once after the first gem-edge deploy with LINE tasks on; the hash is printed by the
+// deploy workflow (a hash is not the key; safe in the repo). Re-run with a new hash after a rotation.
+var EDGE_LINE_KEY_HASH = '';
+function setupEdgeLine() {
+  return registerEdgeLineKeyHash(EDGE_LINE_KEY_HASH);
+}
+
+function registerEdgeLineKeyHash(sha256Hex) {
+  if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
+  var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
+  Object.keys(map).forEach(function (h) { if (map[h].agentId === 'edge-line') delete map[h]; });
+  map[sha256Hex] = { agentId: 'edge-line', delegate: true, source: 'LINE', allowedActions: ['createTask', 'lookup', 'cancelTask', 'getRequestStatus'], enabled: true, createdAt: new Date().toISOString() };
+  PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
+  return 'registered edge-line';
 }
 
 // The Web Push sender's key (gem-edge, D-060): read-only — the feed of new

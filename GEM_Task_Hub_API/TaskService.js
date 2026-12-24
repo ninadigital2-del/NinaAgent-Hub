@@ -502,14 +502,17 @@ var TaskService = (function () {
       var r = eligible(m.id);
       if (!r) return;
       var n = { memberId: m.id, overdue: 0, today: 0, tomorrow: 0, inbox: 0 };
+      var urgent = [];   // D-112: names for the push body — overdue first, then due today (oldest due date first)
       open.forEach(function (t) {
         if (t.ownerId === m.id && t.status !== STATUS.INBOX && t.dueDate) {
-          if (Rules.isOverdue(t.dueDate, now, c)) n.overdue++;
-          else if (Rules.isDueToday(t.dueDate, now, c)) n.today++;
+          if (Rules.isOverdue(t.dueDate, now, c)) { n.overdue++; urgent.push({ k: 'o', d: String(t.dueDate), t: t.subject }); }
+          else if (Rules.isDueToday(t.dueDate, now, c)) { n.today++; urgent.push({ k: 't', d: String(t.dueDate), t: t.subject }); }
           else if ((/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate) ? t.dueDate : Rules.localDate(t.dueDate, c)) === tomorrow) n.tomorrow++;
         }
         if (t.status === STATUS.INBOX && Permissions.has(r, 'inbox.triage') && Permissions.canSeeTask(r, t)) n.inbox++;
       });
+      urgent.sort(function (a, b) { return (a.k === b.k ? 0 : a.k === 'o' ? -1 : 1) || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0); });
+      if (urgent.length) n.items = urgent.slice(0, 2).map(function (x) { return { k: x.k, t: String(x.t || '').slice(0, 60) }; });
       if (n.overdue || n.today || n.tomorrow || n.inbox) out.push(n);
     });
     return { date: today, members: out };

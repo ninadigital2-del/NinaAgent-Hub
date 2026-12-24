@@ -604,7 +604,8 @@ function hubPages(env) { return Object.values(env.notion.pages).filter(p => p.pa
     assert.strictEqual(r.ok, true, JSON.stringify(r));
     assert.strictEqual(r.data.date, '2026-12-02');
     const by = Object.fromEntries(r.data.members.map(m => [m.memberId, m]));
-    assert.deepStrictEqual(by[IDS.pm], { memberId: IDS.pm, overdue: 1, today: 1, tomorrow: 1, inbox: 1 });
+    assert.deepStrictEqual(by[IDS.pm], { memberId: IDS.pm, overdue: 1, today: 1, tomorrow: 1, inbox: 1, items: [{ k: 'o', t: 'เลย' }, { k: 't', t: 'วันนี้' }] });
+    assert.strictEqual(by[IDS.coo].items, undefined, 'nothing urgent = no names');
     assert.strictEqual(by[IDS.coo].inbox, 1);
     assert.ok(!by[IDS.gfx], 'no tasks = no digest');
     assert.deepStrictEqual(by[IDS.pm2] && [by[IDS.pm2].overdue, by[IDS.pm2].today, by[IDS.pm2].tomorrow, by[IDS.pm2].inbox], [0, 0, 0, 1], 'a Manager with nothing due still hears about the Inbox');

@@ -245,7 +245,7 @@
     }
     body.appendChild(row('เครื่องนี้', deviceName(), btns));
     body.appendChild(row('งานใหม่ที่มอบให้ฉัน', 'เด้งทันที · ไม่แจ้งงานที่ฉันสร้างเอง', prefSwitch('assigned', 'แจ้งงานใหม่')));
-    body.appendChild(row('สรุปงานตอนเช้า 08:30', 'จันทร์–ศุกร์ · เลยกำหนด / ครบวันนี้ / พรุ่งนี้ · ไม่มีงาน = ไม่ส่ง', prefSwitch('digest', 'สรุปเช้า')));
+    body.appendChild(row('สรุปงานตอนเช้า 08:30', 'จันทร์–ศุกร์ · มีชื่องานที่เลยกำหนด/ครบวันนี้ (ซ่อนบนหน้าจอล็อกได้ที่ ตั้งค่า iOS → แจ้งเตือน → แสดงตัวอย่าง) · ไม่มีงาน = ไม่ส่ง', prefSwitch('digest', 'สรุปเช้า')));
     var list = el('div', { class: 'hp-row hp-devs' }, [el('b', { text: 'เครื่องที่รับแจ้งเตือน (' + state.devices.length + ')' })]);
     if (!state.devices.length) list.appendChild(el('div', { class: 'hp-dev muted', text: 'ยังไม่มี' }));
     state.devices.forEach(function (d) {
@@ -413,7 +413,7 @@
     if (!line.channels.length) return;
     var sec = el('div', { class: 'ln-sec' }, [
       el('div', { class: 'ln-h' }, [el('span', { class: 'ln-ico', 'aria-hidden': 'true', text: '💬' }),
-        el('div', {}, [el('b', { text: 'เชื่อม LINE' }), el('small', { text: 'ส่งข้อความหรือรูปให้บอทอ่านเป็นงานผ่าน LINE ได้' })])])
+        el('div', {}, [el('b', { text: 'เชื่อม LINE' }), el('small', { text: 'พิมพ์งานติดตามสั้น ๆ ใน LINE แล้วลงใน Task Hub ทันที' })])])
     ]);
     line.channels.forEach(function (c) { sec.appendChild(lineRow(c)); });
     sec.appendChild(el('p', { class: 'hp-foot', text: 'รหัสออกจากหน้านี้เท่านั้น ใช้ได้ครั้งเดียว หมดอายุใน 10 นาที · ยกเลิกการเชื่อมได้ทุกเมื่อ' }));

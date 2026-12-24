@@ -15,7 +15,7 @@ async function sign(body, secret = SECRET) {
 function world(over = {}) {
   const sent = [];
   const env = Object.assign({ DB: makeD1(), HUB_ORIGIN: 'https://example.github.io', SESSION_PEPPER: 'pepper', LINE_CHANNEL_SECRET: SECRET,
-    LINE_CHANNEL_ACCESS_TOKEN: 'tok', LINE_ALLOWED_USER_IDS: ME }, over);
+    LINE_CHANNEL_ACCESS_TOKEN: 'tok' }, over);
   const deps = { now: () => Date.parse('2026-12-23T03:00:00Z'), sleep: async () => {},
     fetch: async (url, init) => { sent.push({ url, body: JSON.parse(init.body), auth: init.headers.Authorization }); return { status: 200 }; } };
   const post = async (payload, opts = {}) => {
@@ -26,7 +26,9 @@ function world(over = {}) {
   };
   const ev = (message, source = { type: 'user', userId: ME }, extra = {}) =>
     Object.assign({ type: 'message', webhookEventId: 'evt' + (++seq), replyToken: 'rt' + seq, source, message }, extra);
-  return { env, sent, post, ev };
+  const bind = (userId = ME, channel = 'team', memberId = 'm-1') => env.DB.raw.prepare(
+    'INSERT OR REPLACE INTO line_bindings (channel, line_user_id, member_id, member_name, verified_at) VALUES (?, ?, ?, ?, ?)').run(channel, userId, memberId, 'ทดสอบ', 1);
+  return { env, sent, post, ev, bind };
 }
 const rows = env => env.DB.raw.prepare('SELECT * FROM line_events').all();
 
@@ -46,41 +48,32 @@ test('LINE "Verify" (empty events) answers 200; not configured answers 503; GET 
   assert.equal((await world({ LINE_CHANNEL_SECRET: '' }).post({ events: [] })).status, 503);
 });
 
-test('allowed user: text and image get a reply; content is never stored', async () => {
+test('a person who is not linked gets how to link; content and the raw user id are never stored', async () => {
   const w = world();
   assert.equal((await w.post({ events: [w.ev({ type: 'text', id: '1', text: 'ความลับของลูกค้า' }), w.ev({ type: 'image', id: '2' })] })).status, 200);
   assert.equal(w.sent.length, 2);
   assert.equal(w.sent[0].url, 'https://api.line.me/v2/bot/message/reply');
   assert.equal(w.sent[0].auth, 'Bearer tok');
-  assert.match(w.sent[0].body.messages[0].text, /รับข้อความ/);
-  assert.match(w.sent[1].body.messages[0].text, /รับรูป/);
+  w.sent.forEach(s => assert.match(s.body.messages[0].text, /ยังไม่ได้เชื่อมบัญชี/));
   const all = JSON.stringify(rows(w.env));
   assert.ok(!all.includes('ความลับ') && !all.includes(ME), 'no content, no raw user id in D1');
-  assert.deepEqual(rows(w.env).map(r => r.status), ['replied', 'replied']);
+  assert.deepEqual(rows(w.env).map(r => r.status), ['unlinked', 'unlinked']);
 });
 
-test('audio / video / file get the keyboard-dictation hint', async () => {
-  const w = world();
-  await w.post({ events: [w.ev({ type: 'audio', id: '1' }), w.ev({ type: 'file', id: '2' })] });
-  assert.equal(w.sent.length, 2);
-  w.sent.forEach(s => assert.match(s.body.messages[0].text, /ไม่รับไฟล์เสียง|ยังไม่รับไฟล์เสียง/));
+test('linked person: images / audio / files are not read — told to type text', async () => {
+  const w = world(); w.bind();
+  await w.post({ events: [w.ev({ type: 'image', id: '1' }), w.ev({ type: 'audio', id: '2' }), w.ev({ type: 'file', id: '3' })] });
+  assert.equal(w.sent.length, 3);
+  w.sent.forEach(s => assert.match(s.body.messages[0].text, /รับเฉพาะข้อความตัวอักษร/));
+  assert.deepEqual(rows(w.env).map(r => r.status), ['not_text', 'not_text', 'not_text']);
 });
 
-test('a stranger gets no reply at all; "myid" returns their id so the admin can allow them', async () => {
+test('"myid" is retired: it no longer returns anyone\'s LINE user id', async () => {
   const w = world();
-  const src = { type: 'user', userId: STRANGER };
-  await w.post({ events: [w.ev({ type: 'text', id: '1', text: 'สวัสดี' }, src)] });
-  assert.equal(w.sent.length, 0);
-  await w.post({ events: [w.ev({ type: 'text', id: '2', text: ' MyId ' }, src)] });
+  await w.post({ events: [w.ev({ type: 'text', id: '1', text: ' MyId ' }, { type: 'user', userId: STRANGER })] });
   assert.equal(w.sent.length, 1);
-  assert.ok(w.sent[0].body.messages[0].text.includes(STRANGER));
-  assert.deepEqual(rows(w.env).map(r => r.status), ['not_allowed', 'replied']);
-});
-
-test('empty allowlist = nobody is answered (except myid)', async () => {
-  const w = world({ LINE_ALLOWED_USER_IDS: '' });
-  await w.post({ events: [w.ev({ type: 'text', id: '1', text: 'hi' })] });
-  assert.equal(w.sent.length, 0);
+  assert.ok(!w.sent[0].body.messages[0].text.includes(STRANGER));
+  assert.match(w.sent[0].body.messages[0].text, /ยังไม่ได้เชื่อมบัญชี/);
 });
 
 test('groups, rooms, follow events and unknown shapes are ignored without a trace', async () => {
@@ -127,19 +120,16 @@ test('a failing LINE reply API is recorded, webhook still answers 200', async ()
   assert.equal(rows(env)[0].status, 'reply_failed');
 });
 
-test('two OAs: each is matched by its own secret, answered with its own token, with its own allowlist', async () => {
-  const w = world({ LINE2_CHANNEL_SECRET: 'second-secret', LINE2_CHANNEL_ACCESS_TOKEN: 'tok2', LINE2_ALLOWED_USER_IDS: STRANGER });
-  const e1 = w.ev({ type: 'text', id: '1', text: 'hi' });                                  // ME on OA 1
-  const e2 = w.ev({ type: 'text', id: '2', text: 'hi' }, { type: 'user', userId: STRANGER }); // STRANGER on OA 2
+test('two OAs: each is matched by its own secret and answered with its own token; a link belongs to one OA only', async () => {
+  const w = world({ LINE2_CHANNEL_SECRET: 'second-secret', LINE2_CHANNEL_ACCESS_TOKEN: 'tok2' });
+  w.bind(ME, 'team');                                                                    // linked on OA 1 only
+  const e1 = w.ev({ type: 'image', id: '1' });                                            // ME on OA 1 -> linked
+  const e2 = w.ev({ type: 'image', id: '2' });                                            // ME on OA 2 -> not linked there
   const raw2 = JSON.stringify({ events: [e2] });
   assert.equal((await w.post({ events: [e1] })).status, 200);
   assert.equal((await w.post(raw2, { sig: await sign(raw2, 'second-secret') })).status, 200);
   assert.deepEqual(w.sent.map(s => s.auth), ['Bearer tok', 'Bearer tok2']);
-  // OA 2 does not accept OA 1's person, and OA 1 does not accept OA 2's person
-  const e3 = w.ev({ type: 'text', id: '3', text: 'hi' });
-  const raw3 = JSON.stringify({ events: [e3] });
-  await w.post(raw3, { sig: await sign(raw3, 'second-secret') });
-  assert.equal(w.sent.length, 2);
-  // a signature from neither secret is still refused
-  assert.equal((await w.post(raw3, { sig: await sign(raw3, 'other') })).status, 401);
+  assert.match(w.sent[0].body.messages[0].text, /รับเฉพาะข้อความตัวอักษร/);
+  assert.match(w.sent[1].body.messages[0].text, /ยังไม่ได้เชื่อมบัญชี/);
+  assert.equal((await w.post(raw2, { sig: await sign(raw2, 'other') })).status, 401);   // a signature from neither secret
 });

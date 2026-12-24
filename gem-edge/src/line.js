@@ -5,17 +5,18 @@
 //
 // L-2: the text  ผูก 123456  links this LINE user to a Hub member (see line-link.js); allowed for anyone holding a valid code.
 // L-1 scope: 1:1 chats only. Group / room / follow / other events are dropped without a trace.
-// Text and images from an ALLOWED person are acknowledged (nothing is read or saved yet — the
-// reader and the review card come in L-3). Audio / video / files get a short "not supported" reply.
+// L-3 (D-111): a LINKED person's text becomes follow-up task(s) in Task Hub at once (see line-task.js);
+// "ยกเลิก" undoes the last batch. Not linked = told how to link. Images / audio / files are not read.
+// The old allowlist and the "myid" word are retired: being linked (and Active in Task Hub) is the permission.
 // Message content is never stored; D1 keeps only an event id, a peppered hash of the sender and a status.
 //
 // Up to two Official Accounts share this one URL (e.g. team + personal). Each is a set of secrets with
 // its own prefix: LINE_ (team) and LINE2_ (second). Per account:
-//   <P>CHANNEL_SECRET, <P>CHANNEL_ACCESS_TOKEN, <P>ALLOWED_USER_IDS (comma separated LINE user ids;
-//   empty = nobody gets replies except "myid"). The account is found by which channel secret validates
+//   <P>CHANNEL_SECRET, <P>CHANNEL_ACCESS_TOKEN. The account is found by which channel secret validates
 //   X-Line-Signature, so a request can never be answered with the other account's token.
 
 import { channelByPrefix, redeemLinkCode, pruneLink } from './line-link.js';
+import { createFollowUps, cancelLast, pruneBatches, CANCEL_WORD, UNLINKED_TEXT, NOT_TEXT } from './line-task.js';
 
 const MAX_BODY = 64 * 1024;
 const RATE_PER_MIN = 20;
@@ -43,17 +44,11 @@ const PREFIXES = ['LINE_', 'LINE2_'];
 
 export function channels(env) {
   return PREFIXES.filter(p => env[p + 'CHANNEL_SECRET']).map(p => ({
-    prefix: p, id: (channelByPrefix(p) || {}).id, secret: env[p + 'CHANNEL_SECRET'], token: env[p + 'CHANNEL_ACCESS_TOKEN'],
-    allowed: String(env[p + 'ALLOWED_USER_IDS'] || '').split(',').map(x => x.trim()).filter(Boolean)
+    prefix: p, id: (channelByPrefix(p) || {}).id, secret: env[p + 'CHANNEL_SECRET'], token: env[p + 'CHANNEL_ACCESS_TOKEN']
   }));
 }
 
-const TEXT = {
-  textOk: 'รับข้อความแล้ว ✅\n(ระบบอ่านงานจากข้อความจะเปิดใช้ในเฟสถัดไป)',
-  imageOk: 'รับรูปแล้ว ✅\n(ระบบอ่านงานจากรูปจะเปิดใช้ในเฟสถัดไป)',
-  noAudio: 'ยังไม่รับไฟล์เสียง/วิดีโอ/ไฟล์แนบนะครับ — ใช้ไมค์พิมพ์ด้วยเสียงที่คีย์บอร์ดแทนได้เลย หรือส่งเป็นข้อความ/รูป',
-  slow: 'ส่งถี่เกินไป รอสักครู่แล้วลองใหม่นะครับ'
-};
+const TEXT = { slow: 'ส่งถี่เกินไป รอสักครู่แล้วลองใหม่นะครับ' };
 
 async function reply(ch, deps, replyToken, text) {
   if (!replyToken || !ch.token) return false;
@@ -67,7 +62,6 @@ async function reply(ch, deps, replyToken, text) {
 
 // One event. Returns the status recorded for it.
 async function handleEvent(env, deps, ev, ch) {
-  const allowed = ch.allowed;
   const now = deps.now();
   const src = ev && ev.source;
   if (!ev || ev.type !== 'message' || !src || src.type !== 'user' || typeof src.userId !== 'string' || !ev.message) return 'ignored';
@@ -81,9 +75,6 @@ async function handleEvent(env, deps, ev, ch) {
 
   const setStatus = s => env.DB.prepare('UPDATE line_events SET status = ? WHERE event_id = ?').bind(s, id).run();
   const bindMatch = kind === 'text' ? /^\s*ผูก\s*(\d{6})\s*$/.exec(String(ev.message.text || '')) : null;
-  const isMyId = kind === 'text' && /^\s*my\s*id\s*$/i.test(String(ev.message.text || ''));
-  const isAllowed = allowed.indexOf(src.userId) !== -1;
-  if (!isAllowed && !isMyId && !bindMatch) { await setStatus('not_allowed'); return 'not_allowed'; }   // silent: strangers get nothing
 
   const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM line_events WHERE user_hash = ? AND created_at > ?').bind(userHash, now - 60000).first();
   if (recent && recent.n > RATE_PER_MIN) {
@@ -97,14 +88,15 @@ async function handleEvent(env, deps, ev, ch) {
     await setStatus(r.status === 'bound' ? (okSend ? 'bound' : 'reply_failed') : r.status);
     return r.status;
   }
-  let text;
-  if (isMyId) text = 'LINE user id ของคุณ:\n' + src.userId + '\n(ส่งให้ผู้ดูแลระบบเพื่อเปิดสิทธิ์ — ห้ามโพสต์ในที่สาธารณะ)';
-  else if (kind === 'text') text = TEXT.textOk;
-  else if (kind === 'image') text = TEXT.imageOk;
-  else text = TEXT.noAudio;
-  const ok = await reply(ch, deps, ev.replyToken, text);
-  await setStatus(ok ? 'replied' : 'reply_failed');
-  return ok ? 'replied' : 'reply_failed';
+  const member = await env.DB.prepare('SELECT member_id, member_name FROM line_bindings WHERE channel = ? AND line_user_id = ? AND revoked_at IS NULL').bind(ch.id, src.userId).first();
+  let r;
+  if (!member) r = { status: 'unlinked', text: UNLINKED_TEXT };
+  else if (kind !== 'text') r = { status: 'not_text', text: NOT_TEXT };
+  else if (CANCEL_WORD.test(String(ev.message.text || ''))) r = await cancelLast(env, deps, member.member_id);
+  else r = await createFollowUps(env, deps, member, String(ev.message.text || ''), id);
+  const ok = await reply(ch, deps, ev.replyToken, r.text);
+  await setStatus(ok ? r.status : 'reply_failed');
+  return ok ? r.status : 'reply_failed';
 }
 
 export async function handleLineWebhook(req, env, deps) {
@@ -133,4 +125,5 @@ export async function handleLineWebhook(req, env, deps) {
 export async function pruneLine(env, now) {
   await env.DB.prepare('DELETE FROM line_events WHERE created_at < ?').bind(now - KEEP_MS).run();
   await pruneLink(env, now);
+  await pruneBatches(env, now);
 }

@@ -102,6 +102,26 @@ function registerContentPlannerKeyHash(memberId, sha256Hex) {
   return 'registered content-planner';
 }
 
+// The LINE gateway's key (gem-edge, D-111): a DELEGATE — every call names the member
+// it acts for (`actAs`, taken from the LINE binding) and that member is re-checked like a
+// session user (Active, pilot, role). It may only create follow-up tasks, read the
+// brand/member lists, and cancel what it just created. Source = LINE.
+// Run once after the first gem-edge deploy with LINE tasks on; the hash is printed by the
+// deploy workflow (a hash is not the key; safe in the repo). Re-run with a new hash after a rotation.
+var EDGE_LINE_KEY_HASH = '';
+function setupEdgeLine() {
+  return registerEdgeLineKeyHash(EDGE_LINE_KEY_HASH);
+}
+
+function registerEdgeLineKeyHash(sha256Hex) {
+  if (!/^[0-9a-f]{64}$/.test(String(sha256Hex))) throw new Error('expected a 64-char lowercase hex SHA-256');
+  var map = JSON.parse(Config.prop('AGENT_KEYS') || '{}');
+  Object.keys(map).forEach(function (h) { if (map[h].agentId === 'edge-line') delete map[h]; });
+  map[sha256Hex] = { agentId: 'edge-line', delegate: true, source: 'LINE', allowedActions: ['createTask', 'lookup', 'cancelTask', 'getRequestStatus'], enabled: true, createdAt: new Date().toISOString() };
+  PropertiesService.getScriptProperties().setProperty('AGENT_KEYS', JSON.stringify(map));
+  return 'registered edge-line';
+}
+
 // The Web Push sender's key (gem-edge, D-060): read-only — the feed of new
 // assignments and the morning digest counts. memberId = an Active admin
 // (e.g. the COO). The hash is printed by the deploy workflow's first run.
