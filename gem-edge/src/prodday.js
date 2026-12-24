@@ -19,6 +19,7 @@
 
 import { transition, assign, deliverOld, setDue, rejectCapture, rolesOf, ProdError } from './production.js';
 import { capacityBoard } from './prodsync.js';
+import { toDeliver } from './prodreview.js';
 
 const HOUR = 3600000;
 export const bkkDay = t => new Date(t + 7 * HOUR).toISOString().slice(0, 10);
@@ -96,8 +97,12 @@ export async function myDay(db, memberId, now) {
   const old = rows.filter(r => isOld(r, cfg['cleanup.day']));
   const away = (await db.prepare(`SELECT id, day, kind, part, start_hm, end_hm, note FROM prod_away
     WHERE member_id = ? AND day >= ? AND cancelled_at IS NULL ORDER BY day, start_hm LIMIT 30`).bind(memberId, today).all()).results || [];
+  const roles = await rolesOf(db, memberId);
+  // PH-4: the count on the "รอตรวจ" tab (index prod_execution_state) — only for those who see the tab.
+  const rw = roles.reviewer || roles.traffic ? await db.prepare("SELECT COUNT(*) AS n FROM prod_execution WHERE state = 'in_review'").first() : null;
+  const reviewWaiting = rw ? rw.n : 0;
   return {
-    now, day: today, roles: await rolesOf(db, memberId),
+    now, day: today, roles, reviewWaiting,
     today: d ? { startedAt: d.started_at, skippedAt: d.skipped_at, closedAt: d.closed_at, closeMode: d.close_mode, plan } : null,
     yesterdayAutoClosed: !!(y && y.close_mode === 'auto'),
     rounds: String(cfg['review.rounds'] || DEFAULT_ROUNDS).split(',').map(s => s.trim()).filter(s => /^\d{2}:\d{2}$/.test(s)),
@@ -300,7 +305,8 @@ export async function cleanupList(db, memberId, now) {
       .map(r => ({ taskId: r.task_id, memberId: r.member_id, pm: r.pm, createdAt: r.created_at, title: r.title || '',
         due: r.due_date ? String(r.due_date).slice(0, 10) : '', assignee: r.assignee || '', state: r.state || '' })),
     away: ((await db.prepare(`SELECT id, member_id, name, day, kind, part, start_hm, end_hm, note FROM prod_away
-      WHERE day >= ? AND day <= ? AND cancelled_at IS NULL ORDER BY day, start_hm LIMIT 200`).bind(today, addDays(today, 7)).all()).results || []).map(awayView)
+      WHERE day >= ? AND day <= ? AND cancelled_at IS NULL ORDER BY day, start_hm LIMIT 200`).bind(today, addDays(today, 7)).all()).results || []).map(awayView),
+    toDeliver: await toDeliver(db)
   };
 }
 
