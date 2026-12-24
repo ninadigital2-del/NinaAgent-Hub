@@ -99,7 +99,7 @@ async function handleEvent(env, deps, ev, ch) {
   return ok ? r.status : 'reply_failed';
 }
 
-export async function handleLineWebhook(req, env, deps) {
+export async function handleLineWebhook(req, env, deps, ctx) {
   const plain = (status, msg) => new Response(msg, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
   if (req.method !== 'POST') return plain(405, 'method not allowed');
   const chs = channels(env);
@@ -113,12 +113,20 @@ export async function handleLineWebhook(req, env, deps) {
   let body;
   try { body = JSON.parse(raw); } catch (e) { return plain(400, 'invalid JSON'); }
   const events = Array.isArray(body && body.events) ? body.events.slice(0, 20) : [];   // LINE's "Verify" sends an empty list
-  const out = {};
-  for (const ev of events) {
-    let s;
-    try { s = await handleEvent(env, deps, ev, ch); } catch (e) { console.error('line event: ' + (e && e.message)); s = 'error'; }
-    out[s] = (out[s] || 0) + 1;
-  }
+  // Reading, creating tasks and replying can take many seconds (Task Hub + AI), longer than LINE waits for
+  // our answer. So with a real Worker context the work continues in the background and LINE gets its 200 at once;
+  // without one (tests) it is simply awaited.
+  const work = async () => {
+    for (const ev of events) {
+      try { await handleEvent(env, deps, ev, ch); }
+      catch (e) {
+        console.error('line event: ' + (e && e.message));
+        const id = ev && (ev.webhookEventId || (ev.message && ev.message.id));
+        if (id) { try { await env.DB.prepare("UPDATE line_events SET status = 'error' WHERE event_id = ? AND status = 'received'").bind(String(id)).run(); } catch (x) { /* ignore */ } }
+      }
+    }
+  };
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work()); else await work();
   return plain(200, 'ok');   // always 200 once the signature is good, so LINE does not retry-storm
 }
 

@@ -175,3 +175,25 @@ test('a redelivered LINE event creates nothing twice; message text is never stor
   const dump = JSON.stringify([w.env.DB.raw.prepare('SELECT * FROM line_events').all(), w.env.DB.raw.prepare('SELECT * FROM line_batches').all()]);
   assert.ok(!dump.includes('ข้อมูลลับ'));
 });
+
+test('with a Worker context the webhook answers LINE at once and finishes the work in the background', async () => {
+  const w = world();
+  const pending = [];
+  const raw = JSON.stringify({ events: [{ type: 'message', webhookEventId: 'bg1', replyToken: 'r', source: { type: 'user', userId: ME }, message: { type: 'text', id: '1', text: 'งานเบื้องหลัง' } }] });
+  const res = await handleFetch(new Request('https://edge.example/line/webhook', { method: 'POST', headers: { 'X-Line-Signature': await sign(raw) }, body: raw }),
+    w.env, w.deps, { waitUntil: p => pending.push(p) });
+  assert.equal(res.status, 200);
+  assert.equal(pending.length, 1, 'work handed to waitUntil');
+  await Promise.all(pending);
+  assert.equal(w.created().length, 1);
+  assert.match(w.calls.line[0], /บันทึกแล้ว/);
+});
+
+test('an unexpected crash while handling is recorded as "error", never left as "received"', async () => {
+  const w = world();
+  w.deps.fetch = async () => { throw new Error('boom'); };
+  w.env.DB.raw.prepare('DROP TABLE line_batches').run();   // makes the batch insert crash after the (failed) task calls
+  await w.say('งาน').catch(() => {});
+  const st = w.env.DB.raw.prepare('SELECT status FROM line_events ORDER BY created_at DESC').all().map(r => r.status);
+  assert.ok(!st.includes('received'), JSON.stringify(st));
+});

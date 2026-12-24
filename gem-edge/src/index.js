@@ -442,17 +442,17 @@ const PROD_ROUTES = {
   }
 };
 
-export async function handleFetch(req, env, deps) {
+export async function handleFetch(req, env, deps, ctx) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env) });
   const m = meter(env.DB);
   try {
-    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps);
+    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps, ctx);
   } finally {
     try { await flush(env.DB, m.counts, deps.now()); } catch (e) { console.error('usage flush: ' + (e && e.message)); }
   }
 }
 
-async function handleMetered(req, env, deps) {
+async function handleMetered(req, env, deps, ctx) {
   const url = new URL(req.url);
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
@@ -470,7 +470,7 @@ async function handleMetered(req, env, deps) {
       if (!env.VAPID_PRIVATE_JWK) throw new HttpError(503, 'NOT_READY', 'ระบบแจ้งเตือนยังไม่พร้อม');
       return json(env, 200, { ok: true, data: { publicKey: (await loadVapid(env.VAPID_PRIVATE_JWK)).publicKey } });
     }
-    if (url.pathname === '/line/webhook') return handleLineWebhook(req, env, deps);   // LINE servers, signature-checked, no browser CORS
+    if (url.pathname === '/line/webhook') return handleLineWebhook(req, env, deps, ctx);   // LINE servers, signature-checked, no browser CORS
     const route = ROUTES[url.pathname] || LINE_ROUTES[url.pathname] || (env.PROD_HUB === 'on' ? PROD_ROUTES[url.pathname] : null);
     if (!route || req.method !== 'POST') throw new HttpError(404, 'NOT_FOUND', 'not found');
     const origin = req.headers.get('Origin');
@@ -493,6 +493,6 @@ async function handleMetered(req, env, deps) {
 const liveDeps = { fetch: (u, i) => fetch(u, i), now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)) };
 
 export default {
-  fetch: (req, env) => handleFetch(req, env, liveDeps),
+  fetch: (req, env, ctx) => handleFetch(req, env, liveDeps, ctx),
   scheduled: (event, env, ctx) => { ctx.waitUntil(runCron(event.cron, env, liveDeps)); }
 };
