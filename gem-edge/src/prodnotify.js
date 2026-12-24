@@ -147,7 +147,7 @@ function pushMessage(p, t, env) {
   const url = pageUrl(env);
   const m = {
     approve: { title: 'อนุมัติแล้ว · ' + (t.jobNumber || 'งานของคุณ'), body: clip(t.title, 80) + ' · ผ่านการตรวจแล้ว' },
-    revise: { title: 'CD ขอแก้ · ' + (t.jobNumber || '') + ' รอบ ' + p.round, body: t.note ? '"' + clip(t.note, 100) + '"' : clip(t.title, 80) + ' · ความเห็นอยู่ในแชท' },
+    revise: { title: 'CD ขอแก้ · ' + (t.jobNumber || '') + ' รอบ ' + p.round, body: t.note ? '"' + clip(t.note, 100) + '"' : clip(t.title, 80) + ' · ดูความเห็นใน My Task' },
     info_sent: { title: 'ได้ข้อมูลแล้ว · ' + (t.jobNumber || ''), body: clip(t.title, 80) + ' · ทำต่อได้' },
     feedback: { title: 'CD เพิ่มความเห็น · ' + (t.jobNumber || ''), body: t.note ? '"' + clip(t.note, 100) + '"' : clip(t.title, 80) },
     reopen: { title: 'ลูกค้าขอแก้ · ' + (t.jobNumber || ''), body: clip(t.title, 80) },

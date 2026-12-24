@@ -2,7 +2,7 @@
 //
 //   postback rq=approve|revise&t=<taskId>&r=<round>   a reviewer presses the card (prodnotify.reviewCard)
 //   postback rq=undo&t=<taskId>                       quick reply: undo my approve (5 min, server-checked)
-//   postback rq=inchat&t=<taskId>                     quick reply: the comment is in the chat already
+//   postback rq=inchat&t=<taskId>                     (retired: graphic sees comments only in the system) → asks to type it
 //   text within 10 min of "มีปรับแก้"                  attached to that revise as the comment for the graphic
 //   anything else                                     forwarded as is to the old Review Queue Apps Script
 //                                                     (LINE_RQ_FORWARD_URL, a secret) while both run side by side
@@ -13,7 +13,7 @@
 import { transition, outboxStmt, ProdError } from './production.js';
 import { reviewerLines, jobInfo } from './prodnotify.js';
 
-const FB_MS = 10 * 60000;
+const FB_MS = 30 * 60000;   // COO: graphic sees the comment only in the system, so the CD types it here
 const REPLY = 'https://api.line.me/v2/bot/message/reply';
 
 function took(from, to) {
@@ -64,16 +64,14 @@ async function press(env, deps, ev, who, d) {
       }
       await db.prepare("INSERT OR REPLACE INTO events (event_key, member_id, kind, task_id, body, status, created_at) VALUES (?, ?, 'rq_fb', ?, ?, 'open', ?)")
         .bind('rqfb:' + who.memberId, who.memberId, t.taskId, 'line-rev-' + id, now).run();
-      return reply(env, deps, ev.replyToken, 'บันทึกปรับแก้ ' + name(t) + ' แล้ว (รอบที่ ' + t.round + ')\nพิมพ์สิ่งที่ต้องแก้ส่งมาได้ใน 10 นาที ระบบจะแนบให้กราฟิก (ไม่บังคับ)',
-        qr([['แจ้งในแชทแล้ว', 'rq=inchat&t=' + t.taskId]]));
+      return reply(env, deps, ev.replyToken, 'บันทึกปรับแก้ ' + name(t) + ' แล้ว (รอบที่ ' + t.round + ')\n✏️ พิมพ์สิ่งที่ต้องแก้ส่งมาในแชทนี้ได้เลย ระบบจะแนบให้กราฟิกเห็นในระบบ');
     }
     if (d.rq === 'undo') {
       await run('unapprove');
       return reply(env, deps, ev.replyToken, 'ยกเลิกการอนุมัติ ' + name(t) + ' แล้ว · งานกลับไปรอตรวจ');
     }
     if (d.rq === 'inchat') {
-      await db.prepare("UPDATE events SET status = 'closed' WHERE event_key = ?").bind('rqfb:' + who.memberId).run();
-      return reply(env, deps, ev.replyToken, 'รับทราบ · ความเห็นอยู่ในแชท');
+      return reply(env, deps, ev.replyToken, 'กราฟิกเห็นความเห็นในระบบเท่านั้น · พิมพ์สิ่งที่ต้องแก้ส่งมาในแชทนี้ได้เลย');   // button on replies sent before 2026-12-24
     }
     return reply(env, deps, ev.replyToken, 'ไม่รู้จักคำสั่งนี้');
   } catch (e) {

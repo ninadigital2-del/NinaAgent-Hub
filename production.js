@@ -239,9 +239,15 @@
     if (t.state === 'queued') return queueRow(t);
     return reviewRow(t);
   }
+  // What to change (D-114: typed on the web or after "มีปรับแก้" in LINE) — on the graphic's own row.
+  function fixText(t) {
+    var f = t.fix || {}, who = f.by === 'pm' ? 'ลูกค้า/PM ขอแก้' : 'CD ขอแก้';
+    if (f.text) return '<b class="fix">' + who + ':</b> "' + esc(f.text) + '"';
+    return who + ' · รอความเห็นจาก CD';
+  }
   function nowRow(t) {
     var rev = t.state === 'revision';
-    var next = rev ? 'CD ขอแก้ · ดูความเห็นในแชท' : (roundAfter(nowMs()).indexOf('พรุ่งนี้') === 0 ? 'ส่งตอนนี้ → CD ตรวจรอบ ' + esc(roundAfter(nowMs())) : 'ส่งก่อนรอบ ' + esc(roundAfter(nowMs())) + ' = ได้ผลวันนี้');
+    var next = rev ? fixText(t) : (roundAfter(nowMs()).indexOf('พรุ่งนี้') === 0 ? 'ส่งตอนนี้ → CD ตรวจรอบ ' + esc(roundAfter(nowMs())) : 'ส่งก่อนรอบ ' + esc(roundAfter(nowMs())) + ' = ได้ผลวันนี้');
     return row(t, next, rev ? 'bad' : '', '<button class="btn ghost" data-dlg="wait" data-id="' + esc(t.taskId) + '">' + I('hour') + 'รอข้อมูล</button>' +
       '<button class="btn pri" data-dlg="send" data-id="' + esc(t.taskId) + '">' + I('send') + 'ส่งงาน</button>' +
       '<span class="menu"><button class="ib" data-act="more" aria-haspopup="true" aria-expanded="false" aria-label="เพิ่มเติม">' + I('more') + '</button></span>',
@@ -385,7 +391,7 @@
     } else if (rvf === 'revision') {
       out += '<div class="grp"><h3>ส่งกลับให้แก้ ' + rv.revision.length + ' งาน</h3><small>รอกราฟิกแก้แล้วกดส่งใหม่</small></div><div class="rows">' +
         (rv.revision.length ? rv.revision.map(function (t) {
-          return row(t, esc(t.assignee || '') + ' · ขอแก้ ' + hm(t.reviewedAt) + ' · รอทีมแก้ ' + ageText(ageMin(t.reviewedAt)) + ' · ' + (t.feedback ? '"' + esc(t.feedback) + '"' : 'ความเห็นอยู่ในแชท'), 'bad',
+          return row(t, esc(t.assignee || '') + ' · ขอแก้ ' + hm(t.reviewedAt) + ' · รอทีมแก้ ' + ageText(ageMin(t.reviewedAt)) + ' · ' + (t.feedback ? '"' + esc(t.feedback) + '"' : 'ยังไม่ได้พิมพ์ความเห็น'), 'bad',
             '<button class="btn ghost" data-act="hist" data-id="' + esc(t.taskId) + '">' + I('history') + 'ประวัติ</button>', '', urgentPill(t) + '<span class="pill p-danger">แก้รอบ ' + (t.round + 1) + '</span>');
         }).join('') : '<div class="empty">ไม่มีงานที่ส่งกลับให้แก้</div>') + '</div>';
     } else {
@@ -442,17 +448,16 @@
     document.getElementById('app').insertAdjacentHTML('beforeend', '<div class="ov" role="dialog" aria-modal="true" aria-labelledby="dt"><form class="dlg" novalidate>' +
       '<header><div><b id="dt">ขอแก้</b><small>' + jobNo(t) + ' · ' + esc(t.title) + ' · ' + esc(t.assignee || '') + '</small></div><button type="button" class="ib" data-close aria-label="ปิด">' + I('x') + '</button></header>' +
       '<div class="bd"><label class="fld">สิ่งที่ต้องแก้<textarea id="fb" rows="4" maxlength="1000" placeholder="เช่น โลโก้เล็กไป · เปลี่ยนพื้นหลังเป็นโทนสีแบรนด์"></textarea></label>' +
-      '<label class="opt"><input type="checkbox" id="inchat"><span><b>แจ้งในแชท LINE แล้ว</b><span>ไม่ต้องพิมพ์ซ้ำ · บันทึกว่า "ความเห็นอยู่ในแชท"</span></span></label>' +
-      '<span class="err" id="fberr" hidden>พิมพ์สิ่งที่ต้องแก้ หรือติ๊กว่าแจ้งในแชทแล้ว</span>' +
+      '<span class="err" id="fberr" hidden>พิมพ์สิ่งที่ต้องแก้ก่อนส่ง (กราฟิกเห็นความเห็นในระบบเท่านั้น)</span>' +
       '<span class="hint">กราฟิกได้แจ้งเตือนทันที · งานกลับไปที่ "กำลังทำ" ของกราฟิกเป็นรอบ ' + (t.round + 1) + '</span></div>' +
       '<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">' + I('send') + 'ส่งกลับให้แก้</button></div></form></div>');
-    var ov = document.querySelector('.ov'), fm = ov.querySelector('form'), fb = fm.querySelector('#fb'), chat = fm.querySelector('#inchat'), err = fm.querySelector('#fberr');
+    var ov = document.querySelector('.ov'), fm = ov.querySelector('form'), fb = fm.querySelector('#fb'), err = fm.querySelector('#fberr');
     fb.focus();
     ov.addEventListener('click', function (e) { if (e.target === ov || e.target.closest('[data-close]')) closeDlg(); });
     fm.addEventListener('input', function () { err.hidden = true; });
     fm.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!fb.value.trim() && !chat.checked) { err.hidden = false; fb.focus(); return; }
+      if (!fb.value.trim()) { err.hidden = false; fb.focus(); return; }
       rvPress(fm.querySelector('#ok'), t, 'revise', { feedback: fb.value.trim() }, 'กำลังส่ง...', 'ส่งกลับให้แก้แล้ว ' + (t.jobNumber || '') + ' · แจ้งกราฟิกแล้ว');
     });
   }

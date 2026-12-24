@@ -7,6 +7,7 @@ import { assign, transition } from '../src/production.js';
 import { drainOutbox, notifyNow } from '../src/prodsync.js';
 import { notifyRow, morningSummary, safeUri } from '../src/prodnotify.js';
 import { handleFetch } from '../src/index.js';
+import { myDay } from '../src/prodday.js';
 
 const NOW = Date.parse('2026-12-28T06:00:00Z');          // Monday 13:00 Bangkok
 const GA = 'member-graphic-a', PM = 'member-traffic', CD = 'member-reviewer', OTHER = 'member-other';
@@ -105,8 +106,8 @@ test('LINE press: revise → comment typed within 10 min goes to the graphic; ol
   await w.post({ events: [w.pb('rq=revise&t=task-n21&r=1')] });
   assert.equal(state(w, 'task-n21').state, 'revision');
   assert.match(lastReply(w).text, /บันทึกปรับแก้ JOB-n21 แล้ว/);
-  assert.equal(lastReply(w).quickReply.items[0].action.data, 'rq=inchat&t=task-n21');
-  for (const it of lastReply(w).quickReply.items) assert.ok([...it.action.label].length <= 20);
+  assert.equal(lastReply(w).quickReply, undefined, 'no "in chat" shortcut: the graphic sees comments only in the system');
+  assert.match(lastReply(w).text, /พิมพ์สิ่งที่ต้องแก้/);
   w.at(NOW + 3 * 60000);
   await w.post({ events: [w.text('โลโก้ใหญ่ไป ขยับลงอีกนิด')] });
   assert.match(lastReply(w).text, /แนบความเห็นให้กราฟิก กแล้ว/);
@@ -114,6 +115,8 @@ test('LINE press: revise → comment typed within 10 min goes to the graphic; ol
   assert.equal(p.note, 'โลโก้ใหญ่ไป ขยับลงอีกนิด');
   assert.equal(p.feedbackInChat, undefined);
   assert.ok(w.db.raw.prepare("SELECT 1 FROM prod_outbox WHERE task_id = 'task-n21' AND payload_json LIKE '%feedback%'").get(), 'push to the graphic queued');
+  const mine = (await myDay(w.db, GA, NOW + 4 * 60000)).tasks.find(t => t.taskId === 'task-n21');
+  assert.deepEqual([mine.fix.text, mine.fix.by, mine.fix.inChat], ['โลโก้ใหญ่ไป ขยับลงอีกนิด', 'cd', false], 'the graphic sees the comment on their own row');
   const fwdBefore = w.sent.filter(s => s.url === 'https://old.example/exec').length;
   await w.post({ events: [w.text('ข้อความทั่วไปหลังจากนั้น')] });
   assert.equal(w.sent.filter(s => s.url === 'https://old.example/exec').length, fwdBefore + 1, 'window closed: forwarded to the old system');
