@@ -624,13 +624,15 @@
   }
 
   // Close the day: each job's choice is pressed through the usual path first, then the day is closed.
+  // File link is optional (COO 2026-12-24); if typed it must be a real https address, or LINE drops the button.
+  function linkBad(v) { return !!v && !/^https:\/\/[^\s/?#]+\.[a-z]{2,}([/?#]\S*)?$/i.test(v); }
   function closeDay(btn) {
     var rows = Array.prototype.slice.call(main.querySelectorAll('.cl[data-id]')), jobs = [];
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i], v = r.querySelector('.seg [aria-pressed=true]').dataset.v, id = r.dataset.id;
       if (v === 'send') {
         var link = r.querySelector('input[type=url]');
-        if (!link.value.trim()) { r.querySelector('.err').hidden = false; link.focus(); return; }
+        if (linkBad(link.value.trim())) { r.querySelector('.err').hidden = false; link.focus(); return; }
         jobs.push({ taskId: id, action: 'submit', deliverableUrl: link.value.trim(), mode: r.querySelector('input[name=direct-' + i + ']:checked') ? 'direct' : 'review' });
       }
       if (v === 'wait') jobs.push({ taskId: id, action: 'wait_info', reason: r.querySelector('select').value });
@@ -658,9 +660,9 @@
     if (host.classList.contains('cl')) {
       var i = Array.prototype.indexOf.call(main.querySelectorAll('.cl'), host);
       m.hidden = v === 'tomorrow';
-      m.innerHTML = v === 'send' ? '<input type="url" inputmode="url" placeholder="ลิงก์ชิ้นงาน เช่น Google Drive" aria-label="ลิงก์ชิ้นงาน">' +
+      m.innerHTML = v === 'send' ? '<input type="url" inputmode="url" placeholder="ลิงก์ชิ้นงาน (ไม่บังคับ) เช่น Google Drive" aria-label="ลิงก์ชิ้นงาน (ไม่บังคับ)">' +
         (find(host.dataset.id) && find(host.dataset.id).mustReview ? '<span class="hint">งานนี้ต้องส่งตรวจ</span>' : '<label><input type="checkbox" name="direct-' + i + '"> ส่ง PM เลย (ไม่ผ่านตรวจ)</label>') +
-        '<span class="err" style="color:var(--danger)" hidden>ใส่ลิงก์ชิ้นงานก่อนส่ง</span>'
+        '<span class="err" style="color:var(--danger)" hidden>ลิงก์ต้องขึ้นต้นด้วย https:// เช่น ลิงก์ Google Drive</span>'
         : v === 'wait' ? '<label>รออะไร <select aria-label="รออะไร">' + WAIT_REASONS.map(function (w) { return '<option value="' + w[0] + '">' + w[1] + '</option>'; }).join('') + '</select></label>' : '';
       return;
     }
@@ -695,7 +697,7 @@
       '<button type="button" class="ib" data-close aria-label="ปิด">' + I('x') + '</button></header>';
     var r = roundAfter(nowMs());
     var body = kind === 'send'
-      ? '<div class="bd"><label class="fld">ลิงก์ชิ้นงาน<input id="link" type="url" inputmode="url" placeholder="วางลิงก์ไฟล์งาน เช่น Google Drive" required><span class="err" hidden>ใส่ลิงก์ชิ้นงานก่อนส่ง เพื่อให้ผู้ตรวจเปิดดูได้</span></label>' +
+      ? '<div class="bd"><label class="fld">ลิงก์ชิ้นงาน (ไม่บังคับ)<input id="link" type="url" inputmode="url" placeholder="วางลิงก์ไฟล์งาน เช่น Google Drive"><span class="err" hidden>ลิงก์ต้องขึ้นต้นด้วย https:// เช่น ลิงก์ Google Drive</span></label>' +
         '<label class="opt"><input type="radio" name="to" value="review" checked><span><b>ส่งตรวจ (CD)</b><span>เข้ารอบตรวจ ' + esc(r) + (r.indexOf('พรุ่งนี้') === 0 ? '' : ' · ได้ผลภายในวันนี้') + '</span></span></label>' +
         (t.mustReview ? '<span class="hint">งานนี้ PM ตั้งให้ต้องส่งตรวจ</span>' : '<label class="opt"><input type="radio" name="to" value="direct"><span><b>เสร็จ — ส่ง PM เลย</b><span>ไม่ผ่านตรวจ · PM เห็นใน "พร้อมส่งมอบ"</span></span></label>') + '</div>' +
         '<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">' + I('send') + 'ส่งงาน</button></div>'
@@ -711,7 +713,7 @@
       var ok = f.querySelector('#ok');
       if (kind === 'send') {
         var l = f.querySelector('#link'), err = l.nextElementSibling;
-        if (!l.value.trim()) { err.hidden = false; l.focus(); return; }
+        if (linkBad(l.value.trim())) { err.hidden = false; l.focus(); return; }
         var to = f.querySelector('input[name=to]:checked').value;
         press(ok, { taskId: id, action: 'submit', deliverableUrl: l.value.trim(), mode: to }, 'กำลังส่ง...',
           to === 'direct' ? 'ส่ง PM แล้ว ' + (t.jobNumber || '') : 'ส่งตรวจแล้ว ' + (t.jobNumber || '') + ' · เข้ารอบ ' + r).then(function (done) { if (done) closeDlg(); });
