@@ -50,8 +50,9 @@ if (prodKey) {
 // never in chat) and are copied into Cloudflare Secrets on every deploy. Missing = skipped, not an error.
 // D-111: the allowlist is retired (being linked is the permission), so LINE*_ALLOWED_USER_IDS are no longer copied.
 // GEMINI_API_KEY (L-3) reads dates and brands from a LINE message; it comes from a GitHub Actions secret the same way.
+// LINE_RQ_* (PH-7, D-115): the Review Queue OA's card to the CD — same route as the other OAs (COO 2026-12-24).
 for (const name of ['LINE_CHANNEL_SECRET', 'LINE_CHANNEL_ACCESS_TOKEN',
-  'LINE2_CHANNEL_SECRET', 'LINE2_CHANNEL_ACCESS_TOKEN', 'GEMINI_API_KEY']) {
+  'LINE2_CHANNEL_SECRET', 'LINE2_CHANNEL_ACCESS_TOKEN', 'LINE_RQ_CHANNEL_SECRET', 'LINE_RQ_CHANNEL_ACCESS_TOKEN', 'GEMINI_API_KEY']) {
   const v = (process.env[name] || '').trim();
   if (!v) { summary.push(`- ${name}: ยังไม่ได้ตั้งใน GitHub Actions secrets (ข้าม)`); continue; }
   console.log('::add-mask::' + v);
