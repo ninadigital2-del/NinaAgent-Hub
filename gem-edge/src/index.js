@@ -46,6 +46,7 @@ import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
 import { syncQueue, drainOutbox, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
+import { notifyRow, morningSummary } from './prodnotify.js';
 
 const AUTH_TTL_MS = 5 * 60000;
 const LEASE_MS = 90000;
@@ -195,6 +196,8 @@ async function pullFeed(env, deps, ctx, since, digestMode) {
   return { now: r.data.now, pushed, seen: (r.data.events || []).length };
 }
 
+function prodRetry(body) { try { return JSON.parse(body); } catch (e) { return { title: 'Production Hub', body: 'มีอัปเดตงาน', url: 'production.html', tag: 'prod' }; } }
+
 async function retryDue(env, deps, ctx) {
   const now = deps.now();
   const rows = (await env.DB.prepare(`SELECT d.event_key, d.device_id, d.attempts, e.member_id, e.kind, e.task_id, e.by_name, e.body
@@ -204,6 +207,7 @@ async function retryDue(env, deps, ctx) {
   for (const k of Object.keys(byEvent)) {
     const { r, att } = byEvent[k];
     const msg = r.kind === 'assigned_bulk' ? assignedBulkMessage(Number(r.body) || 0)
+      : r.kind === 'prod' ? prodRetry(r.body)
       : r.kind === 'digest' ? { title: '☀️ งานวันนี้ของคุณ', body: r.body || '', url: 'task-hub.html', tag: 'digest' }
       : assignedRetryMessage(r.task_id, r.by_name);
     await deliver(env, deps, ctx, k, r.member_id, msg, att);
@@ -309,7 +313,15 @@ async function runProd(env, deps) {
   const out = {};
   try { out.sync = await syncQueue(env, deps); } catch (e) { out.sync = { error: String(e && e.message) }; console.error('prod sync: ' + (e && e.message)); }
   try { const n = await autoCloseDays(env.DB, deps.now()); if (n) out.autoClosed = n; } catch (e) { console.error('prod day close: ' + (e && e.message)); }
-  try { out.outbox = await drainOutbox(env, deps); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
+  // PH-7: Web Push for production events (same sender and budget as Task Hub alerts) + LINE cards (prodnotify.js)
+  let push = null;
+  if (env.VAPID_PRIVATE_JWK) {
+    const ctx = { vapid: await loadVapid(env.VAPID_PRIVATE_JWK), budget: MAX_DEVICES, failed: 0 };
+    push = (memberId, msg, key) => deliver(env, deps, ctx, key, memberId, msg, null);
+  }
+  const hooks = { notify: (row, p, taskId) => notifyRow(env, deps, row, p, taskId, push) };
+  try { out.outbox = await drainOutbox(env, deps, hooks); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
+  try { const m = await morningSummary(env, deps); if (m) out.summary = m; } catch (e) { console.error('prod summary: ' + (e && e.message)); }
   const now = deps.now();
   if (new Date(now).getUTCMinutes() < 2) await pruneProd(env, now).catch(e => console.error('prod prune: ' + (e && e.message)));
   return out;

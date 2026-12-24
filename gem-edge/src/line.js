@@ -10,12 +10,13 @@
 // The old allowlist and the "myid" word are retired: being linked (and Active in Task Hub) is the permission.
 // Message content is never stored; D1 keeps only an event id, a peppered hash of the sender and a status.
 //
-// Up to two Official Accounts share this one URL (e.g. team + personal). Each is a set of secrets with
+// Up to three Official Accounts share this one URL (team + personal + the Review Queue OA, LINE_RQ_ → linereview.js). Each is a set of secrets with
 // its own prefix: LINE_ (team) and LINE2_ (second). Per account:
 //   <P>CHANNEL_SECRET, <P>CHANNEL_ACCESS_TOKEN. The account is found by which channel secret validates
 //   X-Line-Signature, so a request can never be answered with the other account's token.
 
 import { channelByPrefix, redeemLinkCode, pruneLink } from './line-link.js';
+import { handleReviewEvents } from './linereview.js';
 import { createFollowUps, cancelLast, pruneBatches, CANCEL_WORD, UNLINKED_TEXT, NOT_TEXT } from './line-task.js';
 
 const MAX_BODY = 64 * 1024;
@@ -40,11 +41,11 @@ async function sha256Hex(s) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-const PREFIXES = ['LINE_', 'LINE2_'];
+const PREFIXES = ['LINE_', 'LINE2_', 'LINE_RQ_'];   // LINE_RQ_ = the Review Queue OA (PH-7, D-114): linereview.js
 
 export function channels(env) {
   return PREFIXES.filter(p => env[p + 'CHANNEL_SECRET']).map(p => ({
-    prefix: p, id: (channelByPrefix(p) || {}).id, secret: env[p + 'CHANNEL_SECRET'], token: env[p + 'CHANNEL_ACCESS_TOKEN']
+    prefix: p, id: p === 'LINE_RQ_' ? 'review' : (channelByPrefix(p) || {}).id, secret: env[p + 'CHANNEL_SECRET'], token: env[p + 'CHANNEL_ACCESS_TOKEN']
   }));
 }
 
@@ -116,7 +117,7 @@ export async function handleLineWebhook(req, env, deps, ctx) {
   // Reading, creating tasks and replying can take many seconds (Task Hub + AI), longer than LINE waits for
   // our answer. So with a real Worker context the work continues in the background and LINE gets its 200 at once;
   // without one (tests) it is simply awaited.
-  const work = async () => {
+  const work = ch.prefix === 'LINE_RQ_' ? () => handleReviewEvents(env, deps, body, raw, sig, events).catch(e => console.error('rq webhook: ' + (e && e.message))) : async () => {
     for (const ev of events) {
       try { await handleEvent(env, deps, ev, ch); }
       catch (e) {

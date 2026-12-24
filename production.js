@@ -129,7 +129,12 @@
   function mineTab() { var r = me.roles || {}; return hasOwn() || !(r.reviewer || r.traffic); }
   function pick() {
     var r = me.roles || {};
-    if (view === 'auto') { if (r.reviewer) return 'review'; if (r.traffic) return 'pm'; return minePick(); }
+    if (view === 'auto') {
+      var want = (/[?&]view=(review|pm)\b/.exec(location.search) || [])[1];   // links in the LINE card / Web Push (PH-7)
+      if (want === 'review' && (r.reviewer || r.traffic)) return 'review';
+      if (want === 'pm' && r.traffic) return 'pm';
+      if (r.reviewer) return 'review'; if (r.traffic) return 'pm'; return minePick();
+    }
     if (view === 'mine') return minePick();
     return view;
   }
