@@ -32,13 +32,14 @@
 // production writes stop (reads keep working) until 00:00 UTC.
 //
 // Cron: every 2 min — new assignments (Task Hub notifyFeed) + retries.
-//       01:30 UTC Mon–Fri (08:30 Bangkok) — morning digest (dueDigest).
+//       01:30 UTC Mon–Fri (08:30 Bangkok) — morning digest (dueDigest); CEO/PM also get it on LINE every working day (D-114).
 //
 // Secrets (Cloudflare Secrets only): VAPID_PRIVATE_JWK, EDGE_NOTIFY_KEY, SESSION_PEPPER.
 // Vars: HUB_ORIGIN, VAPID_SUBJECT, TASK_HUB_URL (set by the deploy workflow).
 
 import { loadVapid, sendPush, allowedEndpoint, b64u } from './webpush.js';
 import { handleLineWebhook, pruneLine } from './line.js';
+import { sendLineDigest } from './line-digest.js';
 import { LINE_ROUTES } from './line-link.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
@@ -260,18 +261,20 @@ async function runDigest(env, deps) {
     const deferred = (await env.DB.prepare("SELECT member_id, COUNT(*) AS n FROM events WHERE status = 'deferred' GROUP BY member_id").all()).results || [];
     deferred.forEach(d => { (counts[d.member_id] = counts[d.member_id] || { memberId: d.member_id }).newTasks = d.n; });
     const date = bangkok(now).date;
-    let sent = 0;
+    let sent = 0, lineSent = 0;
     for (const memberId of Object.keys(counts)) {
       const prefs = await prefsFor(env.DB, memberId);
       const msg = digestMessage(counts[memberId]);
-      if (!prefs.digest || !msg) continue;
+      if (!prefs.digest) continue;
+      if (counts[memberId].daily) lineSent += await sendLineDigest(env, deps, memberId, counts[memberId], date);   // D-114
+      if (!msg) continue;
       const key = 'digest:' + memberId + ':' + date;
       const ins = await env.DB.prepare("INSERT OR IGNORE INTO events (event_key, member_id, kind, body, status, created_at) VALUES (?, ?, 'digest', ?, 'sent', ?)")
         .bind(key, memberId, msg.body, now).run();
       if (ins.meta && ins.meta.changes === 1) sent += await deliver(env, deps, ctx, key, memberId, msg, null);
     }
     await env.DB.prepare("UPDATE events SET status = 'digested' WHERE status = 'deferred'").run();
-    await logRun(env.DB, 'digest', now, true, JSON.stringify({ people: Object.keys(counts).length, sent }));
+    await logRun(env.DB, 'digest', now, true, JSON.stringify({ people: Object.keys(counts).length, sent, lineSent }));
     return { sent };
   } catch (e) {
     await logRun(env.DB, 'digest', now, false, e.message);
