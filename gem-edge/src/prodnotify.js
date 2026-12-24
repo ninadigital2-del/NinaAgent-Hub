@@ -59,13 +59,23 @@ const row = (k, v) => ({ type: 'box', layout: 'horizontal', paddingTop: '6px', p
 const btn = (label, color, data, display) => ({ type: 'button', style: 'primary', color, height: 'md',
   action: { type: 'postback', label, data, displayText: display || label } });
 
+// LINE refuses the whole card for a bad link ("Invalid action URI"): keep only a real https address, encoded, ≤ 1000.
+export function safeUri(x) {
+  try {
+    const u = new URL(String(x || ''));
+    if (u.protocol !== 'https:' || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname) || u.username || u.password) return '';
+    return u.href.length <= 1000 ? u.href : '';
+  } catch (e) { return ''; }
+}
+
 // t: { taskId, round, title, jobNumber, brand, assignee, due, submittedAt, fileUrl }
 export function reviewCard(t, env, now) {
   const chips = [];
   if (URGENT.test(t.title)) chips.push(chip('ด่วน', '#b91c1c', '#fef2f2'));
   chips.push(chip('รอบที่ ' + t.round, '#b45309', '#fffbeb'));
   const footer = [];
-  if (t.fileUrl) footer.push({ type: 'button', style: 'secondary', height: 'sm', action: { type: 'uri', label: 'เปิดไฟล์งาน', uri: t.fileUrl } });
+  const file = safeUri(t.fileUrl);
+  if (file) footer.push({ type: 'button', style: 'secondary', height: 'sm', action: { type: 'uri', label: 'เปิดไฟล์งาน', uri: file } });
   footer.push({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: [
     btn('มีปรับแก้', '#ef4444', 'rq=revise&t=' + t.taskId + '&r=' + t.round),
     btn('อนุมัติ', '#16a34a', 'rq=approve&t=' + t.taskId + '&r=' + t.round)] });

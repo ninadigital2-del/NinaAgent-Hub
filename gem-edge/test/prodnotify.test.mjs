@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
 import { assign, transition } from '../src/production.js';
 import { drainOutbox } from '../src/prodsync.js';
-import { notifyRow, morningSummary } from '../src/prodnotify.js';
+import { notifyRow, morningSummary, safeUri } from '../src/prodnotify.js';
 import { handleFetch } from '../src/index.js';
 
 const NOW = Date.parse('2026-12-28T06:00:00Z');          // Monday 13:00 Bangkok
@@ -193,4 +193,13 @@ test('D-107 FE-3: notify / LINE queries use a key or index (no table scan)', asy
       .filter(d => /^SCAN (prod_|events|line_events|e\b|c\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 140)));
   }
   assert.deepEqual(bad, [], 'full table scans found');
+});
+
+test('file link on the card: only a real https address (a bad one would make LINE refuse the whole card)', () => {
+  assert.equal(safeUri('https://ยย'), '');
+  assert.equal(safeUri('https://drive'), '');
+  assert.equal(safeUri('http://drive.example/x'), '');
+  assert.equal(safeUri('javascript:alert(1)'), '');
+  assert.equal(safeUri('https://drive.example/a b?x=ไทย'), 'https://drive.example/a%20b?x=%E0%B9%84%E0%B8%97%E0%B8%A2');
+  assert.equal(safeUri('https://drive.example/' + 'a'.repeat(1000)), '');
 });
