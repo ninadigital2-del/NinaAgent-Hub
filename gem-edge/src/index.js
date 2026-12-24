@@ -44,6 +44,7 @@ import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMe
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
+import { reviewList, deliverMany } from './prodreview.js';
 import { syncQueue, drainOutbox, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -431,6 +432,12 @@ const PROD_ROUTES = {
   async '/prod/transition'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     return transition(env.DB, memberId, body, deps.now());
+  },
+  async '/prod/review-list'(env, deps, memberId) { return reviewList(env.DB, memberId, deps.now()); },
+  async '/prod/deliver'(env, deps, memberId, body) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    const out = await deliverMany(env.DB, memberId, body, deps.now());
+    return Object.assign(out, { list: await cleanupList(env.DB, memberId, deps.now()) });
   },
   async '/prod/history'(env, deps, memberId, body) { return history(env.DB, memberId, body); },
   async '/prod/summary'(env, deps, memberId, body) { return summary(env, deps, memberId, body); },

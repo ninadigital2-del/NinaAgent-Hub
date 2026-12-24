@@ -157,3 +157,19 @@ select{appearance:none;-webkit-appearance:none;-moz-appearance:none;padding-righ
 .dlg .seg button{justify-content:center}
 .quick .aw span{white-space:nowrap}
 @container (max-width:680px){.quick .aw{flex-basis:100%}.quick .btn{flex:1;justify-content:center}}
+/* PH-4 รอตรวจ (13 §11) */
+.tabs .cnt{margin-left:6px;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--danger);color:#fff;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.grp .sort{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--text-2)}
+.grp .sort select{width:auto;font:inherit;font-size:14px;color:var(--text);min-height:40px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:6px 32px 6px 12px;background-color:#fff;appearance:none;-webkit-appearance:none;-moz-appearance:none;cursor:pointer;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");background-repeat:no-repeat;background-position:right 10px center;background-size:14px}
+.nofile{font-size:13px;color:var(--text-3);align-self:center}
+.pmr label.x{cursor:pointer}
+.pmr label.x span{font-size:14px;color:var(--text-2)}
+.dlg .err:not([hidden]){display:block;color:var(--danger);font-size:14px}
+a.btn{text-decoration:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin:-2px 0 10px;font-size:13px;color:var(--text-3)}
+.legend .lg::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.legend .ok::before{background:var(--ok)}.legend .warn::before{background:var(--warn)}.legend .bad::before{background:var(--danger)}
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}
+.toast button{font:inherit;font-weight:600;color:#c7d2fe;background:none;border:0;padding:6px 4px;min-height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.toast button svg{width:16px;height:16px}

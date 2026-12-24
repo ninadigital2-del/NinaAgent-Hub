@@ -15,6 +15,7 @@ export class ProdError extends Error {
 
 export const OPEN_STATES = ['queued', 'active', 'blocked', 'in_review', 'revision'];
 const BLOCK_REASONS = ['brief', 'client_file', 'pm_answer', 'other'];
+const UNDO_MS = 5 * 60000;
 
 // Notion `Production Stage` mirror values (D-098, written by the outbox in PH-2).
 export const STAGE = { queued: 'Queued', active: 'In Progress', blocked: 'Waiting Info', in_review: 'In Review',
@@ -30,7 +31,8 @@ const ACTIONS = {
   approve:   { from: ['in_review'], who: ['reviewer'], to: () => 'approved' },
   revise:    { from: ['in_review'], who: ['reviewer'], to: () => 'revision' },
   reopen:    { from: ['approved'], who: ['traffic'], to: () => 'revision' },                     // CPI-2 / PM after approval
-  deliver:   { from: ['approved'], who: ['traffic'], to: () => 'delivered' }                     // D-082: PM confirms delivery
+  deliver:   { from: ['approved'], who: ['traffic'], to: () => 'delivered' },                    // D-082: PM confirms delivery
+  unapprove: { from: ['approved'], who: ['reviewer'], to: () => 'in_review' }                    // PH-4: undo my approve (5 min)
 };
 
 const EXEC_COLS = 'task_id, member_id, state, blocked_from, must_review, review_round, client_round, version, first_started_at, last_submitted_at, updated_at';
@@ -94,12 +96,20 @@ export async function transition(db, actorId, body, now) {
   }
   if (spec.from.indexOf(ex.state) === -1) {
     if ((action === 'approve' || action === 'revise') && (ex.state === 'approved' || ex.state === 'revision' || ex.state === 'delivered')) {
-      throw new ProdError(409, 'ALREADY_DECIDED', 'งานนี้ตรวจแล้ว', { current: view(ex) });
+      const last = await db.prepare("SELECT type, at FROM prod_events WHERE task_id = ? AND type IN ('approve', 'revise') ORDER BY id DESC LIMIT 1").bind(taskId).first();
+      const when = last ? new Date(last.at + 7 * 3600000).toISOString().slice(11, 16) : '';
+      throw new ProdError(409, 'ALREADY_DECIDED', last ? 'งานนี้ตรวจแล้ว (' + (last.type === 'approve' ? 'อนุมัติ' : 'ขอแก้') + ' ' + when + ')' : 'งานนี้ตรวจแล้ว', { current: view(ex) });
     }
     throw new ProdError(409, 'BAD_STATE', 'ทำรายการนี้กับงานในสถานะนี้ไม่ได้', { current: view(ex) });
   }
   if (action === 'submit' && body.mode === 'direct' && ex.must_review) {
     throw new ProdError(409, 'MUST_REVIEW', 'งานนี้ PM ตั้งให้ต้องส่งตรวจ');
+  }
+  if (action === 'unapprove') {  // only my own approve, the last thing that happened, within 5 minutes
+    const last = await db.prepare('SELECT type, actor_id, at FROM prod_events WHERE task_id = ? ORDER BY id DESC LIMIT 1').bind(taskId).first();
+    if (!last || last.type !== 'approve' || last.actor_id !== actorId || now - last.at > UNDO_MS) {
+      throw new ProdError(409, 'UNDO_EXPIRED', 'ยกเลิกไม่ได้แล้ว (เกิน 5 นาที หรือมีการเปลี่ยนแปลงต่อ)');
+    }
   }
   if (action === 'wait_info' && BLOCK_REASONS.indexOf(body.reason) === -1) {
     throw new ProdError(400, 'VALIDATION', 'เลือกว่ารอข้อมูลอะไร');
@@ -117,7 +127,7 @@ export async function transition(db, actorId, body, now) {
   };
   const note = clean(body.note || body.feedback, 1000);
   const payload = { mode: action === 'submit' ? (to === 'approved' ? 'self_approved' : 'review') : undefined,
-    round: action === 'submit' || action === 'approve' || action === 'revise' ? (to === 'in_review' ? n.review_round : ex.review_round) : undefined,
+    round: action === 'submit' || action === 'approve' || action === 'revise' || action === 'unapprove' ? (to === 'in_review' ? n.review_round : ex.review_round) : undefined,
     deliverable: clean(body.deliverableUrl, 500) || undefined, note: note || undefined,
     feedbackInChat: action === 'revise' && !note ? true : undefined };
 
