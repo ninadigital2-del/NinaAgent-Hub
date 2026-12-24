@@ -80,7 +80,7 @@ export function reviewCard(t, env, now) {
     btn('มีปรับแก้', '#ef4444', 'rq=revise&t=' + t.taskId + '&r=' + t.round),
     btn('อนุมัติ', '#16a34a', 'rq=approve&t=' + t.taskId + '&r=' + t.round)] });
   return { type: 'flex', altText: 'งานรอตรวจ ' + (t.jobNumber || '') + ' ' + clip(t.title, 40), contents: { type: 'bubble',
-    header: { type: 'box', layout: 'horizontal', backgroundColor: '#4f46e5', paddingAll: '14px', contents: [
+    header: { type: 'box', layout: 'horizontal', backgroundColor: '#1e293b', paddingAll: '14px', contents: [
       { type: 'text', text: 'งานรอตรวจ', color: '#ffffff', weight: 'bold', size: 'lg', flex: 1 },
       { type: 'text', text: t.jobNumber || 'ไม่มีเลขงาน', color: '#ffffff', size: 'xs', align: 'end', gravity: 'center', flex: 1 }] },
     body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [
