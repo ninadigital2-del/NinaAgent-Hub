@@ -1037,14 +1037,21 @@ var TaskService = (function () {
     function oaOf(pg) { var o = pg.properties && pg.properties['OA_Channel']; return (o && o.select && o.select.name) || ''; }
     function inOa(pages) { return pages.filter(function (pg) { return oaOf(pg) === oa; }); }
     function findByUser() { return inOa(NotionRepo.queryAll(dbId, { filter: { property: 'LINE_UserId', title: { equals: uid } } })); }
-    function findMine() { return inOa(NotionRepo.queryAll(dbId, { filter: { property: 'Member', relation: { contains: p.memberId } } })); }
-    function archive(pages, keepId) {
-      pages.forEach(function (pg) { if (pg.id !== keepId) NotionRepo.request('pages/' + pg.id, 'patch', { archived: true }); });
-    }
-    if (d.op === 'remove') {
-      archive(findByUser(), null);
-      archive(findMine(), null);
-      return { removed: true };
+    // The directory is shared with other GEM bots and rows may already exist (e.g. the old
+    // bot's row for the same person): never archive or overwrite anything, only fill blanks.
+    if (d.op === 'remove') return { kept: true };
+    var found = findByUser();
+    var botId = String(d.botBasicId || '').trim().slice(0, 40);
+    function txt(pg, k) { var v = pg.properties && pg.properties[k]; return ((v && v.rich_text) || []).map(function (x) { return x.plain_text || ''; }).join(''); }
+    if (found.length) {
+      var pg = found[0], upd = {};
+      if (!(pg.properties['Member'] && (pg.properties['Member'].relation || []).length)) upd['Member'] = NotionRepo.W.rel(p.memberId);
+      if (!txt(pg, 'Display_Name') && p.nickname) upd['Display_Name'] = NotionRepo.W.text(p.nickname);
+      if (!txt(pg, 'Bot_Basic_ID') && botId) upd['Bot_Basic_ID'] = NotionRepo.W.text(botId);
+      if (!Object.keys(upd).length) return { saved: true, unchanged: true };
+      var r1 = NotionRepo.request('pages/' + pg.id, 'patch', { properties: upd });
+      if (!r1.ok) throw apiError('UPSTREAM', 'บันทึก LINE Identities ไม่สำเร็จ', true);
+      return { saved: true };
     }
     var props = {
       'LINE_UserId': NotionRepo.W.title(uid),
@@ -1053,14 +1060,9 @@ var TaskService = (function () {
       'Display_Name': NotionRepo.W.text(p.nickname || ''),
       'Group?': NotionRepo.W.check(false)
     };
-    var botId = String(d.botBasicId || '').trim().slice(0, 40);
     if (botId) props['Bot_Basic_ID'] = NotionRepo.W.text(botId);
-    var found = findByUser();
-    var res = found.length
-      ? NotionRepo.request('pages/' + found[0].id, 'patch', { properties: props })
-      : NotionRepo.request('pages', 'post', { parent: { database_id: dbId }, properties: props });
+    var res = NotionRepo.request('pages', 'post', { parent: { database_id: dbId }, properties: props });
     if (!res.ok) throw apiError('UPSTREAM', 'บันทึก LINE Identities ไม่สำเร็จ', true);
-    archive(findMine(), res.json && res.json.id);
     return { saved: true };
   }
 
