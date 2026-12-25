@@ -36,14 +36,15 @@ const key = STAGING ? null : await ensure('EDGE_NOTIFY_KEY', () => crypto.random
 const lineKey = STAGING ? null : await ensure('EDGE_LINE_KEY', () => crypto.randomBytes(32).toString('hex'), rotate);
 
 // edge-production key (PH-2): the Worker's key for the Capacity Board (prodQueue / prodLifecycle).
-// Staging only for now — production gets its own key at the pilot (PROD_HUB stays off there).
-const prodKey = STAGING ? await ensure('EDGE_PRODUCTION_KEY', () => crypto.randomBytes(32).toString('hex')) : null;
+// Each Worker has its own key (pilot prep, COO 2026-12-25): production's is made now but used only once
+// PROD_HUB = "on". The hash is shown once, when the key is new.
+const prodKey = await ensure('EDGE_PRODUCTION_KEY', () => crypto.randomBytes(32).toString('hex'));
 if (prodKey) {
   const hash = crypto.createHash('sha256').update(prodKey).digest('hex');
-  summary.push('', '### ต้องทำใน Capacity Board (Apps Script) ครั้งเดียว',
+  summary.push('', '### ต้องทำใน Capacity Board (Apps Script) ครั้งเดียว — กุญแจ ' + (STAGING ? 'Staging' : 'ระบบจริง'),
     'Project Settings → Script Properties → `EDGE_PRODUCTION_KEY_HASH` = ค่านี้ (ถ้ามีค่าเดิม ให้คั่นด้วยจุลภาค):', '',
     '```', hash, '```', '', 'ค่านี้เป็น hash — ไม่ใช่กุญแจจริง เปิดเผยได้');
-  console.log('::notice title=edge-production key hash (staging)::' + hash);
+  console.log('::notice title=edge-production key hash (' + (STAGING ? 'staging' : 'production') + ')::' + hash);
 }
 
 // LINE (D-105): values come from GitHub Actions secrets (entered by the COO in GitHub's secret form,
