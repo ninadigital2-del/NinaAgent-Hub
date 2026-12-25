@@ -4060,7 +4060,7 @@ function onCalCpToggle() {
 function renderCalCpPlatforms_() {
   var el = document.getElementById('cal-cp-platforms');
   el.innerHTML = '';
-  var picked = state.calendarImport.cpPlatforms;
+  var picked = state.calendarImport.cpPlatforms = state.calendarImport.cpPlatforms || [];
   CAL_PLATFORMS.forEach(function(p) {
     var b = document.createElement('button');
     b.type = 'button';
@@ -4089,7 +4089,7 @@ function updateCalCpOwnerNote_() {
   }
 }
 function rowPlatforms_(task) {
-  return (task.platforms && task.platforms.length) ? task.platforms : state.calendarImport.cpPlatforms;
+  return (task.platforms && task.platforms.length) ? task.platforms : (state.calendarImport.cpPlatforms || []);
 }
 function applyCalendarBulkWorkType() {
   var v = document.getElementById('calendar-work-type').value;
@@ -4173,7 +4173,11 @@ function prepareCalendarImage(file) {
         document.getElementById('calendar-import-status').textContent = 'รูปมีขนาดใหญ่เกิน 8 MB กรุณาลดขนาดรูป';
         return;
       }
-      state.calendarImport = { image: { mimeType: 'image/jpeg', data: base64Data }, tasks: [] };
+      // เลือกรูปใหม่: เก็บค่าที่ตั้งไว้ในหน้าต่าง (แพลตฟอร์มเริ่มต้น ฯลฯ) ไม่สร้าง state ใหม่ทั้งก้อน
+      // ไม่งั้นแพลตฟอร์มเริ่มต้นหาย แล้วตารางรายการไม่ขึ้นเมื่อ AI อ่านแพลตฟอร์มจากรูปไม่ได้
+      state.calendarImport.image = { mimeType: 'image/jpeg', data: base64Data };
+      state.calendarImport.tasks = [];
+      state.calendarImport.cpRetry = null;
       var preview = document.getElementById('calendar-preview-image');
       preview.src = dataUrl;
       preview.style.display = 'block';
@@ -4295,7 +4299,7 @@ function renderCalendarTaskRows() {
       b.textContent = CAL_PLATFORM_SHORT[p];
       b.title = p;
       b.onclick = function() {
-        if (!task.platforms || !task.platforms.length) task.platforms = state.calendarImport.cpPlatforms.slice();
+        if (!task.platforms || !task.platforms.length) task.platforms = (state.calendarImport.cpPlatforms || []).slice();
         var i = task.platforms.indexOf(p);
         if (i >= 0) task.platforms.splice(i, 1); else task.platforms.push(p);
         renderCalendarTaskRows();
