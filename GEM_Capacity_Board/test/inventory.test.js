@@ -106,5 +106,17 @@ test('column positions come from the header row when a sheet has extra columns',
   assert.deepStrictEqual([r.jobs[0].job, r.jobs[0].name, r.jobs[0].hr], ['J7', 'งาน Y', 2]);
 });
 
+test('review state from the old Review Queue: exact key, else Job No. + name + graphic; an old job in revision is not stale', () => {
+  const review = ctx.ph8ReviewMap_([['TaskKey', 'Review Status', 'Sent At', 'Reviewed At', 'Round', 'Alert'],
+    ['20Dec26::AUTO-A::KV One::มด', 'รอรีวิว', '', '', 1, ''],
+    ['01Oct26::AUTO-B::Poster::มด', 'มีปรับแก้', '', '', 1, ''], ['03Oct26::AUTO-B::Poster::มด', 'มีปรับแก้', '', '', 3, '']]);
+  const r = ctx.ph8Build_(['มด'], () => ({ header: HEADER, rows: [row('Not Start', '20Dec26', 'AUTO-A', 'KV One'), row('Not Start', '05Oct26', 'AUTO-B', 'Poster')] }),
+    () => ({}), MEMBERS, TODAY, review);
+  const by = Object.fromEntries(r.jobs.map(j => [j.job, j]));
+  assert.deepStrictEqual([by['AUTO-A'].review, by['AUTO-A'].dest], ['รอรีวิว', 'create']);
+  assert.deepStrictEqual([by['AUTO-B'].review, by['AUTO-B'].round, by['AUTO-B'].dest], ['มีปรับแก้', 3, 'create'], 'loose match takes the latest; not stale while in revision');
+  assert.deepStrictEqual([r.summary.inReview, r.summary.inRevision], [1, 1]);
+});
+
 if (failures) { console.log(failures + ' failed'); process.exit(1); }
 console.log('all passed');
