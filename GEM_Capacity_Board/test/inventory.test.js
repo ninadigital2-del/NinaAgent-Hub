@@ -119,5 +119,12 @@ test('review state from AD_REVIEW_QUEUE: Job No. + graphic (+ name); an old job 
   assert.match(JSON.stringify(ctx.ph8ReviewMap_([['x', 'y']]).error), /ไม่ตรง/);
 });
 
+test('a new AUTO- code each day for the same job (same person + brand + name) is still one job', () => {
+  const r = build({ 'มด': [row('Not Start', '2026-12-22', 'AUTO-N-1', 'ระบบ ตรวจงาน'), row('Not Start', '2026-12-23', 'AUTO-N-2', 'ระบบ  ตรวจงาน'),
+    row('Not Start', '2026-12-24', 'AUTO-N-2', 'ระบบ ตรวจงาน (ทำต่อ)'), row('Not Start', '2026-12-24', 'AUTO-X-9', 'ระบบ ตรวจงาน', { 10: 'OTHER' })] }, {});
+  assert.strictEqual(r.jobs.length, 2, 'other brand stays apart');
+  assert.strictEqual(r.jobs.find(j => j.brand === 'BR').count, 3);
+});
+
 if (failures) { console.log(failures + ' failed'); process.exit(1); }
 console.log('all passed');

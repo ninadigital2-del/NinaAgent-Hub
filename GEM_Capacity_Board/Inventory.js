@@ -72,7 +72,7 @@ function ph8Build_(people, read, notion, members, today, review) {
   review = review || { exact: {}, loose: {} };
   const todayStr = Utilities.formatDate(today, 'Asia/Bangkok', 'yyyy-MM-dd');
   const staleStr = Utilities.formatDate(new Date(today.getTime() - PH8_STALE_DAYS_ * 86400000), 'Asia/Bangkok', 'yyyy-MM-dd');
-  const groups = {}, skipped = [], errors = [];
+  const all = [], skipped = [], errors = [];
   let openRows = 0;
   people.forEach(function (person) {
     let sheet;
@@ -90,10 +90,22 @@ function ph8Build_(people, read, notion, members, today, review) {
         type: String(r[c.type] || '').trim(), owner: String(r[c.owner] || '').trim(),
         brief: c.brief >= 0 ? String(r[c.brief] || '').trim() : '' };
       if (PH8_SKIP_RE_.test(name)) { skipped.push(Object.assign(row, { reason: 'ไม่ใช่งานผลิต (ลา/ประชุม/ไปนอกสถานที่)' })); return; }
-      const key = person + '|' + (row.job ? 'J:' + row.job.toLowerCase() : 'N:' + name.replace(/\s*\((ทำต่อ|แก้\s*\d*)\)\s*$/, '').replace(/\s+/g, '').toLowerCase());
-      (groups[key] = groups[key] || []).push(row);
+      all.push(row);
     });
   });
+
+  // One job = rows of one person that share a Job No. OR the same brand + name (the sheets often give
+  // a new AUTO-… code to each day of the same job). Union-find over both links.
+  const parent = all.map(function (_, i) { return i; });
+  const find = function (i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const link = {};
+  all.forEach(function (r, i) {
+    const keys = ['N:' + r.person + '|' + ph8Key_(r.brand) + '|' + ph8Key_(r.name.replace(/\s*\((ทำต่อ|แก้\s*\d*)\)\s*$/, ''))];
+    if (r.job) keys.push('J:' + r.person + '|' + r.job.toLowerCase());
+    keys.forEach(function (k) { if (link[k] === undefined) link[k] = i; else parent[find(i)] = find(link[k]); });
+  });
+  const groups = {};
+  all.forEach(function (r, i) { const g = find(i); (groups[g] = groups[g] || []).push(r); });
 
   const jobNos = {}, names = {};
   Object.keys(groups).forEach(function (k) {
