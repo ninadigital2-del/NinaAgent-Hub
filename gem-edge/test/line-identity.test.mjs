@@ -59,12 +59,11 @@ test('linking writes the identity: right OA name, the member, the bot id', async
   assert.equal(w.hubCalls[1].data.oaChannel, 'ผู้ว่าฯ ชัดช่า');
 });
 
-test('unlinking removes the identity', async () => {
+test('unlinking keeps the shared directory row (it is a fact about the LINE account, not a permission)', async () => {
   const w = world();
   await link(w, 'team');
   await w.hub('/line/unlink', { channel: 'team' });
-  const last = w.hubCalls[w.hubCalls.length - 1];
-  assert.deepEqual(last.data, { op: 'remove', lineUserId: UID, oaChannel: 'อาร์โนลด์' });
+  assert.equal(w.hubCalls.length, 1);
 });
 
 test('Task Hub being down never breaks linking', async () => {

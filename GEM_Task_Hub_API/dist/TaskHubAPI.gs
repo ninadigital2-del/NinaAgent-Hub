@@ -2822,15 +2822,26 @@ var TaskService = (function () {
     var uid = String(d.lineUserId || '').trim();
     var oa = String(d.oaChannel || '');
     if (!/^U[0-9a-f]{32}$/i.test(uid) || LINE_OA_NAMES.indexOf(oa) === -1) throw apiError('VALIDATION', 'invalid line identity');
-    var byUser = { and: [{ property: 'LINE_UserId', title: { equals: uid } }, { property: 'OA_Channel', select: { equals: oa } }] };
-    var mine = { and: [{ property: 'Member', relation: { contains: p.memberId } }, { property: 'OA_Channel', select: { equals: oa } }] };
-    function archive(pages, keepId) {
-      pages.forEach(function (pg) { if (pg.id !== keepId) NotionRepo.request('pages/' + pg.id, 'patch', { archived: true }); });
-    }
-    if (d.op === 'remove') {
-      archive(NotionRepo.queryAll(dbId, { filter: byUser }), null);
-      archive(NotionRepo.queryAll(dbId, { filter: mine }), null);
-      return { removed: true };
+    // Filter by title / relation only and match the OA in code: a select filter on an
+    // option that does not exist yet (first row of a new OA) can be rejected by Notion.
+    function oaOf(pg) { var o = pg.properties && pg.properties['OA_Channel']; return (o && o.select && o.select.name) || ''; }
+    function inOa(pages) { return pages.filter(function (pg) { return oaOf(pg) === oa; }); }
+    function findByUser() { return inOa(NotionRepo.queryAll(dbId, { filter: { property: 'LINE_UserId', title: { equals: uid } } })); }
+    // The directory is shared with other GEM bots and rows may already exist (e.g. the old
+    // bot's row for the same person): never archive or overwrite anything, only fill blanks.
+    if (d.op === 'remove') return { kept: true };
+    var found = findByUser();
+    var botId = String(d.botBasicId || '').trim().slice(0, 40);
+    function txt(pg, k) { var v = pg.properties && pg.properties[k]; return ((v && v.rich_text) || []).map(function (x) { return x.plain_text || ''; }).join(''); }
+    if (found.length) {
+      var pg = found[0], upd = {};
+      if (!(pg.properties['Member'] && (pg.properties['Member'].relation || []).length)) upd['Member'] = NotionRepo.W.rel(p.memberId);
+      if (!txt(pg, 'Display_Name') && p.nickname) upd['Display_Name'] = NotionRepo.W.text(p.nickname);
+      if (!txt(pg, 'Bot_Basic_ID') && botId) upd['Bot_Basic_ID'] = NotionRepo.W.text(botId);
+      if (!Object.keys(upd).length) return { saved: true, unchanged: true };
+      var r1 = NotionRepo.request('pages/' + pg.id, 'patch', { properties: upd });
+      if (!r1.ok) throw apiError('UPSTREAM', 'บันทึก LINE Identities ไม่สำเร็จ', true);
+      return { saved: true };
     }
     var props = {
       'LINE_UserId': NotionRepo.W.title(uid),
@@ -2839,14 +2850,9 @@ var TaskService = (function () {
       'Display_Name': NotionRepo.W.text(p.nickname || ''),
       'Group?': NotionRepo.W.check(false)
     };
-    var botId = String(d.botBasicId || '').trim().slice(0, 40);
     if (botId) props['Bot_Basic_ID'] = NotionRepo.W.text(botId);
-    var found = NotionRepo.queryAll(dbId, { filter: byUser });
-    var res = found.length
-      ? NotionRepo.request('pages/' + found[0].id, 'patch', { properties: props })
-      : NotionRepo.request('pages', 'post', { parent: { database_id: dbId }, properties: props });
+    var res = NotionRepo.request('pages', 'post', { parent: { database_id: dbId }, properties: props });
     if (!res.ok) throw apiError('UPSTREAM', 'บันทึก LINE Identities ไม่สำเร็จ', true);
-    archive(NotionRepo.queryAll(dbId, { filter: mine }), res.json && res.json.id);
     return { saved: true };
   }
 

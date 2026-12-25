@@ -95,10 +95,8 @@ export const LINE_ROUTES = {
 
   async '/line/unlink'(env, deps, memberId, body, req, me) {
     const ch = requireChannel(env, me, body);
-    const old = await env.DB.prepare('SELECT line_user_id FROM line_bindings WHERE channel = ? AND member_id = ? AND revoked_at IS NULL').bind(ch.id, memberId).first();
     await env.DB.prepare('UPDATE line_bindings SET revoked_at = ?, revoked_by = ? WHERE channel = ? AND member_id = ? AND revoked_at IS NULL')
       .bind(deps.now(), memberId, ch.id, memberId).run();
-    if (old) await syncLineIdentity(env, deps, memberId, 'remove', ch, old.line_user_id);
     return stateFor(env, deps, me);
   }
 };
