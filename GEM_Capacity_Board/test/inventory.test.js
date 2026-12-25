@@ -73,13 +73,15 @@ test('PM decides: stale, Done in Notion, other graphic in Notion, two Notion tas
     J3: [{ url: 'u3', status: 'Not started', graphic: 'ก้อง' }], J4: [{ url: 'a', status: 'Not started', graphic: '' }, { url: 'b', status: 'Not started', graphic: '' }],
     J5: [{ url: 'u5', status: 'Not started', graphic: '' }] });
   const by = Object.fromEntries(r.jobs.map(j => [j.job, j]));
-  assert.ok(r.jobs.every(j => j.dest === 'review'));
-  assert.match(by.J1.reason, /ค้างเกิน 30 วัน/);
+  assert.ok(r.jobs.filter(j => j.job !== 'J1').every(j => j.dest === 'review'));
+  assert.deepStrictEqual([by.J1.dest, by.J1.proposed], ['stale', 'skip'], 'over 30 days: proposed not moved, as one group');
+  assert.match(by.J1.reason, /ค้างเกิน 30 วัน น่าจะลืมปิด · ถ้ายังทำอยู่ให้ย้าย \(รวมเข้างานใน Notion\)/);
+  assert.strictEqual(r.summary.stale, 1);
+  assert.strictEqual(r.summary.perPerson['มด'].stale, 1);
   assert.match(by.J2.reason, /Notion ปิดแล้ว/);
   assert.match(by.J3.reason, /กราฟิกคนอื่น/);
   assert.match(by.J4.reason, /2 งานใน Notion/);
   assert.match(by.J5.reason, /หาชื่อ "โอ๊ต"/);
-  assert.strictEqual(by.J1.proposed, 'merge');
 });
 
 test('T35: every open row has exactly one destination (missed = 0); a sheet that cannot be read is reported', () => {

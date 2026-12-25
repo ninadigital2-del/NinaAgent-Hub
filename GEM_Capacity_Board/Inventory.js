@@ -14,6 +14,8 @@
 //   create  → not in Notion → the move creates a task (MG-8: open rows only)
 //   skip    → not production work (leave, meeting, …) → not moved, with the reason (MG-6)
 //   review  → a PM decides; nothing is guessed (MG-1, MG-3)
+//   stale   → last sheet date over 30 days ago: proposed NOT moved (probably never closed);
+//             the PM confirms the group at once and pulls back only jobs still in work (COO 2026-12-25)
 // Rows of the same job (same person + Job No., or the same name when there is no Job No.)
 // count as one job (MG consolidation); its state is the Check of the latest dated row (MG-3).
 // ============================================================
@@ -99,8 +101,8 @@ function ph8Build_(people, read, notion, members, today) {
     const hits = job.job ? (found[job.job] || []) : [];
     const notes = [];
     if (!job.memberId) notes.push('หาชื่อ "' + job.person + '" ในทีม Notion ไม่เจอ');
+    const stale = !!job.last && job.last < staleStr;
     if (!job.last) notes.push('ไม่มีวันที่ส่งงาน');
-    else if (job.last < staleStr) notes.push('ค้างเกิน ' + PH8_STALE_DAYS_ + ' วัน (อาจลืมปิด)');
     if (hits.length === 1) {
       const t = hits[0];
       job.notionUrl = t.url; job.notionStatus = t.status; job.notionGraphic = t.graphic;
@@ -115,17 +117,20 @@ function ph8Build_(people, read, notion, members, today) {
       if (!job.job) notes.push('ไม่มีเลขงาน — จับคู่ Notion ไม่ได้');
       job.dest = 'create';
     }
-    if (notes.length) { job.reason = notes.join(' · '); job.dest = 'review'; job.proposed = hits.length === 1 ? 'merge' : (hits.length ? 'merge?' : 'create'); }
+    if (stale) {
+      job.reason = ['ค้างเกิน ' + PH8_STALE_DAYS_ + ' วัน น่าจะลืมปิด · ถ้ายังทำอยู่ให้ย้าย (' + (hits.length === 1 ? 'รวมเข้างานใน Notion' : hits.length ? 'เลือกงานใน Notion' : 'สร้างงานใหม่') + ')'].concat(notes).join(' · ');
+      job.dest = 'stale'; job.proposed = 'skip';
+    } else if (notes.length) { job.reason = notes.join(' · '); job.dest = 'review'; job.proposed = hits.length === 1 ? 'merge' : (hits.length ? 'merge?' : 'create'); }
     else job.proposed = job.dest;
     return job;
   }).sort(function (a, b) { return a.person.localeCompare(b.person, 'th') || (a.last || '').localeCompare(b.last || ''); });
 
   const summary = { people: people.length, openRows: openRows, jobs: jobs.length, skippedRows: skipped.length, errors: errors };
-  ['merge', 'create', 'review'].forEach(function (d) { summary[d] = jobs.filter(function (j) { return j.dest === d; }).length; });
+  ['merge', 'create', 'review', 'stale'].forEach(function (d) { summary[d] = jobs.filter(function (j) { return j.dest === d; }).length; });
   summary.perPerson = {};
   people.forEach(function (p) {
     const mine = jobs.filter(function (j) { return j.person === p; });
-    summary.perPerson[p] = { merge: 0, create: 0, review: 0, skip: skipped.filter(function (s) { return s.person === p; }).length };
+    summary.perPerson[p] = { merge: 0, create: 0, review: 0, stale: 0, skip: skipped.filter(function (s) { return s.person === p; }).length };
     mine.forEach(function (j) { summary.perPerson[p][j.dest]++; });
   });
   // T35: every open row has exactly one destination
@@ -165,16 +170,16 @@ function ph8Inventory_(today) {
 function ph8WriteFile_(out) {
   const ss = SpreadsheetApp.create('PH-8 Inventory (dry-run) ' + out.at);
   const s = out.summary;
-  const label = { merge: 'รวมเข้างานที่มีใน Notion', create: 'สร้างงานใหม่ใน Notion', review: 'PM ตัดสิน', skip: 'ไม่ย้าย' };
+  const label = { merge: 'รวมเข้างานที่มีใน Notion', create: 'สร้างงานใหม่ใน Notion', review: 'PM ตัดสิน', stale: 'เสนอไม่ย้าย (ค้างเกิน ' + PH8_STALE_DAYS_ + ' วัน)', skip: 'ไม่ย้าย' };
   const sum = ss.getSheets()[0].setName('สรุป');
   const rows = [['PH-8 Inventory (อ่านอย่างเดียว ไม่ได้แก้ชีทหรือ Notion)', out.at], [], ['แถวที่ยังเปิด', s.openRows], ['รวมเป็นงาน', s.jobs],
-    [label.merge, s.merge], [label.create, s.create], [label.review, s.review], ['แถวที่ไม่ย้าย', s.skippedRows],
-    ['แถวตกหล่น (ต้องเป็น 0)', s.missedRows], ['อ่านไม่ได้', s.errors.join(' · ') || '-'], [], ['กราฟิก', label.merge, label.create, label.review, 'แถวไม่ย้าย']];
-  Object.keys(s.perPerson).forEach(function (p) { const x = s.perPerson[p]; rows.push([p, x.merge, x.create, x.review, x.skip]); });
+    [label.merge, s.merge], [label.create, s.create], [label.review, s.review], [label.stale, s.stale], ['แถวที่ไม่ย้าย (ลา/ประชุม)', s.skippedRows],
+    ['แถวตกหล่น (ต้องเป็น 0)', s.missedRows], ['อ่านไม่ได้', s.errors.join(' · ') || '-'], [], ['กราฟิก', label.merge, label.create, label.review, label.stale, 'แถวไม่ย้าย (ลา/ประชุม)']];
+  Object.keys(s.perPerson).forEach(function (p) { const x = s.perPerson[p]; rows.push([p, x.merge, x.create, x.review, x.stale, x.skip]); });
   const w = Math.max.apply(null, rows.map(function (r) { return r.length; }));
   sum.getRange(1, 1, rows.length, w).setValues(rows.map(function (r) { const c = r.slice(); while (c.length < w) c.push(''); return c; }));
 
-  const head = ['กราฟิก', 'ปลายทาง', 'เหตุผลที่ต้องตัดสิน', 'ข้อเสนอ', 'Job No.', 'แบรนด์', 'ชื่องาน', 'สถานะในชีท (แถวล่าสุด)', 'สถานะทุกแถว',
+  const head = ['กราฟิก', 'ปลายทาง', 'เหตุผล / สิ่งที่ต้องตัดสิน', 'ข้อเสนอ', 'Job No.', 'แบรนด์', 'ชื่องาน', 'สถานะในชีท (แถวล่าสุด)', 'สถานะทุกแถว',
     'วันแรก', 'วันล่าสุด', 'Scheduled Date ที่จะตั้ง', 'จำนวนแถว', 'แถวในชีท', 'Hr รวม', 'ลิงก์บรีฟ', 'ลิงก์บรีฟอื่น', 'เจ้าของงาน', 'Notion', 'สถานะ Notion', 'กราฟิกใน Notion'];
   const list = ss.insertSheet('รายการงาน');
   const data = [head].concat(out.jobs.map(function (j) {
