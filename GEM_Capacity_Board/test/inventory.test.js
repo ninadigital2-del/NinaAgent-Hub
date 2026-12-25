@@ -106,16 +106,17 @@ test('column positions come from the header row when a sheet has extra columns',
   assert.deepStrictEqual([r.jobs[0].job, r.jobs[0].name, r.jobs[0].hr], ['J7', 'งาน Y', 2]);
 });
 
-test('review state from the old Review Queue: exact key, else Job No. + name + graphic; an old job in revision is not stale', () => {
-  const review = ctx.ph8ReviewMap_([['TaskKey', 'Review Status', 'Sent At', 'Reviewed At', 'Round', 'Alert'],
-    ['20Dec26::AUTO-A::KV One::มด', 'รอรีวิว', '', '', 1, ''],
-    ['01Oct26::AUTO-B::Poster::มด', 'มีปรับแก้', '', '', 1, ''], ['03Oct26::AUTO-B::Poster::มด', 'มีปรับแก้', '', '', 3, '']]);
-  const r = ctx.ph8Build_(['มด'], () => ({ header: HEADER, rows: [row('Not Start', '20Dec26', 'AUTO-A', 'KV One'), row('Not Start', '05Oct26', 'AUTO-B', 'Poster')] }),
+test('review state from AD_REVIEW_QUEUE: Job No. + graphic (+ name); an old job in revision is not stale', () => {
+  const review = ctx.ph8ReviewMap_([['TaskKey', 'TaskKey ID', 'Job No', 'Task Name', 'Worker', 'PM', 'Brand', 'Task Date', 'Graphic Status', 'Review Status', 'Sent At', 'Reviewed At', 'Round'],
+    ['AUTO-A', 'AUTO-A', 'AUTO-A', 'KV One', 'มด', 'PM', 'BR', '12/20/2026', 'Done', 'รอรีวิว', '', '', '1'],
+    ['AUTO-B', 'AUTO-B', 'AUTO-B', 'Poster', 'มด', 'PM', 'BR', '10/01/2026', 'Done', 'มีปรับแก้', '', '', '3']]);
+  const r = ctx.ph8Build_(['มด'], () => ({ header: HEADER, rows: [row('Not Start', '20Dec26', 'AUTO-A', 'KV One'), row('Not Start', '05Oct26', 'AUTO-B', 'Poster (แก้ 2)')] }),
     () => ({}), MEMBERS, TODAY, review);
   const by = Object.fromEntries(r.jobs.map(j => [j.job, j]));
   assert.deepStrictEqual([by['AUTO-A'].review, by['AUTO-A'].dest], ['รอรีวิว', 'create']);
-  assert.deepStrictEqual([by['AUTO-B'].review, by['AUTO-B'].round, by['AUTO-B'].dest], ['มีปรับแก้', 3, 'create'], 'loose match takes the latest; not stale while in revision');
+  assert.deepStrictEqual([by['AUTO-B'].review, by['AUTO-B'].round, by['AUTO-B'].dest], ['มีปรับแก้', 3, 'create'], 'code + graphic match; not stale while in revision');
   assert.deepStrictEqual([r.summary.inReview, r.summary.inRevision], [1, 1]);
+  assert.match(JSON.stringify(ctx.ph8ReviewMap_([['x', 'y']]).error), /ไม่ตรง/);
 });
 
 if (failures) { console.log(failures + ' failed'); process.exit(1); }

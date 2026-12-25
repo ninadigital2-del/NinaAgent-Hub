@@ -16,8 +16,8 @@
 //   create  → not in Notion → the move creates a task (MG-8: open rows only)
 //   skip    → not production work (leave, meeting, …) → not moved, with the reason (MG-6)
 //   review  → a PM decides; nothing is guessed (MG-1, MG-3)
-// Review state (status + round) comes from the old Review Queue, matched per row by the same key it uses,
-// else by Job No. + name + graphic. A job in review or revision is never `stale`, however old
+// Review state (status + round) comes from the old Review Queue, matched by Job No. + graphic
+// (+ task name when one code has several rows). A job in review or revision is never `stale`, however old
 // (the Review Queue's own rule: never skip active tasks regardless of date).
 //   stale   → last sheet date over 30 days ago: proposed NOT moved (probably never closed);
 //             the PM confirms the group at once and pulls back only jobs still in work (COO 2026-12-25)
@@ -26,8 +26,9 @@
 // ============================================================
 
 const PH8_STALE_DAYS_ = 30;
-// GEM_Graphic_Master (same file as Code.js's header note): the old Review Queue keeps each row's review
-// state in its hidden `Backend_State` tab, key = "<date in sheet>::<Job No.>::<task name>::<graphic>".
+// GEM_Graphic_Master (same file as Code.js's header note): the live Review Queue keeps one row per job
+// in review in its `AD_REVIEW_QUEUE` tab — Job No. (the sheets' AUTO-… code), Task Name, Worker,
+// Review Status, Round. Columns are found by their header names.
 const PH8_MASTER_ID_ = '144OB0gy5dJ8MOnc5Te0k1KpltrDoG4ocnxcS3t4MR4g';
 const PH8_ACTIVE_REVIEW_ = { 'รอรีวิว': 1, 'มีปรับแก้': 1 };
 const PH8_SKIP_RE_ = /^(ลา|หยุด|ประชุม|ประชุุม|meeting|stand ?by|วันหยุด|ป่วย|ไปโรงงาน|ไปพบ|ไปถ่าย|ไปออก)|ลาป่วย|ลากิจ|ลาพักร้อน|^ไป\S|^\s*$/i;
@@ -64,7 +65,7 @@ function ph8Cols_(header) {
 }
 
 // Pure part (tested): sheet rows + Notion matches → the list. `read(person)` returns
-// {header, rows} (rows from row 5); `review` = {exact: {key: st}, loose: {key: st}} or null; `notion(jobNos, names)` returns {jobNo: [task, …], 'n:'+ph8Key_(name): [task, …]}.
+// {header, rows} (rows from row 5); `review` = {exact: {job::name::graphic: st}, loose: {job::graphic: st}} or null; `notion(jobNos, names)` returns {jobNo: [task, …], 'n:'+ph8Key_(name): [task, …]}.
 function ph8Key_(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 
 function ph8Build_(people, read, notion, members, today, review) {
@@ -119,7 +120,7 @@ function ph8Build_(people, read, notion, members, today, review) {
     };
     for (let i = rows.length - 1; i >= 0 && !job.review; i--) {   // latest row first (MG-3)
       const r = rows[i];
-      const st = review.exact[[r.rawDate, r.job, r.name, r.person].join('::')] || review.loose[ph8Key_([r.job, r.name, r.person].join('::'))];
+      const st = r.job ? (review.exact[ph8Key_([r.job, r.name, r.person].join('::'))] || review.loose[ph8Key_(r.job + '::' + r.person)]) : null;
       if (st && st.status) { job.review = st.status; job.round = st.round || ''; }
     }
     let hits = job.job ? (found[job.job] || []) : [];
@@ -205,26 +206,28 @@ function ph8Inventory_(today) {
   return ph8Build_(people, read, notion, members, today, ph8ReviewState_());
 }
 
-// Backend_State rows → exact key and a loose key without the date (latest date wins).
+// AD_REVIEW_QUEUE rows (header first) → {exact: job::name::graphic, loose: job::graphic}.
 function ph8ReviewMap_(values) {
-  const exact = {}, loose = {}, at = {};
-  (values || []).slice(1).forEach(function (v) {
-    const key = String(v[0] || '').trim();
-    if (!key) return;
-    const st = { status: String(v[1] || '').trim(), round: parseInt(v[4], 10) || 1 };
-    exact[key] = st;
-    const parts = key.split('::');
-    if (parts.length < 4) return;
-    const lk = ph8Key_(parts.slice(1).join('::')), d = ph8Day_(parts[0]) || parts[0];
-    if (!at[lk] || d >= at[lk]) { at[lk] = d; loose[lk] = st; }
+  const exact = {}, loose = {};
+  values = values || [];
+  const h = (values[0] || []).map(function (x) { return String(x || '').replace(/\s+/g, '').toLowerCase(); });
+  const at = function (names) { for (let i = 0; i < names.length; i++) { const k = h.indexOf(names[i]); if (k >= 0) return k; } return -1; };
+  const cJob = at(['jobno', 'taskkeyid', 'taskkey']), cName = at(['taskname']), cWho = at(['worker']), cSt = at(['reviewstatus']), cRd = at(['round']);
+  if (cJob < 0 || cWho < 0 || cSt < 0) return { exact: exact, loose: loose, error: 'หัวคอลัมน์ AD_REVIEW_QUEUE ไม่ตรง' };
+  values.slice(1).forEach(function (v) {
+    const job = String(v[cJob] || '').trim(), who = String(v[cWho] || '').trim(), status = String(v[cSt] || '').trim();
+    if (!job || !status) return;
+    const st = { status: status, round: cRd >= 0 ? (parseInt(v[cRd], 10) || 1) : 1 };
+    if (cName >= 0) exact[ph8Key_([job, v[cName], who].join('::'))] = st;
+    loose[ph8Key_(job + '::' + who)] = st;
   });
   return { exact: exact, loose: loose };
 }
 
 function ph8ReviewState_() {
   try {
-    const sh = SpreadsheetApp.openById(PH8_MASTER_ID_).getSheetByName('Backend_State');
-    return sh ? ph8ReviewMap_(sh.getDataRange().getValues()) : { exact: {}, loose: {}, error: 'ไม่พบแท็บ Backend_State' };
+    const sh = SpreadsheetApp.openById(PH8_MASTER_ID_).getSheetByName('AD_REVIEW_QUEUE');
+    return sh ? ph8ReviewMap_(sh.getDataRange().getValues()) : { exact: {}, loose: {}, error: 'ไม่พบแท็บ AD_REVIEW_QUEUE' };
   } catch (e) { return { exact: {}, loose: {}, error: 'อ่าน Review Queue ไม่ได้: ' + e.message }; }
 }
 
