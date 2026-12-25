@@ -126,5 +126,13 @@ test('a new AUTO- code each day for the same job (same person + brand + name) is
   assert.strictEqual(r.jobs.find(j => j.brand === 'BR').count, 3);
 });
 
+test('a row ticked Done but still waiting for review in AD_REVIEW_QUEUE counts as open', () => {
+  const review = ctx.ph8ReviewMap_([['Job No', 'Task Name', 'Worker', 'Review Status', 'Round'], ['AUTO-W', 'เว็บ', 'มด', 'รอรีวิว', '2'], ['AUTO-D', 'จบแล้ว', 'มด', 'อนุมัติแล้ว', '1']]);
+  const r = ctx.ph8Build_(['มด'], () => ({ header: HEADER, rows: [row('Done', '2026-12-20', 'AUTO-W', 'เว็บ'), row('Done', '2026-12-20', 'AUTO-D', 'จบแล้ว')] }),
+    () => ({}), MEMBERS, TODAY, review);
+  assert.strictEqual(r.jobs.length, 1);
+  assert.deepStrictEqual([r.jobs[0].job, r.jobs[0].review, r.jobs[0].round], ['AUTO-W', 'รอรีวิว', 2]);
+});
+
 if (failures) { console.log(failures + ' failed'); process.exit(1); }
 console.log('all passed');

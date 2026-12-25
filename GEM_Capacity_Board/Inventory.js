@@ -82,7 +82,14 @@ function ph8Build_(people, read, notion, members, today, review) {
     (sheet.rows || []).forEach(function (r, i) {
       const check = String(r[c.check] || '').trim();
       const name = String(r[c.name] || '').trim();
-      if (!name || check === 'Done' || check === 'Cancelled') return;
+      if (!name || check === 'Cancelled') return;
+      // Graphics often tick Done when they SEND a job to review: a Done row whose code is still
+      // waiting for review / in revision in AD_REVIEW_QUEUE is open work, not finished work.
+      if (check === 'Done') {
+        const jb = String(r[c.job] || '').trim();
+        const st = jb ? (review.exact[ph8Key_([jb, name, person].join('::'))] || review.loose[ph8Key_(jb + '::' + person)]) : null;
+        if (!st || !PH8_ACTIVE_REVIEW_[st.status]) return;
+      }
       openRows++;
       const rawDate = r[c.date] instanceof Date ? ph8Day_(r[c.date]) : String(r[c.date] || '').trim();
       const row = { person: person, row: i + 5, check: check || '(ว่าง)', day: ph8Day_(r[c.date]), rawDate: rawDate, hr: Number(r[c.hr]) || 0,
