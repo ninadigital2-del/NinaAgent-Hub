@@ -39,7 +39,8 @@ export async function capacityBoard(env, deps, body) {
 // PH-8 step 1 (13 §18.2): a one-off, read-only inventory of the open rows in the 7 graphic sheets.
 // Asked for by setting prod_config `inventory.request` (any value); the next cron run removes the
 // request first (a slow or failed run is not repeated every 2 minutes), asks the Capacity Board,
-// and keeps the answer in `inventory.last`: counts + the link to a new spreadsheet in the owner's Drive.
+// and keeps the answer in `inventory.last` (counts + the link to a new spreadsheet in the owner's Drive)
+// and `inventory.jobs` (a compact copy of the list, for the review).
 export async function maybeInventory(env, deps) {
   const db = env.DB;
   const req = await db.prepare("SELECT value FROM prod_config WHERE key = 'inventory.request'").first();
@@ -51,6 +52,8 @@ export async function maybeInventory(env, deps) {
     error: ok ? '' : String((res && res.error) || 'no answer').slice(0, 200) };
   await db.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.last', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     .bind(JSON.stringify(last)).run();
+  if (ok && Array.isArray(res.jobs)) await db.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.jobs', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(JSON.stringify(res.jobs.slice(0, 2000))).run();
   return { ok, jobs: ok && res.summary ? res.summary.jobs : 0 };
 }
 

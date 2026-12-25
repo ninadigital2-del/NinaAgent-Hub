@@ -27,8 +27,9 @@ const TODAY = new Date(2026, 11, 25);
 const MEMBERS = { 'มด': 'm-1', '~มด': 'm-1', 'ก้อง': 'm-2', '~ก้อง': 'm-2' };
 
 function build(sheets, notion) {
-  return ctx.ph8Build_(Object.keys(sheets), p => ({ header: HEADER, rows: sheets[p] }), jobs => {
-    const out = {}; jobs.forEach(j => { if (notion[j]) out[j] = notion[j]; }); return out;
+  return ctx.ph8Build_(Object.keys(sheets), p => ({ header: HEADER, rows: sheets[p] }), (jobs, names) => {
+    const out = {}; jobs.forEach(j => { if (notion[j]) out[j] = notion[j]; });
+    names.forEach(n => { const k = 'n:' + ctx.ph8Key_(n); if (notion[k]) out[k] = notion[k]; }); return out;
   }, MEMBERS, TODAY);
 }
 
@@ -49,11 +50,16 @@ test('rows of one job become one job; state = latest row; Scheduled Date = first
   assert.strictEqual(j.notionUrl, 'https://notion.example/p1');
 });
 
-test('no Job No.: rows group by name (ทำต่อ / แก้ suffix ignored) and go to review', () => {
+test('no Job No.: rows group by name (ทำต่อ / แก้ suffix ignored); no Notion match = create', () => {
   const r = build({ 'ก้อง': [row('Not Start', '2026-12-24', '', 'Content Snack'), row('Not Start', '2026-12-26', '', 'Content Snack (ทำต่อ)')] }, {});
   assert.strictEqual(r.jobs.length, 1);
-  assert.strictEqual(r.jobs[0].dest, 'review');
-  assert.match(r.jobs[0].reason, /ไม่มีเลขงาน/);
+  assert.strictEqual(r.jobs[0].dest, 'create');
+});
+
+test('sheet AUTO- codes never match Notion: the exact task name does (spaces ignored)', () => {
+  const r = build({ 'มด': [row('Not Start', '2026-12-26', 'AUTO-BR-1A2B', 'KV  Design'), row('Not Start', '2026-12-27', 'AUTO-BR-1A2B', 'KV Design (ทำต่อ)')] },
+    { 'n:kvdesign': [{ url: 'https://notion.example/kv', status: 'Not started', graphic: 'มด' }] });
+  assert.deepStrictEqual([r.jobs[0].dest, r.jobs[0].matchedBy, r.jobs[0].notionUrl], ['merge', 'ชื่องาน', 'https://notion.example/kv']);
 });
 
 test('leave / meeting rows are not moved and say why', () => {

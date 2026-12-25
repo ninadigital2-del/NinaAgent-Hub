@@ -29,7 +29,7 @@ function world(opts = {}) {
     cb.calls.push(b);
     if (cb.down) return res({ ok: false, error: 'Notion timeout' });
     if (b.action === 'prodQueue') return res(Object.assign({ ok: true, full: !b.since, now: new Date(clock.now).toISOString(), tasks: cb.tasks, unmapped: cb.unmapped || [] }, !b.since && cb.pms ? { pms: cb.pms } : {}));
-    if (b.action === 'prodInventory') return res(cb.inventory || { ok: true, url: 'https://sheets.example/inv', summary: { jobs: 3, openRows: 5, missedRows: 0 } });
+    if (b.action === 'prodInventory') return res(cb.inventory || { ok: true, url: 'https://sheets.example/inv', summary: { jobs: 3, openRows: 5, missedRows: 0 }, jobs: [{ p: 'มด', d: 'create', n: 'งาน A' }] });
     if (b.action === 'prodLifecycle') { cb.lifecycle.push(b); return res(cb.answer ? cb.answer(b) : { ok: true, status: b.status ? 'set' : null, stage: b.stage ? 'set' : null }); }
     return res({ ok: false, error: 'Unknown action' });
   } };
@@ -235,6 +235,7 @@ test('PH-8 inventory: runs once per request, keeps counts + link, a failure is r
   assert.deepEqual(await maybeInventory(w.env, w.deps), { ok: true, jobs: 3 });
   const last = JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.last'").get().value);
   assert.deepEqual([last.ok, last.url, last.summary.missedRows], [true, 'https://sheets.example/inv', 0]);
+  assert.equal(JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.jobs'").get().value)[0].d, 'create');
   assert.equal(await maybeInventory(w.env, w.deps), null, 'the request is used up');
   assert.equal(w.cb.calls.filter(c => c.action === 'prodInventory').length, 1);
   w.cb.down = true;
