@@ -10,9 +10,11 @@
 // Rules: the personal channel is only for Executive / admin accounts. A code works only in the
 // channel it was issued for. Codes are stored as a peppered hash. Guessing is throttled.
 
+import { syncLineIdentity } from './line-identity.js';
+
 export const CHANNELS = [
-  { id: 'team', prefix: 'LINE_', name: 'LINE ของทีม', hint: 'ช่องทางหลักของ CEO · COO · PM', execOnly: false },
-  { id: 'personal', prefix: 'LINE2_', name: 'LINE ส่วนตัว (ไว้ทดสอบ)', hint: 'เห็นเฉพาะบัญชีที่ได้รับสิทธิ์', execOnly: true }
+  { id: 'team', notionName: 'อาร์โนลด์', prefix: 'LINE_', name: 'LINE ของทีม', hint: 'ช่องทางหลักของ CEO · COO · PM', execOnly: false },
+  { id: 'personal', notionName: 'ผู้ว่าฯ ชัดช่า', prefix: 'LINE2_', name: 'LINE ส่วนตัว (ไว้ทดสอบ)', hint: 'เห็นเฉพาะบัญชีที่ได้รับสิทธิ์', execOnly: true }
 ];
 export const channelById = id => CHANNELS.find(c => c.id === id) || null;
 export const channelByPrefix = p => CHANNELS.find(c => c.prefix === p) || null;
@@ -93,8 +95,10 @@ export const LINE_ROUTES = {
 
   async '/line/unlink'(env, deps, memberId, body, req, me) {
     const ch = requireChannel(env, me, body);
+    const old = await env.DB.prepare('SELECT line_user_id FROM line_bindings WHERE channel = ? AND member_id = ? AND revoked_at IS NULL').bind(ch.id, memberId).first();
     await env.DB.prepare('UPDATE line_bindings SET revoked_at = ?, revoked_by = ? WHERE channel = ? AND member_id = ? AND revoked_at IS NULL')
       .bind(deps.now(), memberId, ch.id, memberId).run();
+    if (old) await syncLineIdentity(env, deps, memberId, 'remove', ch, old.line_user_id);
     return stateFor(env, deps, me);
   }
 };
@@ -117,7 +121,7 @@ export async function redeemLinkCode(env, deps, ch, lineUserId, userHash, code) 
     env.DB.prepare('INSERT OR REPLACE INTO line_bindings (channel, line_user_id, member_id, member_name, verified_at, revoked_at, revoked_by) VALUES (?, ?, ?, ?, ?, NULL, NULL)')
       .bind(ch.id, lineUserId, row.member_id, row.member_name || '', now)
   ]);
-  return { status: 'bound', text: 'ผูกกับบัญชี GEM Hub ของคุณ' + (row.member_name ? ' (' + row.member_name + ')' : '') + ' แล้ว ✅\nช่องนี้ไว้ลง งานติดตาม เท่านั้น\nพิมพ์งานสั้น ๆ ได้เลย เช่น\n"ตามใบเสนอราคาลูกค้าเอ ศุกร์นี้"\nหลายงาน: ขึ้นบรรทัดใหม่ (ครั้งละไม่เกิน 5)\nงานผลิต (ภาพ/โพสต์/คลิป) สร้างที่หน้า "ให้ AI อ่าน" ใน Hub' };
+  return { status: 'bound', memberId: row.member_id, text: 'ผูกกับบัญชี GEM Hub ของคุณ' + (row.member_name ? ' (' + row.member_name + ')' : '') + ' แล้ว ✅\nช่องนี้ไว้ลง งานติดตาม เท่านั้น\nพิมพ์งานสั้น ๆ ได้เลย เช่น\n"ตามใบเสนอราคาลูกค้าเอ ศุกร์นี้"\nหลายงาน: ขึ้นบรรทัดใหม่ (ครั้งละไม่เกิน 5)\nงานผลิต (ภาพ/โพสต์/คลิป) สร้างที่หน้า "ให้ AI อ่าน" ใน Hub' };
 }
 
 export async function pruneLink(env, now) {

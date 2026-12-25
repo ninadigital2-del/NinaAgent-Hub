@@ -193,7 +193,8 @@ var Auth = (function () {
         if (n === Config.load().AGENT_FAIL_LIMIT) Jobs.alert('Task Hub: agent key failures', 'Repeated invalid agent keys in the last 5 minutes.');
         throw apiError('UNAUTHENTICATED', 'agent credential invalid');
       }
-      if ((agent.allowedActions || []).indexOf(req.action) === -1) throw apiError('FORBIDDEN', 'action not allowed for this agent');
+      var allowedNow = (agent.allowedActions || []).concat(agent.agentId === 'edge-line' ? ['syncLineIdentity'] : []);
+      if (allowedNow.indexOf(req.action) === -1) throw apiError('FORBIDDEN', 'action not allowed for this agent');
       // Delegate agents (the gem-edge LINE gateway) act for the member named in
       // `actAs`; that member is re-checked here exactly like a session user
       // (Active, pilot, role). Ordinary agents are bound to one member and may

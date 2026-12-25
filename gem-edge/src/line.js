@@ -16,6 +16,7 @@
 //   X-Line-Signature, so a request can never be answered with the other account's token.
 
 import { channelByPrefix, redeemLinkCode, pruneLink } from './line-link.js';
+import { syncLineIdentity } from './line-identity.js';
 import { handleReviewEvents } from './linereview.js';
 import { createFollowUps, cancelLast, pruneBatches, CANCEL_WORD, UNLINKED_TEXT, NOT_TEXT } from './line-task.js';
 
@@ -87,6 +88,7 @@ async function handleEvent(env, deps, ev, ch) {
     const r = await redeemLinkCode(env, deps, ch, src.userId, userHash, bindMatch[1]);
     const okSend = await reply(ch, deps, ev.replyToken, r.text);
     await setStatus(r.status === 'bound' ? (okSend ? 'bound' : 'reply_failed') : r.status);
+    if (r.status === 'bound' && r.memberId) await syncLineIdentity(env, deps, r.memberId, 'upsert', ch, src.userId);
     return r.status;
   }
   const member = await env.DB.prepare('SELECT member_id, member_name FROM line_bindings WHERE channel = ? AND line_user_id = ? AND revoked_at IS NULL').bind(ch.id, src.userId).first();
