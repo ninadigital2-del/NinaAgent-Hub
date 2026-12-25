@@ -46,7 +46,7 @@ import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
-import { syncQueue, drainOutbox, notifyNow, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
+import { syncQueue, drainOutbox, notifyNow, maybeInventory, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
 import { notifyRow, morningSummary } from './prodnotify.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -338,6 +338,7 @@ async function runProd(env, deps) {
   const hooks = await notifyHooks(env, deps);
   try { out.outbox = await drainOutbox(env, deps, hooks); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
   try { const m = await morningSummary(env, deps); if (m) out.summary = m; } catch (e) { console.error('prod summary: ' + (e && e.message)); }
+  try { const i = await maybeInventory(env, deps); if (i) out.inventory = i; } catch (e) { console.error('prod inventory: ' + (e && e.message)); }
   const now = deps.now();
   if (new Date(now).getUTCMinutes() < 2) await pruneProd(env, now).catch(e => console.error('prod prune: ' + (e && e.message)));
   return out;

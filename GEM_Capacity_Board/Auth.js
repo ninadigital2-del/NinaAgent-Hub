@@ -221,6 +221,7 @@ const CB_EDGE_ACTIONS = {
   prodQueue: b => prodQueue_(b),
   prodLifecycle: b => prodLifecycle_(b),
   prodCapture: b => prodCapture_(b),
+  prodInventory: () => prodInventory_(),   // PH-8 step 1: read-only list of open sheet rows (Inventory.js)
 };
 
 function cbHandlePost_(body) {
@@ -247,6 +248,9 @@ function cbHandlePost_(body) {
     if (body.action === 'prodLifecycle' && res && res.unassign === 'set') {
       cbBumpDataVersion_();
       cbLog_({ memberId: '', nickname: 'edge-production', via: 'edge-production' }, 'prodLifecycle', { taskId: clean.taskId, unassign: true }, 'ok');
+    }
+    if (body.action === 'prodInventory' && res && res.ok) {
+      cbLog_({ memberId: '', nickname: 'edge-production', via: 'edge-production' }, 'prodInventory', { jobs: res.summary && res.summary.jobs }, 'ok');
     }
     return res;
   }

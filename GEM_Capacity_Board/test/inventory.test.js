@@ -1,0 +1,102 @@
+'use strict';
+// PH-8 step 1: the read-only inventory (13 §18.2a, T35). Fake names and rows only.
+// Run with: node GEM_Capacity_Board/test/inventory.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const DIR = path.join(__dirname, '..');
+let failures = 0;
+function test(name, fn) {
+  try { fn(); console.log('  ok - ' + name); }
+  catch (err) { failures++; console.log('  FAIL - ' + name); console.log('    ' + (err.stack || err.message)); }
+}
+const pad = n => String(n).padStart(2, '0');
+const ctx = {
+  console,
+  Utilities: { formatDate: d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
+};
+vm.createContext(ctx);
+fs.readdirSync(DIR).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
+
+const HEADER = ['Check', '', 'Hr', 'Day', 'วันที่ส่งงาน', 'No', 'ช่วงเวลา', ' ประเภทงาน', 'จำนวน', 'Job No.', 'แบรนด์', 'ชื่อชิ้นงาน', 'เจ้าของงาน', 'ลิงก์บรีฟ'];
+const row = (check, day, job, name, extra) => Object.assign(['', '', 1, '', day, '', '', 'Artwork', 1, job, 'BR', name, 'PM-A', ''], extra || {}).map((v, i) => i === 0 ? check : v);
+const TODAY = new Date(2026, 11, 25);
+const MEMBERS = { 'มด': 'm-1', '~มด': 'm-1', 'ก้อง': 'm-2', '~ก้อง': 'm-2' };
+
+function build(sheets, notion) {
+  return ctx.ph8Build_(Object.keys(sheets), p => ({ header: HEADER, rows: sheets[p] }), jobs => {
+    const out = {}; jobs.forEach(j => { if (notion[j]) out[j] = notion[j]; }); return out;
+  }, MEMBERS, TODAY);
+}
+
+test('only open rows with a name count; Done, Cancelled and blank template rows are left out', () => {
+  const r = build({ 'มด': [row('Done', '2026-12-20', 'J1', 'งาน A'), row('Cancelled', '2026-12-20', 'J2', 'งาน B'),
+    row('Not Start', '', '', ''), row('Not Start', '2026-12-26', 'J3', 'งาน C')] }, {});
+  assert.strictEqual(r.summary.openRows, 1);
+  assert.strictEqual(r.jobs.length, 1);
+  assert.strictEqual(r.jobs[0].dest, 'create');
+});
+
+test('rows of one job become one job; state = latest row; Scheduled Date = first upcoming day; Hr summed', () => {
+  const r = build({ 'มด': [row('In Progress', '2026-12-22', 'J9', 'โพสต์ X'), row('Not Start', '2026-12-29', 'J9', 'โพสต์ X (ทำต่อ)'),
+    row('Not Start', '2026-12-26', 'J9', 'โพสต์ X')] }, { J9: [{ url: 'https://notion.example/p1', status: 'In progress', graphic: 'มด' }] });
+  assert.strictEqual(r.jobs.length, 1);
+  const j = r.jobs[0];
+  assert.deepStrictEqual([j.dest, j.count, j.state, j.scheduled, j.hr, j.first, j.last], ['merge', 3, 'Not Start', '2026-12-26', 3, '2026-12-22', '2026-12-29']);
+  assert.strictEqual(j.notionUrl, 'https://notion.example/p1');
+});
+
+test('no Job No.: rows group by name (ทำต่อ / แก้ suffix ignored) and go to review', () => {
+  const r = build({ 'ก้อง': [row('Not Start', '2026-12-24', '', 'Content Snack'), row('Not Start', '2026-12-26', '', 'Content Snack (ทำต่อ)')] }, {});
+  assert.strictEqual(r.jobs.length, 1);
+  assert.strictEqual(r.jobs[0].dest, 'review');
+  assert.match(r.jobs[0].reason, /ไม่มีเลขงาน/);
+});
+
+test('leave / meeting rows are not moved and say why', () => {
+  const r = build({ 'มด': [row('Not Start', '2026-12-24', '', 'ลาป่วยค่ะ'), row('Not Start', '2026-12-24', '', 'ประชุมทีม'),
+    row('Not Start', '2026-12-24', '', 'Meeting Team'), row('Not Start', '2026-12-24', '', 'หยุด'), row('Not Start', '2026-12-24', '', 'ไปโรงงาน X')] }, {});
+  assert.strictEqual(r.jobs.length, 0);
+  assert.strictEqual(r.skipped.length, 5);
+  assert.strictEqual(r.summary.perPerson['มด'].skip, 5);
+});
+
+test('PM decides: stale, Done in Notion, other graphic in Notion, two Notion tasks, unknown person', () => {
+  const r = build({
+    'มด': [row('Not Start', '2026-10-01', 'J1', 'เก่า'), row('Not Start', '2026-12-26', 'J2', 'ปิดแล้ว'),
+      row('Not Start', '2026-12-26', 'J3', 'คนอื่น'), row('Not Start', '2026-12-26', 'J4', 'ซ้ำ')],
+    'โอ๊ต': [row('Not Start', '2026-12-26', 'J5', 'ไม่รู้จัก')] },
+  { J1: [{ url: 'u1', status: 'Not started', graphic: 'มด' }], J2: [{ url: 'u2', status: 'Done', graphic: 'มด' }],
+    J3: [{ url: 'u3', status: 'Not started', graphic: 'ก้อง' }], J4: [{ url: 'a', status: 'Not started', graphic: '' }, { url: 'b', status: 'Not started', graphic: '' }],
+    J5: [{ url: 'u5', status: 'Not started', graphic: '' }] });
+  const by = Object.fromEntries(r.jobs.map(j => [j.job, j]));
+  assert.ok(r.jobs.every(j => j.dest === 'review'));
+  assert.match(by.J1.reason, /ค้างเกิน 30 วัน/);
+  assert.match(by.J2.reason, /Notion ปิดแล้ว/);
+  assert.match(by.J3.reason, /กราฟิกคนอื่น/);
+  assert.match(by.J4.reason, /2 งานใน Notion/);
+  assert.match(by.J5.reason, /หาชื่อ "โอ๊ต"/);
+  assert.strictEqual(by.J1.proposed, 'merge');
+});
+
+test('T35: every open row has exactly one destination (missed = 0); a sheet that cannot be read is reported', () => {
+  const r = ctx.ph8Build_(['มด', 'ก้อง'], p => { if (p === 'ก้อง') throw new Error('no access'); return { header: HEADER,
+    rows: [row('Not Start', '2026-12-26', 'J1', 'A'), row('Not Start', '2026-12-27', 'J1', 'A'), row('Not Start', '2026-12-26', '', 'ลาค่ะ'), row('Revise', '2026-12-26', '', 'B')] }; },
+  () => ({}), MEMBERS, TODAY);
+  assert.strictEqual(r.summary.openRows, 4);
+  assert.strictEqual(r.summary.missedRows, 0);
+  assert.strictEqual(JSON.stringify(r.summary.errors), JSON.stringify(['ก้อง: no access']));
+});
+
+test('column positions come from the header row when a sheet has extra columns', () => {
+  const header = ['Check', '', 'Hr', 'Day', 'วันที่ส่งงาน', 'No', 'ช่วงเวลา', 'ประเภทงาน', 'จำนวน', 'X', 'Job No.', 'แบรนด์', 'ชื่อชิ้นงาน', 'เจ้าของงาน'];
+  const r = ctx.ph8Build_(['มด'], () => ({ header, rows: [['Not Start', '', 2, '', '2026-12-26', '', '', 'Artwork', 1, 'junk', 'J7', 'BR', 'งาน Y', 'PM']] }),
+    () => ({}), MEMBERS, TODAY);
+  assert.deepStrictEqual([r.jobs[0].job, r.jobs[0].name, r.jobs[0].hr], ['J7', 'งาน Y', 2]);
+});
+
+if (failures) { console.log(failures + ' failed'); process.exit(1); }
+console.log('all passed');

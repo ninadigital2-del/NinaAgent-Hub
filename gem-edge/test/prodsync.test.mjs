@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
 import { transition, rejectCapture } from '../src/production.js';
-import { syncQueue, drainOutbox, summary, syncHealth } from '../src/prodsync.js';
+import { syncQueue, drainOutbox, summary, syncHealth, maybeInventory } from '../src/prodsync.js';
 import { runCron, handleFetch } from '../src/index.js';
 
 const T0 = Date.parse('2026-12-23T03:00:00Z'); // 10:00 Bangkok
@@ -29,6 +29,7 @@ function world(opts = {}) {
     cb.calls.push(b);
     if (cb.down) return res({ ok: false, error: 'Notion timeout' });
     if (b.action === 'prodQueue') return res(Object.assign({ ok: true, full: !b.since, now: new Date(clock.now).toISOString(), tasks: cb.tasks, unmapped: cb.unmapped || [] }, !b.since && cb.pms ? { pms: cb.pms } : {}));
+    if (b.action === 'prodInventory') return res(cb.inventory || { ok: true, url: 'https://sheets.example/inv', summary: { jobs: 3, openRows: 5, missedRows: 0 } });
     if (b.action === 'prodLifecycle') { cb.lifecycle.push(b); return res(cb.answer ? cb.answer(b) : { ok: true, status: b.status ? 'set' : null, stage: b.stage ? 'set' : null }); }
     return res({ ok: false, error: 'Unknown action' });
   } };
@@ -224,4 +225,22 @@ test('D-109: the full sync keeps the PM list (written only when it changes); a r
   await drainOutbox(w.env, w.deps);
   assert.deepEqual(w.cb.lifecycle.filter(c => c.unassign).map(c => [c.taskId, c.unassign]), [[P1, true]]);
   assert.equal(w.db.raw.prepare('SELECT state FROM prod_execution WHERE task_id = ?').get(P1).state, 'closed');
+});
+
+test('PH-8 inventory: runs once per request, keeps counts + link, a failure is recorded and not retried', async () => {
+  const w = world();
+  assert.equal(await maybeInventory(w.env, w.deps), null, 'no request = no call');
+  assert.equal(w.cb.calls.length, 0);
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.request', '1')").run();
+  assert.deepEqual(await maybeInventory(w.env, w.deps), { ok: true, jobs: 3 });
+  const last = JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.last'").get().value);
+  assert.deepEqual([last.ok, last.url, last.summary.missedRows], [true, 'https://sheets.example/inv', 0]);
+  assert.equal(await maybeInventory(w.env, w.deps), null, 'the request is used up');
+  assert.equal(w.cb.calls.filter(c => c.action === 'prodInventory').length, 1);
+  w.cb.down = true;
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.request', '1')").run();
+  assert.deepEqual(await maybeInventory(w.env, w.deps), { ok: false, jobs: 0 });
+  const bad = JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.last'").get().value);
+  assert.deepEqual([bad.ok, bad.error, bad.url], [false, 'Notion timeout', '']);
+  assert.equal(await maybeInventory(w.env, w.deps), null, 'a failed run is not repeated');
 });

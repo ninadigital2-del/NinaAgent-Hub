@@ -1,0 +1,192 @@
+// ============================================================
+// PH-8 step 1 · Inventory, read-only (13 §18.2 step 1, §18.2a MG-1…MG-8, T35)
+// ============================================================
+// Asked for by the gem-edge Worker with the edge-production key (Auth.js CB_EDGE_ACTIONS ·
+// prodInventory): Claude/the COO sets `inventory.request` in D1, the next cron run calls this.
+//   * READS the 7 graphic sheets (SHEET_IDS in Code.js) and the Notion Tasks database
+//   * WRITES NOTHING to them: no sheet cell, no Notion page
+//   * puts the list in a NEW spreadsheet in the owner's Drive (private to them)
+//     and writes its link and the counts to the log
+// Ask again on cutover day: each run makes a new file, so the earlier ones stay as they were.
+//
+// Every open row (Check not Done / Cancelled, with a task name) gets one destination (T35):
+//   merge   → the job is already in Notion (same Job No.) → the move only updates that task
+//   create  → not in Notion → the move creates a task (MG-8: open rows only)
+//   skip    → not production work (leave, meeting, …) → not moved, with the reason (MG-6)
+//   review  → a PM decides; nothing is guessed (MG-1, MG-3)
+// Rows of the same job (same person + Job No., or the same name when there is no Job No.)
+// count as one job (MG consolidation); its state is the Check of the latest dated row (MG-3).
+// ============================================================
+
+const PH8_STALE_DAYS_ = 30;
+const PH8_SKIP_RE_ = /^(ลา|หยุด|ประชุม|ประชุุม|meeting|stand ?by|วันหยุด|ป่วย|ไปโรงงาน|ไปพบ|ไปถ่าย|ไปออก)|ลาป่วย|ลากิจ|ลาพักร้อน|^ไป\S|^\s*$/i;
+
+function prodInventory_() {
+  const out = ph8Inventory_(new Date());
+  const url = ph8WriteFile_(out);
+  return { ok: true, url: url, summary: out.summary };
+}
+
+function ph8Day_(v) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, 'Asia/Bangkok', 'yyyy-MM-dd');
+  const s = String(v || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{1,2})([A-Za-z]{3})(\d{2})$/);
+  if (m) {
+    const mi = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(m[2].toLowerCase());
+    if (mi >= 0) return Utilities.formatDate(new Date(2000 + +m[3], mi, +m[1]), 'Asia/Bangkok', 'yyyy-MM-dd');
+  }
+  const d = new Date(s);
+  return isNaN(d) ? '' : Utilities.formatDate(d, 'Asia/Bangkok', 'yyyy-MM-dd');
+}
+
+// Column positions from the header row (row 4); the fixed positions Capacity Board reads are the fallback.
+function ph8Cols_(header) {
+  const h = header.map(function (x) { return String(x || '').replace(/\s+/g, ''); });
+  const at = function (re, dflt) { const i = h.findIndex(function (x) { return re.test(x); }); return i >= 0 ? i : dflt; };
+  return { check: at(/^Check$/i, 0), hr: at(/^Hr$/i, 2), date: at(/^วันที่ส่งงาน/, 4), type: at(/ประเภทงาน/, 7),
+    job: at(/^JobNo/i, 9), brand: at(/^แบรนด์/, 10), name: at(/^ชื่อชิ้นงาน/, 11), owner: at(/^เจ้าของงาน/, 12), brief: at(/บรีฟ/, -1) };
+}
+
+// Pure part (tested): sheet rows + Notion matches → the list. `read(person)` returns
+// {header, rows} (rows from row 5); `notion(jobNos)` returns {jobNo: [task, …]}.
+function ph8Build_(people, read, notion, members, today) {
+  const todayStr = Utilities.formatDate(today, 'Asia/Bangkok', 'yyyy-MM-dd');
+  const staleStr = Utilities.formatDate(new Date(today.getTime() - PH8_STALE_DAYS_ * 86400000), 'Asia/Bangkok', 'yyyy-MM-dd');
+  const groups = {}, skipped = [], errors = [];
+  let openRows = 0;
+  people.forEach(function (person) {
+    let sheet;
+    try { sheet = read(person); } catch (e) { errors.push(person + ': ' + e.message); return; }
+    if (!sheet) { errors.push(person + ': ไม่มีชีท'); return; }
+    const c = ph8Cols_(sheet.header || []);
+    (sheet.rows || []).forEach(function (r, i) {
+      const check = String(r[c.check] || '').trim();
+      const name = String(r[c.name] || '').trim();
+      if (!name || check === 'Done' || check === 'Cancelled') return;
+      openRows++;
+      const row = { person: person, row: i + 5, check: check || '(ว่าง)', day: ph8Day_(r[c.date]), hr: Number(r[c.hr]) || 0,
+        job: String(r[c.job] || '').trim(), brand: String(r[c.brand] || '').trim(), name: name,
+        type: String(r[c.type] || '').trim(), owner: String(r[c.owner] || '').trim(),
+        brief: c.brief >= 0 ? String(r[c.brief] || '').trim() : '' };
+      if (PH8_SKIP_RE_.test(name)) { skipped.push(Object.assign(row, { reason: 'ไม่ใช่งานผลิต (ลา/ประชุม/ไปนอกสถานที่)' })); return; }
+      const key = person + '|' + (row.job ? 'J:' + row.job.toLowerCase() : 'N:' + name.replace(/\s*\((ทำต่อ|แก้\s*\d*)\)\s*$/, '').replace(/\s+/g, '').toLowerCase());
+      (groups[key] = groups[key] || []).push(row);
+    });
+  });
+
+  const jobNos = {};
+  Object.keys(groups).forEach(function (k) { const j = groups[k][0].job; if (j) jobNos[j] = 1; });
+  const found = notion(Object.keys(jobNos));
+
+  const jobs = Object.keys(groups).map(function (k) {
+    const rows = groups[k].slice().sort(function (a, b) { return (a.day || '').localeCompare(b.day || '') || a.row - b.row; });
+    const last = rows[rows.length - 1];
+    const days = rows.map(function (r) { return r.day; }).filter(Boolean);
+    const checks = rows.map(function (r) { return r.check; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+    const briefs = rows.map(function (r) { return r.brief; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    const upcoming = days.filter(function (d) { return d >= todayStr; });
+    const job = {
+      person: last.person, memberId: members[prodNorm_(last.person)] || members['~' + prodLoose_(last.person)] || '',
+      job: last.job, brand: last.brand, name: last.name, type: last.type, owner: last.owner,
+      state: last.check, checks: checks.join(' / '), rows: rows.map(function (r) { return r.row; }).join(', '), count: rows.length,
+      first: days[0] || '', last: days[days.length - 1] || '',
+      scheduled: upcoming[0] || days[days.length - 1] || '',          // MG-2
+      hr: rows.reduce(function (s, r) { return s + r.hr; }, 0),       // MG-5
+      brief: briefs[0] || '', moreBriefs: briefs.length - 1,           // MG-4
+      dest: '', reason: '', notionUrl: '', notionStatus: '', notionGraphic: ''
+    };
+    const hits = job.job ? (found[job.job] || []) : [];
+    const notes = [];
+    if (!job.memberId) notes.push('หาชื่อ "' + job.person + '" ในทีม Notion ไม่เจอ');
+    if (!job.last) notes.push('ไม่มีวันที่ส่งงาน');
+    else if (job.last < staleStr) notes.push('ค้างเกิน ' + PH8_STALE_DAYS_ + ' วัน (อาจลืมปิด)');
+    if (hits.length === 1) {
+      const t = hits[0];
+      job.notionUrl = t.url; job.notionStatus = t.status; job.notionGraphic = t.graphic;
+      if (t.status === 'Done') notes.push('Notion ปิดแล้ว แต่ชีทยังเปิด');
+      else if (t.graphic && prodNorm_(t.graphic) !== prodNorm_(job.person) && prodLoose_(t.graphic) !== prodLoose_(job.person)) notes.push('Notion ระบุกราฟิกคนอื่น (' + t.graphic + ')');
+      job.dest = 'merge';
+    } else if (hits.length > 1) {
+      notes.push('เลขงานนี้มี ' + hits.length + ' งานใน Notion');
+      job.notionUrl = hits.map(function (t) { return t.url; }).join(' ');
+      job.dest = 'merge';
+    } else {
+      if (!job.job) notes.push('ไม่มีเลขงาน — จับคู่ Notion ไม่ได้');
+      job.dest = 'create';
+    }
+    if (notes.length) { job.reason = notes.join(' · '); job.dest = 'review'; job.proposed = hits.length === 1 ? 'merge' : (hits.length ? 'merge?' : 'create'); }
+    else job.proposed = job.dest;
+    return job;
+  }).sort(function (a, b) { return a.person.localeCompare(b.person, 'th') || (a.last || '').localeCompare(b.last || ''); });
+
+  const summary = { people: people.length, openRows: openRows, jobs: jobs.length, skippedRows: skipped.length, errors: errors };
+  ['merge', 'create', 'review'].forEach(function (d) { summary[d] = jobs.filter(function (j) { return j.dest === d; }).length; });
+  summary.perPerson = {};
+  people.forEach(function (p) {
+    const mine = jobs.filter(function (j) { return j.person === p; });
+    summary.perPerson[p] = { merge: 0, create: 0, review: 0, skip: skipped.filter(function (s) { return s.person === p; }).length };
+    mine.forEach(function (j) { summary.perPerson[p][j.dest]++; });
+  });
+  // T35: every open row has exactly one destination
+  summary.rowsAccounted = jobs.reduce(function (s, j) { return s + j.count; }, 0) + skipped.length;
+  summary.missedRows = openRows - summary.rowsAccounted;
+  return { jobs: jobs, skipped: skipped, summary: summary, at: todayStr };
+}
+
+function ph8Inventory_(today) {
+  const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const members = prodMemberMap_(key) || {};
+  const people = Object.keys(SHEET_IDS);
+  const read = function (person) {
+    const sh = SpreadsheetApp.openById(SHEET_IDS[person]).getSheets()[0];
+    const lastRow = sh.getLastRow(), lastCol = Math.max(sh.getLastColumn(), 14);
+    const header = sh.getRange(4, 1, 1, lastCol).getValues()[0];
+    return { header: header, rows: lastRow >= 5 ? sh.getRange(5, 1, lastRow - 4, lastCol).getValues() : [] };
+  };
+  const notion = function (jobNos) {
+    const map = {};
+    for (let i = 0; i < jobNos.length; i += 50) {
+      const part = jobNos.slice(i, i + 50);
+      const r = queryAllNotionDatabasePages_(PROD_TASKS_DB_ID_,
+        { filter: { or: part.map(function (j) { return { property: 'Job Number', formula: { string: { equals: j } } }; }) } }, key);
+      if (!r.ok) throw new Error('Notion: ' + r.error);
+      r.results.forEach(function (p) {
+        if (p.archived || p.in_trash) return;
+        const v = prodTaskView_(p, members);
+        (map[v.jobNumber] = map[v.jobNumber] || []).push({ url: p.url || '', status: v.status, graphic: v.assignee });
+      });
+    }
+    return map;
+  };
+  return ph8Build_(people, read, notion, members, today);
+}
+
+function ph8WriteFile_(out) {
+  const ss = SpreadsheetApp.create('PH-8 Inventory (dry-run) ' + out.at);
+  const s = out.summary;
+  const label = { merge: 'รวมเข้างานที่มีใน Notion', create: 'สร้างงานใหม่ใน Notion', review: 'PM ตัดสิน', skip: 'ไม่ย้าย' };
+  const sum = ss.getSheets()[0].setName('สรุป');
+  const rows = [['PH-8 Inventory (อ่านอย่างเดียว ไม่ได้แก้ชีทหรือ Notion)', out.at], [], ['แถวที่ยังเปิด', s.openRows], ['รวมเป็นงาน', s.jobs],
+    [label.merge, s.merge], [label.create, s.create], [label.review, s.review], ['แถวที่ไม่ย้าย', s.skippedRows],
+    ['แถวตกหล่น (ต้องเป็น 0)', s.missedRows], ['อ่านไม่ได้', s.errors.join(' · ') || '-'], [], ['กราฟิก', label.merge, label.create, label.review, 'แถวไม่ย้าย']];
+  Object.keys(s.perPerson).forEach(function (p) { const x = s.perPerson[p]; rows.push([p, x.merge, x.create, x.review, x.skip]); });
+  const w = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+  sum.getRange(1, 1, rows.length, w).setValues(rows.map(function (r) { const c = r.slice(); while (c.length < w) c.push(''); return c; }));
+
+  const head = ['กราฟิก', 'ปลายทาง', 'เหตุผลที่ต้องตัดสิน', 'ข้อเสนอ', 'Job No.', 'แบรนด์', 'ชื่องาน', 'สถานะในชีท (แถวล่าสุด)', 'สถานะทุกแถว',
+    'วันแรก', 'วันล่าสุด', 'Scheduled Date ที่จะตั้ง', 'จำนวนแถว', 'แถวในชีท', 'Hr รวม', 'ลิงก์บรีฟ', 'ลิงก์บรีฟอื่น', 'เจ้าของงาน', 'Notion', 'สถานะ Notion', 'กราฟิกใน Notion'];
+  const list = ss.insertSheet('รายการงาน');
+  const data = [head].concat(out.jobs.map(function (j) {
+    return [j.person, label[j.dest], j.reason, label[j.proposed] || j.proposed, j.job, j.brand, j.name, j.state, j.checks, j.first, j.last, j.scheduled,
+      j.count, j.rows, j.hr, j.brief, j.moreBriefs > 0 ? j.moreBriefs : '', j.owner, j.notionUrl, j.notionStatus, j.notionGraphic];
+  }));
+  list.getRange(1, 1, data.length, head.length).setValues(data);
+  list.setFrozenRows(1);
+
+  const skip = ss.insertSheet('ไม่ย้าย');
+  const sk = [['กราฟิก', 'แถว', 'วันที่', 'ชื่อในชีท', 'Check', 'เหตุผล']].concat(out.skipped.map(function (r) { return [r.person, r.row, r.day, r.name, r.check, r.reason]; }));
+  skip.getRange(1, 1, sk.length, 6).setValues(sk);
+  skip.setFrozenRows(1);
+  return ss.getUrl();
+}
