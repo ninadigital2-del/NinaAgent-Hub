@@ -251,5 +251,28 @@ function loginWith(env, over, opts) {
     const env = delegateEnv();
     assert.strictEqual(env.call('listTasks', {}, { agentKey: DKEY, actAs: IDS.pm }).error.code, 'FORBIDDEN');
   });
+  await test('D-115 syncLineIdentity: upsert (no duplicates), moves to the new person, remove; plain sessions refused', () => {
+    const env = delegateEnv();
+    const U1 = 'U' + 'a'.repeat(32), U2 = 'U' + 'b'.repeat(32);
+    const call = (who, data) => env.call('syncLineIdentity', data, { agentKey: DKEY, actAs: who });
+    const rows = () => Object.values(env.notion.pages).filter(pg => pg.parent.database_id === 'db-line' && !pg.archived);
+    assert.strictEqual(call(IDS.pm, { op: 'upsert', lineUserId: U1, oaChannel: 'อาร์โนลด์' }).data.skipped, 'not_configured');
+    env.props.LINE_IDENTITIES_DB_ID = 'db-line';
+    assert.strictEqual(call(IDS.pm, { op: 'upsert', lineUserId: U1, oaChannel: 'อาร์โนลด์', botBasicId: '@bot' }).data.saved, true);
+    assert.strictEqual(rows().length, 1);
+    assert.strictEqual(rows()[0].properties['Member'].relation[0].id, IDS.pm);
+    assert.strictEqual(rows()[0].properties['OA_Channel'].select.name, 'อาร์โนลด์');
+    assert.strictEqual(call(IDS.pm, { op: 'upsert', lineUserId: U1, oaChannel: 'อาร์โนลด์' }).data.saved, true);
+    assert.strictEqual(rows().length, 1, 'same user + OA is updated, not duplicated');
+    assert.strictEqual(call(IDS.pm, { op: 'upsert', lineUserId: U2, oaChannel: 'อาร์โนลด์' }).data.saved, true);
+    assert.strictEqual(rows().length, 1, 're-link replaces the same member row in that OA');
+    assert.strictEqual(call(IDS.pm, { op: 'upsert', lineUserId: U1, oaChannel: 'ผู้ว่าฯ ชัดช่า' }).data.saved, true);
+    assert.strictEqual(rows().length, 2, 'another OA is a separate row');
+    assert.strictEqual(call(IDS.pm, { op: 'remove', lineUserId: U2, oaChannel: 'อาร์โนลด์' }).data.removed, true);
+    assert.strictEqual(rows().length, 1);
+    assert.strictEqual(call(IDS.pm, { op: 'upsert', lineUserId: 'nope', oaChannel: 'อาร์โนลด์' }).error.code, 'VALIDATION');
+    assert.strictEqual(call(IDS.pm, { op: 'upsert', lineUserId: U1, oaChannel: 'unknown OA' }).error.code, 'VALIDATION');
+    assert.strictEqual(env.as(IDS.coo)('syncLineIdentity', { op: 'remove', lineUserId: U1, oaChannel: 'อาร์โนลด์' }).error.code, 'FORBIDDEN');
+  });
   done();
 })();

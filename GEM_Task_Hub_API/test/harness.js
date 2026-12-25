@@ -206,8 +206,10 @@ function makeFakeNotion(clock) {
       if ('equals' in filter.rich_text) return v === filter.rich_text.equals;
       if ('contains' in filter.rich_text) return v.indexOf(filter.rich_text.contains) !== -1;
     }
+    if (filter.select) return !!(p.select && p.select.name === filter.select.equals);
     if (filter.title) {
       const v = (p.title || []).map(x => x.plain_text || (x.text && x.text.content) || '').join('');
+      if ('equals' in filter.title) return v === filter.title.equals;
       return v.toLowerCase().indexOf(String(filter.title.contains).toLowerCase()) !== -1;
     }
     if (filter.email) return (p.email || '').toLowerCase() === String(filter.email.equals).toLowerCase();
@@ -266,6 +268,7 @@ function makeFakeNotion(clock) {
       if (!pg) return resp(404, JSON.stringify({ object: 'error', message: 'not found' }));
       if (method === 'get') return resp(200, JSON.stringify(pg));
       if (method === 'patch') {
+        if (body.archived) { pg.archived = true; return resp(200, JSON.stringify(pg)); }
         Object.keys(body.properties || {}).forEach(k => { pg.properties[k] = toRead(k, body.properties[k]); });
         pg.last_edited_time = minuteIso();
         pg.last_edited_by = { id: 'bot-1', type: 'bot' };
