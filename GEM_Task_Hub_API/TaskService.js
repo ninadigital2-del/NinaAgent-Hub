@@ -1032,14 +1032,18 @@ var TaskService = (function () {
     var uid = String(d.lineUserId || '').trim();
     var oa = String(d.oaChannel || '');
     if (!/^U[0-9a-f]{32}$/i.test(uid) || LINE_OA_NAMES.indexOf(oa) === -1) throw apiError('VALIDATION', 'invalid line identity');
-    var byUser = { and: [{ property: 'LINE_UserId', title: { equals: uid } }, { property: 'OA_Channel', select: { equals: oa } }] };
-    var mine = { and: [{ property: 'Member', relation: { contains: p.memberId } }, { property: 'OA_Channel', select: { equals: oa } }] };
+    // Filter by title / relation only and match the OA in code: a select filter on an
+    // option that does not exist yet (first row of a new OA) can be rejected by Notion.
+    function oaOf(pg) { var o = pg.properties && pg.properties['OA_Channel']; return (o && o.select && o.select.name) || ''; }
+    function inOa(pages) { return pages.filter(function (pg) { return oaOf(pg) === oa; }); }
+    function findByUser() { return inOa(NotionRepo.queryAll(dbId, { filter: { property: 'LINE_UserId', title: { equals: uid } } })); }
+    function findMine() { return inOa(NotionRepo.queryAll(dbId, { filter: { property: 'Member', relation: { contains: p.memberId } } })); }
     function archive(pages, keepId) {
       pages.forEach(function (pg) { if (pg.id !== keepId) NotionRepo.request('pages/' + pg.id, 'patch', { archived: true }); });
     }
     if (d.op === 'remove') {
-      archive(NotionRepo.queryAll(dbId, { filter: byUser }), null);
-      archive(NotionRepo.queryAll(dbId, { filter: mine }), null);
+      archive(findByUser(), null);
+      archive(findMine(), null);
       return { removed: true };
     }
     var props = {
@@ -1051,12 +1055,12 @@ var TaskService = (function () {
     };
     var botId = String(d.botBasicId || '').trim().slice(0, 40);
     if (botId) props['Bot_Basic_ID'] = NotionRepo.W.text(botId);
-    var found = NotionRepo.queryAll(dbId, { filter: byUser });
+    var found = findByUser();
     var res = found.length
       ? NotionRepo.request('pages/' + found[0].id, 'patch', { properties: props })
       : NotionRepo.request('pages', 'post', { parent: { database_id: dbId }, properties: props });
     if (!res.ok) throw apiError('UPSTREAM', 'บันทึก LINE Identities ไม่สำเร็จ', true);
-    archive(NotionRepo.queryAll(dbId, { filter: mine }), res.json && res.json.id);
+    archive(findMine(), res.json && res.json.id);
     return { saved: true };
   }
 

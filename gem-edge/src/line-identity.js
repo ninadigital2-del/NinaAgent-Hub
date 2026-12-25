@@ -33,6 +33,7 @@ export async function syncLineIdentity(env, deps, memberId, op, ch, lineUserId) 
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'syncLineIdentity', agentKey: env.EDGE_LINE_KEY, actAs: memberId, data }) }), TIMEOUT_MS);
     const j = await res.json();
+    if (!(j && j.ok)) console.log(JSON.stringify({ evt: 'line_identity_sync_rejected', op, code: String((j && j.error && j.error.code) || 'unknown').slice(0, 30) }));
     return !!(j && j.ok);
   } catch (e) {
     console.log(JSON.stringify({ evt: 'line_identity_sync_failed', op, err: String(e && e.message).slice(0, 80) }));
