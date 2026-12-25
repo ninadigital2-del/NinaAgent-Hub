@@ -77,6 +77,8 @@ jobs:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE2_CHANNEL_SECRET: ${{ secrets.LINE2_CHANNEL_SECRET }}
           LINE2_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE2_CHANNEL_ACCESS_TOKEN }}
+          LINE_RQ_CHANNEL_SECRET: ${{ secrets.LINE_RQ_CHANNEL_SECRET }}
+          LINE_RQ_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_RQ_CHANNEL_ACCESS_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/ensure-secrets.mjs
       - name: Worker address

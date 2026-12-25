@@ -54,6 +54,7 @@
 | F-30 | Unified Work Visibility (งานทุกประเภทต่อคน/ทีม) | 3 | COO Priority 5 |
 | F-30a | **PM Workspace** (ต่อยอด PM Task Status Board — **Approved Direction D-088**) · MVP: Overview/Action Required · Production View · Follow-up View (Task Hub API) · Delivery Calendar (วันส่งงาน) · Bulk Update ผ่านกติกาเจ้าของ (preview/confirm/partial/retry, ห้าม bulk approve/execution) · Shared Filters | 3 | อยู่ใต้ F-30 · กติกาสถานะ [14](14_STATUS_OWNERSHIP_MATRIX.md) · Production Hub ต้องรองรับ IR-1…IR-10 ([13](13_PRODUCTION_HUB_DESIGN_REVIEW.md) §20) · **ยังไม่ออกแบบ UI / ไม่ implement** · Design Review แยกภายหลัง |
 | F-30b | PM Workspace — Future: Project 360, analytics, AI recommendation, auto allocation | 3–5 | หลัง F-30a · AI/auto ตาม D-010 (F-33) |
+| F-30c | **ปิด Project ใน Notion** — เมื่องานทุกชิ้นใน Project เป็น Done ให้เตือน PM ว่า "งานครบแล้ว ปิด Project ไหม" แล้วกดปิดได้ในครั้งเดียว ไม่ปิดอัตโนมัติ เพราะ PM เป็นคนตัดสิน (อาจยังมีงานที่ยังไม่แตก หรือลูกค้าสั่งเพิ่ม) · ตอนนี้ระบบตั้ง Done ได้แค่ระดับงาน (D-082, PH-4) และ Project ที่ไม่ปิดยังโผล่ในรายการเลือก Project | 3 | COO 2026-12-24: ทำใน Phase 3 ตอนเปิดงาน PM Workspace · ถามก่อนแก้ schema Notion |
 | F-31 | Traffic: คิวงานผลิต, urgent insertion (PM ตัดสิน — D-006) | 4 | COO Priority 6 · หลัง D-009 |
 | F-32 | Executive dashboard | 3 | ใช้ข้อมูลจาก F-30 |
 | F-33 | AI recommendation / auto-allocation | 5 | Deferred ตาม D-010 |

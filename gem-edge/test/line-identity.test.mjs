@@ -1,4 +1,4 @@
-// D-115: linking / unlinking a LINE account is mirrored to Notion "LINE Identities" through Task Hub.
+// D-117: linking / unlinking a LINE account is mirrored to Notion "LINE Identities" through Task Hub.
 // Fake people, ids and keys only.
 import test from 'node:test';
 import assert from 'node:assert/strict';

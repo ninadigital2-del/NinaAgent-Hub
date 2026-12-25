@@ -129,7 +129,7 @@ async function syncOne(db, t, { full, first, today, now, out }) {
 
 // ---------------------------------------------------------------- D1 → Notion
 
-export async function drainOutbox(env, deps) {
+export async function drainOutbox(env, deps, hooks) {
   const db = env.DB, now = deps.now();
   const due = (await db.prepare('SELECT task_id FROM prod_outbox WHERE done_at IS NULL AND next_at <= ? ORDER BY next_at LIMIT 50').bind(now).all()).results || [];
   const out = { sent: 0, skipped: 0, retry: 0, failed: 0 };
@@ -145,7 +145,12 @@ export async function drainOutbox(env, deps) {
       const r = rows[i];
       if (r.next_at > now) break;                         // an earlier row is waiting to retry: keep the order
       const p = JSON.parse(r.payload_json);
-      if (r.kind === 'notify') { await done(r.id, 'skipped: PH-7'); out.skipped++; continue; }
+      if (r.kind === 'notify') {                          // PH-7: LINE card to the reviewer / Web Push (prodnotify.js)
+        if (!hooks || !hooks.notify) { await done(r.id, 'skipped: notify off'); out.skipped++; continue; }
+        let st;
+        try { st = await hooks.notify(r, p, taskId); } catch (e) { st = 'error: ' + String(e && e.message).slice(0, 80); }
+        await done(r.id, st); out.notified = (out.notified || 0) + 1; continue;
+      }
       if (r.kind === 'stage' && rows.slice(i + 1).some(x => x.kind === 'stage')) { await done(r.id, 'superseded'); out.skipped++; continue; }
       if (!write) { await done(r.id, 'dry-run'); out.skipped++; continue; }
       if (calls >= CALLS_PER_RUN) return out;
@@ -164,6 +169,24 @@ export async function drainOutbox(env, deps) {
     }
   }
   return out;
+}
+
+// Right after a press on the web (submit → card to the CD, approve → Web Push to the team): send this
+// job's notify rows now instead of waiting for the 2-minute cron. Same rows, same keys: if the cron
+// gets there too, the per-person claim in prodnotify.js (events.event_key) stops a second card.
+export async function notifyNow(env, deps, taskId, hooks) {
+  const db = env.DB, now = deps.now();
+  const rows = (await db.prepare(`SELECT id, kind, seq, payload_json, attempts, event_id, next_at FROM prod_outbox
+    WHERE task_id = ? AND done_at IS NULL ORDER BY seq LIMIT 20`).bind(taskId).all()).results || [];
+  let n = 0;
+  for (const r of rows) {
+    if (r.kind !== 'notify') continue;
+    let st;
+    try { st = await hooks.notify(r, JSON.parse(r.payload_json), taskId); } catch (e) { st = 'error: ' + String(e && e.message).slice(0, 80); }
+    await db.prepare('UPDATE prod_outbox SET done_at = ?, error = ? WHERE id = ? AND done_at IS NULL').bind(now, st, r.id).run();
+    n++;
+  }
+  return n;
 }
 
 export async function pruneProd(env, now) {

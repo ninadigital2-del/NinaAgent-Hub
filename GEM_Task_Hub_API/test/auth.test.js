@@ -251,7 +251,7 @@ function loginWith(env, over, opts) {
     const env = delegateEnv();
     assert.strictEqual(env.call('listTasks', {}, { agentKey: DKEY, actAs: IDS.pm }).error.code, 'FORBIDDEN');
   });
-  await test('D-115 syncLineIdentity: upsert (no duplicates), moves to the new person, remove; plain sessions refused', () => {
+  await test('D-117 syncLineIdentity: upsert (no duplicates), moves to the new person, remove; plain sessions refused', () => {
     const env = delegateEnv();
     const U1 = 'U' + 'a'.repeat(32), U2 = 'U' + 'b'.repeat(32);
     const call = (who, data) => env.call('syncLineIdentity', data, { agentKey: DKEY, actAs: who });

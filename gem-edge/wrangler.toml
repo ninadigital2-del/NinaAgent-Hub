@@ -18,6 +18,8 @@ PROD_HUB = "off"
 CAPACITY_BOARD_URL = "__CAPACITY_BOARD_URL__"
 # Writes Status / Production Stage to Notion from the outbox (PH-2). Off = rows closed as dry-run.
 PROD_NOTION_WRITE = "off"
+# PH-7 (D-114): LINE card to the CD + 09:30 summary via the Review Queue OA (secrets LINE_RQ_*). Off until the pilot.
+PROD_LINE = "off"
 
 [[d1_databases]]
 binding = "DB"
@@ -53,6 +55,8 @@ PROD_HUB = "on"
 CAPACITY_BOARD_URL = "__CAPACITY_BOARD_URL__"
 # Staging reads the real Notion queue but never writes to it.
 PROD_NOTION_WRITE = "off"
+# Sends only once the LINE_RQ_* secrets are set on staging and line.reviewer holds a LINE user id.
+PROD_LINE = "on"
 
 [[env.staging.d1_databases]]
 binding = "DB"

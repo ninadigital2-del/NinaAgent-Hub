@@ -1,4 +1,4 @@
-// gem-edge — mirror a LINE link into the shared Notion "LINE Identities" DB (D-115).
+// gem-edge — mirror a LINE link into the shared Notion "LINE Identities" DB (D-117).
 //
 // The Worker has no Notion key: it asks Task Hub (delegate key edge-line) to write the row.
 // Best effort: a failure here never breaks linking or the LINE reply (the link in D1 is

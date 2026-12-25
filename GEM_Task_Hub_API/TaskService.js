@@ -1020,7 +1020,7 @@ var TaskService = (function () {
     whoami: function (p) { if (p.via !== 'session') throw apiError('FORBIDDEN', 'not allowed'); return { me: Auth.publicMe(p) }; }
   };
 
-  // ---------- LINE Identities (D-115) ----------
+  // ---------- LINE Identities (D-117) ----------
   // gem-edge tells us when a LINE account is linked / unlinked; we mirror it into
   // the shared Notion "LINE Identities" DB (its id lives in Script Properties).
   // Delegate agent edge-line only; the member is the linked person (actAs).

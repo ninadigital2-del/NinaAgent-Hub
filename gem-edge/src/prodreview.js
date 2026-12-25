@@ -16,18 +16,18 @@ const idOk = s => typeof s === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(s);
 const DEFAULT_ROUNDS = '11:00,14:00,16:00';
 const DEFAULT_AGE = '120,240';  // minutes: amber from 2 h, red from 4 h (same as the old Review Queue)
 
-const ROW_SQL = `SELECT e.task_id, e.member_id, e.state, e.version, e.review_round, e.must_review, e.last_submitted_at, e.updated_at,
+export const ROW_SQL = `SELECT e.task_id, e.member_id, e.state, e.version, e.review_round, e.must_review, e.last_submitted_at, e.updated_at,
     c.title, c.job_number, c.brand, c.due_date, c.assignee
   FROM prod_execution e LEFT JOIN prod_task_cache c ON c.task_id = e.task_id`;
 
-function parse(j) { try { return JSON.parse(j || '{}') || {}; } catch (e) { return {}; } }
+export function parse(j) { try { return JSON.parse(j || '{}') || {}; } catch (e) { return {}; } }
 function base(r) {
   return { taskId: r.task_id, version: r.version, title: r.title || '', jobNumber: r.job_number || '', brand: r.brand || '',
     due: r.due_date ? String(r.due_date).slice(0, 10) : '', assignee: r.assignee || '', round: r.review_round,
     mustReview: !!r.must_review, submittedAt: r.last_submitted_at };
 }
 // Latest submit (file link, mode) and revise / approve (time, note) for each job, newest first.
-async function lastEvents(db, ids, types) {
+export async function lastEvents(db, ids, types) {
   const out = {};
   if (!ids.length) return out;
   const ip = ids.map(() => '?').join(', '), tp = types.map(() => '?').join(', ');
@@ -36,7 +36,7 @@ async function lastEvents(db, ids, types) {
   rows.forEach(r => { const k = r.task_id + ':' + r.type; if (!out[k]) out[k] = r; });
   return out;
 }
-const fileOf = ev => { const u = ev ? parse(ev.payload_json).deliverable : ''; return /^https:\/\//.test(u || '') ? u : ''; };
+export const fileOf = ev => { const u = ev ? parse(ev.payload_json).deliverable : ''; return /^https:\/\//.test(u || '') ? u : ''; };
 
 export async function reviewList(db, memberId, now) {
   const roles = await rolesOf(db, memberId);
