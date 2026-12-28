@@ -207,7 +207,7 @@ test('D-107 FE-3: sync / outbox / summary / health queries use a key or index', 
   await syncHealth(w.env, w.deps, PM);
   const bad = [];
   for (const sql of w.db.sqlLog) {
-    if (!/prod_/.test(sql)) continue;
+    if (!/prod_/.test(sql) || /scan-ok:/.test(sql)) continue;   // marked, rebuilt-on-change reads (PH-5 snapshot)
     const args = (sql.match(/\?/g) || []).map(() => null);
     w.db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(r => r.detail)
       .filter(d => /^SCAN (prod_|e\b|c\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 120)));

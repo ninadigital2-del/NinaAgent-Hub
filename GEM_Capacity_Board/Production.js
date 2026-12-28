@@ -97,6 +97,10 @@ function prodQueue_(body) {
   const unmapped = {};
   tasks.forEach(function (t) { if (t.assignee && !t.memberId) unmapped[t.assignee] = 1; });
   const out = { ok: true, full: full, now: startedAt, tasks: tasks, unmapped: Object.keys(unmapped) };
+  // PH-5: keep the board snapshot the Worker sent; answer with today's sheet counts (shadow run).
+  if (body.capacity) ph5Store_(body.capacity);
+  const shadow = ph5Shadow_();
+  if (shadow) out.shadow = shadow;
   // Once a day: PM names for "ใครสั่ง" in the "+ งานแทรก" form (D-109).
   if (full) out.pms = getActivePmTeamMembers_(key).map(function (m) { return m.ownerName; }).sort(function (a, b) { return a.localeCompare(b, 'th'); });
   return out;

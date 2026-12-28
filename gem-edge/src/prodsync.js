@@ -17,6 +17,7 @@
 
 import { assign, closeExternal, rolesOf, ProdError } from './production.js';
 import { b64u } from './webpush.js';
+import { currentSnapshot, saveShadow } from './prodcapacity.js';
 
 const OVERLAP_MS = 2 * 60 * 1000;       // Notion's last_edited_time is minute-precise
 const STATE_EVERY_MS = 10 * 60 * 1000;  // idle: write the sync state at most this often
@@ -73,8 +74,12 @@ export async function syncQueue(env, deps) {
   const st = await readState(db);
   const first = !st.since;
   const full = first || st.fullDay !== today;
-  const res = await capacityBoard(env, deps, { action: 'prodQueue', since: full ? '' : new Date(Date.parse(st.since) - OVERLAP_MS).toISOString() })
+  // PH-5: the board's pilot cards ride along with this call (no extra request); a failure here never stops the sync.
+  const snap = await currentSnapshot(db, now, !!st.capDirty).catch(e => { console.error('capacity snapshot: ' + (e && e.message)); return null; });
+  const res = await capacityBoard(env, deps, Object.assign({ action: 'prodQueue', since: full ? '' : new Date(Date.parse(st.since) - OVERLAP_MS).toISOString() },
+    snap ? { capacity: Object.assign({}, snap, { src: env.PROD_NOTION_WRITE === 'on' ? 'production' : 'staging' }) } : {}))
     .catch(e => ({ ok: false, error: String(e && e.message || e) }));
+  if (snap && res && res.ok && res.shadow) await saveShadow(db, snap, res.shadow).catch(e => console.error('capacity shadow: ' + (e && e.message)));
   if (!res || !res.ok || !Array.isArray(res.tasks)) {
     st.error = String((res && res.error) || 'no answer').slice(0, 200);
     st.fails = (st.fails || 0) + 1;
@@ -110,8 +115,9 @@ export async function syncQueue(env, deps) {
   (res.unmapped || []).forEach(x => names.add(String(x).slice(0, 40)));
   const unmapped = [...names].slice(0, 20).join(',');
   const busy = out.added || out.moved || out.closed || out.failed;
-  if (full || busy || st.error || unmapped !== (st.unmapped || '') || !st.okAt || now - st.okAt >= STATE_EVERY_MS) {
-    await writeState(db, { since: res.now, okAt: now, fullDay: full ? today : st.fullDay, unmapped, fails: 0 });
+  // capDirty: the task list changed, so the next round rebuilds the board snapshot (PH-5).
+  if (full || busy || st.error || st.capDirty || unmapped !== (st.unmapped || '') || !st.okAt || now - st.okAt >= STATE_EVERY_MS) {
+    await writeState(db, Object.assign({ since: res.now, okAt: now, fullDay: full ? today : st.fullDay, unmapped, fails: 0 }, busy ? { capDirty: 1 } : {}));
   }
   return out;
 }
