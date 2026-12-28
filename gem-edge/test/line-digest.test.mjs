@@ -25,7 +25,8 @@ async function world(digest) {
     }
     if (url.startsWith('https://api.line.me/v2/bot/message/push')) {
       const b = JSON.parse(init.body);
-      sent.push({ to: b.to, text: b.messages[0].text, auth: init.headers.Authorization });
+      const m = b.messages[0];
+      sent.push({ to: b.to, type: m.type, text: m.type === 'flex' ? m.altText + ' ' + JSON.stringify(m.contents) : m.text, auth: init.headers.Authorization });
       return { status: sent.fail ? 429 : 200 };
     }
     return { status: 201 };
@@ -49,7 +50,8 @@ test('CEO and PM (daily) get the LINE reminder even with nothing; others are nev
   await runCron(DIGEST, w.env, w.deps);
   assert.deepEqual(w.sent.map(s => s.to).sort(), [U_CEO, U_PM].sort());
   assert.match(w.sent.find(s => s.to === U_CEO).text, /ยังไม่มีงานด่วนใน My Task/);
-  assert.match(w.sent.find(s => s.to === U_PM).text, /เลยกำหนด 1\n• เลยกำหนด: งานค้าง/);
+  assert.ok(w.sent.every(s => s.type === 'flex'), 'sent as a card');
+  assert.match(w.sent.find(s => s.to === U_PM).text, /เลยกำหนด 1.*งานค้าง/s);
   assert.ok(w.sent.every(s => s.auth === 'Bearer tok-team' && s.text.includes(URL_)));
 });
 
@@ -82,4 +84,27 @@ test('the "สรุปเช้า" switch off, a revoked link, or no link = no
 test('weekends are not scheduled: the digest cron only fires Mon–Fri (config)', async () => {
   const { readFileSync } = await import('node:fs');
   assert.match(readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8'), /30 1 \* \* MON-FRI/);
+});
+
+test('D-118 the card: header, urgency tiles, a button to My Task; empty day still gets a card', async () => {
+  const { lineDigestFlex, thaiDateLabel } = await import('../src/messages.js');
+  assert.equal(thaiDateLabel('2026-12-28'), 'จันทร์ 28 ธ.ค.');
+  const full = JSON.stringify(lineDigestFlex({ overdue: 1, today: 2, tomorrow: 3, items: [{ k: 'o', t: 'งานตัวอย่าง' }] }, URL_, '2026-12-28'));
+  assert.match(full, /เช้านี้มี 3 งานที่ต้องเคลียร์/);
+  assert.match(full, /"text":"เลยกำหนด"/); assert.match(full, /"text":"ครบวันนี้"/); assert.match(full, /"text":"พรุ่งนี้"/);
+  assert.ok(full.includes('"uri":"' + URL_ + '"'));
+  const empty = JSON.stringify(lineDigestFlex({}, URL_, '2026-12-28'));
+  assert.match(empty, /เช้านี้ยังไม่มีงานด่วน/);
+  assert.ok(!empty.includes('"text":"ครบวันนี้"'), 'no tiles when nothing is due');
+  assert.ok(empty.includes(URL_));
+});
+
+test('D-118 if LINE refuses the card (400) the plain text is sent instead', async () => {
+  const w = await world([{ memberId: 'ceo', daily: true }]);
+  w.bind('team', U_CEO, 'ceo');
+  const realFetch = w.deps.fetch; let n = 0;
+  w.deps.fetch = async (url, init) => { if (url.includes('/message/push') && ++n === 1) return { status: 400 }; return realFetch(url, init); };
+  await runCron(DIGEST, w.env, w.deps);
+  assert.equal(w.sent.length, 1);
+  assert.equal(w.sent[0].type, 'text');
 });

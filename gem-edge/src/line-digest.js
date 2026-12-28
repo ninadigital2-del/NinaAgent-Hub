@@ -3,7 +3,7 @@
 // the personal OA is used only when that is the only link. Push messages count against the OA's monthly quota,
 // which is why this is limited to a few people. Never throws: a LINE problem must not stop the web-push digest.
 import { channels } from './line.js';
-import { lineDigestText } from './messages.js';
+import { lineDigestText, lineDigestMessages } from './messages.js';
 
 const ORDER = ['team', 'personal'];
 
@@ -23,9 +23,12 @@ export async function sendLineDigest(env, deps, memberId, n, dateYmd) {
       .bind(key, memberId, deps.now()).run();
     if (!ins.meta || ins.meta.changes !== 1) return 0;   // already sent today
     const url = String(env.HUB_ORIGIN || '').replace(/\/$/, '') + '/NinaAgent-Hub/task-hub.html';
-    const r = await deps.fetch('https://api.line.me/v2/bot/message/push', { method: 'POST',
+    const push = messages => deps.fetch('https://api.line.me/v2/bot/message/push', { method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pick.ch.token },
-      body: JSON.stringify({ to: pick.row.line_user_id, messages: [{ type: 'text', text: lineDigestText(n, url) }] }) });
+      body: JSON.stringify({ to: pick.row.line_user_id, messages }) });
+    let r = await push(lineDigestMessages(n, url, dateYmd));
+    // If LINE refuses the card (400), fall back to the plain text so the reminder is never lost.
+    if (r.status === 400) r = await push([{ type: 'text', text: lineDigestText(n, url) }]);
     if (r.status >= 200 && r.status < 300) return 1;
     await env.DB.prepare("UPDATE events SET status = 'failed' WHERE event_key = ?").bind(key).run();
     console.error('line digest: HTTP ' + r.status);
