@@ -81,6 +81,67 @@ export function lineDigestText(n, url) {
   return 'อรุณสวัสดิ์ครับ ☀️ เช้านี้ใน My Task\n' + body + '\n\nเปิด My Task\n' + url;
 }
 
+// ---------- D-118: the LINE morning reminder as a Flex card ----------
+// Colours follow the design system (docs/gem-os/16_DESIGN_SYSTEM.md). Fonts cannot be chosen in LINE, so the
+// personality is in the structure: the three counts are tiles coloured by urgency, tasks carry a matching bar.
+const C = { primary: '#4f46e5', primarySoft: '#eef2ff', danger: '#b91c1c', dangerSoft: '#fef2f2', warn: '#b45309', warnSoft: '#fffbeb',
+  text: '#0f172a', text2: '#475569', text3: '#64748b', line: '#e2e8f0', onPrimary: '#ffffff', onPrimarySoft: '#c7d2fe' };
+const TH_DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
+const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+export function thaiDateLabel(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return TH_DAYS[d.getUTCDay()] + ' ' + (+m[3]) + ' ' + TH_MONTHS[+m[2] - 1];
+}
+const txt = (text, o) => Object.assign({ type: 'text', text: String(text) }, o);
+function tile(n, label, fg, bg) {
+  return { type: 'box', layout: 'vertical', flex: 1, backgroundColor: bg, cornerRadius: '12px', paddingAll: '12px', spacing: 'xs',
+    contents: [txt(n, { size: 'xxl', weight: 'bold', color: fg }), txt(label, { size: 'xxs', color: C.text2, wrap: true })] };
+}
+export function lineDigestFlex(n, url, dateYmd) {
+  const urgent = (n.overdue || 0) + (n.today || 0);
+  const hasAny = !!digestBody(n);
+  const headline = urgent ? 'เช้านี้มี ' + urgent + ' งานที่ต้องเคลียร์' : hasAny ? 'เช้านี้ไม่มีงานด่วน · มีเรื่องที่ต้องเตรียมรับ' : 'เช้านี้ยังไม่มีงานด่วน';
+  const header = { type: 'box', layout: 'vertical', backgroundColor: C.primary, paddingAll: '20px', spacing: 'sm', contents: [
+    { type: 'box', layout: 'horizontal', contents: [
+      txt('MY TASK', { size: 'xxs', weight: 'bold', color: C.onPrimarySoft, flex: 1 }),
+      txt(thaiDateLabel(dateYmd), { size: 'xxs', color: C.onPrimarySoft, align: 'end', flex: 2 })] },
+    txt('อรุณสวัสดิ์ครับ ☀️', { size: 'xl', weight: 'bold', color: C.onPrimary, margin: 'md' }),
+    txt(headline, { size: 'sm', color: '#e0e7ff', wrap: true })] };
+  const body = [];
+  const tiles = [];
+  if (n.overdue) tiles.push(tile(n.overdue, 'เลยกำหนด', C.danger, C.dangerSoft));
+  if (n.today) tiles.push(tile(n.today, 'ครบวันนี้', C.primary, C.primarySoft));
+  if (n.tomorrow) tiles.push(tile(n.tomorrow, 'พรุ่งนี้', C.warn, C.warnSoft));
+  if (tiles.length) body.push({ type: 'box', layout: 'horizontal', spacing: 'sm', contents: tiles });
+  const items = Array.isArray(n.items) ? n.items.slice(0, 2) : [];
+  items.forEach(it => {
+    if (!it || !it.t) return;
+    const color = it.k === 'o' ? C.danger : C.primary;
+    body.push({ type: 'box', layout: 'horizontal', spacing: 'md', contents: [
+      { type: 'box', layout: 'vertical', width: '4px', backgroundColor: color, cornerRadius: '2px', contents: [{ type: 'filler' }] },
+      { type: 'box', layout: 'vertical', flex: 1, spacing: 'xs', contents: [].concat(
+        it.k === 'o' ? [txt('เลยกำหนด', { size: 'xxs', weight: 'bold', color: C.danger })] : [],
+        [txt(clip(it.t, 40), { size: 'sm', color: C.text, wrap: true, maxLines: 2 })]) }] });
+  });
+  if (items.length && urgent > items.length) body.push(txt('+ อีก ' + (urgent - items.length) + ' งาน', { size: 'xs', color: C.text3 }));
+  const extras = [];
+  if (n.newTasks) extras.push('งานใหม่ ' + n.newTasks);
+  if (n.inbox) extras.push('Inbox รอคัด ' + n.inbox);
+  if (extras.length) body.push(txt(extras.join(' · '), { size: 'xs', color: C.text2, wrap: true }));
+  if (!body.length) body.push(txt('ไม่มีงานเลยกำหนดหรือครบวันนี้ เปิดดูภาพรวมงานของทีมได้ที่ My Task', { size: 'sm', color: C.text2, wrap: true }));
+  return { type: 'bubble', size: 'mega',
+    header: { type: 'box', layout: 'vertical', paddingAll: '0px', contents: [header] },
+    body: { type: 'box', layout: 'vertical', spacing: 'lg', paddingAll: '20px', contents: body },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '16px', paddingTop: '0px', contents: [
+      { type: 'button', style: 'primary', height: 'sm', color: C.primary, action: { type: 'uri', label: 'เปิด My Task', uri: url } }] } };
+}
+export function lineDigestMessages(n, url, dateYmd) {
+  const alt = (digestBody(n) ? 'อรุณสวัสดิ์ครับ ' + digestBody(n).split('\n')[0] : 'อรุณสวัสดิ์ครับ เช้านี้ยังไม่มีงานด่วนใน My Task').slice(0, 380);
+  return [{ type: 'flex', altText: alt, contents: lineDigestFlex(n, url, dateYmd) }];
+}
+
 export const TEST_MESSAGE = { title: '🔔 ทดสอบแจ้งเตือน', body: 'ถ้าเห็นข้อความนี้ แปลว่าเครื่องนี้พร้อมรับแจ้งเตือนแล้ว',
   url: 'task-hub.html', tag: 'test' };
 
