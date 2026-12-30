@@ -412,26 +412,33 @@ function syncNotionTaskTitleSafely_(pageId, title) {
 }
 
 /**
- * Pushes a content item's status change to its linked Notion Task's
- * "Status" property, for items created together with a GEM Capacity Board
- * task (see NotionTaskId in COLUMNS). Content Planner's 8 statuses don't
- * map 1:1 onto Notion's 4 (Not started / In progress / Pending / Done), so
- * this collapses them:
- *   - Draft               -> Not started
- *   - Posted or Scheduled -> Done
- *   - Cancelled           -> Notion's Status is left untouched (there's no
- *                            matching status to set), but a comment is
- *                            posted on the Task instead, so whoever's
- *                            looking at it in Notion isn't left wondering
- *                            why it's stuck wherever it was
- *   - everything else (Review/Revision/Approved/Ready) -> In progress
- * Best-effort, same as syncNotionTaskTitleSafely_: failures are only
- * logged, never thrown.
+ * Pushes a content item's status change to its linked Notion Task, for items
+ * created together with a GEM Capacity Board task (see NotionTaskId in COLUMNS).
+ *
+ * PH-10 (Production Hub 13 §7.7): once Script Property CAPACITY_BOARD_URL is set,
+ * the change goes to the Capacity Board's Lifecycle gate ("contentStatus", with
+ * PLANNER_SERVICE_KEY — the key pair the two projects already share), which decides:
+ *   - a task in Production Hub closes only when the post is Posted AND the work
+ *     passed review; Draft/Review/Approved/Ready/Scheduled change nothing there
+ *   - any other task keeps the old mapping (below)
+ * A failed call (network, board down) is queued and retried on the next change and
+ * at the 07:00 sync — it never blocks saving the post.
+ * Not set yet → the old direct write:
+ *   - Draft -> Not started · Posted or Scheduled -> Done · else -> In progress
+ * Cancelled: Notion's Status is left alone and a comment is posted on the Task.
+ * Best-effort: failures are only logged, never thrown.
  */
 const CONTENT_STATUS_TO_NOTION_STATUS = { Draft: 'Not started', Posted: 'Done', Scheduled: 'Done' };
+const CB_STATUS_QUEUE_PROP = 'CB_STATUS_QUEUE';
+const CB_STATUS_QUEUE_MAX = 50;
 function syncNotionTaskStatusSafely_(pageId, status) {
   if (status === 'Cancelled') {
     postNotionCommentSafely_(pageId, 'ยกเลิกแล้วในระบบ Content Planner');
+    return;
+  }
+  if (PropertiesService.getScriptProperties().getProperty('CAPACITY_BOARD_URL')) {
+    retryLifecycleQueue_(pageId);   // an older queued status of this task is replaced by this one
+    if (!sendToLifecycle_(pageId, status)) queueLifecycle_(pageId, status);
     return;
   }
   try {
@@ -450,6 +457,46 @@ function syncNotionTaskStatusSafely_(pageId, status) {
   } catch (e) {
     Logger.log('Notion task status sync failed for ' + pageId + ': ' + e);
   }
+}
+
+// true = done with this change (applied, or refused for good); false = try again later.
+function sendToLifecycle_(pageId, status) {
+  const props = PropertiesService.getScriptProperties();
+  const url = props.getProperty('CAPACITY_BOARD_URL'), key = props.getProperty('PLANNER_SERVICE_KEY');
+  if (!url || !key) return false;
+  try {
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ action: 'contentStatus', serviceKey: key, taskId: pageId, status: status }),
+      muteHttpExceptions: true,
+      followRedirects: true,
+    });
+    const json = JSON.parse(resp.getContentText());
+    if (json.ok) return true;
+    Logger.log('Lifecycle refused ' + pageId + ' (' + status + '): ' + (json.error || ''));
+    return json.permanent === true || json.code === 'VALIDATION' || json.error === 'AUTH_INVALID';
+  } catch (e) {
+    Logger.log('Lifecycle call failed for ' + pageId + ': ' + e);
+    return false;
+  }
+}
+
+// The latest status per task wins (an older queued one is replaced).
+function queueLifecycle_(pageId, status) {
+  const props = PropertiesService.getScriptProperties();
+  const q = safeJsonParse(props.getProperty(CB_STATUS_QUEUE_PROP), []).filter(x => x && x.taskId !== pageId);
+  q.push({ taskId: pageId, status: status, at: new Date().toISOString() });
+  props.setProperty(CB_STATUS_QUEUE_PROP, JSON.stringify(q.slice(-CB_STATUS_QUEUE_MAX)));
+}
+
+function retryLifecycleQueue_(skipTaskId) {
+  const props = PropertiesService.getScriptProperties();
+  const q = safeJsonParse(props.getProperty(CB_STATUS_QUEUE_PROP), []).filter(x => x && x.taskId !== skipTaskId);
+  if (!q.length) { props.deleteProperty(CB_STATUS_QUEUE_PROP); return; }
+  const left = q.filter(x => !sendToLifecycle_(x.taskId, x.status));
+  if (left.length) props.setProperty(CB_STATUS_QUEUE_PROP, JSON.stringify(left));
+  else props.deleteProperty(CB_STATUS_QUEUE_PROP);
 }
 
 function postNotionCommentSafely_(pageId, text) {
@@ -1054,6 +1101,7 @@ function syncOwnersFromNotion() {
  * too (Brand database → ••• → Connections).
  */
 function syncBrandsFromNotion() {
+  try { retryLifecycleQueue_(); } catch (e) { Logger.log('Lifecycle queue retry failed: ' + e); }   // PH-10: daily 07:00 retry
   const props = PropertiesService.getScriptProperties();
   const token = props.getProperty('NOTION_TOKEN');
   const dbId = props.getProperty('NOTION_BRAND_DATABASE_ID');

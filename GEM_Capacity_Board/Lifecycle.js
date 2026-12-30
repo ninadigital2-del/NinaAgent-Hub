@@ -85,3 +85,38 @@ function lifeAudit_(req, taskId, chk, outcome) {
   const p = req.actor || lifeActor_ || { memberId: '', nickname: req.source || '', via: req.source || '' };
   cbLog_(p, 'lifecycle', { taskId: taskId, status: req.to, from: chk.from, stage: chk.stage, source: req.source, reason: req.reason || '' }, outcome);
 }
+
+// Content Planner → Lifecycle (13 §7.7). body = { taskId, status } — the post's new status.
+//   Task in Production Hub: only Posted asks to close it (the post is the delivery evidence), and
+//   it closes only once the work is approved; Draft / Review / Approved / Ready / Scheduled change
+//   nothing (Scheduled is not delivery — IR2-C1). Status comes from the graphic's own presses.
+//   Any other task: the old mapping (Draft → Not started · Posted/Scheduled → Done · else In progress).
+// Cancelled never reaches here (the planner comments on the task instead).
+const LIFE_CP_STATUSES_ = ['Draft', 'Review', 'Revision', 'Approved', 'Ready', 'Scheduled', 'Posted'];
+const LIFE_CP_OLD_ = { Draft: 'Not started', Posted: 'Done', Scheduled: 'Done' };
+function lifeContentStatus_(body) {
+  const status = String(body.status || '');
+  if (LIFE_CP_STATUSES_.indexOf(status) === -1) return { ok: false, code: 'VALIDATION', error: 'สถานะโพสต์ไม่ถูกต้อง', permanent: true };
+  const taskId = String(body.taskId || '').replace(/-/g, '');
+  if (!/^[0-9a-f]{32}$/i.test(taskId)) return { ok: false, code: 'VALIDATION', error: 'รหัสงานไม่ถูกต้อง', permanent: true };
+  const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const page = notionFetch_('pages/' + taskId, 'GET', null, key);
+  if (!page || page.object === 'error') {
+    const gone = page && (page.status === 404 || page.code === 'object_not_found');
+    return { ok: false, code: 'NOTION', error: (page && page.message) || 'Notion ไม่ตอบ', permanent: !!gone };
+  }
+  const stage = lifeStage_(page);
+  const actor = { memberId: '', nickname: 'content-planner', via: 'content-planner' };
+  if (stage && stage !== 'Closed') {
+    if (status !== 'Posted') return { ok: true, status: 'ignored', inHub: true };
+    const r = lifeSetStatus_({ taskId: taskId, to: 'Done', source: 'content_planner', evidence: 'posted', page: page, key: key, actor: actor });
+    // Posted before the work passed review: nothing changes, the refusal is in the audit log;
+    // the PM closes it from Production Hub once it is approved. Not an error for the planner.
+    if (!r.ok && r.code === 'NOT_READY') return { ok: true, status: 'not_ready', inHub: true, note: r.error };
+    if (r.ok && r.status === 'set') cbBumpDataVersion_();
+    return r;
+  }
+  const r = lifeSetStatus_({ taskId: taskId, to: LIFE_CP_OLD_[status] || 'In progress', source: 'content_planner', evidence: status === 'Posted' ? 'posted' : '', page: page, key: key, actor: actor });
+  if (r.ok && r.status === 'set') cbBumpDataVersion_();
+  return r;
+}

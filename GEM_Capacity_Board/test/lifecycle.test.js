@@ -128,5 +128,43 @@ test('the audit row names the person who pressed (set by cbDo_)', () => {
   assert.strictEqual(logs[0].who, 'พีเอ็ม');
 });
 
+test('Content Planner (§7.7): a Production Hub task closes only on Posted + approved; other statuses change nothing', () => {
+  ctx.cbBumpDataVersion_ = () => {};
+  reset({ 1: ['In progress', 'In Review'], 2: ['In progress', 'Approved'] });
+  ['Draft', 'Review', 'Approved', 'Ready', 'Scheduled'].forEach(st => {
+    assert.strictEqual(ctx.lifeContentStatus_({ taskId: ID(2), status: st }).status, 'ignored', st);
+  });
+  assert.strictEqual(pages[ID(2)].properties.Status.status.name, 'In progress');
+  const early = ctx.lifeContentStatus_({ taskId: ID(1), status: 'Posted' });
+  assert.strictEqual(early.ok, true); assert.strictEqual(early.status, 'not_ready');
+  assert.strictEqual(pages[ID(1)].properties.Status.status.name, 'In progress');
+  assert.strictEqual(logs[logs.length - 1].outcome, 'refused: NOT_READY');
+  assert.strictEqual(ctx.lifeContentStatus_({ taskId: ID(2), status: 'Posted' }).status, 'set');
+  assert.strictEqual(pages[ID(2)].properties.Status.status.name, 'Done');
+  assert.strictEqual(logs[logs.length - 1].who, 'content-planner');
+});
+
+test('Content Planner: a task outside Production Hub keeps the old mapping', () => {
+  [['Draft', 'Not started'], ['Review', 'In progress'], ['Scheduled', 'Done'], ['Posted', 'Done']].forEach(([cp, want]) => {
+    reset({ 3: [want === 'Not started' ? 'In progress' : 'Not started', ''] });
+    assert.strictEqual(ctx.lifeContentStatus_({ taskId: ID(3), status: cp }).ok, true);
+    assert.strictEqual(pages[ID(3)].properties.Status.status.name, want, cp);
+  });
+  assert.strictEqual(ctx.lifeContentStatus_({ taskId: ID(3), status: 'Cancelled' }).code, 'VALIDATION');
+});
+
+test('Content Planner reaches the gate only with the shared service key', () => {
+  reset({ 2: ['In progress', 'Approved'] });
+  const props = { CONTENT_PLANNER_SERVICE_KEY: 'p'.repeat(40) };
+  const keep = ctx.PropertiesService;
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => props[k] || 'k' }) };
+  try {
+    assert.strictEqual(ctx.cbHandlePost_({ action: 'contentStatus', serviceKey: 'x'.repeat(40), taskId: ID(2), status: 'Posted' }).error, 'AUTH_INVALID');
+    assert.strictEqual(ctx.cbHandlePost_({ action: 'contentStatus', taskId: ID(2), status: 'Posted' }).error, 'AUTH_INVALID');
+    assert.strictEqual(pages[ID(2)].properties.Status.status.name, 'In progress');
+    assert.strictEqual(ctx.cbHandlePost_({ action: 'contentStatus', serviceKey: 'p'.repeat(40), taskId: ID(2), status: 'Posted' }).status, 'set');
+  } finally { ctx.PropertiesService = keep; }
+});
+
 console.log(failures ? failures + ' failed' : 'all passed');
 process.exitCode = failures ? 1 : 0;

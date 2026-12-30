@@ -114,6 +114,7 @@ function loadCodeGs(contentRows) {
         return {
           getProperty(k) { return scriptProps[k] !== undefined ? scriptProps[k] : null; },
           setProperty(k, v) { scriptProps[k] = v; },
+          deleteProperty(k) { delete scriptProps[k]; },
         };
       },
     },
