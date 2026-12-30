@@ -156,7 +156,7 @@ function lifeLineConfirm_(body) {
     const rel = r.properties && r.properties['Member'] && r.properties['Member'].relation;
     if (!memberId && rel && rel.length) memberId = rel[0].id;
   });
-  if (!memberId) return refuse('NOT_LINKED', 'บัญชี LINE นี้ยังไม่ได้ผูกกับรายชื่อทีม — ยืนยันงานใน PM Task Status Board แทน');
+  if (!memberId) return refuse('NOT_LINKED', 'บัญชี LINE นี้ยังไม่ได้ลงทะเบียน — พิมพ์ "ลงทะเบียน" แล้วส่ง UID ให้แอดมิน · ระหว่างนี้ปิดงานใน PM Task Status Board ได้');
 
   const m = notionFetch_('pages/' + memberId, 'GET', null, key);
   if (!m || m.object === 'error') return { ok: false, code: 'NOTION', message: 'ตรวจสิทธิ์ไม่สำเร็จ ลองใหม่อีกครั้ง' };
