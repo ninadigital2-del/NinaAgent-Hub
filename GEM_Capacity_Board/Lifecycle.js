@@ -68,6 +68,12 @@ function lifeSetStatus_(req) {
   if (!/^[0-9a-f]{32}$/i.test(taskId)) return { ok: false, code: 'VALIDATION', error: 'รหัสงานไม่ถูกต้อง' };
   if (LIFE_STATUSES_.indexOf(req.to) === -1) return { ok: false, code: 'VALIDATION', error: 'สถานะไม่ถูกต้อง: ' + req.to };
   const key = req.key || PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  // CC-7: read → check → write of one task is not interleaved with another request for it.
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, code: 'BUSY', error: 'ระบบกำลังบันทึกงานอื่น ลองใหม่อีกครั้ง' };
+  try { return lifeSetLocked_(req, taskId, key); } finally { lock.releaseLock(); }
+}
+function lifeSetLocked_(req, taskId, key) {
   const page = req.page || notionFetch_('pages/' + taskId, 'GET', null, key);
   if (!page || page.object === 'error') return { ok: false, code: 'NOTION', error: (page && page.message) || 'Notion ไม่ตอบ' };
   if (page.archived || page.in_trash) return { ok: true, status: 'skipped', reason: 'archived' };

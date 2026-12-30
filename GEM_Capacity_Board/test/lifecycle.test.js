@@ -23,6 +23,7 @@ const ctx = {
   console, Date, JSON,
   PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'k' }) },
   CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) },
+  LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {} }) },
 };
 vm.createContext(ctx);
 fs.readdirSync(DIR).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
