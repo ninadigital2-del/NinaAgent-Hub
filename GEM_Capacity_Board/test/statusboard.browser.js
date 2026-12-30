@@ -38,6 +38,13 @@ const initScript = () => {
         window.__calls.push(ids.slice());
         setTimeout(() => {
           const m = window.__mode;
+          if (m === 'rules') {
+            // PH-10: id0 + id1 are Production Hub jobs not yet approved; id2 fails on Notion
+            const rule = ids.filter(id => id === 'id0' || id === 'id1'), net = ids.filter(id => id === 'id2');
+            window.__tasks.forEach(t => { if (ids.includes(t.id) && !rule.includes(t.id) && !net.includes(t.id)) t.status = st; });
+            window.__tasks = window.__tasks.filter(t => t.status !== 'Done');
+            return ok({ ok: false, updated: ids.length - rule.length - net.length, failed: rule.map(id => ({ pageId: id, code: 'NOT_READY', error: 'ยังไม่ผ่านตรวจ — ตอนนี้งานอยู่ขั้น "รอ CD ตรวจ" (Production Hub)' })).concat(net.map(id => ({ pageId: id, code: 'NOTION', error: 'timeout' }))) });
+          }
           if (m === 'ok' || m === 'partial') {
             const refused = m === 'partial' && !window.__retried ? ids.slice(0, 2) : [];
             window.__tasks.forEach(t => { if (ids.includes(t.id) && !refused.includes(t.id)) t.status = st; });
@@ -97,6 +104,19 @@ async function run(mode, pick, check, shot, extra) {
     assert.deepStrictEqual(await p.evaluate(() => window.__calls[1]), ['id0', 'id1']);
     assert.match(await p.textContent('#toast'), /อัปเดตแล้ว 2 จาก 2 งาน/);
     assert.strictEqual(await p.locator('.result-banner').count(), 0);
+  });
+
+  // 2b) PH-10: refused by the Production Hub rules — the reason shows, retry offers only the Notion failure
+  await run('rules', 6, async p => {
+    await p.waitForSelector('.result-banner.is-warn');
+    const t = await p.textContent('#resultBanner');
+    assert.match(t, /สำเร็จ 3 จาก 6 งาน · 3 งานยังไม่เปลี่ยน/);
+    assert.match(t, /ยังไม่ผ่านตรวจ/);
+    assert.match(await p.textContent('#retryBtn'), /ลองใหม่เฉพาะ 1 งาน/);
+    await p.screenshot({ path: SHOTS ? path.join(SHOTS, 'sb-rules.png') : '/dev/null', fullPage: true });
+    await p.click('#retryBtn');
+    await p.waitForFunction(() => window.__calls.length > 1);
+    assert.deepStrictEqual(await p.evaluate(() => window.__calls[1]), ['id2']);
   });
 
   // 3) reply is an error but Notion changed: banner checks, then says all done (no raw error text)

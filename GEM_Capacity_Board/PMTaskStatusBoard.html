@@ -684,13 +684,22 @@
     refreshSelection();
   }
 
-  function showPartial(total, newStatus){
+  // PH-10: a task refused by the Production Hub rules (`code` other than NOTION) is not retried —
+  // the reason says why and where to do it; only network/Notion failures get "ลองใหม่".
+  function showPartial(total, newStatus, failed){
     const ok = total - failedIds.length;
+    const rules = (failed || []).filter(f => f.code && f.code !== 'NOTION');
+    const retryIds = failedIds.filter(id => !rules.some(f => String(f.pageId).replace(/-/g, '') === String(id).replace(/-/g, '')));
+    const why = [];
+    rules.forEach(f => { if (why.indexOf(f.error) === -1) why.push(f.error); });
+    const byName = {}; tasks.forEach(t => { byName[String(t.id).replace(/-/g, '')] = t.name; });
+    const list = rules.slice(0, 3).map(f => '"' + (byName[String(f.pageId).replace(/-/g, '')] || 'งาน') + '"').join(', ') + (rules.length > 3 ? ' และอีก ' + (rules.length - 3) + ' งาน' : '');
     setBanner('warn', 'สำเร็จ ' + ok + ' จาก ' + total + ' งาน · ' + failedIds.length + ' งานยังไม่เปลี่ยน',
-      'งานที่ยังไม่เปลี่ยนถูกเลือกค้างไว้ให้แล้ว',
-      '<button class="solid" id="retryBtn">ลองใหม่เฉพาะ ' + failedIds.length + ' งาน</button><button id="dismissBtn">ปิด</button>');
+      (rules.length ? list + ': ' + why.slice(0, 2).join(' · ') + (retryIds.length ? ' · ' : '') : '') + (retryIds.length || !rules.length ? 'งานที่ยังไม่เปลี่ยนถูกเลือกค้างไว้ให้แล้ว' : ''),
+      (retryIds.length ? '<button class="solid" id="retryBtn">ลองใหม่เฉพาะ ' + retryIds.length + ' งาน</button>' : '') + '<button id="dismissBtn">ปิด</button>');
     document.getElementById('dismissBtn').addEventListener('click', clearBanner);
-    document.getElementById('retryBtn').addEventListener('click', () => runBulk(failedIds.slice(), newStatus, true));
+    const rb = document.getElementById('retryBtn');
+    if (rb) rb.addEventListener('click', () => runBulk(retryIds.slice(), newStatus, true));
     renderKeepingFailed();
   }
 
@@ -722,11 +731,11 @@
           lockBar(false);
           failedIds = ids.filter(id => bad.indexOf(String(id).replace(/-/g, '')) !== -1);
           if(!failedIds.length) failedIds = ids.slice(0, Math.max(0, ids.length - ((res && res.updated) || 0)));
-          showPartial(ids.length, newStatus);
+          showPartial(ids.length, newStatus, res && res.failed);
         }, () => {
           lockBar(false);
           failedIds = ids.filter(id => bad.indexOf(String(id).replace(/-/g, '')) !== -1);
-          showPartial(ids.length, newStatus);
+          showPartial(ids.length, newStatus, res && res.failed);
         });
       })
       .withFailureHandler(() => {

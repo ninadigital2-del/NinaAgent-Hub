@@ -1,0 +1,132 @@
+'use strict';
+// PH-10 (13 §6.2, §7.1 · IR2-C1, IR2-C3, T40, T42): every Status change from the boards goes through
+// Lifecycle.js. Fake tasks only. Run with: node GEM_Capacity_Board/test/lifecycle.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const DIR = path.join(__dirname, '..');
+let failures = 0;
+function test(name, fn) {
+  try { fn(); console.log('  ok - ' + name); }
+  catch (err) { failures++; console.log('  FAIL - ' + name); console.log('    ' + (err.stack || err.message)); }
+}
+
+const ID = n => String(n).repeat(32).slice(0, 32);
+let pages = {}, calls = [], logs = [];
+const page = (status, stage) => ({ object: 'page', properties: {
+  'Status': { status: { name: status } },
+  'Production Stage': { type: 'select', select: stage ? { name: stage } : null },
+  'Graphic Assignee': { select: { name: 'เอ' } } } });
+const ctx = {
+  console, Date, JSON,
+  PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'k' }) },
+  CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) },
+};
+vm.createContext(ctx);
+fs.readdirSync(DIR).filter(f => f.endsWith('.js')).forEach(f => vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f }));
+ctx.notionFetch_ = (ep, method, body) => {
+  const id = ep.split('/')[1];
+  calls.push(method + ' ' + id + (body ? ' ' + JSON.stringify(body.properties || body) : ''));
+  if (!pages[id]) return { object: 'error', status: 404, message: 'not found' };
+  if (method === 'PATCH' && body.properties && body.properties.Status) pages[id].properties.Status.status.name = body.properties.Status.status.name;
+  return pages[id];
+};
+ctx.cbLog_ = (p, action, body, outcome) => logs.push({ who: p.nickname, action, source: body.source, status: body.status, outcome });
+function reset(map) { pages = {}; calls = []; logs = []; Object.keys(map).forEach(k => { pages[ID(k)] = page(map[k][0], map[k][1]); }); }
+const set = (k, to, extra) => ctx.lifeSetStatus_(Object.assign({ taskId: ID(k), to, source: 'pm_board' }, extra || {}));
+
+test('a task outside Production Hub (no stage) changes as before, with no extra audit row', () => {
+  reset({ 1: ['In progress', ''] });
+  const r = set(1, 'Done');
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.status, 'set'); assert.strictEqual(r.inHub, false);
+  assert.strictEqual(pages[ID(1)].properties.Status.status.name, 'Done');
+  assert.strictEqual(logs.length, 0);
+});
+
+test('T40: a Production Hub task that is not approved is not closed — the reason names its stage', () => {
+  ['Queued', 'In Progress', 'Waiting Info', 'In Review', 'Revision'].forEach(stage => {
+    reset({ 2: ['In progress', stage] });
+    const r = set(2, 'Done');
+    assert.strictEqual(r.ok, false, stage); assert.strictEqual(r.code, 'NOT_READY');
+    assert.match(r.error, /ยังไม่ผ่านตรวจ/);
+    assert.strictEqual(pages[ID(2)].properties.Status.status.name, 'In progress');
+    assert.ok(!calls.some(c => c.startsWith('PATCH')), 'no write');
+    assert.strictEqual(logs[0].outcome, 'refused: NOT_READY');
+  });
+});
+
+test('approved (or delivered) + a PM pressing on the board = Done, and the audit row says from where', () => {
+  ['Approved', 'Delivered'].forEach(stage => {
+    reset({ 3: ['In progress', stage] });
+    const r = set(3, 'Done');
+    assert.strictEqual(r.ok, true); assert.strictEqual(r.inHub, true);
+    assert.strictEqual(pages[ID(3)].properties.Status.status.name, 'Done');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(logs)), [{ who: 'pm_board', action: 'lifecycle', source: 'pm_board', status: 'Done', outcome: 'ok' }]);
+  });
+});
+
+test('Content Planner closes only with "posted" as evidence (Scheduled is not delivery)', () => {
+  reset({ 4: ['In progress', 'Approved'] });
+  assert.strictEqual(set(4, 'Done', { source: 'content_planner' }).code, 'NO_EVIDENCE');
+  assert.strictEqual(set(4, 'Done', { source: 'content_planner', evidence: 'posted' }).ok, true);
+});
+
+test('changes that need a reason are refused from the boards, and point to the override', () => {
+  const cases = [['Not started', 'Done'], ['Done', 'In progress'], ['In progress', 'Pending'], ['Pending', 'In progress']];
+  cases.forEach(([from, to]) => {
+    reset({ 5: [from, 'Queued'] });
+    const r = set(5, to);
+    assert.strictEqual(r.code, 'NEEDS_REASON', from + '→' + to); assert.match(r.error, /override/);
+    assert.strictEqual(pages[ID(5)].properties.Status.status.name, from);
+  });
+  reset({ 5: ['Done', 'Delivered'] });
+  assert.strictEqual(set(5, 'In progress', { reason: 'ลูกค้าขอแก้หลังส่ง' }).ok, true);
+});
+
+test('Start belongs to the graphic, and nothing goes back to Not started', () => {
+  reset({ 6: ['Not started', 'Queued'] });
+  assert.strictEqual(set(6, 'In progress').code, 'HUB_ONLY');
+  reset({ 6: ['In progress', 'In Progress'] });
+  assert.strictEqual(set(6, 'Not started').code, 'NOT_ALLOWED');
+});
+
+test('same status = no write; a closed execution counts as outside the hub; bad input is refused', () => {
+  reset({ 7: ['In progress', 'In Review'], 8: ['In progress', 'Closed'] });
+  assert.strictEqual(set(7, 'In progress').status, 'same');
+  assert.ok(!calls.some(c => c.startsWith('PATCH')));
+  assert.strictEqual(set(8, 'Done').ok, true);
+  assert.strictEqual(ctx.lifeSetStatus_({ taskId: 'x', to: 'Done' }).code, 'VALIDATION');
+  assert.strictEqual(set(7, 'Cancelled').code, 'VALIDATION');
+  assert.strictEqual(set(99, 'Done').code, 'NOTION');
+});
+
+test('T42: PM Task Status Board bulk goes through the gate — refused tasks come back with code + reason', () => {
+  reset({ 1: ['In progress', ''], 2: ['In progress', 'In Review'], 3: ['In progress', 'Approved'] });
+  const r = ctx.bulkUpdateStatus_([ID(1), ID(2), ID(3)], 'Done');
+  assert.strictEqual(r.updated, 2); assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.failed.length, 1);
+  assert.strictEqual(r.failed[0].pageId, ID(2)); assert.strictEqual(r.failed[0].code, 'NOT_READY');
+});
+
+test('T42: Capacity Board edits send Status through the gate and report a refusal', () => {
+  reset({ 4: ['In progress', 'Revision'] });
+  const r = ctx.handleEditNotionTask_({ pageId: ID(4), taskName: 'งาน', status: 'Done' });
+  assert.strictEqual(r.ok, false); assert.match(r.error, /สถานะไม่เปลี่ยน.*ยังไม่ผ่านตรวจ/);
+  assert.ok(calls.some(c => c.startsWith('PATCH') && c.includes('"Name"')), 'the name is still saved');
+  assert.ok(!calls.some(c => c.includes('"Status"')), 'Status not written');
+  reset({ 4: ['In progress', ''] });
+  assert.strictEqual(ctx.handleEditNotionTask_({ pageId: ID(4), taskName: 'งาน', status: 'Done' }).ok, true);
+  assert.strictEqual(pages[ID(4)].properties.Status.status.name, 'Done');
+});
+
+test('the audit row names the person who pressed (set by cbDo_)', () => {
+  reset({ 3: ['In progress', 'Approved'] });
+  ctx.cbBumpDataVersion_ = () => {};
+  ctx.cbDo_({ memberId: 'm-9', nickname: 'พีเอ็ม', via: 'session' }, 'bulkStatus', {}, () => ctx.bulkUpdateStatus_([ID(3)], 'Done'));
+  assert.strictEqual(logs[0].who, 'พีเอ็ม');
+});
+
+console.log(failures ? failures + ' failed' : 'all passed');
+process.exitCode = failures ? 1 : 0;

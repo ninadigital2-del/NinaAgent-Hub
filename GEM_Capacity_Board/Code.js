@@ -564,7 +564,8 @@ function handleMarkDone_(body) {
     if (taskName) {
       const pageId = findNotionPageId_(taskName, jobNumber);
       if (pageId) {
-        updateNotionTaskDetails_(pageId, { status: 'Done' });
+        const st = updateNotionTaskDetails_(pageId, { status: 'Done' });
+        if (st && !st.ok) return { ok: false, error: 'ชีทเป็น Done แล้ว แต่ Notion ไม่เปลี่ยน: ' + st.error };
       }
     }
     
@@ -622,7 +623,8 @@ function handleEditTask_(body) {
     if (pageId) {
       const details = { taskName: taskName, status: body.status };
       if (body.postDate) details.dueDate = body.postDate;
-      updateNotionTaskDetails_(pageId, details);
+      const st = updateNotionTaskDetails_(pageId, details);
+      if (st && !st.ok) return { ok: false, error: 'บันทึกในชีทแล้ว แต่สถานะใน Notion ไม่เปลี่ยน: ' + st.error };
     }
     
     return { ok: true, notionUpdated: !!pageId };
@@ -656,16 +658,13 @@ function updateNotionTaskDetails_(pageId, details) {
     };
   }
   
-  if (details.status) {
-    properties['Status'] = {
-      status: { name: details.status }
-    };
-  }
-  
   const res = notionFetch_(`pages/${cleanId}`, 'PATCH', { properties }, key);
   if (!res || res.object === 'error') {
     console.error('Failed to update Notion task details: ' + (res?.message || 'Unknown error'));
   }
+  // PH-10: Status goes through the Lifecycle gate (Lifecycle.js); its answer is returned.
+  if (details.status) return lifeSetStatus_({ taskId: cleanId, to: details.status, source: 'capacity_board', key: key });
+  return null;
 }
 
 function handleUnassignTask_(body) {
@@ -800,7 +799,8 @@ function getEditTaskDetails_(body) {
 function handleEditNotionTask_(body) {
   const { pageId, taskName, brand, workType, dueDate, status } = body;
   try {
-    updateNotionTaskDetails_(pageId, { taskName, dueDate, workType, status });
+    const st = updateNotionTaskDetails_(pageId, { taskName, dueDate, workType, status });
+    if (st && !st.ok) return { ok: false, error: 'บันทึกชื่อ/วันที่แล้ว แต่สถานะไม่เปลี่ยน: ' + st.error };
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };

@@ -1,0 +1,87 @@
+// PH-10 (13 §6.2, §7.1 · IR2-C1, IR2-C3): one gate for every change of a production task's
+// Notion `Status` made from this project — Capacity Board (✔, edit) and PM Task Status Board (bulk).
+// Content Planner (W5) and the PM's LINE button (M1) come through here next (`confirmDelivery`).
+//
+// Which tasks the rules apply to: tasks that are in Production Hub — the Worker writes their
+// `Production Stage` (Queued … Delivered) through the outbox, so the stage on the page read in
+// this same request says it. During the pilot that is the pilot graphics' tasks only. Every other
+// task keeps the old behaviour (audit only), so nothing changes outside the pilot (IR2-C3).
+//
+// Rules for tasks in Production Hub (§7.1):
+//   → Done        only once the work is ready: stage Approved / Delivered. The press itself
+//                 (a PM on these boards) is the delivery evidence. Approved alone never closes a
+//                 task — nothing here moves Approved → Done by itself (IR2-C1).
+//   Not started → Done (cancel), Done → In progress (reopen), In progress ↔ Pending: need a
+//                 reason, which these boards do not ask for → refused with where to do it instead
+//                 (Production Hub override, PH-9).
+//   Not started → In progress: only the graphic's Start in Production Hub.
+//   → Not started: never.
+// Cost: one GET + one PATCH per task (the GET is the check — no extra store, no cache to go stale).
+
+const LIFE_READY_ = { 'Approved': 1, 'Delivered': 1 };
+const LIFE_STAGE_TH_ = {
+  'Queued': 'รอเริ่ม', 'In Progress': 'กำลังทำ', 'Waiting Info': 'รอข้อมูล', 'In Review': 'รอ CD ตรวจ',
+  'Revision': 'กำลังแก้', 'Approved': 'อนุมัติแล้ว', 'Delivered': 'ส่งมอบแล้ว', 'Closed': 'ปิดแล้ว',
+};
+const LIFE_STATUSES_ = ['Not started', 'In progress', 'Pending', 'Done'];
+const LIFE_OVERRIDE_ = 'ทำได้ด้วยปุ่มแก้แทน (override) พร้อมเหตุผลใน Production Hub';
+let lifeActor_ = null;   // who pressed (set by cbDo_ for the board's own requests)
+
+function lifeStage_(page) {
+  const sp = page && page.properties && page.properties['Production Stage'];
+  return (sp && sp.type === 'select' && sp.select && sp.select.name) || '';
+}
+
+// Is this change allowed? → { ok, inHub, stage, from } or { ok: false, code, error }
+function lifeCheck_(page, to, opt) {
+  const o = opt || {};
+  const from = (page.properties['Status'] && page.properties['Status'].status && page.properties['Status'].status.name) || '';
+  const stage = lifeStage_(page);
+  const inHub = !!stage && stage !== 'Closed';
+  const base = { inHub: inHub, stage: stage, from: from };
+  const no = (code, error) => Object.assign({ ok: false, code: code, error: error }, base);
+  if (!inHub || from === to) return Object.assign({ ok: true }, base);
+  const th = LIFE_STAGE_TH_[stage] || stage;
+  if (to === 'Done') {
+    if (from === 'Not started') return o.reason ? Object.assign({ ok: true }, base)
+      : no('NEEDS_REASON', 'ยกเลิกงานที่ยังไม่เริ่ม ' + LIFE_OVERRIDE_);
+    if (!LIFE_READY_[stage]) return no('NOT_READY', 'ยังไม่ผ่านตรวจ — ตอนนี้งานอยู่ขั้น "' + th + '" (Production Hub)');
+    if (o.source === 'content_planner' && o.evidence !== 'posted') return no('NO_EVIDENCE', 'ปิดได้เมื่อโพสต์จริงแล้ว');
+    return Object.assign({ ok: true }, base);
+  }
+  if (to === 'In progress') {
+    if (from === 'Not started') return no('HUB_ONLY', 'งานนี้อยู่ใน Production Hub — สถานะ "กำลังทำ" มาจากกราฟิกกดเริ่มงานเอง');
+    if (o.reason) return Object.assign({ ok: true }, base);
+    return no('NEEDS_REASON', (from === 'Done' ? 'เปิดงานที่ปิดแล้วใหม่ ' : 'เปลี่ยนสถานะนี้ ') + LIFE_OVERRIDE_);
+  }
+  if (to === 'Pending') {
+    if (from === 'In progress' && o.reason) return Object.assign({ ok: true }, base);
+    return no('NEEDS_REASON', 'พักงาน (Pending) ' + LIFE_OVERRIDE_);
+  }
+  return no('NOT_ALLOWED', 'งานนี้อยู่ใน Production Hub — เปลี่ยนกลับเป็น "' + to + '" ไม่ได้');
+}
+
+// Change one task's Status through the rules. req = { taskId, to, source, reason?, evidence?, page?, key? }
+// → { ok, status: 'set'|'same'|'skipped', from, inHub } or { ok: false, code, error }
+function lifeSetStatus_(req) {
+  const taskId = String(req.taskId || '').replace(/-/g, '');
+  if (!/^[0-9a-f]{32}$/i.test(taskId)) return { ok: false, code: 'VALIDATION', error: 'รหัสงานไม่ถูกต้อง' };
+  if (LIFE_STATUSES_.indexOf(req.to) === -1) return { ok: false, code: 'VALIDATION', error: 'สถานะไม่ถูกต้อง: ' + req.to };
+  const key = req.key || PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const page = req.page || notionFetch_('pages/' + taskId, 'GET', null, key);
+  if (!page || page.object === 'error') return { ok: false, code: 'NOTION', error: (page && page.message) || 'Notion ไม่ตอบ' };
+  if (page.archived || page.in_trash) return { ok: true, status: 'skipped', reason: 'archived' };
+  const chk = lifeCheck_(page, req.to, req);
+  if (!chk.ok) { lifeAudit_(req, taskId, chk, 'refused: ' + chk.code); return chk; }
+  if (chk.from === req.to) return { ok: true, status: 'same', from: chk.from, inHub: chk.inHub };
+  const res = notionFetch_('pages/' + taskId, 'PATCH', { properties: { 'Status': { status: { name: req.to } } } }, key);
+  if (!res || res.object === 'error') return { ok: false, code: 'NOTION', error: (res && res.message) || 'Notion ไม่รับการแก้ไข' };
+  // Tasks outside Production Hub: the caller's own activity row is the audit (old behaviour, no extra writes).
+  if (chk.inHub) lifeAudit_(req, taskId, chk, 'ok');
+  return { ok: true, status: 'set', from: chk.from, inHub: chk.inHub };
+}
+
+function lifeAudit_(req, taskId, chk, outcome) {
+  const p = req.actor || lifeActor_ || { memberId: '', nickname: req.source || '', via: req.source || '' };
+  cbLog_(p, 'lifecycle', { taskId: taskId, status: req.to, from: chk.from, stage: chk.stage, source: req.source, reason: req.reason || '' }, outcome);
+}

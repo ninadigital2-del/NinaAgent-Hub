@@ -123,16 +123,12 @@ function bulkUpdateStatus_(pageIds, newStatus) {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const result = { ok: true, updated: 0, failed: [] };
 
+  // PH-10: each task goes through the Lifecycle gate (Lifecycle.js) — tasks in Production Hub
+  // close only once approved; a refused one comes back in `failed` with the reason.
   (pageIds || []).forEach(pageId => {
-    const cleanId = String(pageId).replace(/-/g, '');
-    const res = notionFetch_(`pages/${cleanId}`, 'PATCH', {
-      properties: { 'Status': { status: { name: newStatus } } }
-    }, key);
-    if (!res || res.object === 'error') {
-      result.failed.push({ pageId, error: (res && res.message) || 'Unknown error' });
-    } else {
-      result.updated++;
-    }
+    const res = lifeSetStatus_({ taskId: pageId, to: newStatus, source: 'pm_board', key: key });
+    if (!res.ok) result.failed.push({ pageId, error: res.error || 'Unknown error', code: res.code || '' });
+    else result.updated++;
   });
 
   if (result.failed.length) result.ok = false;
