@@ -167,5 +167,64 @@ test('Content Planner reaches the gate only with the shared service key', () => 
   } finally { ctx.PropertiesService = keep; }
 });
 
+test('T41: the LINE button closes only for the project PM or COO/CEO; others are refused + audited', () => {
+  ctx.cbBumpDataVersion_ = () => {};
+  const U = c => 'U' + c.repeat(32);
+  const MEM = { a: 'a'.repeat(32), b: 'b'.repeat(32), g: 'c'.repeat(32), boss: 'd'.repeat(32) };
+  const member = (nick, roles, active) => ({ object: 'page', properties: { 'ชื่อเล่น': { rich_text: [{ plain_text: nick }] }, 'Role': { multi_select: roles.map(name => ({ name })) }, 'Active': { checkbox: active !== false } } });
+  const links = { [U('1')]: MEM.a, [U('2')]: MEM.b, [U('3')]: MEM.g, [U('4')]: MEM.boss, [U('5')]: MEM.a };
+  const keep = ctx.notionFetch_;
+  ctx.notionFetch_ = (ep, method, body) => {
+    if (ep.indexOf('databases/') === 0) {
+      const uid = body.filter.title.equals;
+      return { results: links[uid] ? [{ properties: { Member: { relation: [{ id: links[uid] }] } } }] : [] };
+    }
+    return keep(ep, method, body);
+  };
+  const go = (k, u) => ctx.lifeLineConfirm_({ taskId: ID(k), lineUserId: u });
+  try {
+    reset({ 6: ['In progress', ''], 7: ['In progress', 'In Review'], 9: ['In progress', ''] });
+    pages[ID(6)].properties.Project = { relation: [{ id: 'e'.repeat(32) }] };
+    pages[ID(7)].properties.Project = { relation: [{ id: 'e'.repeat(32) }] };
+    pages['e'.repeat(32)] = { object: 'page', properties: { Owner: { multi_select: [{ name: 'PM - ยู' }] } } };
+    pages[MEM.a] = member('ยู', ['PM']); pages[MEM.b] = member('เอ็ม', ['PM']);
+    pages[MEM.g] = member('ท้อป', ['Graphic']); pages[MEM.boss] = member('ชัย', ['COO']);
+
+    assert.strictEqual(go(6, U('2')).code, 'NOT_OWNER');                      // another PM
+    assert.strictEqual(go(6, U('3')).code, 'NOT_PM');                         // a graphic
+    assert.strictEqual(go(6, U('9')).code, 'NOT_LINKED');                     // LINE id not in the registry
+    assert.strictEqual(go(6, 'not-a-line-id').code, 'VALIDATION');
+    assert.strictEqual(pages[ID(6)].properties.Status.status.name, 'In progress');
+    assert.deepStrictEqual(logs.map(l => l.outcome), ['refused: NOT_OWNER', 'refused: NOT_PM', 'refused: NOT_LINKED']);
+
+    const ok = go(6, U('1'));
+    assert.strictEqual(ok.status, 'set'); assert.ok(ok.message.includes('ยืนยันงานเรียบร้อย'));
+    assert.strictEqual(pages[ID(6)].properties.Status.status.name, 'Done');
+    assert.strictEqual(logs[logs.length - 1].who, 'ยู');
+    assert.strictEqual(go(6, U('5')).status, 'same');                          // pressed again → nothing twice
+
+    const early = go(7, U('1'));                                                // in Production Hub, not reviewed yet
+    assert.strictEqual(early.code, 'NOT_READY'); assert.ok(early.message.includes('รอ CD ตรวจ'));
+    assert.strictEqual(go(9, U('4')).status, 'set');                           // COO, task with no project
+    pages[MEM.a] = member('ยู', ['PM'], false);
+    reset({ 8: ['In progress', ''] }); pages[MEM.a] = member('ยู', ['PM'], false);
+    assert.strictEqual(go(8, U('1')).code, 'INACTIVE');
+  } finally { ctx.notionFetch_ = keep; }
+});
+
+test('the LINE button needs the Make key; an empty key property is created, never accepted', () => {
+  const props = {};
+  const keep = ctx.PropertiesService;
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) };
+  ctx.Utilities = { getUuid: () => '12345678-1234-1234-1234-123456789abc' };
+  try {
+    assert.strictEqual(ctx.cbHandlePost_({ action: 'lineConfirm', lineKey: '', taskId: ID(1), lineUserId: 'U' + '1'.repeat(32) }).error, 'AUTH_INVALID');
+    assert.strictEqual(props.LINE_CONFIRM_KEY.length, 64);
+    assert.strictEqual(ctx.cbHandlePost_({ action: 'lineConfirm', lineKey: 'x'.repeat(64) }).error, 'AUTH_INVALID');
+    const r = ctx.cbHandlePost_({ action: 'lineConfirm', lineKey: props.LINE_CONFIRM_KEY, taskId: 'bad', lineUserId: 'bad' });
+    assert.strictEqual(r.code, 'VALIDATION');
+  } finally { ctx.PropertiesService = keep; }
+});
+
 console.log(failures ? failures + ' failed' : 'all passed');
 process.exitCode = failures ? 1 : 0;

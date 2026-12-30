@@ -230,6 +230,19 @@ const CB_EDGE_ACTIONS = {
 const CB_PLANNER_ACTIONS = {
   contentStatus: b => lifeContentStatus_(b),
 };
+// PM's LINE button via Make (M1, T41): its own key, Script Property LINE_CONFIRM_KEY. The first
+// call when it is empty makes one there (nobody sees it); the COO copies it from Script Properties
+// into the Make module. To rotate: delete the property, press once, copy the new value.
+function cbLineKeyOk_(key) {
+  const props = PropertiesService.getScriptProperties();
+  const want = String(props.getProperty('LINE_CONFIRM_KEY') || '');
+  if (!want) {
+    props.setProperty('LINE_CONFIRM_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+    return false;
+  }
+  if (typeof key !== 'string' || key.length !== want.length) return false;
+  return cbConstantTimeEquals_(key, want);
+}
 function cbPlannerKeyOk_(key) {
   const want = String(PropertiesService.getScriptProperties().getProperty('CONTENT_PLANNER_SERVICE_KEY') || '');
   if (want.length < 32 || typeof key !== 'string' || key.length !== want.length) return false;
@@ -241,6 +254,10 @@ function cbHandlePost_(body) {
   if (Object.prototype.hasOwnProperty.call(CB_PLANNER_ACTIONS, body.action)) {
     if (!cbPlannerKeyOk_(body.serviceKey)) return { ok: false, error: 'AUTH_INVALID' };
     try { return CB_PLANNER_ACTIONS[body.action](body); } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200) }; }
+  }
+  if (body.action === 'lineConfirm') {
+    if (!cbLineKeyOk_(body.lineKey)) return { ok: false, error: 'AUTH_INVALID', message: 'ระบบยังไม่ได้ตั้งค่า — แจ้งแอดมิน' };
+    try { return lifeLineConfirm_(body); } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200), message: 'บันทึกไม่สำเร็จ ลองกดใหม่อีกครั้ง' }; }
   }
   const edgeOnly = Object.prototype.hasOwnProperty.call(CB_EDGE_ACTIONS, body.action);
   const route = Object.prototype.hasOwnProperty.call(CB_POST_ACTIONS, body.action) ? CB_POST_ACTIONS[body.action] : null;

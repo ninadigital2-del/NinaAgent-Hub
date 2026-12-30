@@ -1,6 +1,6 @@
 // PH-10 (13 §6.2, §7.1 · IR2-C1, IR2-C3): one gate for every change of a production task's
 // Notion `Status` made from this project — Capacity Board (✔, edit) and PM Task Status Board (bulk).
-// Content Planner (W5) and the PM's LINE button (M1) come through here next (`confirmDelivery`).
+// Content Planner (lifeContentStatus_) and the PM's LINE button (lifeLineConfirm_) come through here too.
 //
 // Which tasks the rules apply to: tasks that are in Production Hub — the Worker writes their
 // `Production Stage` (Queued … Delivered) through the outbox, so the stage on the page read in
@@ -125,4 +125,69 @@ function lifeContentStatus_(body) {
   const r = lifeSetStatus_({ taskId: taskId, to: LIFE_CP_OLD_[status] || 'In progress', source: 'content_planner', evidence: status === 'Posted' ? 'posted' : '', page: page, key: key, actor: actor });
   if (r.ok && r.status === 'set') cbBumpDataVersion_();
   return r;
+}
+
+// PM's LINE button "✅ ยืนยันงาน" (Make "LINE Update Notion Run", §4.1 M1 · IR2-C2 · T41).
+// The Morning Brief goes to one LINE group, so anyone in it can press: who pressed comes from
+// the LINE user id → Notion "LINE Identities" (Script Property LINE_IDENTITIES_DB_ID, the same
+// value as in Task Hub) → GEM Team Member. Allowed: an active COO / CEO, or an active PM who owns
+// the task's Project ("PM - <ชื่อเล่น>" in Project → Owner). Then the same gate as every board.
+// body = { taskId, lineUserId } → { ok, status, message } — message is the reply Make sends back.
+function lifeLineConfirm_(body) {
+  const uid = String(body.lineUserId || '').trim();
+  const taskId = String(body.taskId || '').replace(/-/g, '');
+  if (!/^U[0-9a-f]{32}$/i.test(uid) || !/^[0-9a-f]{32}$/i.test(taskId)) {
+    return { ok: false, code: 'VALIDATION', message: 'ปุ่มนี้ใช้ไม่ได้ — ลองกดจากสรุปงานรอบล่าสุด' };
+  }
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('NOTION_API_KEY');
+  const dbId = props.getProperty('LINE_IDENTITIES_DB_ID');
+  const req = { taskId: taskId, to: 'Done', source: 'line_brief', key: key, actor: { memberId: '', nickname: 'LINE ' + uid.slice(-6), via: 'line' } };
+  const refuse = (code, message) => {
+    lifeAudit_(req, taskId, { from: '', stage: '' }, 'refused: ' + code);
+    return { ok: false, code: code, message: message };
+  };
+  if (!dbId) return { ok: false, code: 'NOT_CONFIGURED', message: 'ระบบยังไม่ได้ตั้งค่า — แจ้งแอดมิน' };
+
+  const q = notionFetch_('databases/' + dbId + '/query', 'POST', { filter: { property: 'LINE_UserId', title: { equals: uid } }, page_size: 10 }, key);
+  if (!q || q.object === 'error') return { ok: false, code: 'NOTION', message: 'ตรวจสิทธิ์ไม่สำเร็จ ลองใหม่อีกครั้ง' };
+  let memberId = '';
+  (q.results || []).forEach(r => {
+    const rel = r.properties && r.properties['Member'] && r.properties['Member'].relation;
+    if (!memberId && rel && rel.length) memberId = rel[0].id;
+  });
+  if (!memberId) return refuse('NOT_LINKED', 'บัญชี LINE นี้ยังไม่ได้ผูกกับรายชื่อทีม — ยืนยันงานใน PM Task Status Board แทน');
+
+  const m = notionFetch_('pages/' + memberId, 'GET', null, key);
+  if (!m || m.object === 'error') return { ok: false, code: 'NOTION', message: 'ตรวจสิทธิ์ไม่สำเร็จ ลองใหม่อีกครั้ง' };
+  const mp = m.properties || {};
+  const roles = ((mp['Role'] && mp['Role'].multi_select) || []).map(o => o.name);
+  const nick = ((mp['ชื่อเล่น'] && mp['ชื่อเล่น'].rich_text) || []).map(t => t.plain_text).join('').trim();
+  const active = !(mp['Active'] && mp['Active'].checkbox === false);
+  req.actor = { memberId: memberId, nickname: nick || req.actor.nickname, via: 'line' };
+  if (!active) return refuse('INACTIVE', 'บัญชีนี้ปิดใช้งานแล้ว');
+
+  const boss = roles.indexOf('COO') !== -1 || roles.indexOf('CEO') !== -1;
+  if (!boss) {
+    if (roles.indexOf('PM') === -1) return refuse('NOT_PM', 'ปุ่มนี้สำหรับ PM เจ้าของ Project — ' + (nick || 'คุณ') + ' ยืนยันงานนี้ไม่ได้');
+    const t = notionFetch_('pages/' + taskId, 'GET', null, key);
+    if (!t || t.object === 'error') return { ok: false, code: 'NOTION', message: 'ไม่พบงานนี้ใน Notion' };
+    const pr = t.properties && t.properties['Project'] && t.properties['Project'].relation;
+    const p = pr && pr.length ? notionFetch_('pages/' + pr[0].id, 'GET', null, key) : null;
+    const owners = ((p && p.properties && p.properties['Owner'] && p.properties['Owner'].multi_select) || []).map(o => o.name);
+    if (!nick || owners.indexOf('PM - ' + nick) === -1) {
+      return refuse('NOT_OWNER', 'งานนี้ไม่ได้อยู่ใน Project ของ ' + (nick || 'คุณ') + ' — ให้ PM เจ้าของ Project เป็นคนยืนยัน');
+    }
+  }
+
+  const r = lifeSetStatus_(req);
+  if (r.ok && r.status === 'set') {
+    cbBumpDataVersion_();
+    if (!r.inHub) cbLog_(req.actor, 'lifecycle', { taskId: taskId, status: 'Done', from: r.from, source: 'line_brief' }, 'ok');
+    return { ok: true, status: 'set', message: '✅ ' + (nick || '') + ' ยืนยันงานเรียบร้อยแล้วค่ะ 🎉' };
+  }
+  if (r.ok && r.status === 'same') return { ok: true, status: 'same', message: 'งานนี้ปิดไปแล้วค่ะ' };
+  if (r.ok) return { ok: true, status: r.status, message: 'งานนี้ถูกลบหรือย้ายไปแล้วค่ะ' };
+  if (r.code === 'NOTION' || r.code === 'BUSY') return { ok: false, code: r.code, message: 'บันทึกไม่สำเร็จ ลองกดใหม่อีกครั้ง' };
+  return { ok: false, code: r.code, message: '⛔ ยังปิดงานไม่ได้: ' + r.error };
 }
