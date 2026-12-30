@@ -406,6 +406,23 @@ test('a production task already synced stays in Production Tasks even if its wor
   assert.ok(calls.some(c => c.url.endsWith('pages/prod-page')));
 });
 
+test('T38: editing a production task that exists never sends Status; a new task starts Not started', () => {
+  const { ctx, calls } = load(hubHandler());
+  ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [
+    { name: 'A', work_type: 'Graphic', status: 'Not started', due_date: '2027-01-05', notion_page_id: 'prod-page', _syncId: 'a' },
+    { name: 'B', work_type: 'Graphic', _syncId: 'b' },
+  ] }] }, ME, SESSION);
+  const body = c => c.body || {};
+  const edit = calls.find(c => c.url.endsWith('pages/prod-page'));
+  assert.ok(edit, 'the existing task is still updated');
+  const props = body(edit).properties || {};
+  assert.ok(!('Status' in props), 'no Status on an edit');
+  assert.ok('Name' in props && 'Due Date' in props, 'name and date still saved');
+  const create = calls.find(c => /\/pages$/.test(c.url) && String(c.method).toUpperCase() === 'POST');
+  const cp = body(create).properties;
+  assert.strictEqual(cp.Status.status.name, 'Not started');
+});
+
 test('Task Hub refusal or no login -> clear error for that row, the rest still goes through', () => {
   const { ctx } = load(hubHandler(() => ({ ok: false, error: { code: 'FORBIDDEN', message: 'บัญชีนี้ไม่มีสิทธิ์ใช้ Task Hub' } })));
   const r = ctx.meetingCreate_({ projects: [{ project_id: 'p-1', project_name: 'X', sub_tasks: [

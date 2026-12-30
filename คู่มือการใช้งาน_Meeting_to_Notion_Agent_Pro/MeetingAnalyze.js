@@ -304,6 +304,10 @@ function meetingCreate_(payload, createdById, session) {
 
         let res;
         if (sub.notion_page_id) {
+          // PH-10 (Production Hub 13 §4.1, T38): editing a task that already exists never sends Status —
+          // a job the graphic is working on must not jump back to "Not started" when the PM saves the
+          // meeting again. Status changes go through the Capacity Board Lifecycle gate only.
+          delete properties['Status'];
           res = notionFetch_('pages/' + sub.notion_page_id, 'PATCH', { properties: properties }, key);
         } else {
           if (creator) properties[MEETING_CREATED_BY_PROP] = { relation: [{ id: creator }] };
