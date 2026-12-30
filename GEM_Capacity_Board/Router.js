@@ -24,6 +24,7 @@
 
 function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
+  try { cbEnsureLineKey_(); } catch (x) { /* never blocks the page */ }
 
   // The old JSON reads (getAll, getTasks, getCapacity, getBrands) were open
   // to anyone with the URL. They are closed (S-0): a GET cannot carry the

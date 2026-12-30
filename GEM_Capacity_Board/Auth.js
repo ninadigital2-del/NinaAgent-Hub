@@ -230,16 +230,18 @@ const CB_EDGE_ACTIONS = {
 const CB_PLANNER_ACTIONS = {
   contentStatus: b => lifeContentStatus_(b),
 };
-// PM's LINE button via Make (M1, T41): its own key, Script Property LINE_CONFIRM_KEY. The first
-// call when it is empty makes one there (nobody sees it); the COO copies it from Script Properties
-// into the Make module. To rotate: delete the property, press once, copy the new value.
-function cbLineKeyOk_(key) {
+// PM's LINE button via Make (M1, T41): its own key, Script Property LINE_CONFIRM_KEY. It is made
+// there the first time the board page opens (or a call arrives) while empty — nobody sees it; the
+// COO copies it from Script Properties into the Make module. To rotate: delete it, open the board.
+function cbEnsureLineKey_() {
   const props = PropertiesService.getScriptProperties();
-  const want = String(props.getProperty('LINE_CONFIRM_KEY') || '');
-  if (!want) {
-    props.setProperty('LINE_CONFIRM_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
-    return false;
-  }
+  if (props.getProperty('LINE_CONFIRM_KEY')) return false;
+  props.setProperty('LINE_CONFIRM_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  return true;
+}
+function cbLineKeyOk_(key) {
+  if (cbEnsureLineKey_()) return false;
+  const want = String(PropertiesService.getScriptProperties().getProperty('LINE_CONFIRM_KEY') || '');
   if (typeof key !== 'string' || key.length !== want.length) return false;
   return cbConstantTimeEquals_(key, want);
 }
