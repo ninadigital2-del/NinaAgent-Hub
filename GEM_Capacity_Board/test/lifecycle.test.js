@@ -198,7 +198,7 @@ test('T41: the LINE button closes only for the project PM or COO/CEO; others are
     assert.deepStrictEqual(logs.map(l => l.outcome), ['refused: NOT_OWNER', 'refused: NOT_PM', 'refused: NOT_LINKED']);
 
     const ok = go(6, U('1'));
-    assert.strictEqual(ok.status, 'set'); assert.ok(ok.message.includes('ยืนยันงานเรียบร้อย'));
+    assert.strictEqual(ok.status, 'set'); assert.strictEqual(ok.message, '✅ ยืนยันงาน: งานที่เลือก เรียบร้อยแล้วค่ะ 🎉 (โดย ยู)');
     assert.strictEqual(pages[ID(6)].properties.Status.status.name, 'Done');
     assert.strictEqual(logs[logs.length - 1].who, 'ยู');
     assert.strictEqual(go(6, U('5')).status, 'same');                          // pressed again → nothing twice

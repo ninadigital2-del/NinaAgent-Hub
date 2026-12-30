@@ -168,10 +168,12 @@ function lifeLineConfirm_(body) {
   if (!active) return refuse('INACTIVE', 'บัญชีนี้ปิดใช้งานแล้ว');
 
   const boss = roles.indexOf('COO') !== -1 || roles.indexOf('CEO') !== -1;
+  if (!boss && roles.indexOf('PM') === -1) return refuse('NOT_PM', 'ปุ่มนี้สำหรับ PM เจ้าของ Project — ' + (nick || 'คุณ') + ' ยืนยันงานนี้ไม่ได้');
+  const t = notionFetch_('pages/' + taskId, 'GET', null, key);
+  if (!t || t.object === 'error') return { ok: false, code: 'NOTION', message: 'ไม่พบงานนี้ใน Notion' };
+  const nameProp = t.properties && t.properties['Name'];
+  const taskName = ((nameProp && nameProp.title) || []).map(x => x.plain_text).join('').trim().slice(0, 80) || 'งานที่เลือก';
   if (!boss) {
-    if (roles.indexOf('PM') === -1) return refuse('NOT_PM', 'ปุ่มนี้สำหรับ PM เจ้าของ Project — ' + (nick || 'คุณ') + ' ยืนยันงานนี้ไม่ได้');
-    const t = notionFetch_('pages/' + taskId, 'GET', null, key);
-    if (!t || t.object === 'error') return { ok: false, code: 'NOTION', message: 'ไม่พบงานนี้ใน Notion' };
     const pr = t.properties && t.properties['Project'] && t.properties['Project'].relation;
     const p = pr && pr.length ? notionFetch_('pages/' + pr[0].id, 'GET', null, key) : null;
     const owners = ((p && p.properties && p.properties['Owner'] && p.properties['Owner'].multi_select) || []).map(o => o.name);
@@ -184,9 +186,9 @@ function lifeLineConfirm_(body) {
   if (r.ok && r.status === 'set') {
     cbBumpDataVersion_();
     if (!r.inHub) cbLog_(req.actor, 'lifecycle', { taskId: taskId, status: 'Done', from: r.from, source: 'line_brief' }, 'ok');
-    return { ok: true, status: 'set', message: '✅ ' + (nick || '') + ' ยืนยันงานเรียบร้อยแล้วค่ะ 🎉' };
+    return { ok: true, status: 'set', message: '✅ ยืนยันงาน: ' + taskName + ' เรียบร้อยแล้วค่ะ 🎉 (โดย ' + (nick || 'ไม่ทราบชื่อ') + ')' };
   }
-  if (r.ok && r.status === 'same') return { ok: true, status: 'same', message: 'งานนี้ปิดไปแล้วค่ะ' };
+  if (r.ok && r.status === 'same') return { ok: true, status: 'same', message: 'งาน ' + taskName + ' ปิดไปแล้วค่ะ' };
   if (r.ok) return { ok: true, status: r.status, message: 'งานนี้ถูกลบหรือย้ายไปแล้วค่ะ' };
   if (r.code === 'NOTION' || r.code === 'BUSY') return { ok: false, code: r.code, message: 'บันทึกไม่สำเร็จ ลองกดใหม่อีกครั้ง' };
   return { ok: false, code: r.code, message: '⛔ ยังปิดงานไม่ได้: ' + r.error };
