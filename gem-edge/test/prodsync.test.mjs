@@ -6,6 +6,7 @@ import { makeD1 } from './d1-shim.mjs';
 import { transition, rejectCapture } from '../src/production.js';
 import { syncQueue, drainOutbox, summary, syncHealth, maybeInventory, checkTask } from '../src/prodsync.js';
 import { runCron, handleFetch } from '../src/index.js';
+import { team, viewMember } from '../src/prodteam.js';
 
 const T0 = Date.parse('2026-12-23T03:00:00Z'); // 10:00 Bangkok
 const GA = 'member-graphic-a', GB = 'member-graphic-b', PM = 'member-traffic', CD = 'member-reviewer';
@@ -305,4 +306,37 @@ test('CC-5: the live read failing never blocks Start', async () => {
   assert.equal(r.status, 200);
   assert.equal(execOf(w, P1).state, 'active');
   assert.ok((await checkTask(w.env, w.deps, P1)).error);
+});
+
+// PH-9 / D-121: "งานรายคน" — read-only view of one graphic's page for COO / CEO / PM / Traffic.
+test('D-121: team list + one person\'s page, viewers only, read-only, indexed', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 }), w.task({ taskId: 'page-0003-cccc', memberId: GB, assignee: 'บี' })];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  w.db.raw.prepare("INSERT INTO prod_away (request_id, member_id, name, day, kind, part, created_at) VALUES ('aw-1', ?, 'บี', '2026-12-23', 'leave', 'pm', 1)").run(GB);
+  w.db.sqlLog.clear();
+  await assert.rejects(team(w.db, { memberId: GA }, w.clock.now), e => e.code === 'FORBIDDEN', 'a graphic cannot list the team');
+  const t = await team(w.db, { memberId: PM }, w.clock.now);
+  assert.deepEqual(t.people.map(p => [p.name, p.active, p.queued, p.away || '']), [['บี', 0, 1, 'ลาบ่าย'], ['มด', 1, 1, '']]);
+  const ex = await team(w.db, { memberId: 'member-coo', exec: true }, w.clock.now);
+  assert.equal(ex.people.length, 2, 'COO / CEO (Executive) may look too');
+  const v = await viewMember(w.db, { memberId: PM }, { memberId: GA }, w.clock.now);
+  assert.equal(v.viewOnly, true);
+  assert.deepEqual(v.roles, {}, 'drawn as the graphic sees it');
+  assert.equal(v.tasks.length, 2);
+  await assert.rejects(viewMember(w.db, { memberId: GB }, { memberId: GA }, w.clock.now), e => e.code === 'FORBIDDEN');
+  await assert.rejects(viewMember(w.db, { memberId: PM }, { memberId: 'nobody-here' }, w.clock.now), e => e.code === 'NOT_FOUND');
+  assert.ok(![...w.db.sqlLog].some(q => /^\s*(INSERT|UPDATE|DELETE)/i.test(q)), 'looking writes nothing');
+  const bad = [];
+  for (const sql of w.db.sqlLog) {
+    if (!/prod_/.test(sql)) continue;
+    const args = (sql.match(/\?/g) || []).map(() => null);
+    w.db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(r => r.detail).filter(d => /^SCAN (prod_|e\b|c\b)/.test(d)).forEach(d => bad.push(d + ' ← ' + sql.slice(0, 100)));
+  }
+  assert.deepEqual(bad, [], 'full table scans found');
+  // /prod/me tells the page to show the tab (PM = traffic)
+  const res = await handleFetch(new Request('https://edge.example/prod/me', { method: 'POST', headers: { Origin: w.env.HUB_ORIGIN },
+    body: JSON.stringify({ session: 's'.repeat(40) }) }), w.env, w.deps);
+  assert.equal((await res.json()).data.roles.viewer, true);
 });

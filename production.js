@@ -26,6 +26,7 @@
   var main = document.getElementById('main'), net = document.getElementById('net'), toastEl = document.getElementById('toast');
   var me = null, loadedAt = 0, view = 'auto', filter = '', pm = null, lastFocus = null, inflight = 0;
   var rv = null, rvf = 'wait', rvSort = 'priority';
+  var team = null, viewId = '', viewed = null;   // D-121 "งานรายคน": read-only view of one graphic's page
 
   // ---------------------------------------------------------------- helpers
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -150,12 +151,50 @@
     var tabs = '<nav class="tabs" aria-label="หน้า">' + (mineTab() ? '<a href="#" data-view="day"' + (v === 'day' || v === 'start' || v === 'close' || v === 'cleanup' ? ' aria-current="page"' : '') + '>งานของฉัน</a>' : '') +
       (me.roles && (me.roles.reviewer || me.roles.traffic) ? '<a href="#" data-view="review"' + (v === 'review' ? ' aria-current="page"' : '') + '>รอตรวจ' +
         (me.reviewWaiting ? ' <b class="cnt">' + me.reviewWaiting + '</b>' : '') + '</a>' : '') +
-      (me.roles && me.roles.traffic ? '<a href="#" data-view="pm"' + (v === 'pm' ? ' aria-current="page"' : '') + '>รอ PM ยืนยัน</a>' : '') + '</nav>';
-    main.innerHTML = tabs + ({ day: dayView, start: startView, close: closeView, cleanup: cleanupView, pm: pmView, review: reviewView }[v])();
+      (me.roles && me.roles.traffic ? '<a href="#" data-view="pm"' + (v === 'pm' ? ' aria-current="page"' : '') + '>รอ PM ยืนยัน</a>' : '') +
+      (me.roles && me.roles.viewer ? '<a href="#" data-view="team"' + (v === 'team' ? ' aria-current="page"' : '') + '>งานรายคน</a>' : '') + '</nav>';
+    main.innerHTML = tabs + ({ day: dayView, start: startView, close: closeView, cleanup: cleanupView, pm: pmView, review: reviewView, team: teamView }[v])();
     if (v === 'pm' && !pm) loadPm();
     if (v === 'review' && !rv) loadRv();
   }
 
+  function teamSum(p) {
+    if (p.away) return p.away;
+    if (!p.started) return 'ยังไม่เริ่มวัน · ' + p.queued + ' งานในคิว';
+    return [p.active ? 'กำลังทำ ' + p.active : '', p.review ? 'รอตรวจ ' + p.review : '', p.blocked ? 'ติด ' + p.blocked : ''].filter(Boolean).join(' · ') || 'ไม่มีงานค้าง';
+  }
+  function teamView() {
+    var head = '<div class="pt"><div><h2>งานรายคน</h2><div class="sub">ดูอย่างเดียว · เห็นหน้าจอแบบที่กราฟิกคนนั้นเห็น</div></div></div>';
+    var spin = '<div class="loading">' + '<svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>กำลังโหลด...</div>';
+    if (!team) { loadTeam(); return head + spin; }
+    if (!team.people.length) return head + '<div class="vnone">' + I('users') + esc(team.error || 'ยังไม่มีกราฟิกที่มีงานในระบบผลิต') + '</div>';
+    var chips = '<div class="vpick" role="radiogroup" aria-label="เลือกคน">' + team.people.map(function (p) {
+      return '<button type="button" role="radio" aria-checked="' + (p.memberId === viewId) + '" data-vid="' + esc(p.memberId) + '"' + (p.flag ? ' class="f-' + p.flag + '"' : '') + '>' +
+        '<b>' + esc(p.name) + '</b><span>' + esc(teamSum(p)) + '</span></button>';
+    }).join('') + '</div>';
+    if (!viewId) return head + chips + '<div class="vnone">' + I('users') + 'เลือกคนด้านบนเพื่อดูงานของเขา</div>';
+    if (!viewed) return head + chips + spin;
+    var mine = me, body, who = team.people.filter(function (p) { return p.memberId === viewId; })[0];
+    me = viewed;
+    try { var pv = minePick(); body = (pv === 'start' ? startView : pv === 'cleanup' ? cleanupView : dayView)(); } finally { me = mine; }
+    return head + chips +
+      '<div class="vbanner" role="status">' + I('eye') + '<div><b>กำลังดูงานของ ' + esc(who ? who.name : '') + '</b> · ดูอย่างเดียว ปุ่มในหน้านี้กดไม่ได้</div>' +
+      '<button class="btn" data-act="v-close">' + I('x') + 'ปิด</button></div>' +
+      '<div class="vo" inert>' + body + '</div>';
+  }
+  function loadTeam() {
+    api('/prod/team').then(function (r) {
+      if (!r.ok) { team = { people: [], error: r.error.message }; say(r.error.message); } else team = r.data;
+      if (view === 'team') render();
+    });
+  }
+  function openView(id) {
+    viewId = id; viewed = null; render();
+    api('/prod/view', { memberId: id }).then(function (r) {
+      if (!r.ok) { viewId = ''; render(); return say(r.error.message); }
+      if (viewId === id) { viewed = r.data; render(); }
+    });
+  }
   function groups() {
     var g = { now: [], review: [], wait: [], queue: [], pm: [] };
     me.tasks.forEach(function (t) {
@@ -543,11 +582,13 @@
   });
   main.addEventListener('click', function (e) {
     var a = e.target.closest('a[data-view]');
-    if (a) { e.preventDefault(); view = a.dataset.view === 'day' ? 'mine' : a.dataset.view; filter = ''; render(); return; }
+    if (a) { e.preventDefault(); view = a.dataset.view === 'day' ? 'mine' : a.dataset.view; filter = ''; if (view === 'team') { team = null; if (viewId) { openView(viewId); return; } } render(); return; }
     var b = e.target.closest('button');
     if (!b) { closeMenus(); return; }
     if (!b.closest('.menu')) closeMenus();
     var id = b.dataset.id || (b.closest('[data-id]') || {}).dataset && b.closest('[data-id]').dataset.id;
+    if (b.dataset.vid) return openView(b.dataset.vid);
+    if (b.dataset.act === 'v-close') { viewId = ''; viewed = null; render(); return; }
     if (b.dataset.view) { view = b.dataset.view; filter = ''; render(); return; }
     if (b.dataset.filter) { filter = filter === b.dataset.filter ? '' : b.dataset.filter; render(); return; }
     if (b.dataset.rvf) { rvf = b.dataset.rvf; render(); return; }
