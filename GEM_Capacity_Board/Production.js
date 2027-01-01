@@ -106,6 +106,21 @@ function prodQueue_(body) {
   return out;
 }
 
+// PH-10 (13 §CC-5, T43): the Worker asks for one task as it is in Notion right now, when a graphic
+// presses Start — so a job moved or closed in the last couple of minutes is not started by the old graphic.
+// Read-only: one GET (+ the cached member map). Same shape as one row of prodQueue.
+function prodTaskCheck_(body) {
+  const taskId = String(body.taskId || '').replace(/-/g, '');
+  if (!/^[0-9a-f]{32}$/i.test(taskId)) return { ok: false, error: 'VALIDATION: taskId', permanent: true };
+  const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const page = notionFetch_('pages/' + taskId, 'GET', null, key);
+  if (!page || page.object === 'error') return { ok: false, error: (page && page.message) || 'Notion ไม่ตอบ' };
+  const members = prodMemberMap_(key);
+  if (!members) return { ok: false, error: 'อ่านรายชื่อทีมจาก Notion ไม่สำเร็จ' };
+  const t = prodTaskView_(page, members);
+  return { ok: true, task: t.assignee ? t : { taskId: t.taskId, assignee: '', status: t.status, archived: t.archived, edited: t.edited } };
+}
+
 function prodLifecycle_(body) {
   const taskId = String(body.taskId || '');
   if (!/^[0-9a-f-]{32,36}$/i.test(taskId)) return { ok: false, error: 'VALIDATION: taskId', permanent: true };

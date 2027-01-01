@@ -46,7 +46,7 @@ import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
-import { syncQueue, drainOutbox, notifyNow, maybeInventory, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
+import { syncQueue, drainOutbox, notifyNow, maybeInventory, pruneProd, summary, syncHealth, refreshNow, checkTask, syncFresh } from './prodsync.js';
 import { notifyRow, morningSummary } from './prodnotify.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -460,6 +460,13 @@ const PROD_ROUTES = {
   },
   async '/prod/transition'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    // PH-10 (CC-5 ②, T43): Start on a task moved or closed in Notion a moment ago. Last sync older than
+    // ~2 minutes → read this task live first (a move/close then refuses the Start as REASSIGNED / BAD_STATE).
+    // Otherwise Start at once and check right after the answer (handleFetch), so the button stays fast.
+    if (body.action === 'start' && typeof body.taskId === 'string' && !(await syncFresh(env.DB, deps.now()))) {
+      await checkTask(env, deps, body.taskId).catch(e => console.error('start check: ' + (e && e.message)));
+      body.checked = true;
+    }
     return transition(env.DB, memberId, body, deps.now());
   },
   async '/prod/review-list'(env, deps, memberId) { return reviewList(env.DB, memberId, deps.now()); },
@@ -480,11 +487,15 @@ const PROD_ROUTES = {
 
 export async function handleFetch(req, env, deps, ctx) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env) });
-  const m = meter(env.DB), after = [];
+  const m = meter(env.DB), after = [], checks = [];
   try {
-    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps, ctx, after);
+    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps, ctx, after, checks);
   } finally {
     try { await flush(env.DB, m.counts, deps.now()); } catch (e) { console.error('usage flush: ' + (e && e.message)); }
+    for (const taskId of checks) {   // CC-5 ②: the live check after a fast Start (the answer has already gone)
+      const job = checkTask(env, deps, taskId, { afterStart: true }).catch(e => console.error('start check: ' + (e && e.message)));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    }
     for (const taskId of after) {
       const job = notifyAfter(env, deps, taskId);
       if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
@@ -492,7 +503,7 @@ export async function handleFetch(req, env, deps, ctx) {
   }
 }
 
-async function handleMetered(req, env, deps, ctx, after) {
+async function handleMetered(req, env, deps, ctx, after, checks) {
   const url = new URL(req.url);
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
@@ -523,6 +534,7 @@ async function handleMetered(req, env, deps, ctx, after) {
     const me = await authenticate(env, deps, body.session);
     const data = await route(env, deps, me.memberId, body, req, me);
     if (url.pathname === '/prod/transition' && after && body.taskId && (env.PROD_LINE === 'on' || env.VAPID_PRIVATE_JWK)) after.push(String(body.taskId));
+    if (url.pathname === '/prod/transition' && checks && body.action === 'start' && !body.checked && typeof body.taskId === 'string') checks.push(body.taskId);
     return json(env, 200, { ok: true, data });
   } catch (e) {
     if (e instanceof HttpError || (e && e.isRouteError)) return json(env, e.status, { ok: false, error: { code: e.code, message: e.message } });

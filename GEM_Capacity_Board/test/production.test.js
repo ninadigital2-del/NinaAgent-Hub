@@ -95,6 +95,21 @@ test('prodQueue: maps the graphic nickname to a member id; full vs changes-only 
   assert.strictEqual(env.logRows.length, 0, 'reading the queue is not logged');
 });
 
+test('prodTaskCheck (PH-10 CC-5): one live read of one task, edge key only, same shape as prodQueue', () => {
+  const env = load();
+  assert.strictEqual(env.post({ action: 'prodTaskCheck', session: 'p'.repeat(48), taskId: PAGE }).error, 'AUTH_INVALID');
+  assert.match(env.post({ action: 'prodTaskCheck', agentKey: KEY_A, taskId: 'not-a-page' }).error, /VALIDATION/);
+  const r = env.post({ action: 'prodTaskCheck', agentKey: KEY_A, taskId: PAGE });
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual([r.task.taskId, r.task.memberId, r.task.assignee, r.task.status], [PAGE, MEMBER, 'มด', 'Not started']);
+  assert.strictEqual(env.notion.filter(c => c.method === 'PATCH' || (c.method === 'POST' && !/\/query$/.test(c.url))).length, 0, 'read-only (the member list is a query)');
+  assert.strictEqual(env.logRows.length, 0, 'a read is not logged');
+  const none = load({ page: { properties: { 'Graphic Assignee': { select: null }, Status: { status: { name: 'In progress' } } } } })
+    .post({ action: 'prodTaskCheck', agentKey: KEY_A, taskId: PAGE });
+  assert.deepStrictEqual(none.task, { taskId: PAGE, assignee: '', status: 'In progress', archived: false, edited: '' });
+  assert.strictEqual(load({ pageGone: true }).post({ action: 'prodTaskCheck', agentKey: KEY_A, taskId: PAGE }).ok, false);
+});
+
 test('prodLifecycle: In progress + stage in one write, logged once; retry returns the first answer', () => {
   const env = load();
   const r = env.post({ action: 'prodLifecycle', agentKey: KEY_A, taskId: PAGE, status: 'In progress', stage: 'In Progress', eventId: 'req-1:lifecycle' });

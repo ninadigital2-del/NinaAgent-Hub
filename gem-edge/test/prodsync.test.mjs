@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
 import { transition, rejectCapture } from '../src/production.js';
-import { syncQueue, drainOutbox, summary, syncHealth, maybeInventory } from '../src/prodsync.js';
+import { syncQueue, drainOutbox, summary, syncHealth, maybeInventory, checkTask } from '../src/prodsync.js';
 import { runCron, handleFetch } from '../src/index.js';
 
 const T0 = Date.parse('2026-12-23T03:00:00Z'); // 10:00 Bangkok
@@ -23,12 +23,16 @@ function world(opts = {}) {
   const deps = { now: () => clock.now, sleep: async () => {}, fetch: async (url, init) => {
     const b = JSON.parse(init.body);
     const res = o => ({ status: 200, json: async () => o });
-    if (url === env.TASK_HUB_URL) return res(b.session === 's'.repeat(40) ? { ok: true, data: { me: { memberId: PM, tools: ['taskhub'] } } } : { ok: false, error: { code: 'UNAUTHENTICATED' } });
+    if (url === env.TASK_HUB_URL) {
+      const who = { ['s'.repeat(40)]: PM, ['g'.repeat(40)]: GA }[b.session];
+      return res(who ? { ok: true, data: { me: { memberId: who, tools: ['taskhub'] } } } : { ok: false, error: { code: 'UNAUTHENTICATED' } });
+    }
     assert.equal(url, env.CAPACITY_BOARD_URL);
     assert.equal(b.agentKey, env.EDGE_PRODUCTION_KEY);
     cb.calls.push(b);
     if (cb.down) return res({ ok: false, error: 'Notion timeout' });
     if (b.action === 'prodQueue') return res(Object.assign({ ok: true, full: !b.since, now: new Date(clock.now).toISOString(), tasks: cb.tasks, unmapped: cb.unmapped || [] }, !b.since && cb.pms ? { pms: cb.pms } : {}));
+    if (b.action === 'prodTaskCheck') { cb.checks = (cb.checks || 0) + 1; return res(cb.live ? { ok: true, task: cb.live } : { ok: false, error: 'Notion timeout' }); }
     if (b.action === 'prodInventory') return res(cb.inventory || { ok: true, url: 'https://sheets.example/inv', summary: { jobs: 3, openRows: 5, missedRows: 0 }, jobs: [{ p: 'มด', d: 'create', n: 'งาน A' }] });
     if (b.action === 'prodLifecycle') { cb.lifecycle.push(b); return res(cb.answer ? cb.answer(b) : { ok: true, status: b.status ? 'set' : null, stage: b.stage ? 'set' : null }); }
     return res({ ok: false, error: 'Unknown action' });
@@ -244,4 +248,61 @@ test('PH-8 inventory: runs once per request, keeps counts + link, a failure is r
   const bad = JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.last'").get().value);
   assert.deepEqual([bad.ok, bad.error, bad.url], [false, 'Notion timeout', '']);
   assert.equal(await maybeInventory(w.env, w.deps), null, 'a failed run is not repeated');
+});
+
+// PH-10 (13 §CC-5 ②, T43): a job moved or closed in Notion between two sync rounds.
+const start = (w, taskId) => handleFetch(new Request('https://edge.example/prod/transition', { method: 'POST', headers: { Origin: w.env.HUB_ORIGIN },
+  body: JSON.stringify({ session: 'g'.repeat(40), requestId: rid(), taskId, action: 'start' }) }), w.env, w.deps);
+const execOf = (w, id) => Object.assign({}, w.db.raw.prepare('SELECT state, member_id FROM prod_execution WHERE task_id = ?').get(id));
+
+test('CC-5: sync older than ~2 min → Start reads the task live first; moved → refused, closed → refused, same → started', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 }), w.task({ taskId: 'page-0003-cccc' })];
+  await syncQueue(w.env, w.deps);
+  w.clock.now += 10 * 60000;   // no sync for 10 minutes (cron late / failing)
+  // moved to another graphic a moment ago
+  w.cb.live = w.task({ memberId: GB, assignee: 'บี', edited: '2026-12-23T03:09:00.000Z' });
+  let r = await start(w, P1);
+  assert.equal(r.status, 409);
+  assert.equal((await r.json()).error.code, 'REASSIGNED');
+  assert.deepEqual(execOf(w, P1), { state: 'queued', member_id: GB }, 'now in the new graphic\'s queue');
+  // closed in Notion (Done)
+  w.cb.live = w.task({ taskId: P2, status: 'Done', edited: '2026-12-23T03:09:00.000Z' });
+  r = await start(w, P2);
+  assert.equal(r.status, 409);
+  assert.equal(execOf(w, P2).state, 'delivered');
+  // unchanged → started, one live read only
+  w.cb.live = w.task({ taskId: 'page-0003-cccc' });
+  const before = w.cb.checks;
+  r = await start(w, 'page-0003-cccc');
+  assert.equal(r.status, 200);
+  assert.equal(execOf(w, 'page-0003-cccc').state, 'active');
+  assert.equal(w.cb.checks - before, 1, 'no second read after the answer');
+});
+
+test('CC-5: fresh sync → Start answers at once, then checks; a move found after Start puts it in the new queue (not working time)', async () => {
+  const w = world();
+  w.cb.tasks = [w.task()];
+  await syncQueue(w.env, w.deps);
+  w.clock.now += 30000;
+  w.cb.live = w.task({ memberId: GB, assignee: 'บี', edited: '2026-12-23T03:00:20.000Z' });
+  const r = await start(w, P1);
+  assert.equal(r.status, 200, 'the button stays fast');
+  assert.equal((await r.json()).data.state, 'active');
+  assert.deepEqual(execOf(w, P1), { state: 'queued', member_id: GB }, 'the check after the answer moved it');
+  const ev = Object.assign({}, w.db.raw.prepare("SELECT type, reason FROM prod_events WHERE task_id = ? ORDER BY id DESC LIMIT 1").get(P1));
+  assert.deepEqual(ev, { type: 'reassigned_before_start', reason: 'moved_in_notion' });
+  assert.equal(count(w.db, "SELECT COUNT(*) AS c FROM prod_outbox WHERE kind = 'notify' AND task_id = ?", P1), 1, 'the new graphic is told');
+});
+
+test('CC-5: the live read failing never blocks Start', async () => {
+  const w = world();
+  w.cb.tasks = [w.task()];
+  await syncQueue(w.env, w.deps);
+  w.clock.now += 10 * 60000;
+  w.cb.live = null;   // Capacity Board / Notion down
+  const r = await start(w, P1);
+  assert.equal(r.status, 200);
+  assert.equal(execOf(w, P1).state, 'active');
+  assert.ok((await checkTask(w.env, w.deps, P1)).error);
 });

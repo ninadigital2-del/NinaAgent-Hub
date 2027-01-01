@@ -222,6 +222,7 @@ const CB_EDGE_ACTIONS = {
   prodLifecycle: b => prodLifecycle_(b),
   prodCapture: b => prodCapture_(b),
   prodInventory: () => prodInventory_(),   // PH-8 step 1: read-only list of open sheet rows (Inventory.js)
+  prodTaskCheck: b => prodTaskCheck_(b),  // PH-10 (CC-5): one task, read live when a graphic presses Start
 };
 
 // PH-10 (13 §7.7): Content Planner reports a post's status change with the key pair these two

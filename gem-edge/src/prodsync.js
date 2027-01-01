@@ -15,7 +15,7 @@
 // D-107: an idle round reads a handful of rows and writes nothing except the
 // sync state every 10 minutes; every query is served by a key or an index.
 
-import { assign, closeExternal, rolesOf, ProdError } from './production.js';
+import { assign, closeExternal, requeueMovedStart, rolesOf, ProdError } from './production.js';
 import { b64u } from './webpush.js';
 import { currentSnapshot, saveShadow } from './prodcapacity.js';
 
@@ -58,6 +58,7 @@ export async function maybeInventory(env, deps) {
   return { ok, jobs: ok && res.summary ? res.summary.jobs : 0 };
 }
 
+const FRESH_MS = 150000;   // 2-minute cron + a little slack
 async function readState(db) {
   const r = await db.prepare("SELECT value FROM prod_config WHERE key = 'sync.state'").first();
   try { return r ? JSON.parse(r.value) : {}; } catch (e) { return {}; }
@@ -152,6 +153,31 @@ async function syncOne(db, t, { full, first, today, now, out }) {
   await assign(db, { requestId: await rid('a-', t.taskId + ':' + t.memberId + ':' + (t.edited || '')), taskId: t.taskId, memberId: t.memberId,
     actorId: 'notion', quiet: first }, now);
   if (ex) out.moved++; else out.added++;
+}
+
+// PH-10 (13 §CC-5, T43): one task, read live from Notion through the Capacity Board, applied like a sync row
+// (moved → moved here, Done / unassigned / deleted → closed). Used when a graphic presses Start.
+// Returns { checked, moved, closed } or { error } — a failure never blocks the graphic's work.
+export async function checkTask(env, deps, taskId, opt) {
+  const res = await capacityBoard(env, deps, { action: 'prodTaskCheck', taskId }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
+  if (!res || !res.ok || !res.task || res.task.taskId.replace(/-/g, '') !== String(taskId).replace(/-/g, '')) {
+    return { error: String((res && res.error) || 'no answer').slice(0, 200) };
+  }
+  const now = deps.now();
+  const out = { checked: 1, added: 0, moved: 0, closed: 0, failed: 0 };
+  const before = await env.DB.prepare('SELECT member_id, state FROM prod_execution WHERE task_id = ?').bind(taskId).first();
+  // The Worker's task ids are Notion's (with dashes): keep its own spelling so the row is the same one.
+  await syncOne(env.DB, Object.assign({}, res.task, { taskId }), { full: false, first: false, today: bkkDay(now), now, out });
+  if (opt && opt.afterStart && out.moved && before && before.state === 'active') {
+    await requeueMovedStart(env.DB, { requestId: await rid('m-', taskId + ':' + now), taskId }, now);
+  }
+  return out;
+}
+
+// Is the last Notion sync recent enough to press Start without asking first? (cron runs every 2 minutes)
+export async function syncFresh(db, now) {
+  const st = await readState(db);
+  return !!st.okAt && now - st.okAt <= FRESH_MS && !st.error;
 }
 
 // ---------------------------------------------------------------- D1 → Notion

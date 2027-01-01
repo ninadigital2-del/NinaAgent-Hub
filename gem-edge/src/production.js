@@ -211,6 +211,25 @@ export async function assign(db, { requestId, taskId, memberId, actorId, mustRev
   return view(await readExec(db, taskId));
 }
 
+// PH-10 (CC-5 ②): the graphic pressed Start, then the live check found the job had already been moved
+// to someone else in Notion. The move keeps state (§7.4b), which would hand the new graphic a job marked
+// "กำลังทำ" that nobody started: put it back in their queue, recorded as reassigned_before_start
+// (that start is not working time for anyone).
+export async function requeueMovedStart(db, { requestId, taskId }, now) {
+  if (!idOk(requestId) || !idOk(taskId)) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
+  const ex = await readExec(db, taskId);
+  if (!ex || ex.state !== 'active') return ex ? view(ex) : null;
+  const v = ex.version, v2 = v + 1;
+  await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO prod_events (request_id, task_id, actor_id, type, from_state, to_state, reason, version, at)
+      SELECT ?, ?, 'notion', 'reassigned_before_start', 'active', 'queued', 'moved_in_notion', ?, ? WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)
+      .bind(requestId, taskId, v2, now, taskId, v),
+    outboxStmt(db, requestId, 'stage', taskId, v, { stage: STAGE.queued }, now),
+    db.prepare("UPDATE prod_execution SET state = 'queued', version = ?, updated_at = ? WHERE task_id = ? AND version = ?").bind(v2, now, taskId, v)
+  ]);
+  return view(await readExec(db, taskId));
+}
+
 // Notion changed under us (PH-2 sync): Done there = delivered here; graphic removed or page
 // deleted = closed. Recorded as a system event; Status is not written back (it came from Notion).
 export async function closeExternal(db, { requestId, taskId, to, reason }, now) {
