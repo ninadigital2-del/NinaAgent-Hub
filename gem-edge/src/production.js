@@ -72,7 +72,8 @@ async function replay(db, requestId) {
 }
 
 // The one write path for a graphic / reviewer / traffic press.
-export async function transition(db, actorId, body, now) {
+export async function transition(db, actorId, body, now, opt) {
+  const ovr = opt && opt.override;   // PH-9: someone changing the job for its graphic (role + reason checked in override())
   const { requestId, taskId, action } = body;
   if (!idOk(requestId)) throw new ProdError(400, 'VALIDATION', 'requestId ไม่ถูกต้อง');
   if (!idOk(taskId)) throw new ProdError(400, 'VALIDATION', 'taskId ไม่ถูกต้อง');
@@ -87,7 +88,7 @@ export async function transition(db, actorId, body, now) {
   const roles = (spec.who.indexOf('reviewer') !== -1 || spec.who.indexOf('traffic') !== -1) ? await rolesOf(db, actorId) : {};
   const isAssignee = ex.member_id === actorId;
   const allowed = spec.who.some(w => (w === 'assignee' ? isAssignee : roles[w]));
-  if (!allowed) {
+  if (!allowed && !ovr) {
     if (spec.who.length === 1 && spec.who[0] === 'assignee') throw new ProdError(409, 'REASSIGNED', 'งานนี้ย้ายไปให้คนอื่นแล้ว');
     throw new ProdError(403, 'FORBIDDEN', spec.who[0] === 'reviewer' ? 'เฉพาะผู้ตรวจที่ได้รับสิทธิ์' : 'ไม่มีสิทธิ์ทำรายการนี้');
   }
@@ -129,18 +130,22 @@ export async function transition(db, actorId, body, now) {
   const payload = { mode: action === 'submit' ? (to === 'approved' ? 'self_approved' : 'review') : undefined,
     round: action === 'submit' || action === 'approve' || action === 'revise' || action === 'unapprove' ? (to === 'in_review' ? n.review_round : ex.review_round) : undefined,
     deliverable: clean(body.deliverableUrl, 500) || undefined, note: note || undefined,
-    feedbackInChat: action === 'revise' && !note ? true : undefined };
+    feedbackInChat: action === 'revise' && !note ? true : undefined,
+    override: ovr ? { reason: clean(ovr.reason, 300), by: clean(ovr.by, 40) || undefined } : undefined };
 
   const stmts = [
     db.prepare(`INSERT INTO prod_events (request_id, task_id, actor_id, type, from_state, to_state, reason, payload_json, version, at)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)
-      .bind(requestId, taskId, actorId, action, ex.state, to, clean(body.reason, 40), JSON.stringify(payload), v2, now, taskId, v),
+      .bind(requestId, taskId, actorId, action, ex.state, to, ovr ? 'override' : clean(body.reason, 40), JSON.stringify(payload), v2, now, taskId, v),
     outboxStmt(db, requestId, 'stage', taskId, v, { stage: STAGE[to] }, now)
   ];
   if (to === 'active' && !ex.first_started_at) stmts.push(outboxStmt(db, requestId, 'lifecycle', taskId, v, { status: 'In progress', source: 'production_hub' }, now));
   if (action === 'deliver') stmts.push(outboxStmt(db, requestId, 'lifecycle', taskId, v, { status: 'Done', source: 'production_hub', by: actorId }, now));
   const notifyTo = { submit: to === 'in_review' ? 'reviewers' : 'pm', approve: 'assignee', revise: 'assignee', wait_info: 'pm', info_sent: 'assignee', reopen: 'assignee' }[action];
-  if (notifyTo) stmts.push(outboxStmt(db, requestId, 'notify', taskId, v, { event: action, to: notifyTo, round: payload.round, reason: body.reason || undefined }, now));
+  // Override: the graphic is told who changed their job and why; the CD still gets the card on submit;
+  // nobody else is told (the PM / traffic did it themselves).
+  if (ovr) stmts.push(outboxStmt(db, requestId + ':ovr', 'notify', taskId, v, { event: 'override', to: 'assignee', action, by: clean(ovr.by, 40) || '', reason: clean(ovr.reason, 300) }, now));
+  if (notifyTo && (!ovr || notifyTo === 'reviewers')) stmts.push(outboxStmt(db, requestId, 'notify', taskId, v, { event: action, to: notifyTo, round: payload.round, reason: body.reason || undefined }, now));
   if (action === 'wait_info') {
     stmts.push(db.prepare(`INSERT INTO prod_blockers (task_id, reason_code, note, opened_by, opened_at)
       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM prod_execution WHERE task_id = ? AND version = ?)`)
@@ -228,6 +233,29 @@ export async function requeueMovedStart(db, { requestId, taskId }, now) {
     db.prepare("UPDATE prod_execution SET state = 'queued', version = ?, updated_at = ? WHERE task_id = ? AND version = ?").bind(v2, now, taskId, v)
   ]);
   return view(await readExec(db, taskId));
+}
+
+// PH-9 (13 §16, D-122): override — COO / CEO / PM / Traffic change a job's state for its graphic when
+// the graphic cannot press (forgot, on leave, pressed the wrong job). A reason is required; the event
+// carries the real presser and reason = 'override' (counted for the pilot metric §18.5).
+// Only the moves that make sense from the state the job is in now:
+export const OVERRIDE = { active: ['requeue', 'wait_info', 'submit'], revision: ['wait_info', 'submit'], queued: ['wait_info'], blocked: ['info_sent'] };
+export async function override(db, actor, body, now) {
+  const { requestId, taskId, memberId, action } = body || {};
+  const reason = clean(body && body.reason, 300);
+  if (!idOk(requestId) || !idOk(taskId) || !idOk(memberId)) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
+  if (!reason || reason.length < 3) throw new ProdError(400, 'VALIDATION', 'พิมพ์เหตุผลก่อนบันทึก');
+  const again = await replay(db, requestId);
+  if (again) return again;
+  const ex = await readExec(db, taskId);
+  if (!ex) throw new ProdError(404, 'NOT_FOUND', 'ไม่พบงานนี้ในระบบผลิต');
+  if (ex.member_id !== memberId) throw new ProdError(409, 'REASSIGNED', 'งานนี้ย้ายไปให้คนอื่นแล้ว');
+  if (ex.member_id === actor.memberId) throw new ProdError(409, 'OWN_JOB', 'งานของคุณเอง กดที่ "งานของฉัน" ได้เลย');
+  if ((OVERRIDE[ex.state] || []).indexOf(action) === -1) throw new ProdError(409, 'BAD_STATE', 'งานนี้เปลี่ยนเป็นสถานะนี้ไม่ได้แล้ว โหลดใหม่', { current: view(ex) });
+  const b = { requestId, taskId, action, version: body.version };
+  if (action === 'wait_info') Object.assign(b, { reason: 'other', note: reason });
+  if (action === 'submit') b.mode = 'review';   // an override always goes to the CD, never "done without review"
+  return transition(db, actor.memberId, b, now, { override: { reason, by: actor.name } });
 }
 
 // Notion changed under us (PH-2 sync): Done there = delivered here; graphic removed or page

@@ -4,7 +4,7 @@
 // Frugal (D-107): the list is one grouped count + the day rows of today; a person's page is read
 // only when picked.
 
-import { rolesOf, ProdError } from './production.js';
+import { rolesOf, override, ProdError } from './production.js';
 import { myDay, bkkDay } from './prodday.js';
 
 const OPEN = ['queued', 'active', 'blocked', 'in_review', 'revision'];
@@ -63,4 +63,13 @@ export async function viewMember(db, me, body, now) {
   out.roles = {};          // the page is drawn as the graphic sees it, never with the viewer's tabs
   out.viewOnly = true;
   return out;
+}
+
+// PH-9 (D-122): change one job for its graphic, with a reason. Answers with that person's page as it
+// is now, so the screen updates from this one call (no second load).
+export async function overrideFor(db, me, body, now) {
+  await requireViewer(db, me);
+  const done = await override(db, me, body, now);
+  const page = await viewMember(db, me, { memberId: body.memberId }, now);
+  return { done, page };
 }

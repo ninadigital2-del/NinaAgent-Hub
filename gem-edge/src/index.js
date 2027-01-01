@@ -46,7 +46,7 @@ import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
-import { team, viewMember } from './prodteam.js';
+import { team, viewMember, overrideFor } from './prodteam.js';
 import { syncQueue, drainOutbox, notifyNow, maybeInventory, pruneProd, summary, syncHealth, refreshNow, checkTask, syncFresh } from './prodsync.js';
 import { notifyRow, morningSummary } from './prodnotify.js';
 
@@ -435,6 +435,10 @@ const PROD_ROUTES = {
   },
   async '/prod/team'(env, deps, memberId, body, req, me) { return team(env.DB, me, deps.now()); },
   async '/prod/view'(env, deps, memberId, body, req, me) { return viewMember(env.DB, me, body, deps.now()); },
+  async '/prod/override'(env, deps, memberId, body, req, me) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return overrideFor(env.DB, me, body, deps.now());
+  },
   async '/prod/day'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     return dayAction(env.DB, memberId, body, deps.now());
@@ -540,7 +544,7 @@ async function handleMetered(req, env, deps, ctx, after, checks) {
     if (!body || typeof body !== 'object') throw new HttpError(400, 'VALIDATION', 'invalid JSON');
     const me = await authenticate(env, deps, body.session);
     const data = await route(env, deps, me.memberId, body, req, me);
-    if (url.pathname === '/prod/transition' && after && body.taskId && (env.PROD_LINE === 'on' || env.VAPID_PRIVATE_JWK)) after.push(String(body.taskId));
+    if ((url.pathname === '/prod/transition' || url.pathname === '/prod/override') && after && body.taskId && (env.PROD_LINE === 'on' || env.VAPID_PRIVATE_JWK)) after.push(String(body.taskId));   // D-116: tell people now
     if (url.pathname === '/prod/transition' && checks && body.action === 'start' && !body.checked && typeof body.taskId === 'string') checks.push(body.taskId);
     return json(env, 200, { ok: true, data });
   } catch (e) {

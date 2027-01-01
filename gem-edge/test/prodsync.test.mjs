@@ -6,7 +6,7 @@ import { makeD1 } from './d1-shim.mjs';
 import { transition, rejectCapture } from '../src/production.js';
 import { syncQueue, drainOutbox, summary, syncHealth, maybeInventory, checkTask } from '../src/prodsync.js';
 import { runCron, handleFetch } from '../src/index.js';
-import { team, viewMember } from '../src/prodteam.js';
+import { team, viewMember, overrideFor } from '../src/prodteam.js';
 
 const T0 = Date.parse('2026-12-23T03:00:00Z'); // 10:00 Bangkok
 const GA = 'member-graphic-a', GB = 'member-graphic-b', PM = 'member-traffic', CD = 'member-reviewer';
@@ -339,4 +339,37 @@ test('D-121: team list + one person\'s page, viewers only, read-only, indexed', 
   const res = await handleFetch(new Request('https://edge.example/prod/me', { method: 'POST', headers: { Origin: w.env.HUB_ORIGIN },
     body: JSON.stringify({ session: 's'.repeat(40) }) }), w.env, w.deps);
   assert.equal((await res.json()).data.roles.viewer, true);
+});
+
+// PH-9 / D-122: override with a reason — real presser in history, graphic told at once, one call.
+test('D-122: override needs a viewer + a reason, records the real presser, tells the graphic, answers with the page', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 })];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  const PMme = { memberId: PM, name: 'ยู้' };
+  const go = (me, o) => overrideFor(w.db, me, Object.assign({ requestId: rid(), taskId: P1, memberId: GA, action: 'submit', reason: 'ส่งไฟล์ทางแชทแล้ว ลาบ่าย' }, o), w.clock.now);
+  await assert.rejects(go({ memberId: GB, name: 'บี' }), e => e.code === 'FORBIDDEN', 'a graphic cannot override');
+  await assert.rejects(go(PMme, { reason: '  ' }), e => e.code === 'VALIDATION', 'no reason, no override');
+  await assert.rejects(go(PMme, { action: 'approve' }), e => e.code === 'BAD_STATE', 'only the moves listed for the state');
+  await assert.rejects(go(PMme, { memberId: GB }), e => e.code === 'REASSIGNED');
+  const r = await go(PMme);
+  assert.equal(r.done.state, 'in_review', 'override submit always goes to the CD');
+  assert.equal(r.page.viewOnly, true);
+  assert.equal(r.page.tasks.find(t => t.taskId === P1).state, 'in_review', 'the page comes back updated (no second load)');
+  const ev = Object.assign({}, w.db.raw.prepare("SELECT actor_id, type, reason, payload_json FROM prod_events WHERE task_id = ? ORDER BY id DESC LIMIT 1").get(P1));
+  assert.deepEqual([ev.actor_id, ev.type, ev.reason], [PM, 'submit', 'override']);
+  assert.equal(JSON.parse(ev.payload_json).override.reason, 'ส่งไฟล์ทางแชทแล้ว ลาบ่าย');
+  const n = w.db.raw.prepare("SELECT payload_json FROM prod_outbox WHERE kind = 'notify' AND task_id = ? ORDER BY id").all(P1).map(x => JSON.parse(x.payload_json));
+  assert.deepEqual(n.map(x => [x.event, x.to]), [['override', 'assignee'], ['submit', 'reviewers']], 'graphic told who + why; CD gets the card');
+  // wait_info by override opens a blocker with the reason as the note; an exec may override too
+  const r2 = await overrideFor(w.db, { memberId: 'member-coo', exec: true, name: 'ชัย' }, { requestId: rid(), taskId: P2, memberId: GA, action: 'wait_info', reason: 'รอไฟล์ลูกค้า' }, w.clock.now);
+  assert.equal(r2.done.state, 'blocked');
+  assert.equal(w.db.raw.prepare('SELECT note FROM prod_blockers WHERE task_id = ? AND closed_at IS NULL').get(P2).note, 'รอไฟล์ลูกค้า');
+  // the same press twice = one change
+  const same = { requestId: rid(), taskId: P2, memberId: GA, action: 'info_sent', reason: 'ได้ไฟล์แล้ว' };
+  await overrideFor(w.db, PMme, same, w.clock.now);
+  const again = await overrideFor(w.db, PMme, same, w.clock.now);
+  assert.equal(again.done.state, 'queued');
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS c FROM prod_events WHERE task_id = ? AND type = 'info_sent'").get(P2).c, 1);
 });

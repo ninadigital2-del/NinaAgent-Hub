@@ -179,7 +179,7 @@
     try { var pv = minePick(); body = (pv === 'start' ? startView : pv === 'cleanup' ? cleanupView : dayView)(); } finally { me = mine; }
     return head + chips +
       '<div class="vbanner" role="status">' + I('eye') + '<div><b>กำลังดูงานของ ' + esc(who ? who.name : '') + '</b> · ดูอย่างเดียว ปุ่มในหน้านี้กดไม่ได้</div>' +
-      '<button class="btn" data-act="v-close">' + I('x') + 'ปิด</button></div>' +
+      (viewed.tasks.some(function (t) { return OVR[t.state]; }) ? '<button class="btn" data-act="v-ovr">' + I('alert') + 'แก้แทน</button>' : '') + '<button class="btn" data-act="v-close">' + I('x') + 'ปิด</button></div>' +
       '<div class="vo" inert>' + body + '</div>';
   }
   function loadTeam() {
@@ -588,6 +588,7 @@
     if (!b.closest('.menu')) closeMenus();
     var id = b.dataset.id || (b.closest('[data-id]') || {}).dataset && b.closest('[data-id]').dataset.id;
     if (b.dataset.vid) return openView(b.dataset.vid);
+    if (b.dataset.act === 'v-ovr') return openOverride(b);
     if (b.dataset.act === 'v-close') { viewId = ''; viewed = null; render(); return; }
     if (b.dataset.view) { view = b.dataset.view; filter = ''; render(); return; }
     if (b.dataset.filter) { filter = filter === b.dataset.filter ? '' : b.dataset.filter; render(); return; }
@@ -873,6 +874,52 @@
         say(leave ? 'แจ้งลาแล้ว · PM เห็นในหน้า "รอ PM ยืนยัน"' : 'แจ้งไม่อยู่แล้ว ' + body.start + '–' + body.end);
       });
     });
+  }
+  // PH-9 / D-122 แก้แทน (override): pick a job, the new state, a reason (required, one tap for the usual ones).
+  // Opens from data already on screen; one call saves and returns the person's page (no second load).
+  var OVR = { active: [['requeue', 'คืนเข้าคิว', 'เช่น กดเริ่มผิดงาน / ลาป่วย'], ['wait_info', 'รอข้อมูล', 'งานติด รอไฟล์หรือคำตอบ'], ['submit', 'ส่งตรวจแล้ว', 'ส่งไฟล์ให้ CD นอกระบบแล้ว · เข้ารอบตรวจถัดไป']],
+    revision: [['wait_info', 'รอข้อมูล', 'งานติด รอไฟล์หรือคำตอบ'], ['submit', 'ส่งตรวจแล้ว', 'ส่งไฟล์แก้ให้ CD นอกระบบแล้ว']],
+    queued: [['wait_info', 'รอข้อมูล', 'งานติด รอไฟล์หรือคำตอบ']],
+    blocked: [['info_sent', 'ได้ข้อมูลแล้ว · ทำต่อ', 'กลับไปสถานะก่อนติด']] };
+  var QUICK = ['ส่งไฟล์ทางแชทแล้ว', 'ลา / ป่วย', 'กดผิดงาน', 'รอไฟล์ลูกค้า'];
+  var STATE_TH = { active: 'กำลังทำ', revision: 'แก้ตาม CD', queued: 'ในคิว', blocked: 'รอข้อมูล', in_review: 'รอ CD ตรวจ' };
+  function openOverride(from, pickId) {
+    lastFocus = from;
+    var who = team.people.filter(function (p) { return p.memberId === viewId; })[0];
+    var jobs = viewed.tasks.filter(function (t) { return OVR[t.state]; });
+    var cur = jobs.filter(function (t) { return t.taskId === pickId; })[0] || jobs[0];
+    var opts = function (t) { return OVR[t.state].map(function (o, i) { return '<label class="opt"><input type="radio" name="to" value="' + o[0] + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + o[1] + '</b><span>' + o[2] + '</span></span></label>'; }).join(''); };
+    document.getElementById('app').insertAdjacentHTML('beforeend', '<div class="ov" role="dialog" aria-modal="true" aria-labelledby="dt"><form class="dlg" novalidate>' +
+      '<header><div><b id="dt">แก้แทน ' + esc(who.name) + '</b><small>ใช้เมื่อเจ้าตัวกดเองไม่ได้ · ประวัติบันทึกชื่อคุณพร้อมเหตุผล</small></div><button type="button" class="ib" data-close aria-label="ปิด">' + I('x') + '</button></header>' +
+      '<div class="bd"><label class="fld">งาน<select id="job">' + jobs.map(function (t) { return '<option value="' + esc(t.taskId) + '"' + (t === cur ? ' selected' : '') + '>' + esc((t.jobNumber ? t.jobNumber + ' · ' : '') + t.title) + ' (ตอนนี้: ' + STATE_TH[t.state] + ')</option>'; }).join('') + '</select></label>' +
+      '<div class="fld">เปลี่ยนเป็น<div class="ovo" style="display:grid;gap:8px">' + opts(cur) + '</div></div>' +
+      '<div class="fld">เหตุผล (บังคับ)<div class="chips qr">' + QUICK.map(function (q) { return '<button type="button" class="btn" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div></div>' +
+      '<label class="fld">รายละเอียด<textarea id="why" rows="3" maxlength="300" placeholder="เช่น โอมส่งไฟล์ทางแชทแล้ว แต่ลาบ่าย กดเองไม่ได้"></textarea></label>' +
+      '<span class="err" id="werr" hidden>พิมพ์เหตุผลก่อนบันทึก · เจ้าของงานจะเห็นข้อความนี้</span>' +
+      '<span class="hint">' + esc(who.name) + ' ได้แจ้งเตือนทันที · นับใน "แก้แทน n ครั้ง/สัปดาห์" ของ pilot</span></div>' +
+      '<div class="ft"><button type="button" class="btn" data-close>ยกเลิก</button><button class="btn pri" id="ok">' + I('check') + 'บันทึกแก้แทน</button></div></form></div>');
+    var ov = document.querySelector('.ov'), fm = ov.querySelector('form'), why = fm.querySelector('#why'), err = fm.querySelector('#werr');
+    fm.querySelector('#job').addEventListener('change', function (e) { var t = jobs.filter(function (x) { return x.taskId === e.target.value; })[0]; fm.querySelector('.ovo').innerHTML = opts(t); });
+    ov.addEventListener('click', function (e) {
+      var q = e.target.closest('[data-q]');
+      if (q) { why.value = q.dataset.q + (why.value.trim() && why.value.indexOf(q.dataset.q) === -1 ? ' · ' + why.value.trim() : ''); err.hidden = true; return; }
+      if (e.target === ov || e.target.closest('[data-close]')) closeDlg();
+    });
+    fm.addEventListener('input', function () { err.hidden = true; });
+    fm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (why.value.trim().length < 3) { err.hidden = false; why.focus(); return; }
+      var done = busy(fm.querySelector('#ok'), 'กำลังบันทึก...');
+      var tid = fm.querySelector('#job').value, job = jobs.filter(function (x) { return x.taskId === tid; })[0];
+      api('/prod/override', { requestId: rid(), memberId: viewId, taskId: tid, version: job.version, action: fm.querySelector('input[name=to]:checked').value, reason: why.value.trim() }).then(function (r) {
+        done(); if (!r.ok) return say(r.error.message);
+        closeDlg(); viewed = r.data.page; recount(who, viewed); render(); say('แก้แทนแล้ว · แจ้ง ' + who.name + ' แล้ว');
+      });
+    });
+  }
+  function recount(p, page) {   // the person's card summary, from the page we already have (no reload of the list)
+    p.queued = p.active = p.blocked = p.review = 0;
+    page.tasks.forEach(function (t) { if (t.state === 'in_review') p.review++; else if (t.state === 'revision' || t.state === 'active') p.active++; else if (t.state === 'blocked') p.blocked++; else if (t.state === 'queued') p.queued++; });
   }
   function closeDlg() { var ov = document.querySelector('.ov'); if (ov) { ov.remove(); if (lastFocus && lastFocus.isConnected) lastFocus.focus(); } }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeDlg(); closeMenus(); } });
