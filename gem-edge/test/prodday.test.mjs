@@ -9,6 +9,7 @@ import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDec
 const NOW = Date.parse('2026-12-28T03:00:00Z');          // Monday 10:00 Bangkok
 const BEFORE = Date.parse('2026-12-20T03:00:00Z');       // assigned before go-live
 const GA = 'member-graphic-a', GB = 'member-graphic-b', PM = 'member-traffic', CD = 'member-reviewer';
+const BOSS = { memberId: PM, exec: true };            // sees every project (D-123)
 let n = 0;
 const rid = () => 'req-' + (++n).toString().padStart(6, '0');
 const rejects = (p, code) => assert.rejects(p, e => { assert.ok(e instanceof ProdError, String(e)); assert.equal(e.code, code); return true; });
@@ -118,27 +119,27 @@ test('D-108 PM decides: deliver = Notion Done, proposed date = Due Date, others 
   await cleanupSubmit(db, GA, { items: [
     { taskId: 'task-d01', choice: 'done' }, { taskId: 'task-d02', choice: 'doing', due: '2027-01-04' },
     { taskId: 'task-d03', choice: 'not_mine' }] }, NOW);
-  await rejects(cleanupList(db, GA), 'FORBIDDEN');
-  await rejects(cleanupDecide(db, GA, { taskIds: ['task-d01'], decision: 'deliver' }, NOW), 'FORBIDDEN');
-  let list = await cleanupList(db, PM);
+  await rejects(cleanupList(db, { memberId: GA }), 'FORBIDDEN');
+  await rejects(cleanupDecide(db, { memberId: GA }, { taskIds: ['task-d01'], decision: 'deliver' }, NOW), 'FORBIDDEN');
+  let list = await cleanupList(db, BOSS);
   assert.deepEqual(list.items.map(i => [i.taskId, i.choice]), [['task-d01', 'done'], ['task-d02', 'doing'], ['task-d03', 'not_mine']]);
   assert.equal(list.items[1].proposedDue, '2027-01-04');
   assert.equal(list.waiting, 1, 'task-d04 still waits for the graphic');
 
-  assert.deepEqual(await cleanupDecide(db, PM, { taskIds: ['task-d01'], decision: 'deliver' }, NOW + 1000), { ok: 1, skipped: 0 });
+  assert.deepEqual(await cleanupDecide(db, BOSS, { taskIds: ['task-d01'], decision: 'deliver' }, NOW + 1000), { ok: 1, skipped: 0 });
   const ob1 = outbox(db, 'task-d01');
   assert.deepEqual(ob1.filter(o => o.kind === 'lifecycle').map(o => o.status), ['Done'], 'D-082: Done only after the PM confirms');
   assert.equal(ob1.filter(o => o.kind === 'stage').pop().stage, 'Delivered');
   assert.equal(db.raw.prepare('SELECT state FROM prod_execution WHERE task_id = ?').get('task-d01').state, 'delivered');
 
-  await cleanupDecide(db, PM, { taskIds: ['task-d02'], decision: 'use_due' }, NOW + 2000);
+  await cleanupDecide(db, BOSS, { taskIds: ['task-d02'], decision: 'use_due' }, NOW + 2000);
   assert.deepEqual(outbox(db, 'task-d02').filter(o => o.kind === 'due').map(o => o.due), ['2027-01-04']);
   assert.equal(db.raw.prepare('SELECT due_date FROM prod_task_cache WHERE task_id = ?').get('task-d02').due_date, '2027-01-04');
 
-  await cleanupDecide(db, PM, { taskIds: ['task-d03'], decision: 'handled' }, NOW + 3000);
-  const twice = await cleanupDecide(db, PM, { taskIds: ['task-d01', 'task-d02', 'task-d03'], decision: 'deliver' }, NOW + 4000);
+  await cleanupDecide(db, BOSS, { taskIds: ['task-d03'], decision: 'handled' }, NOW + 3000);
+  const twice = await cleanupDecide(db, BOSS, { taskIds: ['task-d01', 'task-d02', 'task-d03'], decision: 'deliver' }, NOW + 4000);
   assert.deepEqual(twice, { ok: 0, skipped: 3 }, 'a decision is made once');
-  list = await cleanupList(db, PM);
+  list = await cleanupList(db, BOSS);
   assert.deepEqual(list.items, []);
   assert.equal(outbox(db, 'task-d03').filter(o => o.kind === 'lifecycle').length, 0, 'not mine: nothing written to Notion');
 });
@@ -154,14 +155,14 @@ test('D-107 FE-3: day and clean-up queries use a key or index (no table scan)', 
   await dayAction(db, GA, { action: 'close' }, NOW);
   await autoCloseDays(db, NOW + 86400000);
   await cleanupSubmit(db, GA, { items: [{ taskId: 'task-q01', choice: 'doing', due: '2027-01-04' }] }, NOW);
-  await cleanupList(db, PM);
-  await cleanupDecide(db, PM, { taskIds: ['task-q01'], decision: 'use_due' }, NOW);
+  await cleanupList(db, BOSS);
+  await cleanupDecide(db, BOSS, { taskIds: ['task-q01'], decision: 'use_due' }, NOW);
   const env = capEnv(db, 'off');
   const c = await captureCreate(env, env.deps, GA, { requestId: rid(), title: 'งานแทรก', pm: 'PM - เอ' });
   await awayAction(db, GA, { action: 'add', requestId: rid(), kind: 'leave', from: '2026-12-29', part: 'am' }, NOW);
   await awayAction(db, GA, { action: 'cancel', id: 1 }, NOW);
-  await cleanupList(db, PM, NOW);
-  await captureDecide(db, PM, { taskIds: [c.taskId], decision: 'reject' }, NOW);
+  await cleanupList(db, BOSS, NOW);
+  await captureDecide(db, BOSS, { taskIds: [c.taskId], decision: 'reject' }, NOW);
   const bad = [];
   for (const sql of db.sqlLog) {
     if (!/prod_/.test(sql)) continue;
@@ -209,13 +210,13 @@ test('D-109: staging (no Notion write) keeps the job in D1 only; PM confirms or 
   const a = await captureCreate(env, env.deps, GA, { requestId: rid(), title: 'งานแทรก A', pm: 'PM - บี' });
   const b = await captureCreate(env, env.deps, GA, { requestId: rid(), title: 'งานแทรก B', pm: 'PM - บี' });
   assert.match(a.taskId, /^dry-/); assert.equal(env.calls.length, 0);
-  await rejects(captureDecide(db, GA, { taskIds: [a.taskId], decision: 'ok' }, NOW), 'FORBIDDEN');
-  let list = await cleanupList(db, PM, NOW);
+  await rejects(captureDecide(db, { memberId: GA }, { taskIds: [a.taskId], decision: 'ok' }, NOW), 'FORBIDDEN');
+  let list = await cleanupList(db, BOSS, NOW);
   assert.deepEqual(list.captures.map(c => c.title), ['งานแทรก A', 'งานแทรก B']);
-  await captureDecide(db, PM, { taskIds: [a.taskId], decision: 'ok' }, NOW + 1000);
-  await captureDecide(db, PM, { taskIds: [b.taskId], decision: 'reject' }, NOW + 2000);
-  assert.deepEqual(await captureDecide(db, PM, { taskIds: [a.taskId, b.taskId], decision: 'reject' }, NOW + 3000), { ok: 0, skipped: 2 });
-  list = await cleanupList(db, PM, NOW);
+  await captureDecide(db, BOSS, { taskIds: [a.taskId], decision: 'ok' }, NOW + 1000);
+  await captureDecide(db, BOSS, { taskIds: [b.taskId], decision: 'reject' }, NOW + 2000);
+  assert.deepEqual(await captureDecide(db, BOSS, { taskIds: [a.taskId, b.taskId], decision: 'reject' }, NOW + 3000), { ok: 0, skipped: 2 });
+  list = await cleanupList(db, BOSS, NOW);
   assert.deepEqual(list.captures, []);
   assert.deepEqual(outbox(db, b.taskId).filter(o => o.kind === 'unassign').length, 1, 'Graphic Assignee cleared in Notion');
   assert.equal(outbox(db, a.taskId).filter(o => o.kind === 'unassign').length, 0);
@@ -235,7 +236,7 @@ test('D-110 แจ้งไม่อยู่: leave range / meeting, my list, P
   assert.deepEqual(me.away.map(a => [a.day, a.kind, a.part || a.start + '-' + a.end]),
     [['2026-12-28', 'meeting', '13:00-16:00'], ['2026-12-30', 'leave', 'full'], ['2026-12-31', 'leave', 'full'], ['2027-01-01', 'leave', 'full']]);
   await awayAction(db, GB, { action: 'add', requestId: rid(), kind: 'leave', from: '2027-01-10', part: 'pm' }, NOW);   // beyond 7 days
-  const list = await cleanupList(db, PM, NOW);
+  const list = await cleanupList(db, BOSS, NOW);
   assert.deepEqual(list.away.map(a => [a.day, a.name]), [['2026-12-28', 'ทดสอบ'], ['2026-12-30', 'ทดสอบ'], ['2026-12-31', 'ทดสอบ'], ['2027-01-01', 'ทดสอบ']]);
   const mine = me.away[0].id;
   await awayAction(db, GB, { action: 'cancel', id: mine }, NOW);

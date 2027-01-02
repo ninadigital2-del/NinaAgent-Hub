@@ -524,6 +524,16 @@
     var done = busy(btn, 'กำลังโหลด...');
     return api('/prod/cleanup-list').then(function (r) { done(); if (!r.ok) { say(r.error.message); return; } pm = r.data; render(); });
   }
+  // D-123: a PM gets only their own projects' jobs; COO / CEO / Traffic get all, with the PM's name on each job.
+  function pmOf(i) {
+    if (!pm.scope || !pm.scope.all) return '';
+    return ' · ' + (i.pm ? 'PM ' + esc(String(i.pm).replace(/PM - /g, '')) : 'ยังไม่มี PM');
+  }
+  function pmScopeText() {
+    var s = pm.scope;
+    if (!s) return '';
+    return s.all ? 'ทุกโปรเจกต์' : s.pm ? 'เฉพาะโปรเจกต์ของ ' + esc(s.pm) : 'บัญชีนี้ยังไม่มีชื่อเล่น จึงยังไม่เห็นงาน แจ้งผู้ดูแล';
+  }
   function pmView() {
     if (!pm) return '<div class="loading"><svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>กำลังโหลด...</div>';
     var by = function (c) { return pm.items.filter(function (i) { return i.choice === c; }); };
@@ -540,7 +550,7 @@
     var dlvHtml = '<div class="grp"><h3>อนุมัติแล้ว รอส่งมอบ ' + dl.length + ' งาน</h3><small>ยืนยัน = ส่งลูกค้าแล้ว · ตั้ง Done ใน Notion</small></div><div class="card">' +
       (dl.length ? dl.map(function (i) {
         return '<div class="pmr"><input type="checkbox" data-sec="dlv" id="dl-' + esc(i.taskId) + '" value="' + esc(i.taskId) + '"><label class="x" for="dl-' + esc(i.taskId) + '"><b>' + esc(i.title || 'ไม่มีชื่องาน') + '</b><span>' +
-          esc(i.jobNumber || 'ยังไม่มีเลขงาน') + (i.brand ? ' · ' + esc(i.brand) : '') + ' · <span class="who">' + esc(i.assignee || '') + '</span> · ' +
+          esc(i.jobNumber || 'ยังไม่มีเลขงาน') + (i.brand ? ' · ' + esc(i.brand) : '') + pmOf(i) + ' · <span class="who">' + esc(i.assignee || '') + '</span> · ' +
           (i.self ? '<span class="pill p-warn">กราฟิกส่งเอง ไม่ผ่าน CD</span>' : 'CD อนุมัติ ' + esc(bkk(i.approvedAt).day === bkk(nowMs()).day ? hm(i.approvedAt) : longDay(i.approvedAt))) +
           (i.due ? ' · ส่ง ' + dueLabel(i.due).t : '') + '</span></label><span class="a">' + fileBtn(i) +
           '<button class="btn" data-act="dlv-reopen" data-id="' + esc(i.taskId) + '">ลูกค้าขอแก้</button></span></div>';
@@ -550,8 +560,8 @@
       (away.length ? away.map(function (a) { return '<div class="pmr"><span class="x"><b>' + esc(a.name || 'ไม่ทราบชื่อ') + '</b><span>' + esc(awayLabel(a, true)) + '</span></span></div>'; }).join('')
         : '<div class="empty">ไม่มีใครแจ้งไม่อยู่</div>') + '</div>';
     var oldOn = pm.cleanupDay || pm.items.length;
-    var meta = function (i) { var d = dueLabel(i.due); return esc(i.jobNumber || 'ยังไม่มีเลขงาน') + (i.brand ? ' · ' + esc(i.brand) : '') + ' · ' + esc(i.assignee) + (i.due ? ' · ' + d.t : ''); };
-    return '<div class="pt"><div><h2>รอ PM ยืนยัน</h2><div class="sub">รอส่งมอบ · งานแทรก · ใครไม่อยู่ · งานเก่า' + (pm.cleanupDay ? ' (ก่อน ' + esc(pm.cleanupDay) + ')' : '') + '</div></div>' +
+    var meta = function (i) { var d = dueLabel(i.due); return esc(i.jobNumber || 'ยังไม่มีเลขงาน') + (i.brand ? ' · ' + esc(i.brand) : '') + pmOf(i) + ' · ' + esc(i.assignee) + (i.due ? ' · ' + d.t : ''); };
+    return '<div class="pt"><div><h2>รอ PM ยืนยัน</h2><div class="sub">' + (pmScopeText() ? '<b>' + pmScopeText() + '</b> · ' : '') + 'รอส่งมอบ · งานแทรก · ใครไม่อยู่ · งานเก่า' + (pm.cleanupDay ? ' (ก่อน ' + esc(pm.cleanupDay) + ')' : '') + '</div></div>' +
       '<div class="r"><button class="ib" data-act="pm-reload" aria-label="รีเฟรช">' + I('refresh') + '</button></div></div>' +
       dlvHtml + capHtml + awayHtml + (oldOn ? '<h2 style="margin-top:28px;font-size:20px">ยืนยันงานเก่า</h2>' +
       '<div class="today" role="group" aria-label="สรุป"><button disabled><b>' + done.length + '</b><span>กราฟิกบอกว่าเสร็จแล้ว</span></button><button class="wait" disabled><b>' + doing.length +
