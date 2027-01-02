@@ -234,3 +234,23 @@ test('card goes out right after submit (no 2-minute wait); the cron then sends n
   assert.equal(w.sent.filter(s => /\/push$/.test(s.url)).length, 1, 'cron: no second card');
   assert.equal(w.db.raw.prepare("SELECT error FROM prod_outbox WHERE kind = 'notify'").get().error, 'line 1');
 });
+
+test('D-123: "พร้อมส่งลูกค้า" goes to the PM who owns the job and to those who see every project', async () => {
+  const w = world();
+  const A = 'member-pm-a', B = 'member-pm-b', NEW = 'member-pm-new';
+  w.db.raw.prepare("UPDATE prod_config SET value = ? WHERE key = 'role.traffic'").run([PM, A, B].join(','));
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES (?, 'all'), (?, 'PM - เอ'), (?, 'PM - บี')").run('pm.scope.' + PM, 'pm.scope.' + A, 'pm.scope.' + B);
+  const ready = async (taskId, pm) => {
+    await submitted(w, taskId, NOW - 60000);
+    w.db.raw.prepare('UPDATE prod_task_cache SET pm = ? WHERE task_id = ?').run(pm, taskId);
+    await transition(w.db, CD, { requestId: rid(), taskId, action: 'approve' }, NOW - 1000);
+    w.pushes.length = 0;
+    await drainOutbox(w.env, w.deps, w.hooks);
+    return w.pushes.filter(p => /พร้อมส่งลูกค้า/.test(p.msg.title)).map(p => p.m).sort();
+  };
+  assert.deepEqual(await ready('task-p01', 'PM - เอ'), [A, PM].sort());
+  w.db.raw.prepare("UPDATE prod_config SET value = ? WHERE key = 'role.traffic'").run([A, B].join(','));
+  assert.deepEqual(await ready('task-p02', ''), [A, B].sort(), 'nobody would hear about it → everyone');
+  w.db.raw.prepare("UPDATE prod_config SET value = ? WHERE key = 'role.traffic'").run([A, B, NEW].join(','));
+  assert.deepEqual(await ready('task-p03', 'PM - บี'), [B, NEW].sort(), 'scope not known yet: told too');
+});

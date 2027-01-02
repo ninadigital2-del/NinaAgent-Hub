@@ -140,7 +140,7 @@ export async function jobInfo(db, taskId) {
   let note = '';
   try { note = rv ? (JSON.parse(rv.payload_json || '{}').note || '') : ''; } catch (e) { /* ignore */ }
   return { taskId, memberId: r.member_id, state: r.state, version: r.version, round: r.review_round, title: r.title || '', jobNumber: r.job_number || '',
-    brand: r.brand || '', assignee: r.assignee || '', due: r.due_date || '', submittedAt: r.last_submitted_at, fileUrl: fileOf(ev[taskId + ':submit']), note };
+    brand: r.brand || '', pm: r.pm || '', assignee: r.assignee || '', due: r.due_date || '', submittedAt: r.last_submitted_at, fileUrl: fileOf(ev[taskId + ':submit']), note };
 }
 
 function pushMessage(p, t, env) {
@@ -161,6 +161,18 @@ function pushMessage(p, t, env) {
 }
 const pmReady = t => ({ title: 'พร้อมส่งลูกค้า · ' + (t.jobNumber || ''), body: clip(t.title, 80) + ' · ยืนยันส่งมอบในแท็บ "รอ PM ยืนยัน"' });
 
+// D-123: who is told about a job waiting for its PM — the PM who owns it, and those who see every
+// project. Someone whose scope is not known yet (never opened the tab) is told too, and a job nobody
+// would hear about goes to everyone: better one message too many than a job left waiting.
+async function pmsOf(db, owner) {
+  const pms = list((await config(db, ['role.traffic']))['role.traffic']);
+  if (!pms.length) return pms;
+  const known = await config(db, pms.map(m => 'pm.scope.' + m));
+  const owners = String(owner || '').split(',').map(s => s.trim()).filter(Boolean);
+  const to = pms.filter(m => { const s = known['pm.scope.' + m]; return !s || s === 'all' || owners.indexOf(s) !== -1; });
+  return to.length ? to : pms;
+}
+
 // push(memberId, msg, eventKey) → number of devices reached (index.js owns the Web Push sender).
 export async function notifyRow(env, deps, row, p, taskId, push) {
   const db = env.DB, now = deps.now();
@@ -180,8 +192,7 @@ export async function notifyRow(env, deps, row, p, taskId, push) {
   }
   if (!push) return 'push off';
   if (isQuiet(now)) return 'quiet';
-  const c = await config(db, ['role.traffic']);
-  const pms = list(c['role.traffic']);
+  const pms = p.to === 'pm' || p.event === 'approve' ? await pmsOf(db, t.pm) : [];
   const sends = [];
   const msg = pushMessage(p, t, env);
   if (msg && p.to === 'assignee' && t.memberId) sends.push([t.memberId, msg]);

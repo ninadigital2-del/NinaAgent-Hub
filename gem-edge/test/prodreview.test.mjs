@@ -3,12 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
-import { assign, transition, ProdError } from '../src/production.js';
+import { assign, transition, requireOwnJob, ProdError } from '../src/production.js';
 import { myDay, cleanupList } from '../src/prodday.js';
 import { reviewList, deliverMany } from '../src/prodreview.js';
 
 const NOW = Date.parse('2026-12-28T06:00:00Z');          // Monday 13:00 Bangkok
 const GA = 'member-graphic-a', GB = 'member-graphic-b', PM = 'member-traffic', CD = 'member-reviewer', CD2 = 'member-reviewer-2';
+const BOSS = { memberId: PM, exec: true };            // sees every project (D-123)
 let n = 0;
 const rid = () => 'req-' + (++n).toString().padStart(6, '0');
 const rejects = (p, code) => assert.rejects(p, e => { assert.ok(e instanceof ProdError, String(e)); assert.equal(e.code, code); return true; });
@@ -85,17 +86,17 @@ test('PM hand-off: approved and self-approved wait; deliver = Notion Done; clien
   await sent(db, 'task-r32', GB, NOW - 30000, { mode: 'direct' });
   await sent(db, 'task-r33', GB, NOW - 3600000);
   await transition(db, CD, { requestId: rid(), taskId: 'task-r33', action: 'approve' }, NOW - 50000);
-  let l = await cleanupList(db, PM, NOW);
+  let l = await cleanupList(db, BOSS, NOW);
   assert.deepEqual(l.toDeliver.map(t => [t.taskId, t.self]).sort(), [['task-r31', false], ['task-r32', true], ['task-r33', false]]);
   assert.equal(l.toDeliver.find(t => t.taskId === 'task-r31').approvedAt, NOW - 60000);
-  await assert.rejects(deliverMany(db, GA, { requestId: rid(), taskIds: ['task-r31'] }, NOW), e => e.code === 'FORBIDDEN');
+  await assert.rejects(deliverMany(db, { memberId: GA }, { requestId: rid(), taskIds: ['task-r31'] }, NOW), e => e.code === 'FORBIDDEN');
   const press = { requestId: rid(), taskIds: ['task-r31', 'task-r32', 'task-zzz'] };
-  assert.deepEqual(await deliverMany(db, PM, press, NOW), { ok: 2, skipped: 1 });
-  assert.deepEqual(await deliverMany(db, PM, press, NOW), { ok: 2, skipped: 1 }, 'retry of the same press = same result, no new writes');
+  assert.deepEqual(await deliverMany(db, BOSS, press, NOW), { ok: 2, skipped: 1 });
+  assert.deepEqual(await deliverMany(db, BOSS, press, NOW), { ok: 2, skipped: 1 }, 'retry of the same press = same result, no new writes');
   const done = db.raw.prepare("SELECT COUNT(*) AS n FROM prod_outbox WHERE kind = 'lifecycle' AND payload_json LIKE '%Done%'").get().n;
   assert.equal(done, 2, 'one Notion Done per job');
   await transition(db, PM, { requestId: rid(), taskId: 'task-r33', action: 'reopen' }, NOW);
-  l = await cleanupList(db, PM, NOW);
+  l = await cleanupList(db, BOSS, NOW);
   assert.deepEqual(l.toDeliver, []);
   assert.equal(db.raw.prepare("SELECT state, client_round FROM prod_execution WHERE task_id = 'task-r33'").get().client_round, 1);
 });
@@ -108,9 +109,9 @@ test('D-107 FE-3: review queries use a key or index (no table scan)', async () =
   db.sqlLog.length = 0;
   await reviewList(db, CD, NOW);
   await myDay(db, CD, NOW);
-  await cleanupList(db, PM, NOW);
+  await cleanupList(db, BOSS, NOW);
   await transition(db, CD, { requestId: rid(), taskId: 'task-q02', action: 'unapprove' }, NOW);
-  await deliverMany(db, PM, { requestId: rid(), taskIds: ['task-q01'] }, NOW);
+  await deliverMany(db, BOSS, { requestId: rid(), taskIds: ['task-q01'] }, NOW);
   const bad = [];
   for (const sql of db.sqlLog) {
     if (!/prod_/.test(sql)) continue;
@@ -119,4 +120,35 @@ test('D-107 FE-3: review queries use a key or index (no table scan)', async () =
       .filter(d => /^SCAN (prod_|e\b|c\b|k\b|v\b|p\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 140)));
   }
   assert.deepEqual(bad, [], 'full table scans found');
+});
+
+test('D-123: a PM sees and decides only jobs of their own projects; Traffic / COO all of them', async () => {
+  const db = setup();
+  const A = { memberId: 'member-pm-a', name: 'เอ' }, B = { memberId: 'member-pm-b', name: 'บี' }, NONAME = { memberId: 'member-pm-c', name: '' };
+  const T = { memberId: 'member-backup', name: 'สำรอง' };
+  db.raw.prepare("UPDATE prod_config SET value = ? WHERE key = 'role.traffic'").run([PM, A.memberId, B.memberId, NONAME.memberId, T.memberId].join(','));
+  db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('role.traffic_all', ?)").run(T.memberId);
+  const own = { 'task-o01': 'PM - เอ', 'task-o02': 'PM - บี', 'task-o03': 'PM - บี, PM - เอ', 'task-o04': 'PM - เอก', 'task-o05': '' };
+  for (const id of Object.keys(own)) {
+    await sent(db, id, GA, NOW - 3600000, { mode: 'direct' });
+    db.raw.prepare('UPDATE prod_task_cache SET pm = ? WHERE task_id = ?').run(own[id], id);
+  }
+  const seen = async who => (await cleanupList(db, who, NOW)).toDeliver.map(t => t.taskId).sort();
+  assert.deepEqual(await seen(A), ['task-o01', 'task-o03'], 'own + shared; not the PM whose name only starts the same');
+  assert.deepEqual(await seen(B), ['task-o02', 'task-o03']);
+  assert.deepEqual(await seen(NONAME), [], 'no nickname: nothing, not even the job without a PM');
+  assert.equal((await seen(T)).length, 5);
+  assert.equal((await seen(BOSS)).length, 5);
+  assert.deepEqual((await cleanupList(db, A, NOW)).scope, { all: false, pm: 'PM - เอ' });
+  // The press is checked too, not only the list.
+  assert.deepEqual(await deliverMany(db, A, { requestId: rid(), taskIds: ['task-o01', 'task-o02'] }, NOW), { ok: 1, skipped: 1 });
+  assert.equal(db.raw.prepare("SELECT state FROM prod_execution WHERE task_id = 'task-o02'").get().state, 'approved');
+  await rejects(requireOwnJob(db, A, { taskId: 'task-o02', action: 'reopen' }), 'NOT_OWNER');
+  await requireOwnJob(db, B, { taskId: 'task-o02', action: 'reopen' });
+  await requireOwnJob(db, { memberId: GA, name: 'กราฟิก' }, { taskId: 'task-o02', action: 'info_sent' });   // the graphic's own job
+  assert.deepEqual(await deliverMany(db, T, { requestId: rid(), taskIds: ['task-o02', 'task-o05'] }, NOW), { ok: 2, skipped: 0 }, 'stand-in while the PM is away');
+  // Scope kept for push messages, written once.
+  db.sqlLog.clear(); await cleanupList(db, A, NOW);
+  assert.equal([...db.sqlLog].filter(s => /INSERT INTO prod_config/.test(s)).length, 0);
+  assert.equal(db.raw.prepare("SELECT value FROM prod_config WHERE key = 'pm.scope.member-pm-a'").get().value, 'PM - เอ');
 });

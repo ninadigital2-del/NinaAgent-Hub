@@ -26,6 +26,7 @@
 | [14_STATUS_OWNERSHIP_MATRIX.md](14_STATUS_OWNERSHIP_MATRIX.md) | Status Ownership & Transition Matrix — ใครเขียนสถานะอะไร, transition, กติกา bulk/mirror, Delivery vs Publishing Date (Supporting spec, D-088) |
 | [13_PRODUCTION_HUB_DESIGN_REVIEW.md](13_PRODUCTION_HUB_DESIGN_REVIEW.md) | Production Hub Design Review **v3.1** — Review Closure Matrix 14 ข้อ (ไม่มีช่องว่าง Design ค้าง), Read-only Audit ผู้เขียน `Status` (รวม Make.com), Review feedback closure, Capacity logic + shadow run, Brief Readiness, Data Integrity, Migration, Review Queue parity, LINE, Rollback 3 ระดับ, Decision Approval Checklist, Mockup (Proposed, Phase 2) |
 | [15_PERFORMANCE_AUDIT.md](15_PERFORMANCE_AUDIT.md) | Performance Audit + Benchmark Plan (Draft — รอ Independent Review + COO) |
+| [17_PM_WORKSPACE_BUILD_PLAN.md](17_PM_WORKSPACE_BUILD_PLAN.md) | PM Workspace: แผนลงมือทำ + เกณฑ์ตรวจรับ (F-30a, D-124, D-125, D-127) |
 | [16_DESIGN_SYSTEM.md](16_DESIGN_SYSTEM.md) | กติกาหน้าตากลางของทุกหน้า: สี ฟอนต์ เมนู แถวงาน tag (D-096) |
 
 เอกสารเดิมที่รวมแล้ว: `02_ARCHITECTURE` → Master Design · `04_PLAN` → Roadmap + Master Design · `05_DECISIONS` → Decision Log · `07_LEAN_MVP` → Roadmap + Master Design (ดูประวัติใน git)

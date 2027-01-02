@@ -46,6 +46,48 @@ export async function rolesOf(db, memberId) {
   return { reviewer: has('role.reviewer'), traffic: has('role.traffic') };
 }
 
+// D-123: a PM works only on jobs of their own projects ("PM - <nickname>" in the project's Owner, the
+// same rule as the LINE confirm button). null = every project: COO / CEO (Executive in Task Hub) and
+// the Traffic people in prod_config 'role.traffic_all', who stand in when a PM is away.
+// '' = no nickname known → nothing. The scope is remembered (written only when it changes) so that
+// push messages go to the PM who owns the job (prodnotify.js).
+export async function pmScope(db, me) {
+  const key = 'pm.scope.' + me.memberId;
+  const rows = (await db.prepare("SELECT key, value FROM prod_config WHERE key IN ('role.traffic_all', ?)").bind(key).all()).results || [];
+  const val = k => { const r = rows.find(x => x.key === k); return r ? r.value : ''; };
+  const all = !!me.exec || val('role.traffic_all').split(',').map(s => s.trim()).indexOf(me.memberId) !== -1;
+  const name = String(me.name || '').trim();
+  const scope = all ? null : name ? 'PM - ' + name : '';
+  const keep = all ? 'all' : scope;
+  if (keep && val(key) !== keep) {
+    await db.prepare('INSERT INTO prod_config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, keep).run();
+  }
+  return scope;
+}
+// SQL condition for that scope; a project may have several owners ("PM - A, PM - B").
+export function ownSql(scope, col) {
+  if (scope === null) return { sql: '', args: [] };
+  if (!scope) return { sql: ' AND 0', args: [] };
+  return { sql: ` AND instr(', ' || COALESCE(${col}, '') || ', ', ', ' || ? || ', ') > 0`, args: [scope] };
+}
+// Which of these jobs may this person decide on? (checked again at the press, not only in the list)
+export async function ownIds(db, scope, ids) {
+  if (scope === null || !ids.length) return new Set(ids);
+  const own = ownSql(scope, "COALESCE(NULLIF(c.pm, ''), p.pm)"), ph = ids.map(() => '?').join(', ');
+  const rows = (await db.prepare(`SELECT e.task_id FROM prod_execution e LEFT JOIN prod_task_cache c ON c.task_id = e.task_id
+    LEFT JOIN prod_capture p ON p.task_id = e.task_id WHERE e.task_id IN (${ph})${own.sql}`).bind(...ids, ...own.args).all()).results || [];
+  return new Set(rows.map(r => r.task_id));
+}
+// A PM's single presses on a job ("ลูกค้าขอแก้", "ได้ข้อมูลแล้ว", deliver); the graphic's own presses pass.
+export async function requireOwnJob(db, me, body) {
+  if (['deliver', 'reopen', 'info_sent'].indexOf(body && body.action) === -1 || !idOk(body.taskId)) return;
+  const ex = await readExec(db, body.taskId);
+  if (!ex || ex.member_id === me.memberId) return;
+  if (!(await ownIds(db, await pmScope(db, me), [body.taskId])).has(body.taskId)) {
+    throw new ProdError(403, 'NOT_OWNER', 'งานนี้อยู่ในโปรเจกต์ของ PM คนอื่น');
+  }
+}
+
 async function readExec(db, taskId) {
   return db.prepare(`SELECT ${EXEC_COLS} FROM prod_execution WHERE task_id = ?`).bind(taskId).first();
 }
