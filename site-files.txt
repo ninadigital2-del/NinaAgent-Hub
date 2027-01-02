@@ -18,6 +18,7 @@ user-admin.html
 user-admin.css
 user-admin.js
 content-planner.html
+content-planner-team.css
 content-planner-manual.html
 content-performance.html
 content-creator.html

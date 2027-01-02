@@ -19,7 +19,7 @@ const tools = (env, id) => me(env, id).data.me.tools;
     const view = tools(env, '66666666-6666-6666-6666-666666666666');
     assert.ok(!view.includes('meeting'));
     assert.deepStrictEqual(view.slice().sort(), ['capacity', 'performance', 'planner', 'queue', 'statusboard', 'taskhub']);
-    assert.strictEqual(tools(env, IDS.coo).length, 7);
+    assert.strictEqual(tools(env, IDS.coo).length, 8);
   });
 
   await test('role tick changes everyone in that role; member tick overrides; null resets', () => {
@@ -81,7 +81,7 @@ const tools = (env, id) => me(env, id).data.me.tools;
     const env = setup();
     env.as(IDS.coo)('adminSetMemberAccess', { memberId: IDS.pm, toolId: 'queue', allowed: false });
     const m = env.as(IDS.coo)('adminGetAccess', {}).data;
-    assert.strictEqual(m.tools.length, 7);
+    assert.strictEqual(m.tools.length, 8);
     assert.strictEqual(m.tools.find(t => t.id === 'queue').guard, 'menu');
     const pmRole = m.roles.find(r => r.role === 'PM');
     assert.deepStrictEqual(pmRole.cells.meeting, { allowed: true, source: 'default' });

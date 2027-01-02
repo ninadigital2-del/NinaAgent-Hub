@@ -1509,6 +1509,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.waitForTimeout(300);
     // a fresh page (closed tab / another device): the banner is there, the list shows progress
     const page2 = await ctx.newPage();
+    await page2.clock.setFixedTime(new Date('2026-12-03T10:00:00+07:00')); // same days as the test backend, so the draft never expires with the real date
     await page2.goto(maUrl);
     await page2.waitForSelector('.card');
     await page2.click('#newTaskBtn');
