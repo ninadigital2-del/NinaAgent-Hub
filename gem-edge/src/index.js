@@ -46,7 +46,9 @@ import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
 import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
-import { syncQueue, drainOutbox, notifyNow, pruneProd, summary, syncHealth, refreshNow } from './prodsync.js';
+import { team, viewMember, overrideFor } from './prodteam.js';
+import { metrics } from './prodmetrics.js';
+import { syncQueue, drainOutbox, notifyNow, maybeInventory, pruneProd, summary, syncHealth, refreshNow, checkTask, syncFresh } from './prodsync.js';
 import { notifyRow, morningSummary } from './prodnotify.js';
 
 const AUTH_TTL_MS = 5 * 60000;
@@ -104,8 +106,8 @@ async function authenticate(env, deps, session) {
   if (typeof session !== 'string' || session.length < 32 || session.length > 128) throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
   const now = deps.now();
   const hash = await sha256(env.SESSION_PEPPER + ':' + session);
-  const hit = await env.DB.prepare('SELECT member_id, exec, name FROM auth_cache WHERE hash = ? AND exp > ?').bind(hash, now).first();
-  if (hit) return { memberId: hit.member_id, exec: !!hit.exec, name: hit.name || '' };
+  const hit = await env.DB.prepare('SELECT member_id, exec, name, prod FROM auth_cache WHERE hash = ? AND exp > ?').bind(hash, now).first();
+  if (hit) return { memberId: hit.member_id, exec: !!hit.exec, name: hit.name || '', prod: !!hit.prod };
   const r = await taskHub(env, deps, { action: 'whoami', session });
   if (!r.ok) {
     if (r.error && r.error.code === 'UNAUTHENTICATED') throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบใหม่');
@@ -117,8 +119,9 @@ async function authenticate(env, deps, session) {
   // Executive / admin may link the personal LINE (D-106). Cached with the session check (5 min).
   const exec = !!me.isAdmin || me.accessLevel === 'Executive';
   const name = String(me.nickname || '').slice(0, 40);
-  await env.DB.prepare('INSERT OR REPLACE INTO auth_cache (hash, member_id, exp, exec, name) VALUES (?, ?, ?, ?, ?)').bind(hash, me.memberId, now + AUTH_TTL_MS, exec ? 1 : 0, name).run();
-  return { memberId: me.memberId, exec, name };
+  const prod = !!me.isAdmin || (me.tools || []).indexOf('production') !== -1;   // PH-9: ticked on user-admin.html
+  await env.DB.prepare('INSERT OR REPLACE INTO auth_cache (hash, member_id, exp, exec, name, prod) VALUES (?, ?, ?, ?, ?, ?)').bind(hash, me.memberId, now + AUTH_TTL_MS, exec ? 1 : 0, name, prod ? 1 : 0).run();
+  return { memberId: me.memberId, exec, name, prod };
 }
 
 // ---------------------------------------------------------------- sending
@@ -338,6 +341,7 @@ async function runProd(env, deps) {
   const hooks = await notifyHooks(env, deps);
   try { out.outbox = await drainOutbox(env, deps, hooks); } catch (e) { out.outbox = { error: String(e && e.message) }; console.error('prod outbox: ' + (e && e.message)); }
   try { const m = await morningSummary(env, deps); if (m) out.summary = m; } catch (e) { console.error('prod summary: ' + (e && e.message)); }
+  try { const i = await maybeInventory(env, deps); if (i) out.inventory = i; } catch (e) { console.error('prod inventory: ' + (e && e.message)); }
   const now = deps.now();
   if (new Date(now).getUTCMinutes() < 2) await pruneProd(env, now).catch(e => console.error('prod prune: ' + (e && e.message)));
   return out;
@@ -426,7 +430,18 @@ const ROUTES = {
 };
 
 const PROD_ROUTES = {
-  async '/prod/me'(env, deps, memberId) { return myDay(env.DB, memberId, deps.now()); },
+  async '/prod/me'(env, deps, memberId, body, req, me) {
+    const out = await myDay(env.DB, memberId, deps.now());
+    if (me.exec || (out.roles && out.roles.traffic)) out.roles = Object.assign({}, out.roles, { viewer: true }, me.exec ? { exec: true } : {});   // D-121 tab "งานรายคน" (no extra read)
+    return out;
+  },
+  async '/prod/metrics'(env, deps, memberId, body, req, me) { return metrics(env.DB, me, deps.now()); },
+  async '/prod/team'(env, deps, memberId, body, req, me) { return team(env.DB, me, deps.now()); },
+  async '/prod/view'(env, deps, memberId, body, req, me) { return viewMember(env.DB, me, body, deps.now()); },
+  async '/prod/override'(env, deps, memberId, body, req, me) {
+    if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    return overrideFor(env.DB, me, body, deps.now());
+  },
   async '/prod/day'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     return dayAction(env.DB, memberId, body, deps.now());
@@ -459,6 +474,13 @@ const PROD_ROUTES = {
   },
   async '/prod/transition'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    // PH-10 (CC-5 ②, T43): Start on a task moved or closed in Notion a moment ago. Last sync older than
+    // ~2 minutes → read this task live first (a move/close then refuses the Start as REASSIGNED / BAD_STATE).
+    // Otherwise Start at once and check right after the answer (handleFetch), so the button stays fast.
+    if (body.action === 'start' && typeof body.taskId === 'string' && !(await syncFresh(env.DB, deps.now()))) {
+      await checkTask(env, deps, body.taskId).catch(e => console.error('start check: ' + (e && e.message)));
+      body.checked = true;
+    }
     return transition(env.DB, memberId, body, deps.now());
   },
   async '/prod/review-list'(env, deps, memberId) { return reviewList(env.DB, memberId, deps.now()); },
@@ -479,11 +501,15 @@ const PROD_ROUTES = {
 
 export async function handleFetch(req, env, deps, ctx) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env) });
-  const m = meter(env.DB), after = [];
+  const m = meter(env.DB), after = [], checks = [];
   try {
-    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps, ctx, after);
+    return await handleMetered(req, Object.assign({}, env, { DB: m.db }), deps, ctx, after, checks);
   } finally {
     try { await flush(env.DB, m.counts, deps.now()); } catch (e) { console.error('usage flush: ' + (e && e.message)); }
+    for (const taskId of checks) {   // CC-5 ②: the live check after a fast Start (the answer has already gone)
+      const job = checkTask(env, deps, taskId, { afterStart: true }).catch(e => console.error('start check: ' + (e && e.message)));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    }
     for (const taskId of after) {
       const job = notifyAfter(env, deps, taskId);
       if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
@@ -491,7 +517,7 @@ export async function handleFetch(req, env, deps, ctx) {
   }
 }
 
-async function handleMetered(req, env, deps, ctx, after) {
+async function handleMetered(req, env, deps, ctx, after, checks) {
   const url = new URL(req.url);
   try {
     if (req.method === 'GET' && url.pathname === '/health') {
@@ -520,8 +546,15 @@ async function handleMetered(req, env, deps, ctx, after) {
     try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'VALIDATION', 'invalid JSON'); }
     if (!body || typeof body !== 'object') throw new HttpError(400, 'VALIDATION', 'invalid JSON');
     const me = await authenticate(env, deps, body.session);
+    // PH-9: Production Hub only for people ticked on user-admin.html — switched on at pilot
+    // (prod_config 'access.production' = 'on') once Task Hub knows the tool; one keyed read, only when not ticked.
+    if (!me.prod && PROD_ROUTES[url.pathname] === route) {
+      const g = await env.DB.prepare("SELECT value FROM prod_config WHERE key = 'access.production'").first();
+      if (g && g.value === 'on') throw new HttpError(403, 'FORBIDDEN', 'ยังไม่ได้รับสิทธิ์ใช้ Production Hub · ขอให้ผู้ดูแลเปิดสิทธิ์ในหน้า จัดการผู้ใช้');
+    }
     const data = await route(env, deps, me.memberId, body, req, me);
-    if (url.pathname === '/prod/transition' && after && body.taskId && (env.PROD_LINE === 'on' || env.VAPID_PRIVATE_JWK)) after.push(String(body.taskId));
+    if ((url.pathname === '/prod/transition' || url.pathname === '/prod/override') && after && body.taskId && (env.PROD_LINE === 'on' || env.VAPID_PRIVATE_JWK)) after.push(String(body.taskId));   // D-116: tell people now
+    if (url.pathname === '/prod/transition' && checks && body.action === 'start' && !body.checked && typeof body.taskId === 'string') checks.push(body.taskId);
     return json(env, 200, { ok: true, data });
   } catch (e) {
     if (e instanceof HttpError || (e && e.isRouteError)) return json(env, e.status, { ok: false, error: { code: e.code, message: e.message } });

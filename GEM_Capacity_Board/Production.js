@@ -97,9 +97,28 @@ function prodQueue_(body) {
   const unmapped = {};
   tasks.forEach(function (t) { if (t.assignee && !t.memberId) unmapped[t.assignee] = 1; });
   const out = { ok: true, full: full, now: startedAt, tasks: tasks, unmapped: Object.keys(unmapped) };
+  // PH-5: keep the board snapshot the Worker sent; answer with today's sheet counts (shadow run).
+  if (body.capacity) ph5Store_(body.capacity);
+  const shadow = ph5Shadow_();
+  if (shadow) out.shadow = shadow;
   // Once a day: PM names for "ใครสั่ง" in the "+ งานแทรก" form (D-109).
   if (full) out.pms = getActivePmTeamMembers_(key).map(function (m) { return m.ownerName; }).sort(function (a, b) { return a.localeCompare(b, 'th'); });
   return out;
+}
+
+// PH-10 (13 §CC-5, T43): the Worker asks for one task as it is in Notion right now, when a graphic
+// presses Start — so a job moved or closed in the last couple of minutes is not started by the old graphic.
+// Read-only: one GET (+ the cached member map). Same shape as one row of prodQueue.
+function prodTaskCheck_(body) {
+  const taskId = String(body.taskId || '').replace(/-/g, '');
+  if (!/^[0-9a-f]{32}$/i.test(taskId)) return { ok: false, error: 'VALIDATION: taskId', permanent: true };
+  const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+  const page = notionFetch_('pages/' + taskId, 'GET', null, key);
+  if (!page || page.object === 'error') return { ok: false, error: (page && page.message) || 'Notion ไม่ตอบ' };
+  const members = prodMemberMap_(key);
+  if (!members) return { ok: false, error: 'อ่านรายชื่อทีมจาก Notion ไม่สำเร็จ' };
+  const t = prodTaskView_(page, members);
+  return { ok: true, task: t.assignee ? t : { taskId: t.taskId, assignee: '', status: t.status, archived: t.archived, edited: t.edited } };
 }
 
 function prodLifecycle_(body) {

@@ -24,6 +24,7 @@
 
 function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
+  try { cbEnsureLineKey_(); } catch (x) { /* never blocks the page */ }
 
   // The old JSON reads (getAll, getTasks, getCapacity, getBrands) were open
   // to anyone with the URL. They are closed (S-0): a GET cannot carry the
@@ -123,16 +124,12 @@ function bulkUpdateStatus_(pageIds, newStatus) {
   const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
   const result = { ok: true, updated: 0, failed: [] };
 
+  // PH-10: each task goes through the Lifecycle gate (Lifecycle.js) — tasks in Production Hub
+  // close only once approved; a refused one comes back in `failed` with the reason.
   (pageIds || []).forEach(pageId => {
-    const cleanId = String(pageId).replace(/-/g, '');
-    const res = notionFetch_(`pages/${cleanId}`, 'PATCH', {
-      properties: { 'Status': { status: { name: newStatus } } }
-    }, key);
-    if (!res || res.object === 'error') {
-      result.failed.push({ pageId, error: (res && res.message) || 'Unknown error' });
-    } else {
-      result.updated++;
-    }
+    const res = lifeSetStatus_({ taskId: pageId, to: newStatus, source: 'pm_board', key: key });
+    if (!res.ok) result.failed.push({ pageId, error: res.error || 'Unknown error', code: res.code || '' });
+    else result.updated++;
   });
 
   if (result.failed.length) result.ok = false;

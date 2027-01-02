@@ -221,8 +221,13 @@ function syncAdminMenu() {
     // has no tick for. Not signed in, admin, or an old login without a tools
     // list = show everything (the tools themselves still check on the server).
     const limit = !!(session && me && me.isAdmin !== true && Array.isArray(me.tools));
+    // data-tool-strict (Production Hub, pilot): shown only to a signed-in admin or someone ticked
+    // for it — never to "not signed in" or an old login without a tools list.
+    const allowedStrict = (id) => !!(session && me && (me.isAdmin === true || (Array.isArray(me.tools) && me.tools.indexOf(id) !== -1)));
     document.querySelectorAll('[data-tool]').forEach((node) => {
-        node.classList.toggle('access-hidden', limit && me.tools.indexOf(node.getAttribute('data-tool')) === -1);
+        const id = node.getAttribute('data-tool');
+        const hide = node.hasAttribute('data-tool-strict') ? !allowedStrict(id) : (limit && me.tools.indexOf(id) === -1);
+        node.classList.toggle('access-hidden', hide);
     });
 }
 syncAdminMenu();

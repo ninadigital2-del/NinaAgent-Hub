@@ -154,7 +154,8 @@ function pushMessage(p, t, env) {
     assign: { title: 'งานใหม่ · ' + (t.jobNumber || ''), body: clip(t.title, 80) + (t.due ? ' · ส่ง ' + String(t.due).slice(0, 10) : '') },
     reassign: { title: 'งานใหม่ · ' + (t.jobNumber || ''), body: clip(t.title, 80) },
     wait_info: { title: 'กราฟิกรอข้อมูล · ' + (t.jobNumber || ''), body: clip(t.title, 80) },
-    submit: { title: 'พร้อมส่งลูกค้า · ' + (t.jobNumber || ''), body: clip(t.title, 80) + ' · กราฟิกส่งเอง ไม่ผ่าน CD' }
+    submit: { title: 'พร้อมส่งลูกค้า · ' + (t.jobNumber || ''), body: clip(t.title, 80) + ' · กราฟิกส่งเอง ไม่ผ่าน CD' },
+    override: { title: (p.by || 'PM') + ' แก้สถานะแทนคุณ · ' + (t.jobNumber || ''), body: ({ requeue: 'คืนเข้าคิว', wait_info: 'รอข้อมูล', submit: 'ส่งตรวจแล้ว', info_sent: 'ได้ข้อมูลแล้ว ทำต่อ' }[p.action] || 'เปลี่ยนสถานะ') + ' · "' + clip(p.reason || '', 90) + '"' }
   }[p.event];
   return m ? Object.assign(m, { url, tag: 'prod-' + t.taskId }) : null;
 }

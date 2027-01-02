@@ -238,3 +238,22 @@ test('FE-5: a quiet feed round writes nothing to job_runs', async () => {
   assert.equal(w.env.DB.raw.prepare('SELECT COUNT(*) AS c FROM job_runs').get().c, 0);
   assert.ok(w.env.DB.raw.prepare('SELECT last_ok_at FROM feed_state').get().last_ok_at, 'still records that it ran');
 });
+
+test('PH-9: Production Hub only for people ticked on user-admin — enforced once access.production = on', async () => {
+  const w = await world('on');
+  const GA_S = 'a'.repeat(40);
+  assert.equal((await w.call('/prod/me', { session: GA_S })).status, 200, 'switch off: works as before (Task Hub not re-pasted yet)');
+  w.env.DB.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('access.production', 'on')").run();
+  const no = await w.call('/prod/me', { session: GA_S });
+  assert.deepEqual([no.status, no.body.error.code], [403, 'FORBIDDEN'], 'not ticked → refused');
+  assert.equal((await w.call('/push/me', { session: GA_S })).status, 200, 'other routes unaffected');
+  // ticked (Task Hub lists the tool) after the 5-minute session cache expires
+  w.env.DB.raw.prepare('DELETE FROM auth_cache').run();
+  const orig = w.deps.fetch;
+  w.deps.fetch = async (url, init) => {
+    if (url === w.env.TASK_HUB_URL && JSON.parse(init.body).action === 'whoami') return { json: async () => ({ ok: true, data: { me: { memberId: GA, tools: ['taskhub', 'production'] } } }) };
+    return orig(url, init);
+  };
+  assert.equal((await w.call('/prod/me', { session: GA_S })).status, 200, 'ticked → allowed');
+  assert.equal(w.env.DB.raw.prepare('SELECT prod FROM auth_cache').get().prod, 1, 'cached with the session');
+});

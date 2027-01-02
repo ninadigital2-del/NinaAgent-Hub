@@ -70,7 +70,7 @@ function cbLogDetail_(action, body) {
   const pick = (k, label) => { if (b[k] !== undefined && b[k] !== '' && b[k] !== null) d[label || k] = String(b[k]).slice(0, 100); };
   pick('assignee'); pick('fromAssignee', 'from'); pick('targetAssignee', 'to'); pick('dueDate'); pick('workType');
   pick('status'); pick('newStatus', 'status'); pick('projectId'); pick('newProjectName', 'newProject'); pick('pmOwner');
-  pick('type'); pick('pageId'); pick('taskId');
+  pick('type'); pick('pageId'); pick('taskId'); pick('from'); pick('stage'); pick('source'); pick('reason');
   if (action === 'calendarImport' && Array.isArray(b.items)) d.items = b.items.length;
   const s = JSON.stringify(d);
   return s === '{}' ? '' : s.slice(0, 500);
@@ -104,6 +104,7 @@ function cbLog_(p, action, body, outcome) {
 // failed one: part of it may have been written.
 function cbDo_(p, action, body, fn) {
   let res, err;
+  lifeActor_ = p;   // Lifecycle.js audit rows name who pressed
   try { res = fn(); } catch (e) { err = e; }
   cbBumpDataVersion_();
   cbLog_(p, action, body, cbOutcome_(res, err));

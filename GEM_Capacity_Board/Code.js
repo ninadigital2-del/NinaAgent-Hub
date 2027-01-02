@@ -542,7 +542,7 @@ function getCapacityData_() {
 
   return {
     ok: true,
-    people,
+    people: ph5Merge_(people, todayStr),   // PH-5: pilot cards from Production Hub (Ph5.js)
     windowRange: fmtDate(windowStart) + ' – ' + fmtDate(windowEnd),
     updatedAt: now.toISOString(),
     debugLogs
@@ -564,7 +564,8 @@ function handleMarkDone_(body) {
     if (taskName) {
       const pageId = findNotionPageId_(taskName, jobNumber);
       if (pageId) {
-        updateNotionTaskDetails_(pageId, { status: 'Done' });
+        const st = updateNotionTaskDetails_(pageId, { status: 'Done' });
+        if (st && !st.ok) return { ok: false, error: 'ชีทเป็น Done แล้ว แต่ Notion ไม่เปลี่ยน: ' + st.error };
       }
     }
     
@@ -622,7 +623,8 @@ function handleEditTask_(body) {
     if (pageId) {
       const details = { taskName: taskName, status: body.status };
       if (body.postDate) details.dueDate = body.postDate;
-      updateNotionTaskDetails_(pageId, details);
+      const st = updateNotionTaskDetails_(pageId, details);
+      if (st && !st.ok) return { ok: false, error: 'บันทึกในชีทแล้ว แต่สถานะใน Notion ไม่เปลี่ยน: ' + st.error };
     }
     
     return { ok: true, notionUpdated: !!pageId };
@@ -656,19 +658,26 @@ function updateNotionTaskDetails_(pageId, details) {
     };
   }
   
-  if (details.status) {
-    properties['Status'] = {
-      status: { name: details.status }
-    };
-  }
-  
   const res = notionFetch_(`pages/${cleanId}`, 'PATCH', { properties }, key);
   if (!res || res.object === 'error') {
     console.error('Failed to update Notion task details: ' + (res?.message || 'Unknown error'));
   }
+  // PH-10: Status goes through the Lifecycle gate (Lifecycle.js); its answer is returned.
+  if (details.status) return lifeSetStatus_({ taskId: cleanId, to: details.status, source: 'capacity_board', key: key });
+  return null;
 }
 
 function handleUnassignTask_(body) {
+  // PH-5: a pilot graphic's task has no sheet row — clear its graphic in Notion; the Worker's
+  // next sync closes the execution and the task goes back to "งานรอ Assign".
+  if (body.taskId) {
+    const taskId = String(body.taskId).replace(/-/g, '');
+    if (!/^[0-9a-f]{32}$/i.test(taskId)) return { ok: false, error: 'รหัสงานไม่ถูกต้อง' };
+    const key = PropertiesService.getScriptProperties().getProperty('NOTION_API_KEY');
+    const res = notionFetch_(`pages/${taskId}`, 'PATCH', { properties: { 'Graphic Assignee': { select: null } } }, key);
+    if (!res || res.object === 'error') return { ok: false, error: (res && res.message) || 'Notion ไม่รับการแก้ไข' };
+    return { ok: true };
+  }
   const { assignee, rowIndex, taskName, jobNumber } = body;
   const sheetId = SHEET_IDS[assignee];
   if (!sheetId) return { ok: false, error: 'ไม่พบ Sheet ของ ' + assignee };
@@ -790,7 +799,8 @@ function getEditTaskDetails_(body) {
 function handleEditNotionTask_(body) {
   const { pageId, taskName, brand, workType, dueDate, status } = body;
   try {
-    updateNotionTaskDetails_(pageId, { taskName, dueDate, workType, status });
+    const st = updateNotionTaskDetails_(pageId, { taskName, dueDate, workType, status });
+    if (st && !st.ok) return { ok: false, error: 'บันทึกชื่อ/วันที่แล้ว แต่สถานะไม่เปลี่ยน: ' + st.error };
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -2221,6 +2231,23 @@ header{background:#fff;border-bottom:1px solid #e5e3dd;padding:10px 20px;display
 .today-item.is-today .task-name-text{color:#D83B01;font-weight:600;}
 .task-date{font-size:11px;color:#999;display:inline-block;width:40px;flex-shrink:0;}
 .today-item-actions{display:flex;align-items:center;gap:4px;margin-left:auto;flex-shrink:0}
+.ph5-src{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;vertical-align:middle;background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe}
+.ph5-shadow{font-size:12px;color:#64748b;margin-left:4px}
+.ph5-avail{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 8px}
+.ph5-avail span{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid #e2e8f0;background:#f1f5f9;color:#475569}
+.ph5-avail span.ph5-warn{background:#fffbeb;color:#b45309;border-color:#fde68a}
+.ph5-ex{display:inline-block;padding:2px 6px;font-size:10px;border-radius:10px;margin-right:6px;font-weight:600;vertical-align:middle;border:1px solid}
+.ph5-active{background:#ecfdf5;color:#047857;border-color:#a7f3d0}
+.ph5-in_review{background:#fffbeb;color:#b45309;border-color:#fde68a}
+.ph5-revision,.ph5-blocked{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+.ph5-queued{background:#f1f5f9;color:#475569;border-color:#e2e8f0}
+.ph5-sub{display:block;font-size:11px;color:#64748b;margin-top:1px}
+.ph5-dlv{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border-top:1px solid #e2e8f0;background:#eef2ff;color:#4338ca;font-size:13px;text-decoration:none}
+.ph5-dlv:hover{background:#e0e7ff}.ph5-dlv:active{transform:scale(.99)}.ph5-dlv:focus-visible{outline:2px solid #4f46e5;outline-offset:-2px}.ph5-dlv b{font-weight:600}.ph5-go{white-space:nowrap}
+.ph5-spin{display:inline-block;width:10px;height:10px;border:2px solid #cbd5e1;border-top-color:#4f46e5;border-radius:50%;animation:ph5spin .7s linear infinite}
+@keyframes ph5spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ph5-spin{animation-duration:2s}.ph5-dlv:active{transform:none}}
+a.btn-edit{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .btn-done,.btn-edit,.btn-return,.btn-delete{background:transparent;border:1px solid #ddd;color:#888;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center}
 .btn-done:hover{background:#EAF3DE;border-color:#639922;color:#3B6D11}
 .btn-edit:hover{background:#EBF4FD;border-color:#378ADD;color:#185FA5}
@@ -2938,6 +2965,7 @@ function renderPeople() {
     
     if (allTasksCount > 0) {
       let tItems = (p.todayTasks || []).map(function(t){
+        if (p.pilot) return ph5Row(p, t, true);
         const escName = esc(t.name);
         const escBrand = esc(t.brand);
         const escWorkType = esc(t.workType);
@@ -2956,6 +2984,7 @@ function renderPeople() {
              + '</div></div>';
       }).join('');
       let pItems = (p.periodTasks || []).map(function(t){
+        if (p.pilot) return ph5Row(p, t, false);
         const escName = esc(t.name);
         const escBrand = esc(t.brand);
         const escWorkType = esc(t.workType);
@@ -2986,12 +3015,15 @@ function renderPeople() {
     card.innerHTML =
       '<div class="pc-header">'
       +'<div class="av" style="background:'+c.bg+';color:'+c.fg+'">'+p.name.substring(0,2)+'</div>'
-      +'<div class="pc-info"><div class="pn">'+p.name+'</div><div class="ps">งานค้าง '+p.open+' งาน</div></div>'
+      +'<div class="pc-info"><div class="pn">'+p.name+(p.pilot ? '<span class="ph5-src">Production Hub</span>' : '')+'</div><div class="ps">งานค้าง '+p.open+' งาน'
+      +(p.pilot ? '' : (p.shadow != null ? '<span class="ph5-shadow" title="สูตรใหม่ (นับงานใน Notion) — ช่วงทดลองเทียบกับชีท">(ใหม่: '+p.shadow+')</span>' : ''))+'</div></div>'
       +'<span class="badge '+bc+'">'+bl+'</span>'
       +'</div>'
       +'<div class="pc-stats"><div class="bb"><div class="bf" style="width:'+pct+'%;background:'+barC+'"></div></div>'
       +'<span class="bl">'+p.open+'</span></div>'
-      +todayHtml;
+      +(p.pilot ? ph5Extras(p) : '')
+      +todayHtml
+      +(p.pilot && p.toDeliver ? '<a class="ph5-dlv" href="#" onclick="event.stopPropagation();openProdDeliver();return false"><span>รอ PM ส่งมอบ <b>'+p.toDeliver+' งาน</b> · อนุมัติแล้ว ไม่นับในงานค้าง</span><span class="ph5-go">เปิด →</span></a>' : '');
     
     // Drag & Drop event handlers on target designer card
     card.ondragover = function(event) {
@@ -5024,6 +5056,56 @@ function saveEditTask() {
       postDate: postDate,
       status: status
     });
+}
+
+// ---------- PH-5: pilot cards from Production Hub (D-120) ----------
+var PH5_EXEC = { active: 'กำลังทำ', in_review: 'รอ CD ตรวจ', revision: 'แก้', blocked: 'ติด', queued: 'รอเริ่ม' };
+function ph5Ago(ms) {
+  if (!ms) return '';
+  var m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  return m < 60 ? m + ' นาที' : m < 1440 ? Math.round(m / 60) + ' ชม.' : Math.round(m / 1440) + ' วัน';
+}
+function ph5Row(p, t, isToday) {
+  var tag = '<span class="ph5-ex ph5-' + esc(t.exec) + '">' + (PH5_EXEC[t.exec] || esc(t.exec)) + (t.exec === 'revision' && t.round ? ' รอบ ' + t.round : '') + '</span>';
+  var sub = '';
+  if (t.exec === 'active' && t.at) sub = 'เริ่ม ' + new Date(t.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+  if (t.exec === 'in_review') sub = 'ส่งตรวจแล้ว ' + ph5Ago(t.at) + ' · ยังนับเป็นงานของ ' + esc(p.name);
+  if (t.exec === 'blocked') sub = esc(t.why || 'รอข้อมูล');
+  var url = 'https://www.notion.so/' + String(t.taskId).replace(/-/g, '');
+  return '<div class="today-item' + (isToday ? ' is-today' : '') + '">'
+    + '<span class="task-date">' + (isToday ? 'วันนี้' : esc(t.dateStr)) + '</span>'
+    + '<span class="task-name-text" title="' + esc(t.name) + '">' + tag + esc(t.name) + (sub ? '<span class="ph5-sub">' + sub + '</span>' : '') + '</span>'
+    + '<div class="today-item-actions" onclick="event.stopPropagation()">'
+    + '<a class="btn-edit" href="' + url + '" target="_blank" rel="noopener" title="เปิดใน Notion" aria-label="เปิดงานใน Notion">✎</a>'
+    + '<button class="btn-return" data-tid="' + esc(t.taskId) + '" data-nm="' + esc(t.name) + '" onclick="returnPilotTask(this)" title="ตีกลับเข้าระบบ (Unassign)" aria-label="ตีกลับเข้าระบบ">↩</button>'
+    + '</div></div>';
+}
+function ph5Extras(p) {
+  var b = [];
+  (p.away || []).forEach(function (a) { b.push('<span class="ph5-warn">' + esc(a) + '</span>'); });
+  if (p.noDate) b.push('<span>ไม่มีวันที่ ' + p.noDate + ' งาน</span>');
+  if (p.phStale) b.push('<span class="ph5-warn">ข้อมูล Production Hub เมื่อ ' + new Date(p.phAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) + '</span>');
+  return b.length ? '<div class="ph5-avail">' + b.join('') + '</div>' : '';
+}
+function openProdDeliver() {
+  // Production Hub's "รอ PM ยืนยัน" tab (?view=pm, same link as the LINE card); a new tab keeps this board open.
+  window.open('https://ninadigital2-del.github.io/NinaAgent-Hub/production.html?view=pm', '_blank', 'noopener');
+}
+function returnPilotTask(btn) {
+  var name = btn.getAttribute('data-nm');
+  if (!confirm('ต้องการตีงาน "' + name + '" กลับเข้าระบบใช่หรือไม่?\\n(ล้างชื่อกราฟิกใน Notion · งานกลับไปอยู่ที่งานรอ Assign)')) return;
+  var label = btn.innerHTML;
+  btn.disabled = true; btn.classList.add('is-busy'); btn.innerHTML = '<span class="ph5-spin" aria-hidden="true"></span>';
+  var done = function () { btn.disabled = false; btn.classList.remove('is-busy'); btn.innerHTML = label; };
+  cbRun()
+    .withSuccessHandler(function (res) {
+      if (!res || !res.ok) { done(); showToast('Error: ' + ((res && res.error) || 'ไม่สำเร็จ')); return; }
+      showToast('ตีงานกลับเข้าระบบแล้ว · การ์ดอัปเดตในรอบซิงก์ถัดไป (ไม่เกิน 2 นาที)');
+      done();
+      cbRun().withSuccessHandler(function (all) { if (all && all.capacity && all.capacity.ok) { state.people = all.capacity.people; state.tasks = (all.tasks && all.tasks.tasks) || state.tasks; renderPeople(); renderTasks(); } }).getAllData();
+    })
+    .withFailureHandler(function (err) { done(); showToast('Error: ' + err.message); })
+    .handleUnassignTask({ action: 'unassign', taskId: btn.getAttribute('data-tid'), taskName: name });
 }
 
 function returnTaskToPool(assignee, rowIndex, taskName, jobNumber, btn) {

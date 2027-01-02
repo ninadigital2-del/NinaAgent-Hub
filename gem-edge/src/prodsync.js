@@ -15,8 +15,9 @@
 // D-107: an idle round reads a handful of rows and writes nothing except the
 // sync state every 10 minutes; every query is served by a key or an index.
 
-import { assign, closeExternal, rolesOf, ProdError } from './production.js';
+import { assign, closeExternal, requeueMovedStart, rolesOf, ProdError } from './production.js';
 import { b64u } from './webpush.js';
+import { currentSnapshot, saveShadow } from './prodcapacity.js';
 
 const OVERLAP_MS = 2 * 60 * 1000;       // Notion's last_edited_time is minute-precise
 const STATE_EVERY_MS = 10 * 60 * 1000;  // idle: write the sync state at most this often
@@ -36,6 +37,28 @@ export async function capacityBoard(env, deps, body) {
   try { return await res.json(); } catch (e) { return { ok: false, error: 'Capacity Board ตอบกลับไม่ถูกต้อง (HTTP ' + res.status + ')' }; }
 }
 
+// PH-8 step 1 (13 §18.2): a one-off, read-only inventory of the open rows in the 7 graphic sheets.
+// Asked for by setting prod_config `inventory.request` (any value); the next cron run removes the
+// request first (a slow or failed run is not repeated every 2 minutes), asks the Capacity Board,
+// and keeps the answer in `inventory.last` (counts + the link to a new spreadsheet in the owner's Drive)
+// and `inventory.jobs` (a compact copy of the list, for the review).
+export async function maybeInventory(env, deps) {
+  const db = env.DB;
+  const req = await db.prepare("SELECT value FROM prod_config WHERE key = 'inventory.request'").first();
+  if (!req) return null;
+  await db.prepare("DELETE FROM prod_config WHERE key = 'inventory.request'").run();
+  const res = await capacityBoard(env, deps, { action: 'prodInventory' }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
+  const ok = !!(res && res.ok);
+  const last = { at: deps.now(), ok, url: ok ? String(res.url || '') : '', summary: ok ? res.summary || null : null,
+    error: ok ? '' : String((res && res.error) || 'no answer').slice(0, 200) };
+  await db.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.last', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(JSON.stringify(last)).run();
+  if (ok && Array.isArray(res.jobs)) await db.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.jobs', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .bind(JSON.stringify(res.jobs.slice(0, 2000))).run();
+  return { ok, jobs: ok && res.summary ? res.summary.jobs : 0 };
+}
+
+const FRESH_MS = 150000;   // 2-minute cron + a little slack
 async function readState(db) {
   const r = await db.prepare("SELECT value FROM prod_config WHERE key = 'sync.state'").first();
   try { return r ? JSON.parse(r.value) : {}; } catch (e) { return {}; }
@@ -52,8 +75,12 @@ export async function syncQueue(env, deps) {
   const st = await readState(db);
   const first = !st.since;
   const full = first || st.fullDay !== today;
-  const res = await capacityBoard(env, deps, { action: 'prodQueue', since: full ? '' : new Date(Date.parse(st.since) - OVERLAP_MS).toISOString() })
+  // PH-5: the board's pilot cards ride along with this call (no extra request); a failure here never stops the sync.
+  const snap = await currentSnapshot(db, now, !!st.capDirty).catch(e => { console.error('capacity snapshot: ' + (e && e.message)); return null; });
+  const res = await capacityBoard(env, deps, Object.assign({ action: 'prodQueue', since: full ? '' : new Date(Date.parse(st.since) - OVERLAP_MS).toISOString() },
+    snap ? { capacity: Object.assign({}, snap, { src: env.PROD_NOTION_WRITE === 'on' ? 'production' : 'staging' }) } : {}))
     .catch(e => ({ ok: false, error: String(e && e.message || e) }));
+  if (snap && res && res.ok && res.shadow) await saveShadow(db, snap, res.shadow).catch(e => console.error('capacity shadow: ' + (e && e.message)));
   if (!res || !res.ok || !Array.isArray(res.tasks)) {
     st.error = String((res && res.error) || 'no answer').slice(0, 200);
     st.fails = (st.fails || 0) + 1;
@@ -89,8 +116,9 @@ export async function syncQueue(env, deps) {
   (res.unmapped || []).forEach(x => names.add(String(x).slice(0, 40)));
   const unmapped = [...names].slice(0, 20).join(',');
   const busy = out.added || out.moved || out.closed || out.failed;
-  if (full || busy || st.error || unmapped !== (st.unmapped || '') || !st.okAt || now - st.okAt >= STATE_EVERY_MS) {
-    await writeState(db, { since: res.now, okAt: now, fullDay: full ? today : st.fullDay, unmapped, fails: 0 });
+  // capDirty: the task list changed, so the next round rebuilds the board snapshot (PH-5).
+  if (full || busy || st.error || st.capDirty || unmapped !== (st.unmapped || '') || !st.okAt || now - st.okAt >= STATE_EVERY_MS) {
+    await writeState(db, Object.assign({ since: res.now, okAt: now, fullDay: full ? today : st.fullDay, unmapped, fails: 0 }, busy ? { capDirty: 1 } : {}));
   }
   return out;
 }
@@ -125,6 +153,31 @@ async function syncOne(db, t, { full, first, today, now, out }) {
   await assign(db, { requestId: await rid('a-', t.taskId + ':' + t.memberId + ':' + (t.edited || '')), taskId: t.taskId, memberId: t.memberId,
     actorId: 'notion', quiet: first }, now);
   if (ex) out.moved++; else out.added++;
+}
+
+// PH-10 (13 §CC-5, T43): one task, read live from Notion through the Capacity Board, applied like a sync row
+// (moved → moved here, Done / unassigned / deleted → closed). Used when a graphic presses Start.
+// Returns { checked, moved, closed } or { error } — a failure never blocks the graphic's work.
+export async function checkTask(env, deps, taskId, opt) {
+  const res = await capacityBoard(env, deps, { action: 'prodTaskCheck', taskId }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
+  if (!res || !res.ok || !res.task || res.task.taskId.replace(/-/g, '') !== String(taskId).replace(/-/g, '')) {
+    return { error: String((res && res.error) || 'no answer').slice(0, 200) };
+  }
+  const now = deps.now();
+  const out = { checked: 1, added: 0, moved: 0, closed: 0, failed: 0 };
+  const before = await env.DB.prepare('SELECT member_id, state FROM prod_execution WHERE task_id = ?').bind(taskId).first();
+  // The Worker's task ids are Notion's (with dashes): keep its own spelling so the row is the same one.
+  await syncOne(env.DB, Object.assign({}, res.task, { taskId }), { full: false, first: false, today: bkkDay(now), now, out });
+  if (opt && opt.afterStart && out.moved && before && before.state === 'active') {
+    await requeueMovedStart(env.DB, { requestId: await rid('m-', taskId + ':' + now), taskId }, now);
+  }
+  return out;
+}
+
+// Is the last Notion sync recent enough to press Start without asking first? (cron runs every 2 minutes)
+export async function syncFresh(db, now) {
+  const st = await readState(db);
+  return !!st.okAt && now - st.okAt <= FRESH_MS && !st.error;
 }
 
 // ---------------------------------------------------------------- D1 → Notion

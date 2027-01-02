@@ -221,10 +221,47 @@ const CB_EDGE_ACTIONS = {
   prodQueue: b => prodQueue_(b),
   prodLifecycle: b => prodLifecycle_(b),
   prodCapture: b => prodCapture_(b),
+  prodInventory: () => prodInventory_(),   // PH-8 step 1: read-only list of open sheet rows (Inventory.js)
+  prodTaskCheck: b => prodTaskCheck_(b),  // PH-10 (CC-5): one task, read live when a graphic presses Start
 };
+
+// PH-10 (13 §7.7): Content Planner reports a post's status change with the key pair these two
+// projects already share (Capacity Board CONTENT_PLANNER_SERVICE_KEY = planner PLANNER_SERVICE_KEY).
+// It may do this one thing; Lifecycle.js decides what the task's Status becomes.
+const CB_PLANNER_ACTIONS = {
+  contentStatus: b => lifeContentStatus_(b),
+};
+// PM's LINE button via Make (M1, T41): its own key, Script Property LINE_CONFIRM_KEY. It is made
+// there the first time the board page opens (or a call arrives) while empty — nobody sees it; the
+// COO copies it from Script Properties into the Make module. To rotate: delete it, open the board.
+function cbEnsureLineKey_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('LINE_CONFIRM_KEY')) return false;
+  props.setProperty('LINE_CONFIRM_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  return true;
+}
+function cbLineKeyOk_(key) {
+  if (cbEnsureLineKey_()) return false;
+  const want = String(PropertiesService.getScriptProperties().getProperty('LINE_CONFIRM_KEY') || '');
+  if (typeof key !== 'string' || key.length !== want.length) return false;
+  return cbConstantTimeEquals_(key, want);
+}
+function cbPlannerKeyOk_(key) {
+  const want = String(PropertiesService.getScriptProperties().getProperty('CONTENT_PLANNER_SERVICE_KEY') || '');
+  if (want.length < 32 || typeof key !== 'string' || key.length !== want.length) return false;
+  return cbConstantTimeEquals_(key, want);
+}
 
 function cbHandlePost_(body) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'invalid request' };
+  if (Object.prototype.hasOwnProperty.call(CB_PLANNER_ACTIONS, body.action)) {
+    if (!cbPlannerKeyOk_(body.serviceKey)) return { ok: false, error: 'AUTH_INVALID' };
+    try { return CB_PLANNER_ACTIONS[body.action](body); } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200) }; }
+  }
+  if (body.action === 'lineConfirm') {
+    if (!cbLineKeyOk_(body.lineKey)) return { ok: false, error: 'AUTH_INVALID', message: 'ระบบยังไม่ได้ตั้งค่า — แจ้งแอดมิน' };
+    try { return lifeLineConfirm_(body); } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 200), message: 'บันทึกไม่สำเร็จ ลองกดใหม่อีกครั้ง' }; }
+  }
   const edgeOnly = Object.prototype.hasOwnProperty.call(CB_EDGE_ACTIONS, body.action);
   const route = Object.prototype.hasOwnProperty.call(CB_POST_ACTIONS, body.action) ? CB_POST_ACTIONS[body.action] : null;
   if (!route && !edgeOnly) return { ok: false, error: 'Unknown action' };
@@ -247,6 +284,9 @@ function cbHandlePost_(body) {
     if (body.action === 'prodLifecycle' && res && res.unassign === 'set') {
       cbBumpDataVersion_();
       cbLog_({ memberId: '', nickname: 'edge-production', via: 'edge-production' }, 'prodLifecycle', { taskId: clean.taskId, unassign: true }, 'ok');
+    }
+    if (body.action === 'prodInventory' && res && res.ok) {
+      cbLog_({ memberId: '', nickname: 'edge-production', via: 'edge-production' }, 'prodInventory', { jobs: res.summary && res.summary.jobs }, 'ok');
     }
     return res;
   }

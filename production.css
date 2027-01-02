@@ -173,3 +173,34 @@ a.btn{text-decoration:none}
 .toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}
 .toast button{font:inherit;font-weight:600;color:#c7d2fe;background:none;border:0;padding:6px 4px;min-height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .toast button svg{width:16px;height:16px}
+
+/* D-121 งานรายคน (read-only view of one graphic's page) */
+.vpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.vpick button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;min-width:180px;padding:8px 14px;border:1px solid var(--line);border-left:4px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);color:var(--text);text-align:left;cursor:pointer;font:inherit;transition:background .15s,border-color .15s}
+.vpick button b{font-weight:600}.vpick button span{font-size:13px;color:var(--text-2)}
+.vpick button.f-green{border-left-color:var(--ok)}.vpick button.f-amber{border-left-color:#d97706}.vpick button.f-red{border-left-color:var(--danger)}
+.vpick button:hover{background:var(--sunken)}
+.vpick button[aria-checked=true]{background:var(--primary-soft);border-color:var(--primary);border-left-color:var(--primary)}
+.vpick button:active{transform:scale(.97)}
+.vnone{display:flex;align-items:center;gap:10px;margin-top:16px;padding:28px 16px;border:1px dashed var(--line-strong);border-radius:var(--r-md);color:var(--text-2);justify-content:center}
+.vnone svg{width:20px;height:20px}
+.vbanner{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;margin-top:16px;padding:10px 10px 10px 14px;border:1px solid #fcd34d;border-radius:var(--r-md);background:var(--warn-soft);color:#92400e;font-size:14px}
+.vbanner>svg{width:18px;height:18px;flex:none}.vbanner>div{flex:1}.vbanner b{font-weight:600}
+.vo{margin-top:8px;padding:12px;border:2px dashed #fcd34d;border-radius:var(--r-md)}
+.vo button,.vo .btn,.vo a{opacity:.5}
+@media (prefers-reduced-motion:reduce){.vpick button:active{transform:none}}
+.qr .btn{min-height:40px;font-size:14px;border-radius:99px}
+
+/* PH-9 ตัวชี้วัด pilot */
+.mv{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:var(--r-md);font-size:15px}
+.mv svg{width:20px;height:20px;flex:none;margin-top:2px}.mv span{font-size:14px;opacity:.85}
+.mv.ok{background:var(--ok-soft);color:var(--ok)}.mv.bad{background:var(--danger-soft);color:var(--danger)}
+.card.mt{margin-top:12px}
+.mr{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.mr:first-child{border-top:0}.mr .x b{display:block;font-weight:500}.mr .x span{font-size:13px;color:var(--text-2)}
+.mr .val{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.mo{padding:10px 0;border-top:1px solid var(--line);font-size:15px}.mo:first-child{border-top:0}.mo b{font-weight:600}
+.mo span{display:block;font-size:13px;color:var(--text-2)}
+@media (max-width:560px){.mr{grid-template-columns:1fr auto}.mr .pill{grid-column:2}.mr .val{grid-row:1;grid-column:2}}
+@media (max-width:560px){.mr .x{grid-row:span 2}}
+@media (max-width:560px){.pt .seg{display:flex;width:100%}.pt .seg button{flex:1;justify-content:center}.mr .pill{justify-self:end}}

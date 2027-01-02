@@ -4,8 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeD1 } from './d1-shim.mjs';
 import { transition, rejectCapture } from '../src/production.js';
-import { syncQueue, drainOutbox, summary, syncHealth } from '../src/prodsync.js';
+import { syncQueue, drainOutbox, summary, syncHealth, maybeInventory, checkTask } from '../src/prodsync.js';
 import { runCron, handleFetch } from '../src/index.js';
+import { team, viewMember, overrideFor } from '../src/prodteam.js';
+import { metrics } from '../src/prodmetrics.js';
 
 const T0 = Date.parse('2026-12-23T03:00:00Z'); // 10:00 Bangkok
 const GA = 'member-graphic-a', GB = 'member-graphic-b', PM = 'member-traffic', CD = 'member-reviewer';
@@ -23,12 +25,17 @@ function world(opts = {}) {
   const deps = { now: () => clock.now, sleep: async () => {}, fetch: async (url, init) => {
     const b = JSON.parse(init.body);
     const res = o => ({ status: 200, json: async () => o });
-    if (url === env.TASK_HUB_URL) return res(b.session === 's'.repeat(40) ? { ok: true, data: { me: { memberId: PM, tools: ['taskhub'] } } } : { ok: false, error: { code: 'UNAUTHENTICATED' } });
+    if (url === env.TASK_HUB_URL) {
+      const who = { ['s'.repeat(40)]: PM, ['g'.repeat(40)]: GA }[b.session];
+      return res(who ? { ok: true, data: { me: { memberId: who, tools: ['taskhub'] } } } : { ok: false, error: { code: 'UNAUTHENTICATED' } });
+    }
     assert.equal(url, env.CAPACITY_BOARD_URL);
     assert.equal(b.agentKey, env.EDGE_PRODUCTION_KEY);
     cb.calls.push(b);
     if (cb.down) return res({ ok: false, error: 'Notion timeout' });
     if (b.action === 'prodQueue') return res(Object.assign({ ok: true, full: !b.since, now: new Date(clock.now).toISOString(), tasks: cb.tasks, unmapped: cb.unmapped || [] }, !b.since && cb.pms ? { pms: cb.pms } : {}));
+    if (b.action === 'prodTaskCheck') { cb.checks = (cb.checks || 0) + 1; return res(cb.live ? { ok: true, task: cb.live } : { ok: false, error: 'Notion timeout' }); }
+    if (b.action === 'prodInventory') return res(cb.inventory || { ok: true, url: 'https://sheets.example/inv', summary: { jobs: 3, openRows: 5, missedRows: 0 }, jobs: [{ p: 'มด', d: 'create', n: 'งาน A' }] });
     if (b.action === 'prodLifecycle') { cb.lifecycle.push(b); return res(cb.answer ? cb.answer(b) : { ok: true, status: b.status ? 'set' : null, stage: b.stage ? 'set' : null }); }
     return res({ ok: false, error: 'Unknown action' });
   } };
@@ -206,7 +213,7 @@ test('D-107 FE-3: sync / outbox / summary / health queries use a key or index', 
   await syncHealth(w.env, w.deps, PM);
   const bad = [];
   for (const sql of w.db.sqlLog) {
-    if (!/prod_/.test(sql)) continue;
+    if (!/prod_/.test(sql) || /scan-ok:/.test(sql)) continue;   // marked, rebuilt-on-change reads (PH-5 snapshot)
     const args = (sql.match(/\?/g) || []).map(() => null);
     w.db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(r => r.detail)
       .filter(d => /^SCAN (prod_|e\b|c\b)/.test(d)).forEach(d => bad.push(d + '  ←  ' + sql.replace(/\s+/g, ' ').slice(0, 120)));
@@ -224,4 +231,182 @@ test('D-109: the full sync keeps the PM list (written only when it changes); a r
   await drainOutbox(w.env, w.deps);
   assert.deepEqual(w.cb.lifecycle.filter(c => c.unassign).map(c => [c.taskId, c.unassign]), [[P1, true]]);
   assert.equal(w.db.raw.prepare('SELECT state FROM prod_execution WHERE task_id = ?').get(P1).state, 'closed');
+});
+
+test('PH-8 inventory: runs once per request, keeps counts + link, a failure is recorded and not retried', async () => {
+  const w = world();
+  assert.equal(await maybeInventory(w.env, w.deps), null, 'no request = no call');
+  assert.equal(w.cb.calls.length, 0);
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.request', '1')").run();
+  assert.deepEqual(await maybeInventory(w.env, w.deps), { ok: true, jobs: 3 });
+  const last = JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.last'").get().value);
+  assert.deepEqual([last.ok, last.url, last.summary.missedRows], [true, 'https://sheets.example/inv', 0]);
+  assert.equal(JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.jobs'").get().value)[0].d, 'create');
+  assert.equal(await maybeInventory(w.env, w.deps), null, 'the request is used up');
+  assert.equal(w.cb.calls.filter(c => c.action === 'prodInventory').length, 1);
+  w.cb.down = true;
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('inventory.request', '1')").run();
+  assert.deepEqual(await maybeInventory(w.env, w.deps), { ok: false, jobs: 0 });
+  const bad = JSON.parse(w.db.raw.prepare("SELECT value FROM prod_config WHERE key = 'inventory.last'").get().value);
+  assert.deepEqual([bad.ok, bad.error, bad.url], [false, 'Notion timeout', '']);
+  assert.equal(await maybeInventory(w.env, w.deps), null, 'a failed run is not repeated');
+});
+
+// PH-10 (13 §CC-5 ②, T43): a job moved or closed in Notion between two sync rounds.
+const start = (w, taskId) => handleFetch(new Request('https://edge.example/prod/transition', { method: 'POST', headers: { Origin: w.env.HUB_ORIGIN },
+  body: JSON.stringify({ session: 'g'.repeat(40), requestId: rid(), taskId, action: 'start' }) }), w.env, w.deps);
+const execOf = (w, id) => Object.assign({}, w.db.raw.prepare('SELECT state, member_id FROM prod_execution WHERE task_id = ?').get(id));
+
+test('CC-5: sync older than ~2 min → Start reads the task live first; moved → refused, closed → refused, same → started', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 }), w.task({ taskId: 'page-0003-cccc' })];
+  await syncQueue(w.env, w.deps);
+  w.clock.now += 10 * 60000;   // no sync for 10 minutes (cron late / failing)
+  // moved to another graphic a moment ago
+  w.cb.live = w.task({ memberId: GB, assignee: 'บี', edited: '2026-12-23T03:09:00.000Z' });
+  let r = await start(w, P1);
+  assert.equal(r.status, 409);
+  assert.equal((await r.json()).error.code, 'REASSIGNED');
+  assert.deepEqual(execOf(w, P1), { state: 'queued', member_id: GB }, 'now in the new graphic\'s queue');
+  // closed in Notion (Done)
+  w.cb.live = w.task({ taskId: P2, status: 'Done', edited: '2026-12-23T03:09:00.000Z' });
+  r = await start(w, P2);
+  assert.equal(r.status, 409);
+  assert.equal(execOf(w, P2).state, 'delivered');
+  // unchanged → started, one live read only
+  w.cb.live = w.task({ taskId: 'page-0003-cccc' });
+  const before = w.cb.checks;
+  r = await start(w, 'page-0003-cccc');
+  assert.equal(r.status, 200);
+  assert.equal(execOf(w, 'page-0003-cccc').state, 'active');
+  assert.equal(w.cb.checks - before, 1, 'no second read after the answer');
+});
+
+test('CC-5: fresh sync → Start answers at once, then checks; a move found after Start puts it in the new queue (not working time)', async () => {
+  const w = world();
+  w.cb.tasks = [w.task()];
+  await syncQueue(w.env, w.deps);
+  w.clock.now += 30000;
+  w.cb.live = w.task({ memberId: GB, assignee: 'บี', edited: '2026-12-23T03:00:20.000Z' });
+  const r = await start(w, P1);
+  assert.equal(r.status, 200, 'the button stays fast');
+  assert.equal((await r.json()).data.state, 'active');
+  assert.deepEqual(execOf(w, P1), { state: 'queued', member_id: GB }, 'the check after the answer moved it');
+  const ev = Object.assign({}, w.db.raw.prepare("SELECT type, reason FROM prod_events WHERE task_id = ? ORDER BY id DESC LIMIT 1").get(P1));
+  assert.deepEqual(ev, { type: 'reassigned_before_start', reason: 'moved_in_notion' });
+  assert.equal(count(w.db, "SELECT COUNT(*) AS c FROM prod_outbox WHERE kind = 'notify' AND task_id = ?", P1), 1, 'the new graphic is told');
+});
+
+test('CC-5: the live read failing never blocks Start', async () => {
+  const w = world();
+  w.cb.tasks = [w.task()];
+  await syncQueue(w.env, w.deps);
+  w.clock.now += 10 * 60000;
+  w.cb.live = null;   // Capacity Board / Notion down
+  const r = await start(w, P1);
+  assert.equal(r.status, 200);
+  assert.equal(execOf(w, P1).state, 'active');
+  assert.ok((await checkTask(w.env, w.deps, P1)).error);
+});
+
+// PH-9 / D-121: "งานรายคน" — read-only view of one graphic's page for COO / CEO / PM / Traffic.
+test('D-121: team list + one person\'s page, viewers only, read-only, indexed', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 }), w.task({ taskId: 'page-0003-cccc', memberId: GB, assignee: 'บี' })];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  w.db.raw.prepare("INSERT INTO prod_away (request_id, member_id, name, day, kind, part, created_at) VALUES ('aw-1', ?, 'บี', '2026-12-23', 'leave', 'pm', 1)").run(GB);
+  w.db.sqlLog.clear();
+  await assert.rejects(team(w.db, { memberId: GA }, w.clock.now), e => e.code === 'FORBIDDEN', 'a graphic cannot list the team');
+  const t = await team(w.db, { memberId: PM }, w.clock.now);
+  assert.deepEqual(t.people.map(p => [p.name, p.active, p.queued, p.away || '']), [['บี', 0, 1, 'ลาบ่าย'], ['มด', 1, 1, '']]);
+  const ex = await team(w.db, { memberId: 'member-coo', exec: true }, w.clock.now);
+  assert.equal(ex.people.length, 2, 'COO / CEO (Executive) may look too');
+  const v = await viewMember(w.db, { memberId: PM }, { memberId: GA }, w.clock.now);
+  assert.equal(v.viewOnly, true);
+  assert.deepEqual(v.roles, {}, 'drawn as the graphic sees it');
+  assert.equal(v.tasks.length, 2);
+  await assert.rejects(viewMember(w.db, { memberId: GB }, { memberId: GA }, w.clock.now), e => e.code === 'FORBIDDEN');
+  await assert.rejects(viewMember(w.db, { memberId: PM }, { memberId: 'nobody-here' }, w.clock.now), e => e.code === 'NOT_FOUND');
+  assert.ok(![...w.db.sqlLog].some(q => /^\s*(INSERT|UPDATE|DELETE)/i.test(q)), 'looking writes nothing');
+  const bad = [];
+  for (const sql of w.db.sqlLog) {
+    if (!/prod_/.test(sql)) continue;
+    const args = (sql.match(/\?/g) || []).map(() => null);
+    w.db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(r => r.detail).filter(d => /^SCAN (prod_|e\b|c\b)/.test(d)).forEach(d => bad.push(d + ' ← ' + sql.slice(0, 100)));
+  }
+  assert.deepEqual(bad, [], 'full table scans found');
+  // /prod/me tells the page to show the tab (PM = traffic)
+  const res = await handleFetch(new Request('https://edge.example/prod/me', { method: 'POST', headers: { Origin: w.env.HUB_ORIGIN },
+    body: JSON.stringify({ session: 's'.repeat(40) }) }), w.env, w.deps);
+  assert.equal((await res.json()).data.roles.viewer, true);
+});
+
+// PH-9 / D-122: override with a reason — real presser in history, graphic told at once, one call.
+test('D-122: override needs a viewer + a reason, records the real presser, tells the graphic, answers with the page', async () => {
+  const w = world();
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 })];
+  await syncQueue(w.env, w.deps);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  const PMme = { memberId: PM, name: 'ยู้' };
+  const go = (me, o) => overrideFor(w.db, me, Object.assign({ requestId: rid(), taskId: P1, memberId: GA, action: 'submit', reason: 'ส่งไฟล์ทางแชทแล้ว ลาบ่าย' }, o), w.clock.now);
+  await assert.rejects(go({ memberId: GB, name: 'บี' }), e => e.code === 'FORBIDDEN', 'a graphic cannot override');
+  await assert.rejects(go(PMme, { reason: '  ' }), e => e.code === 'VALIDATION', 'no reason, no override');
+  await assert.rejects(go(PMme, { action: 'approve' }), e => e.code === 'BAD_STATE', 'only the moves listed for the state');
+  await assert.rejects(go(PMme, { memberId: GB }), e => e.code === 'REASSIGNED');
+  const r = await go(PMme);
+  assert.equal(r.done.state, 'in_review', 'override submit always goes to the CD');
+  assert.equal(r.page.viewOnly, true);
+  assert.equal(r.page.tasks.find(t => t.taskId === P1).state, 'in_review', 'the page comes back updated (no second load)');
+  const ev = Object.assign({}, w.db.raw.prepare("SELECT actor_id, type, reason, payload_json FROM prod_events WHERE task_id = ? ORDER BY id DESC LIMIT 1").get(P1));
+  assert.deepEqual([ev.actor_id, ev.type, ev.reason], [PM, 'submit', 'override']);
+  assert.equal(JSON.parse(ev.payload_json).override.reason, 'ส่งไฟล์ทางแชทแล้ว ลาบ่าย');
+  const n = w.db.raw.prepare("SELECT payload_json FROM prod_outbox WHERE kind = 'notify' AND task_id = ? ORDER BY id").all(P1).map(x => JSON.parse(x.payload_json));
+  assert.deepEqual(n.map(x => [x.event, x.to]), [['override', 'assignee'], ['submit', 'reviewers']], 'graphic told who + why; CD gets the card');
+  // wait_info by override opens a blocker with the reason as the note; an exec may override too
+  const r2 = await overrideFor(w.db, { memberId: 'member-coo', exec: true, name: 'ชัย' }, { requestId: rid(), taskId: P2, memberId: GA, action: 'wait_info', reason: 'รอไฟล์ลูกค้า' }, w.clock.now);
+  assert.equal(r2.done.state, 'blocked');
+  assert.equal(w.db.raw.prepare('SELECT note FROM prod_blockers WHERE task_id = ? AND closed_at IS NULL').get(P2).note, 'รอไฟล์ลูกค้า');
+  // the same press twice = one change
+  const same = { requestId: rid(), taskId: P2, memberId: GA, action: 'info_sent', reason: 'ได้ไฟล์แล้ว' };
+  await overrideFor(w.db, PMme, same, w.clock.now);
+  const again = await overrideFor(w.db, PMme, same, w.clock.now);
+  assert.equal(again.done.state, 'queued');
+  assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS c FROM prod_events WHERE task_id = ? AND type = 'info_sent'").get(P2).c, 1);
+});
+
+// PH-9 §18.5: pilot Go / No-go numbers, COO / CEO only, both weeks in one read-only answer.
+test('§18.5 metrics: self vs override presses, overrides per graphic, review wait, shadow colours; exec only; indexed', async () => {
+  const w = world();
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('capacity.pilot', ?), ('metrics.review_baseline_min', '120')").run(GA);
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 }), w.task({ taskId: 'page-0003-cccc' })];
+  await syncQueue(w.env, w.deps);                                  // Wed 23 Dec 10:00
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'submit' }, w.clock.now);
+  w.clock.now += 90 * 60000;
+  await transition(w.db, CD, { requestId: rid(), taskId: P1, action: 'approve' }, w.clock.now);
+  await transition(w.db, GA, { requestId: rid(), taskId: P2, action: 'start' }, w.clock.now);
+  await overrideFor(w.db, { memberId: PM, name: 'ยู้' }, { requestId: rid(), taskId: P2, memberId: GA, action: 'submit', reason: 'ส่งทางแชท' }, w.clock.now);
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('capacity.shadow.2026-12-22', ?)").run(JSON.stringify({ 'มด': { oldFlag: 'green', newFlag: 'green' }, 'บี': { oldFlag: 'amber', newFlag: 'red' } }));
+  w.db.sqlLog.clear();
+  await assert.rejects(metrics(w.db, { memberId: PM }, w.clock.now), e => e.code === 'FORBIDDEN', 'PM / traffic do not see Go / No-go');
+  const m = await metrics(w.db, { memberId: 'member-coo', exec: true }, w.clock.now);
+  assert.deepEqual(m.pilot, ['มด']);
+  const r = m.this.rows;
+  assert.deepEqual([r[0].value, r[0].ok], ['75%', false], '3 own presses of 4');
+  assert.deepEqual([r[1].value, r[1].ok], ['มด 1', true]);
+  assert.deepEqual([r[2].value, r[2].ok], ['1 ชม. 30 นาที', true], 'submit → approve, under the old 2 h');
+  assert.deepEqual([r[3].value, r[3].ok], ['50%', false]);
+  assert.equal(r[5].ok, null, 'not measured = not passed');
+  assert.deepEqual(m.this.overrides.map(o => [o.by, o.for, o.what, o.reason]), [['ยู้', 'มด', 'กำลังทำ → ส่งตรวจแล้ว', 'ส่งทางแชท']]);
+  assert.match(m.this.range, /^จ\. 21 ธ\.ค\./, 'week starts Monday');
+  assert.equal(m.last.rows[0].value, '—');
+  assert.ok(![...w.db.sqlLog].some(q => /^\s*(INSERT|UPDATE|DELETE)/i.test(q)), 'reading writes nothing');
+  const bad = [];
+  for (const sql of w.db.sqlLog) {
+    if (!/prod_/.test(sql)) continue;
+    const args = (sql.match(/\?/g) || []).map(() => null);
+    w.db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(x => x.detail).filter(d => /^SCAN (prod_|e\b|c\b|x\b)/.test(d)).forEach(d => bad.push(d + ' ← ' + sql.slice(0, 100)));
+  }
+  assert.deepEqual(bad, [], 'full table scans found');
 });
