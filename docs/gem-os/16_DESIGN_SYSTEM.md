@@ -16,6 +16,7 @@
 | ชื่อแท็บ "งานของทีม" แทน "การ์ดคน" | **เคาะแล้ว** |
 | จอรอตรวจ · งานของทีม · รายละเอียดงาน · New Task (§7) | ร่าง — รอ COO |
 | ปุ่ม 3 สีในรายละเอียดงาน → ปุ่มหลักสีเดียว | ร่าง — รอ COO |
+| หน้าตรวจสอบการเข้าระบบของเครื่องมือ (§9 ข้อ 5) | **เคาะแล้ว** (D-128) ยังไม่ลงของจริง |
 | โหมดมืด | **เคาะแล้ว** (D-126) ใช้จริงแล้วที่หน้าแรก Hub, My Task และจัดการผู้ใช้ |
 
 ## 2. สี
@@ -194,5 +195,9 @@
 | PM Task Status Board / PM Workspace + GEM Capacity Board (ใช้จอเดียวกัน) | `GEM_Capacity_Board/AuthClient.html` | ใช่ |
 | Meeting Agent | `AuthClient.html` ในโฟลเดอร์ Meeting Agent | ใช่ |
 | Content Planner | `#team-gate` ใน `content-planner.html` | ไม่ |
+
+หน้าตาที่อนุมัติ (D-128): [mock กดได้ ครบทุกสถานะ](https://claude.ai/artifact/H1VSfT3U1qzzZmx8BtvuMy) (ส่วนตัวของ COO) · ตอนลงของจริงต้องทำด้วย:
+- `GEM_Capacity_Board/AuthClient.html`: ซ่อนปุ่มระหว่างกำลังตรวจ (`.cb-actions{display:flex}` ทับ `hidden` อยู่ · Meeting Agent แก้แล้วด้วย `[hidden]{display:none}`)
+- หน้า Apps Script อ่านโหมดสีที่ผู้ใช้ล็อกใน Hub ไม่ได้ ให้ Hub ส่งค่าไปพร้อมคำตอบเรื่องการเข้าสู่ระบบ ก่อนได้ค่าให้ใช้ตามเครื่อง
 
 แก้กติกาในเอกสารนี้ได้เมื่อ COO อนุมัติเท่านั้น และต้องอัปเดต §1 ทุกครั้ง
