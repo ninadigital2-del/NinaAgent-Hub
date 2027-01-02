@@ -43,7 +43,7 @@ import { sendLineDigest } from './line-digest.js';
 import { LINE_ROUTES } from './line-link.js';
 import { isQuiet, bangkok, assignedMessage, assignedRetryMessage, assignedBulkMessage, digestMessage, usageMessage, TEST_MESSAGE } from './messages.js';
 import { meter, flush, levelOf, percentOf, brakeOn } from './usage.js';
-import { transition, history, ProdError } from './production.js';
+import { transition, requireOwnJob, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
 import { team, viewMember, overrideFor } from './prodteam.js';
@@ -451,11 +451,11 @@ const PROD_ROUTES = {
     const out = await cleanupSubmit(env.DB, memberId, body, deps.now());
     return Object.assign(out, { me: await myDay(env.DB, memberId, deps.now()) });
   },
-  async '/prod/cleanup-list'(env, deps, memberId) { return cleanupList(env.DB, memberId, deps.now()); },
-  async '/prod/cleanup-decide'(env, deps, memberId, body) {
+  async '/prod/cleanup-list'(env, deps, memberId, body, req, me) { return cleanupList(env.DB, me, deps.now()); },
+  async '/prod/cleanup-decide'(env, deps, memberId, body, req, me) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
-    const out = await cleanupDecide(env.DB, memberId, body, deps.now());
-    return Object.assign(out, { list: await cleanupList(env.DB, memberId, deps.now()) });
+    const out = await cleanupDecide(env.DB, me, body, deps.now());
+    return Object.assign(out, { list: await cleanupList(env.DB, me, deps.now()) });
   },
   async '/prod/capture'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
@@ -463,17 +463,18 @@ const PROD_ROUTES = {
     const out = await captureCreate(env, deps, memberId, body);
     return Object.assign(out, { me: await myDay(env.DB, memberId, deps.now()) });
   },
-  async '/prod/capture-decide'(env, deps, memberId, body) {
+  async '/prod/capture-decide'(env, deps, memberId, body, req, me) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
-    const out = await captureDecide(env.DB, memberId, body, deps.now());
-    return Object.assign(out, { list: await cleanupList(env.DB, memberId, deps.now()) });
+    const out = await captureDecide(env.DB, me, body, deps.now());
+    return Object.assign(out, { list: await cleanupList(env.DB, me, deps.now()) });
   },
   async '/prod/away'(env, deps, memberId, body) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
     return awayAction(env.DB, memberId, body, deps.now());
   },
-  async '/prod/transition'(env, deps, memberId, body) {
+  async '/prod/transition'(env, deps, memberId, body, req, me) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
+    await requireOwnJob(env.DB, me, body);   // D-123
     // PH-10 (CC-5 ②, T43): Start on a task moved or closed in Notion a moment ago. Last sync older than
     // ~2 minutes → read this task live first (a move/close then refuses the Start as REASSIGNED / BAD_STATE).
     // Otherwise Start at once and check right after the answer (handleFetch), so the button stays fast.
@@ -484,10 +485,10 @@ const PROD_ROUTES = {
     return transition(env.DB, memberId, body, deps.now());
   },
   async '/prod/review-list'(env, deps, memberId) { return reviewList(env.DB, memberId, deps.now()); },
-  async '/prod/deliver'(env, deps, memberId, body) {
+  async '/prod/deliver'(env, deps, memberId, body, req, me) {
     if (await brakeOn(env.DB, deps.now())) throw new HttpError(503, 'WRITE_BRAKE', 'ระบบหยุดบันทึกชั่วคราว ดูงานได้ตามปกติ แจ้งผู้ดูแลแล้ว');
-    const out = await deliverMany(env.DB, memberId, body, deps.now());
-    return Object.assign(out, { list: await cleanupList(env.DB, memberId, deps.now()) });
+    const out = await deliverMany(env.DB, me, body, deps.now());
+    return Object.assign(out, { list: await cleanupList(env.DB, me, deps.now()) });
   },
   async '/prod/history'(env, deps, memberId, body) { return history(env.DB, memberId, body); },
   async '/prod/summary'(env, deps, memberId, body) { return summary(env, deps, memberId, body); },

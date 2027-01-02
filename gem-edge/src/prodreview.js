@@ -8,7 +8,7 @@
 // D-107: 4 queries per open, each on an index (prod_execution_state, prod_events_task,
 // prod_events_at); the list is read again only after a press.
 
-import { transition, rolesOf, ProdError } from './production.js';
+import { transition, rolesOf, pmScope, ownSql, ownIds, ProdError } from './production.js';
 import { bkkDay } from './prodday.js';
 
 const dayStart = day => Date.parse(day + 'T00:00:00+07:00');
@@ -17,7 +17,7 @@ const DEFAULT_ROUNDS = '11:00,14:00,16:00';
 const DEFAULT_AGE = '120,240';  // minutes: amber from 2 h, red from 4 h (same as the old Review Queue)
 
 export const ROW_SQL = `SELECT e.task_id, e.member_id, e.state, e.version, e.review_round, e.must_review, e.last_submitted_at, e.updated_at,
-    c.title, c.job_number, c.brand, c.due_date, c.assignee
+    c.title, c.job_number, c.brand, c.due_date, c.assignee, c.pm
   FROM prod_execution e LEFT JOIN prod_task_cache c ON c.task_id = e.task_id`;
 
 export function parse(j) { try { return JSON.parse(j || '{}') || {}; } catch (e) { return {}; } }
@@ -70,23 +70,28 @@ export async function reviewList(db, memberId, now) {
 }
 
 // Approved jobs waiting for the PM (approved by CD, or sent straight to the PM by the graphic).
-export async function toDeliver(db) {
-  const rows = (await db.prepare(`${ROW_SQL} WHERE e.state = 'approved' ORDER BY e.updated_at LIMIT 200`).all()).results || [];
+// scope: whose projects (pmScope) — only those rows leave the database (D-123).
+export async function toDeliver(db, scope) {
+  const own = ownSql(scope, 'c.pm');
+  const rows = (await db.prepare(`${ROW_SQL} WHERE e.state = 'approved'${own.sql} ORDER BY e.updated_at LIMIT 200`).bind(...own.args).all()).results || [];
   const ev = await lastEvents(db, rows.map(r => r.task_id), ['submit', 'approve']);
   return rows.map(r => {
     const a = ev[r.task_id + ':approve'], s = ev[r.task_id + ':submit'];
     const self = !a || (s && a.at < s.at);
-    return Object.assign(base(r), { approvedAt: self ? (s ? s.at : r.updated_at) : a.at, self: !!self, fileUrl: fileOf(s) });
+    return Object.assign(base(r), { pm: r.pm || '', approvedAt: self ? (s ? s.at : r.updated_at) : a.at, self: !!self, fileUrl: fileOf(s) });
   });
 }
 
-export async function deliverMany(db, memberId, body, now) {
+export async function deliverMany(db, me, body, now) {
+  const memberId = me.memberId;
   const r = await rolesOf(db, memberId);
   if (!r.traffic) throw new ProdError(403, 'FORBIDDEN', 'เฉพาะ PM / Traffic');
   const ids = Array.isArray(body.taskIds) ? body.taskIds.filter(idOk).slice(0, 50) : [];
   if (!ids.length || !idOk(body.requestId)) throw new ProdError(400, 'VALIDATION', 'ยังไม่ได้เลือกงาน');
   const out = { ok: 0, skipped: 0 };
+  const mine = await ownIds(db, await pmScope(db, me), ids);
   for (let i = 0; i < ids.length; i++) {  // one request id per job, stable on a retry of the same press
+    if (!mine.has(ids[i])) { out.skipped++; continue; }
     try { await transition(db, memberId, { requestId: body.requestId.slice(0, 40) + '-' + i, taskId: ids[i], action: 'deliver' }, now); out.ok++; }
     catch (e) { if (e instanceof ProdError && e.status !== 400) out.skipped++; else throw e; }
   }

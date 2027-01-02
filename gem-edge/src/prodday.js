@@ -17,7 +17,7 @@
 // D-107: about 3–5 queries per open, each on a key or an index (test/prodday.test.mjs
 // checks the plans); history still loads per job on demand (/prod/history).
 
-import { transition, assign, deliverOld, setDue, rejectCapture, rolesOf, ProdError } from './production.js';
+import { transition, assign, deliverOld, setDue, rejectCapture, rolesOf, pmScope, ownSql, ownIds, ProdError } from './production.js';
 import { capacityBoard } from './prodsync.js';
 import { toDeliver, lastEvents, parse } from './prodreview.js';
 
@@ -229,12 +229,15 @@ export async function captureCreate(env, deps, memberId, body) {
 }
 
 // decision: ok (confirmed: right job, Project sorted) · reject (not a job for this graphic / duplicate)
-export async function captureDecide(db, memberId, body, now) {
+export async function captureDecide(db, me, body, now) {
+  const memberId = me.memberId;
   await requireTraffic(db, memberId);
   const ids = Array.isArray(body.taskIds) ? body.taskIds.filter(idOk).slice(0, 50) : [];
   if (!ids.length || ['ok', 'reject'].indexOf(body.decision) === -1) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
   const out = { ok: 0, skipped: 0 };
+  const mine = await ownIds(db, await pmScope(db, me), ids);
   for (const taskId of ids) {
+    if (!mine.has(taskId)) { out.skipped++; continue; }
     const c = await db.prepare('SELECT decided_at FROM prod_capture WHERE task_id = ?').bind(taskId).first();
     if (!c || c.decided_at) { out.skipped++; continue; }
     if (body.decision === 'reject') {
@@ -290,47 +293,54 @@ async function requireTraffic(db, memberId) {
   if (!r.traffic) throw new ProdError(403, 'FORBIDDEN', 'เฉพาะ PM / Traffic');
 }
 
-export async function cleanupList(db, memberId, now) {
+// D-123: a PM gets only the jobs of their own projects; COO / CEO / Traffic get all of them.
+export async function cleanupList(db, me, now) {
   const today = bkkDay(now == null ? Date.now() : now);
-  await requireTraffic(db, memberId);
+  await requireTraffic(db, me.memberId);
+  const scope = await pmScope(db, me);
+  const own = ownSql(scope, 'c.pm'), ownCap = ownSql(scope, "COALESCE(NULLIF(c.pm, ''), p.pm)");
   const rows = (await db.prepare(`SELECT k.task_id, k.member_id, k.choice, k.proposed_due, k.note, k.submitted_at,
       c.title, c.job_number, c.brand, c.due_date, c.assignee, c.pm, e.state
     FROM prod_cleanup k LEFT JOIN prod_task_cache c ON c.task_id = k.task_id LEFT JOIN prod_execution e ON e.task_id = k.task_id
-    WHERE k.decided_at IS NULL ORDER BY k.submitted_at, k.task_id LIMIT 300`).all()).results || [];
+    WHERE k.decided_at IS NULL${own.sql} ORDER BY k.submitted_at, k.task_id LIMIT 300`).bind(...own.args).all()).results || [];
   const cfg = await config(db, ['cleanup.day']);
   let waiting = 0;
   if (cfg['cleanup.day']) {
     const ph = OLD_STATES.map(() => '?').join(', ');
-    const open = (await db.prepare(`${JOB_SQL} WHERE e.state IN (${ph}) LIMIT 500`).bind(...OLD_STATES).all()).results || [];
+    const open = (await db.prepare(`${JOB_SQL} WHERE e.state IN (${ph})${own.sql} LIMIT 500`).bind(...OLD_STATES, ...own.args).all()).results || [];
     waiting = open.filter(r => isOld(r, cfg['cleanup.day'])).length;
   }
   return {
+    scope: { all: scope === null, pm: scope || '' },
     items: rows.filter(r => r.state !== 'delivered' && r.state !== 'closed').map(r => ({ taskId: r.task_id, memberId: r.member_id, choice: r.choice,
       proposedDue: r.proposed_due || '', note: r.note || '', submittedAt: r.submitted_at, title: r.title || '', jobNumber: r.job_number || '',
       brand: r.brand || '', due: r.due_date ? String(r.due_date).slice(0, 10) : '', assignee: r.assignee || '', pm: r.pm || '' })),
     waiting, cleanupDay: cfg['cleanup.day'] || null,
     captures: ((await db.prepare(`SELECT p.task_id, p.member_id, p.pm, p.created_at, c.title, c.due_date, c.assignee, e.state
       FROM prod_capture p LEFT JOIN prod_task_cache c ON c.task_id = p.task_id LEFT JOIN prod_execution e ON e.task_id = p.task_id
-      WHERE p.decided_at IS NULL ORDER BY p.created_at LIMIT 100`).all()).results || [])
+      WHERE p.decided_at IS NULL${ownCap.sql} ORDER BY p.created_at LIMIT 100`).bind(...ownCap.args).all()).results || [])
       .filter(r => r.state !== 'closed')
       .map(r => ({ taskId: r.task_id, memberId: r.member_id, pm: r.pm, createdAt: r.created_at, title: r.title || '',
         due: r.due_date ? String(r.due_date).slice(0, 10) : '', assignee: r.assignee || '', state: r.state || '' })),
     away: ((await db.prepare(`SELECT id, member_id, name, day, kind, part, start_hm, end_hm, note FROM prod_away
       WHERE day >= ? AND day <= ? AND cancelled_at IS NULL ORDER BY day, start_hm LIMIT 200`).bind(today, addDays(today, 7)).all()).results || []).map(awayView),
-    toDeliver: await toDeliver(db)
+    toDeliver: await toDeliver(db, scope)
   };
 }
 
 // decision: deliver (choice done → Notion Done) · use_due (choice doing → Notion Due Date)
 //           return (the PM disagrees: the job stays with the graphic as it is) · handled
 //           (not mine: moved / cancelled in the Capacity Board, or due date set there).
-export async function cleanupDecide(db, memberId, body, now) {
+export async function cleanupDecide(db, me, body, now) {
+  const memberId = me.memberId;
   await requireTraffic(db, memberId);
   const ids = Array.isArray(body.taskIds) ? body.taskIds.filter(idOk).slice(0, 50) : [];
   const decision = body.decision;
   if (!ids.length || ['deliver', 'use_due', 'return', 'handled'].indexOf(decision) === -1) throw new ProdError(400, 'VALIDATION', 'ข้อมูลไม่ครบ');
   const out = { ok: 0, skipped: 0 };
+  const mine = await ownIds(db, await pmScope(db, me), ids);
   for (const taskId of ids) {
+    if (!mine.has(taskId)) { out.skipped++; continue; }
     const k = await db.prepare('SELECT choice, proposed_due, decided_at FROM prod_cleanup WHERE task_id = ?').bind(taskId).first();
     if (!k || k.decided_at) { out.skipped++; continue; }
     const key = taskId.replace(/-/g, '').slice(0, 40);
