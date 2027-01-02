@@ -7,6 +7,7 @@ import { transition, rejectCapture } from '../src/production.js';
 import { syncQueue, drainOutbox, summary, syncHealth, maybeInventory, checkTask } from '../src/prodsync.js';
 import { runCron, handleFetch } from '../src/index.js';
 import { team, viewMember, overrideFor } from '../src/prodteam.js';
+import { metrics } from '../src/prodmetrics.js';
 
 const T0 = Date.parse('2026-12-23T03:00:00Z'); // 10:00 Bangkok
 const GA = 'member-graphic-a', GB = 'member-graphic-b', PM = 'member-traffic', CD = 'member-reviewer';
@@ -372,4 +373,40 @@ test('D-122: override needs a viewer + a reason, records the real presser, tells
   const again = await overrideFor(w.db, PMme, same, w.clock.now);
   assert.equal(again.done.state, 'queued');
   assert.equal(w.db.raw.prepare("SELECT COUNT(*) AS c FROM prod_events WHERE task_id = ? AND type = 'info_sent'").get(P2).c, 1);
+});
+
+// PH-9 §18.5: pilot Go / No-go numbers, COO / CEO only, both weeks in one read-only answer.
+test('§18.5 metrics: self vs override presses, overrides per graphic, review wait, shadow colours; exec only; indexed', async () => {
+  const w = world();
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('capacity.pilot', ?), ('metrics.review_baseline_min', '120')").run(GA);
+  w.cb.tasks = [w.task(), w.task({ taskId: P2 }), w.task({ taskId: 'page-0003-cccc' })];
+  await syncQueue(w.env, w.deps);                                  // Wed 23 Dec 10:00
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'start' }, w.clock.now);
+  await transition(w.db, GA, { requestId: rid(), taskId: P1, action: 'submit' }, w.clock.now);
+  w.clock.now += 90 * 60000;
+  await transition(w.db, CD, { requestId: rid(), taskId: P1, action: 'approve' }, w.clock.now);
+  await transition(w.db, GA, { requestId: rid(), taskId: P2, action: 'start' }, w.clock.now);
+  await overrideFor(w.db, { memberId: PM, name: 'ยู้' }, { requestId: rid(), taskId: P2, memberId: GA, action: 'submit', reason: 'ส่งทางแชท' }, w.clock.now);
+  w.db.raw.prepare("INSERT INTO prod_config (key, value) VALUES ('capacity.shadow.2026-12-22', ?)").run(JSON.stringify({ 'มด': { oldFlag: 'green', newFlag: 'green' }, 'บี': { oldFlag: 'amber', newFlag: 'red' } }));
+  w.db.sqlLog.clear();
+  await assert.rejects(metrics(w.db, { memberId: PM }, w.clock.now), e => e.code === 'FORBIDDEN', 'PM / traffic do not see Go / No-go');
+  const m = await metrics(w.db, { memberId: 'member-coo', exec: true }, w.clock.now);
+  assert.deepEqual(m.pilot, ['มด']);
+  const r = m.this.rows;
+  assert.deepEqual([r[0].value, r[0].ok], ['75%', false], '3 own presses of 4');
+  assert.deepEqual([r[1].value, r[1].ok], ['มด 1', true]);
+  assert.deepEqual([r[2].value, r[2].ok], ['1 ชม. 30 นาที', true], 'submit → approve, under the old 2 h');
+  assert.deepEqual([r[3].value, r[3].ok], ['50%', false]);
+  assert.equal(r[5].ok, null, 'not measured = not passed');
+  assert.deepEqual(m.this.overrides.map(o => [o.by, o.for, o.what, o.reason]), [['ยู้', 'มด', 'กำลังทำ → ส่งตรวจแล้ว', 'ส่งทางแชท']]);
+  assert.match(m.this.range, /^จ\. 21 ธ\.ค\./, 'week starts Monday');
+  assert.equal(m.last.rows[0].value, '—');
+  assert.ok(![...w.db.sqlLog].some(q => /^\s*(INSERT|UPDATE|DELETE)/i.test(q)), 'reading writes nothing');
+  const bad = [];
+  for (const sql of w.db.sqlLog) {
+    if (!/prod_/.test(sql)) continue;
+    const args = (sql.match(/\?/g) || []).map(() => null);
+    w.db.raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(x => x.detail).filter(d => /^SCAN (prod_|e\b|c\b|x\b)/.test(d)).forEach(d => bad.push(d + ' ← ' + sql.slice(0, 100)));
+  }
+  assert.deepEqual(bad, [], 'full table scans found');
 });

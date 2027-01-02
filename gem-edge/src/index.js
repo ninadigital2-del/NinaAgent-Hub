@@ -47,6 +47,7 @@ import { transition, history, ProdError } from './production.js';
 import { myDay, dayAction, autoCloseDays, cleanupSubmit, cleanupList, cleanupDecide, captureCreate, captureDecide, awayAction } from './prodday.js';
 import { reviewList, deliverMany } from './prodreview.js';
 import { team, viewMember, overrideFor } from './prodteam.js';
+import { metrics } from './prodmetrics.js';
 import { syncQueue, drainOutbox, notifyNow, maybeInventory, pruneProd, summary, syncHealth, refreshNow, checkTask, syncFresh } from './prodsync.js';
 import { notifyRow, morningSummary } from './prodnotify.js';
 
@@ -430,9 +431,10 @@ const ROUTES = {
 const PROD_ROUTES = {
   async '/prod/me'(env, deps, memberId, body, req, me) {
     const out = await myDay(env.DB, memberId, deps.now());
-    if (me.exec || (out.roles && out.roles.traffic)) out.roles = Object.assign({}, out.roles, { viewer: true });   // D-121 tab "งานรายคน" (no extra read)
+    if (me.exec || (out.roles && out.roles.traffic)) out.roles = Object.assign({}, out.roles, { viewer: true }, me.exec ? { exec: true } : {});   // D-121 tab "งานรายคน" (no extra read)
     return out;
   },
+  async '/prod/metrics'(env, deps, memberId, body, req, me) { return metrics(env.DB, me, deps.now()); },
   async '/prod/team'(env, deps, memberId, body, req, me) { return team(env.DB, me, deps.now()); },
   async '/prod/view'(env, deps, memberId, body, req, me) { return viewMember(env.DB, me, body, deps.now()); },
   async '/prod/override'(env, deps, memberId, body, req, me) {

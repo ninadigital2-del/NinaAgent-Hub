@@ -190,3 +190,17 @@ a.btn{text-decoration:none}
 .vo button,.vo .btn,.vo a{opacity:.5}
 @media (prefers-reduced-motion:reduce){.vpick button:active{transform:none}}
 .qr .btn{min-height:40px;font-size:14px;border-radius:99px}
+
+/* PH-9 ตัวชี้วัด pilot */
+.mv{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px 14px;border-radius:var(--r-md);font-size:15px}
+.mv svg{width:20px;height:20px;flex:none;margin-top:2px}.mv span{font-size:14px;opacity:.85}
+.mv.ok{background:var(--ok-soft);color:var(--ok)}.mv.bad{background:var(--danger-soft);color:var(--danger)}
+.card.mt{margin-top:12px}
+.mr{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.mr:first-child{border-top:0}.mr .x b{display:block;font-weight:500}.mr .x span{font-size:13px;color:var(--text-2)}
+.mr .val{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.mo{padding:10px 0;border-top:1px solid var(--line);font-size:15px}.mo:first-child{border-top:0}.mo b{font-weight:600}
+.mo span{display:block;font-size:13px;color:var(--text-2)}
+@media (max-width:560px){.mr{grid-template-columns:1fr auto}.mr .pill{grid-column:2}.mr .val{grid-row:1;grid-column:2}}
+@media (max-width:560px){.mr .x{grid-row:span 2}}
+@media (max-width:560px){.pt .seg{display:flex;width:100%}.pt .seg button{flex:1;justify-content:center}.mr .pill{justify-self:end}}

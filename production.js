@@ -152,12 +152,31 @@
       (me.roles && (me.roles.reviewer || me.roles.traffic) ? '<a href="#" data-view="review"' + (v === 'review' ? ' aria-current="page"' : '') + '>รอตรวจ' +
         (me.reviewWaiting ? ' <b class="cnt">' + me.reviewWaiting + '</b>' : '') + '</a>' : '') +
       (me.roles && me.roles.traffic ? '<a href="#" data-view="pm"' + (v === 'pm' ? ' aria-current="page"' : '') + '>รอ PM ยืนยัน</a>' : '') +
+      (me.roles && me.roles.exec ? '<a href="#" data-view="metrics"' + (v === 'metrics' ? ' aria-current="page"' : '') + '>ตัวชี้วัด pilot</a>' : '') +
       (me.roles && me.roles.viewer ? '<a href="#" data-view="team"' + (v === 'team' ? ' aria-current="page"' : '') + '>งานรายคน</a>' : '') + '</nav>';
-    main.innerHTML = tabs + ({ day: dayView, start: startView, close: closeView, cleanup: cleanupView, pm: pmView, review: reviewView, team: teamView }[v])();
+    main.innerHTML = tabs + ({ day: dayView, start: startView, close: closeView, cleanup: cleanupView, pm: pmView, review: reviewView, team: teamView, metrics: metricsView }[v])();
     if (v === 'pm' && !pm) loadPm();
     if (v === 'review' && !rv) loadRv();
   }
 
+  // PH-9: ตัวชี้วัด pilot (§18.5), COO / CEO — loaded once when the tab opens (both weeks), no auto refresh
+  var mt = null, mwk = 'this';
+  function metricsView() {
+    var head = '<div class="pt"><div><h2>ตัวชี้วัด pilot</h2><div class="sub">เกณฑ์ Go / No-go · คน pilot: ' + (mt ? esc(mt.pilot.join(', ')) : '') + '</div></div>' +
+      '<div class="seg" role="group" aria-label="ช่วงเวลา"><button data-mwk="this" aria-pressed="' + (mwk === 'this') + '">สัปดาห์นี้</button><button data-mwk="last" aria-pressed="' + (mwk === 'last') + '">สัปดาห์ก่อน</button></div></div>';
+    if (!mt) { loadMt(); return head + '<div class="loading"><svg class="spin" aria-hidden="true"><use href="#i-refresh"/></svg>กำลังโหลด...</div>'; }
+    var w = mt[mwk], pass = w.rows.filter(function (r) { return r.ok === true; }).length, fail = w.rows.filter(function (r) { return r.ok === false; }).length;
+    var verdict = fail ? '<div class="mv bad">' + I('alert') + '<div><b>ยังไม่ผ่าน ' + fail + ' ข้อ</b> · ' + esc(w.range) + '<br><span>แก้แล้ววัดใหม่ 1 สัปดาห์ หรือถอยระดับคน (§19)</span></div></div>'
+      : '<div class="mv ok">' + I('check') + '<div><b>ผ่านทุกข้อที่วัดได้ (' + pass + ' ข้อ)</b> · ' + esc(w.range) + '</div></div>';
+    var rows = w.rows.map(function (r) {
+      var tag = r.ok === true ? '<span class="pill p-ok">ผ่าน</span>' : r.ok === false ? '<span class="pill p-danger">ไม่ผ่าน</span>' : '<span class="pill p-n">ยังวัดไม่ได้</span>';
+      return '<div class="mr"><div class="x"><b>' + esc(r.name) + '</b><span>เกณฑ์: ' + esc(r.goal) + (r.note ? ' · ' + esc(r.note) : '') + '</span></div><div class="val">' + esc(r.value) + '</div>' + tag + '</div>';
+    }).join('');
+    var ovr = '<div class="grp"><h3>แก้แทน ' + w.overrides.length + ' ครั้ง</h3><small>ใครแก้ · แก้ให้ใคร · เพราะอะไร</small></div><div class="card">' +
+      (w.overrides.length ? w.overrides.map(function (o) { return '<div class="mo"><b>' + esc(o.by) + '</b> แก้แทน <b>' + esc(o.for) + '</b> · ' + esc(o.what) + '<span>' + esc(o.when) + ' · "' + esc(o.reason) + '"</span></div>'; }).join('') : '<div class="empty">ไม่มีการแก้แทน</div>') + '</div>';
+    return head + verdict + '<div class="card mt">' + rows + '</div>' + ovr;
+  }
+  function loadMt() { if (loadMt.on) return; loadMt.on = true; api('/prod/metrics').then(function (r) { loadMt.on = false; if (!r.ok) { say(r.error.message); view = 'auto'; render(); return; } mt = r.data; if (view === 'metrics') render(); }); }
   function teamSum(p) {
     if (p.away) return p.away;
     if (!p.started) return 'ยังไม่เริ่มวัน · ' + p.queued + ' งานในคิว';
@@ -582,12 +601,13 @@
   });
   main.addEventListener('click', function (e) {
     var a = e.target.closest('a[data-view]');
-    if (a) { e.preventDefault(); view = a.dataset.view === 'day' ? 'mine' : a.dataset.view; filter = ''; if (view === 'team') { team = null; if (viewId) { openView(viewId); return; } } render(); return; }
+    if (a) { e.preventDefault(); view = a.dataset.view === 'day' ? 'mine' : a.dataset.view; filter = ''; if (view === 'team') { team = null; if (viewId) { openView(viewId); return; } } if (view === 'metrics') mt = null; render(); return; }
     var b = e.target.closest('button');
     if (!b) { closeMenus(); return; }
     if (!b.closest('.menu')) closeMenus();
     var id = b.dataset.id || (b.closest('[data-id]') || {}).dataset && b.closest('[data-id]').dataset.id;
     if (b.dataset.vid) return openView(b.dataset.vid);
+    if (b.dataset.mwk) { mwk = b.dataset.mwk; render(); return; }
     if (b.dataset.act === 'v-ovr') return openOverride(b);
     if (b.dataset.act === 'v-close') { viewId = ''; viewed = null; render(); return; }
     if (b.dataset.view) { view = b.dataset.view; filter = ''; render(); return; }
