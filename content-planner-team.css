@@ -1,0 +1,347 @@
+/* Content Planner, team side (D-130): navy and cream look, light and dark (16_DESIGN_SYSTEM.md).
+   Every rule starts with html.cp-team, which a client link never has, so nothing here can change
+   what a client sees. Colours come from theme.css. */
+html.cp-team {
+  --owl: #1b2b55; --owl-soft: #fff1df;
+  --mint-bg: #c5f6ee; --mint-line: #3aa99a; --mint-hover: #aef0e5; --danger: #b91c1c;
+}
+html.cp-team[data-theme="dark"] {
+  --owl: #fff1df; --owl-soft: #1b2b55;
+  --mint-bg: #7df0e0; --mint-line: #7df0e0; --mint-hover: #a5f6ea; --danger: #b3332f;
+}
+html.cp-team .cp-client-only { display: none; }
+
+/* Icons: the page keeps its Font Awesome class names; on this side each one is a Lucide line icon. */
+html.cp-team i[class*="fa-"] {
+  display: inline-block; width: 18px; height: 18px; flex: none; vertical-align: -4px;
+  background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat;
+}
+html.cp-team .fa-arrow-left { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m12 19-7-7 7-7' /> <path d='M19 12H5' /></svg>"); }
+html.cp-team .fa-ban { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10' /> <path d='m4.9 4.9 14.2 14.2' /></svg>"); }
+html.cp-team .fa-book { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 7v14' /> <path d='M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z' /></svg>"); }
+html.cp-team .fa-calendar { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 2v4' /> <path d='M16 2v4' /> <rect width='18' height='18' x='3' y='4' rx='2' /> <path d='M3 10h18' /></svg>"); }
+html.cp-team .fa-calendar-check { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 2v4' /> <path d='M16 2v4' /> <rect width='18' height='18' x='3' y='4' rx='2' /> <path d='M3 10h18' /> <path d='m9 16 2 2 4-4' /></svg>"); }
+html.cp-team .fa-calendar-day { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5' /> <path d='M16 2v4' /> <path d='M8 2v4' /> <path d='M3 10h5' /> <path d='M17.5 17.5 16 16.3V14' /> <circle cx='16' cy='16' r='6' /></svg>"); }
+html.cp-team .fa-chart-simple { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v16a2 2 0 0 0 2 2h16' /> <path d='M18 17V9' /> <path d='M13 17V5' /> <path d='M8 17v-3' /></svg>"); }
+html.cp-team .fa-check { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6 9 17l-5-5' /></svg>"); }
+html.cp-team .fa-chevron-down { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6' /></svg>"); }
+html.cp-team .fa-chevron-left { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m15 18-6-6 6-6' /></svg>"); }
+html.cp-team .fa-chevron-right { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m9 18 6-6-6-6' /></svg>"); }
+html.cp-team .fa-chevron-up { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m18 15-6-6-6 6' /></svg>"); }
+html.cp-team .fa-circle { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10' /></svg>"); }
+html.cp-team .fa-circle-check { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10' /> <path d='m9 12 2 2 4-4' /></svg>"); }
+html.cp-team .fa-circle-exclamation { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10' /> <line x1='12' x2='12' y1='8' y2='12' /> <line x1='12' x2='12.01' y1='16' y2='16' /></svg>"); }
+html.cp-team .fa-circle-info { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10' /> <path d='M12 16v-4' /> <path d='M12 8h.01' /></svg>"); }
+html.cp-team .fa-clock { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10' /> <polyline points='12 6 12 12 16 14' /></svg>"); }
+html.cp-team .fa-cloud-arrow-up { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 13v8' /> <path d='M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242' /> <path d='m8 17 4-4 4 4' /></svg>"); }
+html.cp-team .fa-comments { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z' /> <path d='M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1' /></svg>"); }
+html.cp-team .fa-copy { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='14' height='14' x='8' y='8' rx='2' ry='2' /> <path d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' /></svg>"); }
+html.cp-team .fa-database { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><ellipse cx='12' cy='5' rx='9' ry='3' /> <path d='M3 5V19A9 3 0 0 0 21 19V5' /> <path d='M3 12A9 3 0 0 0 21 12' /></svg>"); }
+html.cp-team .fa-eye { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0' /> <circle cx='12' cy='12' r='3' /></svg>"); }
+html.cp-team .fa-filter { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6h18' /> <path d='M7 12h10' /> <path d='M10 18h4' /></svg>"); }
+html.cp-team .fa-flask { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2' /> <path d='M8.5 2h7' /> <path d='M7 16h10' /></svg>"); }
+html.cp-team .fa-gauge { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m12 14 4-4' /> <path d='M3.34 19a10 10 0 1 1 17.32 0' /></svg>"); }
+html.cp-team .fa-hand { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2' /> <path d='M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2' /> <path d='M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8' /> <path d='M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15' /></svg>"); }
+html.cp-team .fa-image { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='18' x='3' y='3' rx='2' ry='2' /> <circle cx='9' cy='9' r='2' /> <path d='m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' /></svg>"); }
+html.cp-team .fa-link { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' /> <path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' /></svg>"); }
+html.cp-team .fa-link-slash { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71' /> <path d='m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71' /> <line x1='8' x2='8' y1='2' y2='5' /> <line x1='2' x2='5' y1='8' y2='8' /> <line x1='16' x2='16' y1='19' y2='22' /> <line x1='19' x2='22' y1='16' y2='16' /></svg>"); }
+html.cp-team .fa-list { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 12h.01' /> <path d='M3 18h.01' /> <path d='M3 6h.01' /> <path d='M8 12h13' /> <path d='M8 18h13' /> <path d='M8 6h13' /></svg>"); }
+html.cp-team .fa-list-check { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m3 17 2 2 4-4' /> <path d='m3 7 2 2 4-4' /> <path d='M13 6h8' /> <path d='M13 12h8' /> <path d='M13 18h8' /></svg>"); }
+html.cp-team .fa-lock { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='11' x='3' y='11' rx='2' ry='2' /> <path d='M7 11V7a5 5 0 0 1 10 0v4' /></svg>"); }
+html.cp-team .fa-magnifying-glass { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8' /> <path d='m21 21-4.3-4.3' /></svg>"); }
+html.cp-team .fa-paper-plane { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z' /> <path d='m21.854 2.147-10.94 10.939' /></svg>"); }
+html.cp-team .fa-pause { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='14' y='4' width='4' height='16' rx='1' /> <rect x='6' y='4' width='4' height='16' rx='1' /></svg>"); }
+html.cp-team .fa-pen { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' /> <path d='m15 5 4 4' /></svg>"); }
+html.cp-team .fa-play { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polygon points='6 3 20 12 6 21 6 3' /></svg>"); }
+html.cp-team .fa-plus { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12h14' /> <path d='M12 5v14' /></svg>"); }
+html.cp-team .fa-rotate-right { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8' /> <path d='M21 3v5h-5' /></svg>"); }
+html.cp-team .fa-trash { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6h18' /> <path d='M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6' /> <path d='M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2' /> <line x1='10' x2='10' y1='11' y2='17' /> <line x1='14' x2='14' y1='11' y2='17' /></svg>"); }
+html.cp-team .fa-triangle-exclamation { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3' /> <path d='M12 9v4' /> <path d='M12 17h.01' /></svg>"); }
+html.cp-team .fa-user { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' /> <circle cx='12' cy='7' r='4' /></svg>"); }
+html.cp-team .fa-wand-magic-sparkles { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z' /> <path d='M20 3v4' /> <path d='M22 5h-4' /> <path d='M4 17v2' /> <path d='M5 18H3' /></svg>"); }
+html.cp-team .fa-xmark { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 6 6 18' /> <path d='m6 6 12 12' /></svg>"); }
+html.cp-team i.fa-spinner {
+  width: 16px; height: 16px; margin-right: 2px; vertical-align: -3px; background: none; -webkit-mask: none; mask: none;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: cp-spin .7s linear infinite;
+}
+@keyframes cp-spin { to { transform: rotate(1turn); } }
+html.cp-team h1 > i.fa-calendar-check { display: none; }
+
+/* Moving bar while anything loads, and the short messages at the bottom */
+html.cp-team #cp-net { position: fixed; inset: 0 0 auto; height: 3px; z-index: 90; overflow: hidden; pointer-events: none; }
+html.cp-team #cp-net.on::after { content: ""; display: block; height: 100%; width: 35%; background: var(--primary-line); animation: cp-net 1s linear infinite; }
+@keyframes cp-net { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+html.cp-team #cp-toasts { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 95; display: grid; gap: 8px; width: max-content; max-width: calc(100% - 32px); }
+html.cp-team #cp-toasts div, html.cp-team #taskhub-modal-notice { background: var(--menu); color: #fff; border: 1px solid var(--menu-line); border-radius: 8px; padding: 10px 16px; font-size: 15px; }
+
+/* Header picture and the number strip */
+html.cp-team .cp-tile { width: 48px; height: 48px; border-radius: 12px; background: var(--band); display: grid; place-items: center; flex: none; }
+html.cp-team .cp-tile .pet { height: 36px; width: auto; }
+html.cp-team .pet .s { fill: var(--owl-soft); }
+html.cp-team .pet .n { fill: var(--owl); }
+html.cp-team .cp-stats { gap: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 16px; overflow: hidden; }
+html.cp-team .cp-stats > div { padding: 14px 16px; background: none; border: 0; border-radius: 0; box-shadow: -1px -1px 0 var(--line); }
+html.cp-team .cp-stats .cp-theme-num { font-size: 26px; font-weight: 600; line-height: 1.2; color: var(--text); }
+html.cp-team .cp-stats #stat-soon, html.cp-team .cp-stats #stat-incomplete { color: var(--amber); }
+html.cp-team .cp-stats #stat-complete { color: var(--green); }
+html.cp-team .cp-stats #stat-overdue { color: var(--red); }
+html.cp-team .cp-stats .text-xs { margin: 0; color: var(--text-2); }
+
+:where(html.cp-team) * { min-width:0 }
+html.cp-team body { margin:0;background:var(--bg);color:var(--text);font:400 15px/1.55 Prompt,sans-serif }
+:where(html.cp-team) button, :where(html.cp-team) input, :where(html.cp-team) select, :where(html.cp-team) textarea { font:inherit }
+:where(html.cp-team) button { transition:transform .08s,background-color .15s }
+html.cp-team button:active { transform:scale(.97) }
+html.cp-team button:disabled { cursor:default;opacity:.7;transform:none }
+html.cp-team :focus-visible { outline:2px solid var(--primary-line)!important;outline-offset:2px }
+html.cp-team input[type=checkbox] { width:18px;height:18px;accent-color:var(--primary);flex:none }
+html.cp-team .cp-page { padding:20px 24px 40px }
+html.cp-team #app-title { display:flex;align-items:center;gap:12px;font-size:24px;font-weight:600;line-height:1.3 }
+html.cp-team #app-subtitle { color:var(--text-2);margin-top:4px }
+html.cp-team .cp-page button, html.cp-team .cp-page a[target=_blank]:not(td a), html.cp-team [id$=modal] button { min-height:44px }
+html.cp-team #data-mode-badge { background:none!important;border:0!important;color:var(--text-2)!important;padding:0 8px!important;font-size:13px }
+html.cp-team #data-mode-badge i { color:var(--green) }
+html.cp-team #manual-link, html.cp-team #client-mode-btn { border-color:var(--line-strong);color:var(--text);background:var(--card) }
+html.cp-team .cp-page .flex.gap-6.border-b { gap:4px;overflow-x:auto;scrollbar-width:none;position:relative }
+html.cp-team .cp-tab { display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px!important;white-space:nowrap;color:var(--text-2);font-weight:500;border-bottom:2px solid transparent }
+html.cp-team .cp-tab:hover { color:var(--text) }
+html.cp-team .cp-tab.active { color:var(--primary-text);border-color:var(--primary-line) }
+html.cp-team .form-input { display:block;border:1px solid var(--line-strong);border-radius:8px;padding:9px 12px;width:100%;min-height:44px;background-color:var(--card);color:var(--text);font-size:15px }
+html.cp-team .form-input::placeholder { color:var(--muted) }
+html.cp-team select.form-input, html.cp-team select.status-pill { appearance:none;-webkit-appearance:none;padding-right:32px;background-repeat:no-repeat;background-position:right 10px center;background-size:14px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%237d8cab' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>") }
+html.cp-team .form-label { display:block;font-size:14px;font-weight:500;color:var(--text-2);margin-bottom:4px }
+html.cp-team .cp-band { display:flex;align-items:center;gap:8px;background:var(--band);color:var(--primary-deep);font-weight:600;margin:-16px -16px 4px;padding:10px 16px;border-radius:11px 11px 0 0 }
+html.cp-team .cp-band em { font-style:normal;font-size:13px;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--primary);color:#fff;display:grid;place-items:center }
+html.cp-team #view-report .cp-band { margin-bottom:12px }
+html.cp-team #dash-lists { align-items:start }
+html.cp-team #dash-lists .cursor-pointer { margin:0 -16px;padding:10px 16px;border-color:var(--line) }
+html.cp-team #dash-lists .cursor-pointer:hover { background:var(--hover) }
+html.cp-team #dash-lists .cursor-pointer:last-child { margin-bottom:-16px;border-radius:0 0 11px 11px }
+html.cp-team #dash-lists>div>.text-xs { padding-top:8px }
+html.cp-team .status-pill { display:inline-flex;align-items:center;font-size:13px;font-weight:500;padding:2px 10px;border-radius:99px;white-space:nowrap;background-color:var(--sunken);color:var(--text-2) }
+html.cp-team select.status-pill { min-height:44px;padding:0 32px 0 14px;margin-right:40px }
+html.cp-team .status-Review { background-color:var(--amber-bg);color:var(--amber) }
+html.cp-team .status-Revision { background-color:var(--red-bg);color:var(--red) }
+html.cp-team .status-Approved, html.cp-team .status-Ready { background-color:var(--blue-bg);color:var(--primary-deep) }
+html.cp-team .status-Scheduled { background-color:var(--band);color:var(--primary-deep) }
+html.cp-team .status-Posted { background-color:var(--green-bg);color:var(--green) }
+html.cp-team .status-Cancelled { text-decoration:line-through }
+html.cp-team .flag-overdue, html.cp-team .flag-missing-link, html.cp-team .flag-incomplete { color:var(--red);font-weight:500;white-space:nowrap }
+html.cp-team .flag-soon { color:var(--amber);font-weight:500;white-space:nowrap }
+html.cp-team .flag-missing-link { font-size:13px }
+html.cp-team .flag-missing-link i { width:14px;height:14px }
+html.cp-team .platform-chip { font-size:13px;padding:2px 8px 2px 4px;border-radius:6px;background:var(--sunken);color:var(--text-2);margin:1px 0 }
+html.cp-team .platform-badge { width:18px;height:18px;border-radius:5px;overflow:hidden;display:inline-flex;flex:none }
+html.cp-team .platform-badge svg { width:100%;height:100% }
+html.cp-team .platform-badges { display:inline-flex;gap:3px;flex:none }
+html.cp-team .cp-count { display:grid;grid-template-columns:1fr auto;gap:4px;padding-bottom:4px }
+html.cp-team .cp-count::after { content:"";grid-column:1/-1;height:6px;border-radius:3px;background:linear-gradient(var(--primary-line),var(--primary-line)) 0/calc(var(--v)*100%) 100% no-repeat var(--sunken) }
+html.cp-team .cp-count span { display:flex;gap:8px;align-items:center }
+html.cp-team .cp-count span svg { width:18px;height:18px }
+html.cp-team .cal-weekday { text-align:center;font-size:13px;font-weight:500;color:var(--text-2);padding:4px 0 8px }
+html.cp-team #cal-body { gap:0!important;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card) }
+html.cp-team .day-cell { min-height:128px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:-1px -1px 0 var(--line);background:var(--card);cursor:default }
+html.cp-team .day-cell.weekend { background:var(--hover) }
+html.cp-team .day-cell.out-month { background:var(--sunken) }
+html.cp-team .day-cell.out-month .day-num { color:var(--muted);font-weight:400 }
+html.cp-team .day-cell.in-month:hover { background:var(--hover) }
+html.cp-team .day-cell.drag-over { outline:2px solid var(--primary-line);outline-offset:-2px;background:var(--blue-bg) }
+html.cp-team .day-num { font-size:14px;font-weight:500;color:var(--text-2);padding-left:4px }
+html.cp-team .today-badge { width:28px;height:28px;padding:0;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:600 }
+html.cp-team .day-empty-hint { display:none }
+html.cp-team .cal-item { display:flex;gap:6px;font-size:13px;line-height:1.35;padding:4px 6px;border-radius:6px;background:var(--blue-bg);color:var(--text);cursor:pointer }
+html.cp-team .cal-item:hover { background:var(--band) }
+html.cp-team .cal-item .truncate { white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden }
+html.cp-team .cal-item-Posted, html.cp-team .cal-item-Cancelled { background:var(--sunken);color:var(--text-2) }
+html.cp-team .cal-item-Cancelled { text-decoration:line-through }
+html.cp-team .cal-item i { width:14px;height:14px;margin-left:auto;color:var(--red)!important }
+html.cp-team .cal-dot { width:8px;height:8px;border-radius:50%;flex:none;margin-top:5px;background:var(--line-strong) }
+html.cp-team .cal-dot-Draft { background:none;box-shadow:inset 0 0 0 2px var(--line-strong) }
+html.cp-team .cal-dot-Review { background:var(--amber) }
+html.cp-team .cal-dot-Revision { background:var(--red) }
+html.cp-team .cal-dot-Approved, html.cp-team .cal-dot-Ready { background:var(--primary-line) }
+html.cp-team .cal-dot-Approved { background:none;box-shadow:inset 0 0 0 2px var(--primary-line) }
+html.cp-team .cal-dot-Scheduled { background:var(--primary-deep) }
+html.cp-team .cal-dot-Posted { background:var(--green) }
+html.cp-team .cal-more { font-size:13px;font-weight:500;color:var(--primary-text);padding:4px 6px;cursor:pointer }
+html.cp-team .cp-legend { display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 4px;font-size:13px;color:var(--text-2) }
+html.cp-team .cp-legend span { display:flex;gap:6px }
+html.cp-team #import-btn { border-color:var(--line-strong);background:var(--card);color:var(--text) }
+html.cp-team .fu-panel { position:relative;border-radius:12px!important;box-shadow:none!important;overflow:hidden;align-self:stretch }
+html.cp-team .fu-panel .bg-indigo-100 { background:var(--band);color:var(--primary-deep);border-color:var(--line);min-height:56px;border-radius:0 }
+html.cp-team #fu-add-btn { font-size:14px;padding:0 14px }
+html.cp-team #fu-body a { color:var(--text);font-weight:500 }
+html.cp-team #fu-body .border-b { border-color:var(--line) }
+html.cp-team #fu-chevron { transition:rotate .2s }
+html.cp-team #fu-chevron.rot { rotate:180deg }
+html.cp-team .cp-listbox { overflow:hidden }
+html.cp-team .cp-listbox thead { background:var(--band);color:var(--primary-deep);font-size:13px }
+html.cp-team .cp-listbox th { font-weight:500 }
+html.cp-team .cp-listbox tr { border-color:var(--line) }
+html.cp-team .cp-listbox tbody tr:hover { background:var(--hover) }
+html.cp-team .cp-listbox td button { min-width:44px;display:grid;place-items:center }
+html.cp-team .cp-listbox td:nth-child(3) { font-weight:500 }
+html.cp-team .cp-listbox td a { display:inline-grid;place-items:center;width:32px;height:32px }
+html.cp-team .modal-mask { background:rgba(8,14,30,.6) }
+html.cp-team [id$=modal]>div { background:var(--card) }
+html.cp-team [id$=modal] h3 { font-size:18px }
+html.cp-team [id$=modal] .sticky { z-index:5 }
+html.cp-team [id$=modal] button>i.text-lg { width:22px;height:22px }
+html.cp-team [id$=modal] button { min-width:44px }
+html.cp-team #detail-modal .absolute { width:44px;height:44px;box-shadow:none;border:0 }
+html.cp-team #detail-body .items-start { align-items:flex-start;gap:12px }
+html.cp-team #fld-platforms label, html.cp-team #import-default-platform label { min-height:44px;padding:0 12px;gap:8px }
+html.cp-team #import-dropzone { border-color:var(--line-strong) }
+html.cp-team #import-dropzone.drag-over { background:var(--blue-bg) }
+html.cp-team .caption-tab { min-height:44px;display:flex;align-items:center;padding:0 14px;color:var(--text-2);border-bottom:2px solid transparent;cursor:pointer;font-weight:500 }
+html.cp-team .caption-tab.active { color:var(--primary-text);border-color:var(--primary-line) }
+html.cp-team #caption-tabs { overflow-x:auto }
+html.cp-team .check-ok { color:var(--green) }
+html.cp-team .check-missing { color:var(--muted) }
+html.cp-team .cp-ask { margin:auto;width:min(420px,calc(100% - 32px));border:1px solid var(--line);border-radius:16px;padding:24px;background:var(--card);color:var(--text) }
+html.cp-team .cp-ask::backdrop { background:rgba(8,14,30,.6) }
+html.cp-team .cp-ask div { display:flex;justify-content:flex-end;gap:8px;margin-top:20px }
+html.cp-team .cp-ask button, html.cp-team .cp-ask .yes { min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line-strong) }
+html.cp-team .cp-ask .yes { background:var(--danger);border-color:transparent;color:#fff }
+@media(min-width:1024px) {
+  html.cp-team #fu-panel { min-height:420px }
+  html.cp-team #view-calendar #cal-day-list { display:none }
+}
+@media(max-width:1023px) {
+  html.cp-team .sheet-mobile { align-items:flex-end!important;padding:0!important }
+  html.cp-team .sheet-mobile .sheet-panel { max-width:100%!important;border-radius:20px 20px 0 0!important;transform:translateY(100%);transition:transform .28s cubic-bezier(.32,.72,0,1) }
+  html.cp-team .sheet-mobile.sheet-open .sheet-panel { transform:none }
+  html.cp-team .day-cell { min-height:60px;padding:6px 2px;align-items:center;cursor:pointer }
+  html.cp-team .day-num { padding:0 }
+  html.cp-team .cal-item { padding:0;background:none }
+  html.cp-team .cal-item .truncate, html.cp-team .cal-item i, html.cp-team .cal-more { display:none }
+  html.cp-team .cal-dot { margin:0 }
+  html.cp-team .day-cell { flex-flow:row wrap;justify-content:center;align-content:flex-start }
+  html.cp-team .day-num-row { width:100%;display:flex;justify-content:center }
+  html.cp-team .day-cell.selected { outline:2px solid var(--primary-line);outline-offset:-2px;background:var(--blue-bg) }
+  html.cp-team #cal-hint { display:none }
+  html.cp-team #cal-day-list { background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:4px 0 16px }
+  html.cp-team #cal-day-list .p-2 { min-height:56px }
+}
+@media(max-width:767px) {
+  html.cp-team .cp-page { padding:16px 16px 32px }
+  html.cp-team .cp-page>.flex.gap-6 { margin-left:-16px;margin-right:-16px;padding:0 8px }
+  html.cp-team .cp-page>.bg-white.rounded-xl { display:grid;grid-template-columns:1fr 1fr;align-items:center }
+  html.cp-team .cp-page>.bg-white>span:first-child { grid-column:1/-1 }
+  html.cp-team .cp-page>.bg-white .form-input { width:100%!important }
+  html.cp-team .cp-page>.bg-white label { min-height:44px }
+  html.cp-team #shared-filter-badge { grid-column:1/-1;margin:0 }
+  html.cp-team #shared-filter-badge:empty { display:none }
+  html.cp-team #view-list .form-input { width:100%!important }
+  html.cp-team .cp-listbox thead { display:none }
+  html.cp-team .cp-listbox table, html.cp-team .cp-listbox tbody { display:block }
+  html.cp-team .cp-listbox tr { display:grid;grid-template-columns:32px minmax(0,1fr) 44px;padding:12px;gap:4px 4px }
+  html.cp-team .cp-listbox td { padding:0;grid-column:2 }
+  html.cp-team .cp-listbox td:nth-child(1) { grid-area:1/1/3/2;padding-top:2px }
+  html.cp-team .cp-listbox td:nth-child(3) { grid-row:1 }
+  html.cp-team .cp-listbox td:nth-child(2) { grid-row:2;font-size:13px }
+  html.cp-team .cp-listbox td:nth-child(2) div { display:inline;font-size:13px;font-weight:400;color:var(--text-2);margin-right:8px }
+  html.cp-team .cp-listbox td:nth-child(8) { grid-area:1/3/3/4 }
+  html.cp-team .cp-listbox td[colspan] { grid-column:1/-1!important }
+  html.cp-team #bulk-toolbar { flex-wrap:wrap }
+  html.cp-team #checklist-preview { grid-template-columns:1fr }
+  html.cp-team [id$=modal]:not(.sheet-mobile) { padding:8px }
+}
+@media(prefers-reduced-motion:reduce) {
+  :where(html.cp-team) * { transition:none!important }
+  html.cp-team button:active { transform:none }
+}
+html.cp-team .form-input.hidden, html.cp-team .status-pill.hidden { display:none }
+html.cp-team .cp-tab, html.cp-team .caption-tab { flex:none }
+html.cp-team input[type=checkbox] { appearance:none;border:1.5px solid var(--line-strong);border-radius:5px;background:var(--card) center/14px no-repeat;margin:0 }
+html.cp-team input[type=checkbox]:checked { background-color:var(--primary);border-color:var(--primary-line);background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5l4.5 4.5L19 7.5'/></svg>") }
+html.cp-team .cp-page>.flex.md\:flex-row>div:last-child { flex-wrap:wrap;justify-content:flex-start }
+html.cp-team #import-review table { min-width:900px }
+html.cp-team #import-review td:nth-child(2) { width:260px }
+html.cp-team #import-review td:nth-child(5) { width:160px }
+html.cp-team .cp-listbox td:nth-child(6) { white-space:nowrap }
+@media(max-width:767px) {
+  html.cp-team .cp-listbox tr { grid-template-columns:32px max-content minmax(0,1fr) 44px }
+  html.cp-team .cp-listbox td { grid-column:2/4 }
+  html.cp-team .cp-listbox td:nth-child(5) { grid-area:4/2;font-size:13px;color:var(--text-2);padding-right:12px }
+  html.cp-team .cp-listbox td:nth-child(6) { grid-area:4/3;font-size:13px;color:var(--text-2);padding:0 }
+  html.cp-team .cp-listbox td:nth-child(7) { grid-row:5 }
+  html.cp-team .cp-listbox td:nth-child(8) { grid-area:1/4/3/5 }
+  html.cp-team .cp-tab { padding:0 12px!important }
+}
+@media(min-width:768px) {
+  html.cp-team .cp-page>.flex.md\:flex-row { flex-wrap:wrap }
+  html.cp-team .cp-page>.flex.md\:flex-row>div:first-child { flex:1 1 300px }
+  html.cp-team .cp-page>.flex.md\:flex-row>div:last-child { flex:0 1 auto;justify-content:flex-end }
+}
+html.cp-team .cp-page>.flex.md\:flex-row button, html.cp-team .cp-page>.flex.md\:flex-row a { font-size:14px;padding:0 14px }
+html.cp-team #data-mode-badge { padding:0 4px!important }
+html.cp-team #cal-body { gap:8px!important;border:0;border-radius:0;background:none;overflow:visible }
+html.cp-team .day-cell { min-height:112px;padding:7px;gap:3px;border:1px solid var(--line);border-radius:12px;box-shadow:none }
+html.cp-team .day-cell.today { border-color:var(--primary-line);background:var(--blue-bg) }
+html.cp-team .day-cell.today .cal-item { background:var(--card) }
+html.cp-team .day-num-row { line-height:20px }
+html.cp-team .today-badge { width:24px;height:24px;font-size:13px }
+html.cp-team .cal-item { padding:2px 6px }
+html.cp-team .day-cell:has(.cal-item~.cal-item) .cal-item .truncate { -webkit-line-clamp:1;word-break:break-all }
+html.cp-team .cal-more { padding:0 6px }
+html.cp-team #import-btn { background:var(--mint-bg);border-color:var(--mint-line);color:#15213f;font-weight:600 }
+html.cp-team #import-btn:hover { background:var(--mint-hover) }
+@media(max-width:1023px) {
+  html.cp-team #cal-body { gap:4px!important }
+  html.cp-team .day-cell { min-height:64px;padding:5px 2px;border-radius:10px }
+  html.cp-team .cal-item { padding:0 }
+}
+@media(max-width:1023px) {
+  html.cp-team #cal-body { gap:0!important;touch-action:pan-y;border-top:1px solid var(--line) }
+  html.cp-team #cal-body .day-cell { min-height:56px;padding:6px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;gap:3px;align-content:flex-start;outline:0 }
+  html.cp-team #cal-body .day-num-row { height:32px;align-items:center }
+  html.cp-team #cal-body .day-num { font-size:16px;color:var(--text) }
+  html.cp-team #cal-body .out-month .day-num { color:var(--muted) }
+  html.cp-team #cal-body .day-num, html.cp-team #cal-body .today-badge { width:32px;height:32px;display:grid;place-items:center;border-radius:50% }
+  html.cp-team #cal-body .today-badge { color:#fff;font-size:16px }
+  html.cp-team #cal-body .day-cell.selected .day-num { box-shadow:0 0 0 2px var(--primary-line);background:var(--blue-bg) }
+  html.cp-team #cal-body .day-cell.selected .today-badge { background:var(--primary);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--primary-line) }
+  html.cp-team #cal-body .cal-dot { width:7px;height:7px }
+  html.cp-team #cal-body .cal-item { background:none }
+}
+
+/* Classes whose see-through colours Tailwind cannot build from theme.css names */
+html.cp-team .fu-panel { background: var(--card); border: 1px solid var(--line); }
+html.cp-team .fu-panel > div > div:first-child { background: var(--band); color: var(--primary-deep); border-color: var(--line); min-height: 56px; border-radius: 0; }
+html.cp-team #fu-chevron { color: currentColor; }
+html.cp-team i.hidden { display: none; }
+@media (min-width: 1024px) { html.cp-team #fu-chevron { display: none; } }
+html.cp-team .cp-legend span { align-items: center; }
+html.cp-team .cp-legend .cal-dot { margin: 0; }
+html.cp-team .text-\[11px\] { font-size: 13px; }
+html.cp-team #taskhub-modal { background: rgba(8, 14, 30, .6); }
+html.cp-team #client-mode-banner { background: var(--band); color: var(--primary-deep); }
+html.cp-team #client-mode-banner button { background: var(--card); color: var(--text); border: 1px solid var(--line-strong); min-height: 44px; }
+html.cp-team #cal-body .cal-missing-link-icon { width: 14px; height: 14px; }
+
+/* Login check (D-128) */
+html.cp-team #team-gate { background: var(--bg); overflow: auto; }
+html.cp-team .cp-gate { width: 100%; max-width: 440px; margin: auto; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; text-align: center; }
+html.cp-team .cp-gate .top { height: 140px; background: var(--band); display: flex; justify-content: center; align-items: flex-end; }
+html.cp-team .cp-gate .pet { height: 92px; width: auto; max-width: 150px; margin-bottom: 30px; }
+html.cp-team .cp-gate .mark { width: 44px; height: 44px; border-radius: 50%; margin: -22px auto 0; position: relative; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; color: var(--primary-text); }
+html.cp-team .cp-gate .mark:has(.fa-triangle-exclamation) { color: var(--amber); }
+html.cp-team .cp-gate .in { padding: 8px 24px 24px; }
+html.cp-team .cp-gate .tool { font-size: 13px; color: var(--muted); }
+html.cp-team .cp-gate h2 { font-size: 20px; line-height: 1.4; font-weight: 600; margin: 4px 0 8px; text-wrap: balance; }
+html.cp-team .cp-gate .msg { color: var(--text-2); }
+html.cp-team .cp-gate .act { display: grid; gap: 8px; margin-top: 20px; }
+html.cp-team .cp-gate button { min-height: 44px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); font-weight: 500; }
+html.cp-team .cp-gate button:hover { background: var(--hover); }
+html.cp-team .cp-gate button.main { background: var(--primary); border-color: var(--primary); color: #fff; }
+html.cp-team .cp-gate button.main:hover { background: var(--primary-hover); }
+@media (max-width: 767px) {
+  html.cp-team .cp-stats { grid-template-columns: repeat(3, 1fr); }
+  html.cp-team .cp-stats > div { padding: 10px 12px; }
+  html.cp-team .cp-stats .cp-theme-num { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.cp-team i.fa-spinner { animation-duration: 2s; }
+  html.cp-team #cp-net.on::after { animation-duration: 3s; }
+}
