@@ -341,7 +341,7 @@ window.addEventListener('message', (e) => {
 // KEEP_ALIVE_MAX of them (least recently used goes first). They do not poll
 // while hidden. Apps Script tools still reload each time for now.
 // A different login (or sign-out) drops every kept page.
-const THEMED_PAGES = ['task-hub.html', 'user-admin.html'];
+const THEMED_PAGES = ['task-hub.html', 'user-admin.html', 'content-planner.html'];
 const KEEP_ALIVE_PAGES = ['task-hub.html', 'content-planner.html'];
 let keptFrames = [];   // [{ url, el, used }]
 let frameTemplate = null;

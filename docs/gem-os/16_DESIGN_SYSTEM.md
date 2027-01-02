@@ -57,7 +57,7 @@
 - `primary` ใช้เป็นพื้นปุ่ม · `primary-text` ใช้กับตัวหนังสือและลิงก์ (สองค่านี้ต่างกันในโหมดมืด)
 - `mint` ใช้เฉพาะตุ่มโลโก้มุมซ้ายบนกับวงกลมชื่อผู้ใช้
 - การ์ดเครื่องมือหน้าแรกไล่เฉดตามกลุ่มเมนู: สว่าง `#c3d2ec` / `#d3def1` / `#e2e9f5` · มืด `#23355f` / `#2a3d6c` / `#32467a`
-- สัตว์ประจำเครื่องมือ: My Task ผึ้ง · PM Workspace หมึก · GEM คิวงาน เพนกวิน · Content Planner นกฮูก · Content Performance จิ้งจอก · GEM Capacity Board ช้าง · Production Hub นกยูง
+- สัตว์ประจำเครื่องมือ: My Task ผึ้ง · PM Workspace หมึก · GEM คิวงาน เพนกวิน · Content Planner นกฮูก · Content Performance จิ้งจอก · GEM Capacity Board ช้าง · Production Hub นกยูง · จัดการผู้ใช้ สิงโต
 - สัตว์สำรองสำหรับเมนูในอนาคต: [animals-spare.svg](design/animals-spare.svg) (หมาป่า สิงโต กระต่าย แมว เต่าทอง ลิง หมี)
 - แถบทักทาย: สว่างเป็นพระอาทิตย์ขึ้น มืดเป็นพระจันทร์ ไม่ใช้รูปสัตว์
 

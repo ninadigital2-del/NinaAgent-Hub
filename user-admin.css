@@ -176,3 +176,17 @@ main#mainView { padding-bottom: 96px; }
   .ua-user { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .ua-count:active, .ua-tabs .tab:active, .mx .rs:active { transform: none; } }
+
+/* Lion picture beside the page name (same tile as Content Planner's owl) */
+.ua-brand { display: flex; align-items: center; gap: 12px; }
+.ua-tile { width: 48px; height: 48px; border-radius: 12px; background: var(--band); display: grid; place-items: center; flex: none; }
+.ua-tile .pet { width: 36px; height: 36px; }
+.ua-tile .s { fill: #fff1df; }
+.ua-tile .n { fill: #1b2b55; }
+:root[data-theme="dark"] .ua-tile .s { fill: #1b2b55; }
+:root[data-theme="dark"] .ua-tile .n { fill: #fff1df; }
+@media (max-width: 680px) {
+  #mainView .filters { flex-wrap: wrap; }
+  #mainView .filters > input, #mainView .filters > select { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 44px; }
+}
+#mainView input::placeholder { color: var(--muted); opacity: 1; }
