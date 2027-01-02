@@ -13,6 +13,7 @@
   var embeddedCreate = embedded && deepLink.get('new') === '1';
   if (embedded && (embeddedCreate || deepLink.has('task'))) document.body.classList.add('embed');
   if (embeddedCreate) document.body.classList.add('embed-create');
+  if (window.parent !== window) document.body.classList.add('embedded'); // the Hub frame: its sidebar has the account
 
   // Fill in after deploying each GAS web app (see GEM_Task_Hub_API/SETUP.md).
   var API_URLS = {
@@ -56,7 +57,7 @@
   var PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'];
   var TASK_TYPES = ['Client Commitment', 'Follow-up', 'Coordination', 'Internal Management', 'Decision Required', 'Business Opportunity', 'Other'];
 
-  var INSIGHTS_TAB = ['insights', '📊 ภาพรวมทีม'];
+  var INSIGHTS_TAB = ['insights', 'ภาพรวมทีม'];
   var DOW = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   // xf = extra list filters set by clicking a day or a number in ภาพรวมทีม (xfLabel says what they are).
   var state = { hiddenSeq: 0, me: null, view: 'my', card: null, xf: null, xfLabel: '', members: [], board: null, current: null, insights: null };
@@ -302,7 +303,7 @@
 
   function signedOut(msg) {
     $('logoutBtn').disabled = false; $('logoutBtn').classList.remove('is-busy'); $('logoutBtn').textContent = 'ออกจากระบบ';
-    store.del('session'); store.del('me'); store.del('view'); state.me = null;
+    store.del('session'); store.del('me'); store.del('view'); store.del('homeBoard'); state.me = null;
     ['brands', 'projects', 'members'].forEach(function (t) { store.del('lk_' + t); });
     showLogin(msg);
   }
@@ -329,7 +330,7 @@
         $('boardError').hidden = false;
         return;
       }
-      state.board = r.data;
+      state.board = r.data; store.set('homeBoard', { cards: r.data.cards, at: Date.now(), who: (store.get('me') || {}).memberId }); // Hub home page
       if (r.data.version) state.version = r.data.version;
       state.boardAt = Date.parse(r.data.generatedAt) || Date.now();
       renderBoardTime();
@@ -476,15 +477,13 @@
     return el('button', { type: 'button', class: 'num' + (cls ? ' ' + cls : '') + (v ? '' : ' zero'), text: String(v), onclick: function () { goList(o); } });
   }
   function pctText(v) { return v === null || v === undefined ? '–' : v + '%'; }
-  function shortDate(d) { return Number(d.slice(8, 10)) + '/' + Number(d.slice(5, 7)); }
-
   function bars(values, weeks, fmt) {
     var max = Math.max.apply(null, values.map(function (v) { return v || 0; }).concat([1]));
     return el('div', { class: 'bars' }, values.map(function (v, i) {
       return el('div', { class: 'bar-col' + (i === values.length - 1 ? ' now' : '') }, [
         el('span', { class: 'bv', text: v === null ? '–' : fmt(v) }),
         el('div', { class: 'bar-track' }, [el('div', { class: 'bar', style: 'height:' + (v === null ? 0 : Math.max(4, Math.round(v / max * 100))) + '%' })]),
-        el('span', { class: 'bl', text: i === values.length - 1 ? 'สัปดาห์นี้' : shortDate(weeks[i]) })]);
+        el('span', { class: 'bl', text: i === values.length - 1 ? 'สัปดาห์นี้' : thaiDate(weeks[i]) })]);
     }));
   }
 
@@ -704,7 +703,7 @@
     // ภาพรวมทีม is a management view, not a list filter: its own button on the right.
     if (canInsights()) {
       tabs.appendChild(el('button', { class: 'tab tab-insights' + (state.view === INSIGHTS_TAB[0] ? ' active' : ''), type: 'button',
-        onclick: function () { chooseView(INSIGHTS_TAB[0]); } }, [el('span', {}, [el('span', { class: 'lbl-full', text: INSIGHTS_TAB[1] }), el('span', { class: 'lbl-short', text: '📊 ทีม' })])]));
+        onclick: function () { chooseView(INSIGHTS_TAB[0]); } }, [el('span', {}, [el('span', { class: 'lbl-full', text: INSIGHTS_TAB[1] }), el('span', { class: 'lbl-short', text: 'ทีม' })])]));
     }
   }
   document.addEventListener('click', function () {
@@ -934,6 +933,7 @@
     var due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate), today = bkkDay(new Date().toISOString());
     // "ลูกค้าเป็นผู้ทำ" has its own badge, so the plain ⏳ flag is not repeated as the top flag.
     var rowFlags = t.waitingOnClient ? (t.flags || []).filter(function (f) { return f !== 'waitingClient'; }) : t.flags;
+    rowFlags = (rowFlags || []).filter(function (f) { return f !== 'overdue' && f !== 'dueToday'; });
     var tf = topFlag(rowFlags), all = shownFlags(rowFlags), more = all.length - (tf ? 1 : 0);
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var late = !closed && due && due < today, dueNow = !closed && due === today;
@@ -944,13 +944,14 @@
       fu && !closed ? el('span', { class: 'fu', text: 'ติดตาม ' + shortDate(fu) }) : null,
       ['Inbox', 'Waiting', 'Done', 'Cancelled'].indexOf(t.status) !== -1 ? el('span', { class: 'st', text: t.status }) : null,
       t.clientVisible ? el('span', { class: 'client-pill', text: 'ลูกค้าเห็น' }) : null,
+      urgentPri ? el('span', { class: 'flag hot', text: 'ด่วน' }) : null,
       t.waitingOnClient && !closed ? el('span', { class: 'client-wait', title: t.waitingFor ? 'รอ: ' + t.waitingFor : 'ลูกค้าเป็นผู้ทำ', text: 'รอลูกค้า' }) : null,
       tf ? el('span', { class: 'flag' + (HOT_FLAGS.indexOf(tf) !== -1 ? ' hot' : ''), title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '),
         text: FLAG_LABELS[tf] }) : null,
       more > 0 ? el('span', { class: 'more-flags', title: all.map(function (f) { return FLAG_LABELS[f]; }).join(' · '), text: '+' + more }) : null];
     return el('button', { class: 'task', type: 'button', title: t.taskId, onclick: function () { openTask(t.taskId, t.pageId); } }, [
-      el('span', { class: 'subj' }, [urgentPri ? el('b', { class: 'pri', title: t.priority, text: '!' }) : null, document.createTextNode(t.subject)]),
-      el('span', { class: 'due' + (late ? ' late' : dueNow ? ' now' : '') + (due ? '' : ' none'), text: due ? 'ครบ ' + shortDate(due) : 'ไม่มี Due' }),
+      el('span', { class: 'subj' }, [document.createTextNode(t.subject)]),
+      el('span', { class: 'due' + (late ? ' late' : dueNow ? ' now' : '') + (due ? '' : ' none'), title: due ? 'ครบ ' + shortDate(due) : '', text: !due ? 'ไม่มี Due' : late ? 'เลย ' + daysBetween(due, today) + ' วัน' : dueNow ? 'วันนี้' : shortDate(due) }),
       t.nextAction ? el('span', { class: 'nx', text: t.nextAction }) : null,
       el('span', { class: 'meta' }, sub)
     ]);
@@ -1058,7 +1059,7 @@
   // Due and Follow-up are different questions ("when is it due" vs "when do I check again"): never one merged field.
   function datesRow(t, closed) {
     var today = bkkDay(new Date().toISOString()), due = bkkDay(t.dueDate), fu = bkkDay(t.followUpDate);
-    function cell(label, day, cls) { return el('div', { class: 'dcell' }, [el('span', { class: 'dl', text: label }), el('span', { class: 'dv ' + (day ? cls : 'none'), text: day ? thaiDate(day, true) : '—' })]); }
+    function cell(label, day, cls) { return el('div', { class: 'dcell' }, [el('span', { class: 'dl', text: label }), el('span', { class: 'dv ' + (day ? cls : 'none'), text: day ? thaiDate(day, true) + (label === 'Due Date' && cls === 'late' ? ' · เลย ' + daysBetween(day, today) + ' วัน' : '') : '—' })]); }
     return el('div', { class: 'dates' }, [
       cell('Due Date', due, !closed && due && due < today ? 'late' : !closed && due === today ? 'now' : ''),
       cell('Follow-up', fu, !closed && fu && fu <= today ? 'now' : '')]);
@@ -1069,10 +1070,10 @@
     var body = clear($('drawerBody'));
     // UX-05: action-first. Title → who/what → Next Action (the focus) → waiting box → Due vs Follow-up → actions → details (folded).
     var closedNow = t.status === 'Done' || t.status === 'Cancelled';
-    body.appendChild(el('h2', {}, [t.priority === 'High' || t.priority === 'Urgent' ? el('b', { class: 'pri', title: t.priority, text: '!' }) : null, document.createTextNode(t.subject)]));
+    body.appendChild(el('h2', {}, [document.createTextNode(t.subject)]));
     body.appendChild(el('div', { class: 'meta' }, [el('span', { class: 'status ' + t.status.replace(' ', ''), text: t.status }),
       ownerLabel(t.ownerName),
-      t.brandId ? brandTag(t.brandId) : null].concat(flagChips(t.flags))));
+      t.brandId ? brandTag(t.brandId) : null, t.clientVisible ? el('span', { class: 'client-pill', text: 'ลูกค้าเห็น' }) : null, t.priority === 'High' || t.priority === 'Urgent' ? el('span', { class: 'flag hot', text: 'ด่วน' }) : null].concat(flagChips((t.flags || []).filter(function (f) { return f !== 'overdue' && f !== 'dueToday'; })))));
     body.appendChild(nextActionBlock(t, closedNow));
     // Client is the one to act: say so right at the top (no need to open รอติดตาม to find out).
     if (t.waitingOnClient && t.status !== 'Done' && t.status !== 'Cancelled') {
@@ -1092,14 +1093,14 @@
     var closed = t.status === 'Done' || t.status === 'Cancelled';
     var v = t.version, id = t.taskId;
     // Big status bar right under the title: one tap opens just that form (mock: drawer redesign).
-    if (t.can.acknowledge) body.appendChild(el('button', { class: 'btn btn-primary sbtn sbtn-ack', type: 'button', text: '👍 รับทราบงานนี้', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังบันทึก...'); write('acknowledgeTask', { taskId: id }, 'รับทราบ ' + id).then(function (r) { done(); afterWrite(r); }); } }));
+    if (t.can.acknowledge) body.appendChild(el('button', { class: 'btn btn-primary sbtn sbtn-ack', type: 'button', text: 'รับทราบงานนี้', onclick: function (e) { var done = busy(e.currentTarget, 'กำลังบันทึก...'); write('acknowledgeTask', { taskId: id }, 'รับทราบ ' + id).then(function (r) { done(); afterWrite(r); }); } }));
     var panels = [];
     if (t.can.write && !closed) panels = [
-      ['prog', '▶', 'อัปเดตงาน', formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
+      ['prog', '', 'อัปเดตงาน', formGroup('อัปเดตความคืบหน้า', [['note', 'textarea', 'สิ่งที่ทำไปแล้ว (นับเป็นความคืบหน้า)'], ['nextAction', 'input', 'Next Action ถัดไป (ไม่บังคับ)', t.nextAction]],
         'บันทึกความคืบหน้า', function (d) { var data = { taskId: id, note: d.note }; if (d.nextAction !== t.nextAction) data.nextAction = d.nextAction; if (t.status !== 'In Progress') data.status = 'In Progress'; return ['updateProgress', data]; })],
-      ['wait', '⏳', 'รอติดตาม', formGroup('รอติดตาม (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม (ถ้ารอลูกค้า = วันที่ต้องการ)', t.followUpDate], ['waitingOnClient', 'check', 'ลูกค้าเป็นผู้ทำ (ลูกค้าเห็นว่าต้องส่งอะไร)', t.waitingOnClient, !t.brandId], ['note', 'input', 'note (ไม่บังคับ)']],
+      ['wait', '', 'รอติดตาม', formGroup('รอติดตาม (Waiting)', [['waitingFor', 'input', 'รออะไร / รอใคร', t.waitingFor], ['followUpDate', 'date', 'วันติดตาม (ถ้ารอลูกค้า = วันที่ต้องการ)', t.followUpDate], ['waitingOnClient', 'check', 'ลูกค้าเป็นผู้ทำ (ลูกค้าเห็นว่าต้องส่งอะไร)', t.waitingOnClient, !t.brandId], ['note', 'input', 'note (ไม่บังคับ)']],
         'บันทึกเป็นรอติดตาม', function (d) { return ['setWaiting', { taskId: id, waitingFor: d.waitingFor, followUpDate: d.followUpDate, waitingOnClient: d.waitingOnClient === true, note: d.note || undefined, expectedVersion: v }]; })],
-      ['done', '✅', 'เสร็จแล้ว', formGroup('ปิดงาน', [['completionNote', 'textarea', 'ผลลัพธ์ของงาน (บังคับ)']],
+      ['done', '', 'เสร็จแล้ว', formGroup('ปิดงาน', [['completionNote', 'textarea', 'ผลลัพธ์ของงาน (บังคับ)']],
         'ปิดงาน (Done)', function (d) { return ['completeTask', { taskId: id, completionNote: d.completionNote, expectedVersion: v }]; })],
       ['more', '⋯', '', formGroup('ยกเลิกงาน', [['reason', 'textarea', 'เหตุผลที่ยกเลิก (บังคับ)']],
         'ยกเลิกงาน', function (d) { return ['cancelTask', { taskId: id, reason: d.reason, expectedVersion: v }]; }, true)]
@@ -1555,6 +1556,7 @@
     $('envBadge').hidden = ENV !== 'staging';
     if (!API_URL) { $('loginView').hidden = false; $('loginMsg').textContent = 'ยังไม่ได้ตั้งค่า API URL สำหรับ ' + ENV + ' (ดู GEM_Task_Hub_API/SETUP.md)'; return; }
     fillStatic();
+    if (window.parent === window && window.matchMedia('(max-width: 680px)').matches) $('app').appendChild($('logoutBtn'));
     $('logoutBtn').addEventListener('click', logout);
     $('newTaskBtn').addEventListener('click', openCapture);
     function cancelCapture() {

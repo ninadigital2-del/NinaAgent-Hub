@@ -32,6 +32,16 @@
     (kids || []).forEach(function (c) { if (c !== null && c !== undefined) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
     return n;
   }
+  // Line icons (Lucide), same set as the menu.
+  var ICONS = {
+    out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'
+  };
+  function icon(name) {
+    var s = document.createElement('span');
+    s.innerHTML = '<svg class="lu" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+    return s.firstChild;
+  }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
 
   function api(action, data) {
@@ -61,11 +71,11 @@
       var role = (me.roles || []).join(', ');
       var name = me.nickname || 'ผู้ใช้';
       var out = el('button', { class: 'hub-logout', type: 'button', title: 'ออกจากระบบ', 'aria-label': 'ออกจากระบบ', onclick: logout },
-        [el('i', { class: 'fa-solid fa-arrow-right-from-bracket', 'aria-hidden': 'true' })]);
+        [icon('out')]);
       // 🔔 notification settings (hub-push.js), only once gem-edge is live.
       var bell = window.hubPush && window.hubPush.available()
         ? el('button', { class: 'hub-logout hub-bell', type: 'button', title: 'การแจ้งเตือน', 'aria-label': 'การแจ้งเตือน', onclick: function (e) { window.hubPush.open(e); } },
-          [el('i', { class: 'fa-solid fa-bell', 'aria-hidden': 'true' })])
+          [icon('bell')])
         : null;
       box.appendChild(el('div', { class: 'hub-account-row' }, [
         el('div', { class: 'hub-avatar', 'aria-hidden': 'true', text: Array.from(name)[0] || '?' }),
@@ -156,7 +166,7 @@
     var stopPush = window.hubPush ? window.hubPush.beforeLogout() : Promise.resolve();
     stopPush.then(function () { return api('logout'); }).then(function () {
       if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
-      del('session'); del('me');
+      del('session'); del('me'); del('homeBoard');
       msg = 'ออกจากระบบแล้ว';
       render();
       changed();
@@ -188,7 +198,7 @@
     api('whoami').then(function (r) {
       if (r.ok && r.data && r.data.me) { set('me', r.data.me); render(); changed(); return; }
       if (r.error && r.error.code === 'UNAUTHENTICATED') {
-        del('session'); del('me');
+        del('session'); del('me'); del('homeBoard');
         msg = r.error.message || 'กรุณาเข้าสู่ระบบอีกครั้ง';
         render(); changed();
         window.dispatchEvent(new Event('ninaHubSessionExpired'));

@@ -10,31 +10,54 @@
 | เรื่อง | สถานะ |
 |---|---|
 | กลุ่มเมนูซ้าย (§5) | **เคาะแล้ว** |
-| ฟอนต์ สี การจัดวาง (§2–4) | **เคาะแล้ว** |
+| ฟอนต์ การจัดวาง (§3–4) | **เคาะแล้ว** |
+| สีชุดน้ำเงิน-ครีม สว่างและมืด (§2) | **เคาะแล้ว** (D-126) |
 | แถวงานของ Task Hub และ tag "ลูกค้าเห็น" (§6.3–6.4) | **เคาะแล้ว** |
 | ชื่อแท็บ "งานของทีม" แทน "การ์ดคน" | **เคาะแล้ว** |
 | จอรอตรวจ · งานของทีม · รายละเอียดงาน · New Task (§7) | ร่าง — รอ COO |
 | ปุ่ม 3 สีในรายละเอียดงาน → ปุ่มหลักสีเดียว | ร่าง — รอ COO |
-| โหมดมืด | ร่าง — แนะนำยังไม่ทำ ห้ามเพิ่มเองในหน้าใดหน้าหนึ่ง |
+| โหมดมืด | **เคาะแล้ว** (D-126) เปิดใช้เมื่อหน้าแรก Hub และ My Task พร้อมทั้งคู่ |
 
 ## 2. สี
 
-คัดลอกชุดนี้ไปใช้ ห้ามตั้งค่าสีใหม่ในหน้าเอง
+หน้าใน Hub: โหลด `theme.js` แล้ว `theme.css` ใน `<head>` ก่อน CSS ของหน้า แล้วใช้ชื่อสีจาก `theme.css` (`--surface` = `--card`, `--text-3` = `--muted`, `--primary-soft` = `--blue-bg`, `--danger` / `--warn` / `--ok` = `--red` / `--amber` / `--green`) · หน้าเป็น Apps Script โหลดไฟล์นี้ไม่ได้ ให้คัดลอกชุดข้างล่างไปใช้ · ห้ามตั้งค่าสีใหม่ในหน้าเอง
+
+โหมดสี: `theme.js` ใส่ `data-theme` ที่ `<html>` ตามเครื่อง หรือค่าที่ผู้ใช้ล็อกในเมนูซ้าย (ตามเครื่อง / สว่าง / มืด)
 
 ```css
-:root {
+:root {                     /* สว่าง */
   color-scheme: light;
-  --bg: #f8fafc;  --surface: #fff;  --sunken: #f1f5f9;
-  --line: #e2e8f0;         /* เส้นแบ่ง ขอบการ์ด */
-  --line-strong: #8391a7;  /* ขอบปุ่มและช่องกรอก */
-  --text: #0f172a;  --text-2: #475569;  --text-3: #64748b;
-  --primary: #4f46e5;  --primary-hover: #4338ca;  --primary-soft: #eef2ff;
+  --bg: #fffcf6;  --surface: #ffffff;  --sunken: #f1f4f9;
+  --line: #dfe5ef;  --line-strong: #7d8cab;
+  --text: #15213f;  --text-2: #43506d;  --text-3: #58647f;
+  --primary: #2f4b8f;  --primary-hover: #1b2b55;  --primary-text: #2f4b8f;  --primary-soft: #e9eff9;
+  --band: #dbe4f3;  --menu: #1b2b55;  --mint: #7df0e0;
   --danger: #b91c1c;  --danger-soft: #fef2f2;
   --warn: #b45309;    --warn-soft: #fffbeb;
   --ok: #047857;      --ok-soft: #ecfdf5;
   --r-sm: 8px;  --r-md: 12px;
 }
+/* มืด: ใช้เมื่อเครื่องตั้งเป็นมืด หรือผู้ใช้ล็อกเป็นมืด */
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark;
+  --bg: #111a30;  --surface: #1a2541;  --sunken: #202c4c;
+  --line: #2f3d62;  --line-strong: #6d7ca0;
+  --text: #eef2fb;  --text-2: #bcc7de;  --text-3: #9daac5;
+  --primary: #3d5ea9;  --primary-hover: #4a6dbd;  --primary-text: #a9c2f5;  --primary-soft: #283861;
+  --band: #25335a;  --menu: #0c1326;  --mint: #7df0e0;
+  --danger: #f68e8e;  --danger-soft: #421f1f;
+  --warn: #f6bb8e;    --warn-soft: #423b1f;
+  --ok: #8ef6d8;      --ok-soft: #1f4231;
+} }
+/* data-theme=dark ใช้ค่าชุดมืดเดียวกัน */
 ```
+
+- **ชุดสีนี้มาแทนชุดเดิม (D-126)** หน้าที่ยังไม่ถึงคิวใช้สีเดิมไปก่อน
+- `primary` ใช้เป็นพื้นปุ่ม · `primary-text` ใช้กับตัวหนังสือและลิงก์ (สองค่านี้ต่างกันในโหมดมืด)
+- `mint` ใช้เฉพาะตุ่มโลโก้มุมซ้ายบนกับวงกลมชื่อผู้ใช้
+- การ์ดเครื่องมือหน้าแรกไล่เฉดตามกลุ่มเมนู: สว่าง `#c3d2ec` / `#d3def1` / `#e2e9f5` · มืด `#23355f` / `#2a3d6c` / `#32467a`
+- สัตว์ประจำเครื่องมือ: My Task ผึ้ง · PM Workspace หมึก · GEM คิวงาน เพนกวิน · Content Planner นกฮูก · Content Performance จิ้งจอก · GEM Capacity Board ช้าง · Production Hub นกยูง
+- สัตว์สำรองสำหรับเมนูในอนาคต: [animals-spare.svg](design/animals-spare.svg) (หมาป่า สิงโต กระต่าย แมว เต่าทอง ลิง หมี)
+- แถบทักทาย: สว่างเป็นพระอาทิตย์ขึ้น มืดเป็นพระจันทร์ ไม่ใช้รูปสัตว์
 
 | สี | ใช้กับ | ห้ามใช้กับ |
 |---|---|---|
@@ -49,14 +72,17 @@
 
 **Contrast ที่คำนวณแล้ว** (ตัวหนังสือต้อง ≥ 4.5:1 · ขอบช่องกรอก ≥ 3:1)
 
-| คู่สี | ค่า | คู่สี | ค่า |
-|---|---|---|---|
-| text-2 บน bg | 7.24 | danger บน danger-soft | 5.91 |
-| text-3 บน surface | 4.76 | warn บน warn-soft | 4.84 |
-| text-3 บน bg | 4.55 | ok บน ok-soft | 5.21 |
-| ขาว บน primary | 6.29 | line-strong บน surface | 3.19 |
-
-⚠️ text-3 บน sunken ได้ 4.34 = ไม่ผ่าน → บนพื้น sunken ให้ใช้ text-2
+| คู่สี | สว่าง | มืด |
+|---|---|---|
+| text-2 บน bg | 7.87 | 10.18 |
+| text-3 บน surface | 5.93 | 6.49 |
+| text-3 บน sunken | 5.37 | 5.89 |
+| ขาว บน primary | 8.32 | 6.23 |
+| primary-text บน primary-soft | 7.20 | 6.41 |
+| danger บน danger-soft | 5.91 | 6.34 |
+| warn บน warn-soft | 4.84 | 6.62 |
+| ok บน ok-soft | 5.21 | 8.67 |
+| line-strong บน surface | 3.38 | 3.64 |
 
 ## 3. ตัวอักษร
 

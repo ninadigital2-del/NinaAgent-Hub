@@ -8,6 +8,8 @@ index.html
 app.js
 hub-auth.js
 style.css
+theme.css
+theme.js
 task-hub.html
 task-hub.css
 task-hub.js
