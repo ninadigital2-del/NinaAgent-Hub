@@ -106,8 +106,8 @@ async function authenticate(env, deps, session) {
   if (typeof session !== 'string' || session.length < 32 || session.length > 128) throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบ');
   const now = deps.now();
   const hash = await sha256(env.SESSION_PEPPER + ':' + session);
-  const hit = await env.DB.prepare('SELECT member_id, exec, name FROM auth_cache WHERE hash = ? AND exp > ?').bind(hash, now).first();
-  if (hit) return { memberId: hit.member_id, exec: !!hit.exec, name: hit.name || '' };
+  const hit = await env.DB.prepare('SELECT member_id, exec, name, prod FROM auth_cache WHERE hash = ? AND exp > ?').bind(hash, now).first();
+  if (hit) return { memberId: hit.member_id, exec: !!hit.exec, name: hit.name || '', prod: !!hit.prod };
   const r = await taskHub(env, deps, { action: 'whoami', session });
   if (!r.ok) {
     if (r.error && r.error.code === 'UNAUTHENTICATED') throw new HttpError(401, 'UNAUTHENTICATED', 'กรุณาเข้าสู่ระบบใหม่');
@@ -119,8 +119,9 @@ async function authenticate(env, deps, session) {
   // Executive / admin may link the personal LINE (D-106). Cached with the session check (5 min).
   const exec = !!me.isAdmin || me.accessLevel === 'Executive';
   const name = String(me.nickname || '').slice(0, 40);
-  await env.DB.prepare('INSERT OR REPLACE INTO auth_cache (hash, member_id, exp, exec, name) VALUES (?, ?, ?, ?, ?)').bind(hash, me.memberId, now + AUTH_TTL_MS, exec ? 1 : 0, name).run();
-  return { memberId: me.memberId, exec, name };
+  const prod = !!me.isAdmin || (me.tools || []).indexOf('production') !== -1;   // PH-9: ticked on user-admin.html
+  await env.DB.prepare('INSERT OR REPLACE INTO auth_cache (hash, member_id, exp, exec, name, prod) VALUES (?, ?, ?, ?, ?, ?)').bind(hash, me.memberId, now + AUTH_TTL_MS, exec ? 1 : 0, name, prod ? 1 : 0).run();
+  return { memberId: me.memberId, exec, name, prod };
 }
 
 // ---------------------------------------------------------------- sending
@@ -545,6 +546,12 @@ async function handleMetered(req, env, deps, ctx, after, checks) {
     try { body = JSON.parse(raw); } catch (e) { throw new HttpError(400, 'VALIDATION', 'invalid JSON'); }
     if (!body || typeof body !== 'object') throw new HttpError(400, 'VALIDATION', 'invalid JSON');
     const me = await authenticate(env, deps, body.session);
+    // PH-9: Production Hub only for people ticked on user-admin.html — switched on at pilot
+    // (prod_config 'access.production' = 'on') once Task Hub knows the tool; one keyed read, only when not ticked.
+    if (!me.prod && PROD_ROUTES[url.pathname] === route) {
+      const g = await env.DB.prepare("SELECT value FROM prod_config WHERE key = 'access.production'").first();
+      if (g && g.value === 'on') throw new HttpError(403, 'FORBIDDEN', 'ยังไม่ได้รับสิทธิ์ใช้ Production Hub · ขอให้ผู้ดูแลเปิดสิทธิ์ในหน้า จัดการผู้ใช้');
+    }
     const data = await route(env, deps, me.memberId, body, req, me);
     if ((url.pathname === '/prod/transition' || url.pathname === '/prod/override') && after && body.taskId && (env.PROD_LINE === 'on' || env.VAPID_PRIVATE_JWK)) after.push(String(body.taskId));   // D-116: tell people now
     if (url.pathname === '/prod/transition' && checks && body.action === 'start' && !body.checked && typeof body.taskId === 'string') checks.push(body.taskId);

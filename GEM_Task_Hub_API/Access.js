@@ -23,6 +23,8 @@
 var TOOLS = [
   { id: 'taskhub', name: 'Task Hub', guard: 'server', defaultRoles: 'ALL' },
   { id: 'capacity', name: 'Capacity Board', guard: 'server', defaultRoles: 'ALL' },
+  // PH-9: no default roles — only system admins until someone ticks it on user-admin.html (pilot switch).
+  { id: 'production', name: 'Production Hub', guard: 'server', defaultRoles: [] },
   { id: 'statusboard', name: 'PM Status Board', guard: 'server', defaultRoles: 'ALL' },
   { id: 'meeting', name: 'Meeting Agent', guard: 'server', defaultRoles: ['PM', 'COO', 'CEO'] },
   { id: 'planner', name: 'Content Planner', guard: 'server', defaultRoles: 'ALL' },
