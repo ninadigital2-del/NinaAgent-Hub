@@ -517,13 +517,16 @@ async function newPage(browser, env, memberId, opts) {
     await page.click('.tab:has-text("งานของฉัน")');
     await page.waitForFunction(() => document.querySelectorAll('.task').length === 2);
     const rows = await page.$$eval('.task', els => els.map(e => ({ subj: e.querySelector('.subj').textContent, due: e.querySelector('.due').textContent,
-      nx: (e.querySelector('.nx') || {}).textContent || '', flags: e.querySelectorAll('.meta .flag').length, text: e.textContent, border: getComputedStyle(e).borderTopWidth })));
-    const withDue = rows.find(r => /ครบ/.test(r.due));
-    assert.strictEqual(withDue.due, 'ครบ 5 ธ.ค.');
-    assert.strictEqual(withDue.subj, '!มีกำหนด', 'High priority gets a ! mark');
+      nx: (e.querySelector('.nx') || {}).textContent || '', flags: e.querySelectorAll('.meta .flag:not(.hot)').length, hot: (e.querySelector('.meta .flag.hot') || {}).textContent, text: e.textContent})));
+    const withDue = rows.find(r => r.subj === 'มีกำหนด');
+    assert.match(withDue.due, /^(5 ธ\.ค\.( 2569)?|วันนี้|เลย \d+ วัน)$/, 'Due: date, today or how late');
+    assert.strictEqual(withDue.hot, 'ด่วน', 'High priority gets a ด่วน tag');
     assert.strictEqual(withDue.nx, 'โทรหาลูกค้า');
     assert.ok(rows.some(r => r.due === 'ไม่มี Due'));
-    rows.forEach(r => { assert.ok(r.flags <= 1, 'one top flag'); assert.ok(!/HUBSTG-\d|สร้าง /.test(r.text), 'no task id / created in the row'); assert.strictEqual(r.border, '0px', 'no card border'); });
+    rows.forEach(r => { assert.ok(r.flags <= 1, 'one top flag besides ด่วน'); assert.ok(!/HUBSTG-\d|สร้าง /.test(r.text), 'no task id / created in the row'); });
+    // One framed list per group (D-126): rows of a group touch, no separate cards.
+    const gaps = await page.$$eval('.task + .task', els => els.map(e => Math.round(e.getBoundingClientRect().top - e.previousElementSibling.getBoundingClientRect().bottom)));
+    assert.ok(gaps.every(g => g <= 0), 'no gap between rows ' + gaps);
     assert.ok(await page.locator('.tier').count() >= 1, 'urgency tier headers');
     assert.strictEqual(await page.locator('.task').first().getAttribute('title'), 'HUBSTG-1', 'task id on hover');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rows-ux03.png') });
@@ -566,9 +569,10 @@ async function newPage(browser, env, memberId, opts) {
     await page.goto(url + '&task=' + t.taskId);
     await page.waitForSelector('.drawer-body .nx-focus');
     assert.strictEqual((await page.locator('.nx-text').textContent()).trim(), 'โทรหาลูกค้า');
-    assert.match(await page.locator('.drawer-body h2').textContent(), /^!ส่งใบเสนอราคา/);
+    assert.match(await page.locator('.drawer-body h2').textContent(), /^ส่งใบเสนอราคา/);
     const cells = await page.$$eval('.dcell', els => els.map(e => e.textContent));
-    assert.deepStrictEqual(cells, ['Due Date20 ธ.ค. 2569', 'Follow-up18 ธ.ค. 2569']);
+    assert.match(cells[0], /^Due Date20 ธ\.ค\. 2569( · (วันนี้|เลย \d+ วัน))?$/);
+    assert.match(cells[1], /^Follow-up18 ธ\.ค\. 2569/); assert.strictEqual(cells.length, 2);
     assert.strictEqual(await page.locator('details.more-info').getAttribute('open'), null, 'details folded');
     assert.strictEqual(await page.locator('details.notes').getAttribute('open'), null, 'history folded');
     // Order on screen: Next Action → dates → action buttons → folded details
@@ -623,15 +627,19 @@ async function newPage(browser, env, memberId, opts) {
     await ctx.close();
   });
 
-  await test('UX-03 open card: the row shows that card\'s flag as its top flag; every flag is in the hover title', async () => {
+  await test('UX-03 open card: the due column says how late, the other flags stay tags with a hover title', async () => {
     const env = setup(); const coo = env.as(IDS.coo);
     coo('createTask', { subject: 'เลย', ownerId: IDS.coo, dueDate: '2026-11-20' });
     const { page, ctx } = await newPage(browser, env, IDS.coo);
     await page.goto(url); await page.waitForSelector('.card');
     await page.click('.tab:has-text("ต้องจัดการ")');
     await page.waitForSelector('.task .flag');
-    assert.match(await page.locator('.task .flag').first().textContent(), /เลยกำหนด/);
-    assert.match(await page.locator('.task .flag').first().getAttribute('title'), /เลยกำหนด/);
+    // Late is said once, in the due column (D-126), not again as a flag.
+    assert.match(await page.locator('.task .due').first().textContent(), /^เลย \d+ วัน$/);
+    assert.match(await page.locator('.task .due').first().getAttribute('title'), /^ครบ 20 พ\.ย\./);
+    assert.doesNotMatch((await page.locator('.task .flag').allTextContents()).join(), /เลยกำหนด/);
+    assert.match(await page.locator('.task .flag').first().textContent(), /ไม่มี Next Action/);
+    assert.match(await page.locator('.task .flag').first().getAttribute('title'), /ไม่มี Next Action/);
     await ctx.close();
   });
 
@@ -751,8 +759,8 @@ async function newPage(browser, env, memberId, opts) {
       owner: document.querySelector('select[name=ownerId]').getBoundingClientRect().top }));
     assert.ok(pos.brand > pos.subject && pos.brand < pos.owner, 'brand must be right under the subject ' + JSON.stringify(pos));
     assert.strictEqual(await page.isDisabled('input[name=clientVisible]'), true);
-    const look = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.cv-text')); return c.color + ' ' + c.fontWeight; });
-    assert.strictEqual(look, 'rgb(15, 23, 42) 700');
+    const look = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.cv-text')); return { same: c.color === getComputedStyle(document.body).color, w: Number(c.fontWeight) }; });
+    assert.ok(look.same && look.w >= 600, 'main text colour and bold ' + JSON.stringify(look));
     await page.fill('input[name=subject]', 'ส่งแบนเนอร์ชุดแรก');
     if (SHOTS) await page.locator('#captureForm').screenshot({ path: path.join(SHOTS, 'capture-no-brand.png') });
     await page.selectOption('select[name=brandId]', AIS);
@@ -882,7 +890,7 @@ async function newPage(browser, env, memberId, opts) {
     await page.goto(url + '&task=' + t.taskId);
     await page.waitForSelector('.sbar');
     const labels = (await page.locator('.sbar .sbtn').allTextContents()).map(x => x.trim());
-    assert.deepStrictEqual(labels, ['▶อัปเดตงาน', '⏳รอติดตาม', '✅เสร็จแล้ว', '⋯']);
+    assert.deepStrictEqual(labels, ['อัปเดตงาน', 'รอติดตาม', 'เสร็จแล้ว', '⋯']);
     assert.strictEqual(await page.locator('.spanel .action-group:visible').count(), 0, 'no form open at first');
     await page.click('.sbtn-done');
     await page.click('.sbtn-wait');

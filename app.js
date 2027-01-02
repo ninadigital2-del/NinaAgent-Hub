@@ -1,32 +1,5 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec';
 
-// Update Clock
-function updateClock() {
-    const now = new Date();
-    const options = { 
-        timeZone: 'Asia/Bangkok', 
-        hour: '2-digit', 
-        minute: '2-digit', 
-        second: '2-digit',
-        hour12: false
-    };
-    const timeString = new Intl.DateTimeFormat('th-TH', options).format(now);
-    
-    // Add date
-    const dateOptions = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
-    const dateString = new Intl.DateTimeFormat('th-TH', dateOptions).format(now);
-
-    const clockEl = document.getElementById('clock');
-    if (clockEl) clockEl.innerHTML = `${dateString} | ${timeString}`;
-    
-    const mobileClockEl = document.getElementById('mobile-clock');
-    if (mobileClockEl) mobileClockEl.innerHTML = `${dateString} | ${timeString}`;
-}
-
-// Initial update and set interval
-updateClock();
-setInterval(updateClock, 1000);
-
 const pdfModal = document.getElementById('pdfModal');
 const pdfIframe = document.getElementById('pdfIframe');
 const pdfTitle = document.getElementById('pdfTitle');
@@ -85,6 +58,7 @@ function showDashboard(element, skipHash = false) {
     showToolBar(null);
     const iframeViewEl = document.getElementById('iframe-view');
     document.getElementById('dashboard-view').style.display = 'block';
+    renderHome();
     iframeViewEl.style.display = 'none';
     delete iframeViewEl.dataset.autoHeight;
     iframeViewEl.style.overflow = 'hidden';
@@ -98,6 +72,44 @@ function showDashboard(element, skipHash = false) {
     if (sidebar) sidebar.classList.remove('open');
     if (sidebarOverlay) sidebarOverlay.classList.remove('active');
 }
+
+// ---------- home page ----------
+// Greeting + today's numbers. The numbers are the ones My Task loaded last in
+// this browser (task-hub.js saves them), so the home page asks the API nothing.
+const HOME_CARDS = [['overdue', 'เลยกำหนด', 'bad'], ['dueToday', 'ครบวันนี้', 'wait'], ['followUpDue', 'ถึงวันติดตาม', ''], ['acknowledgementPending', 'รอรับทราบ', '']];
+function renderHome() {
+    const read = (k) => { try { return JSON.parse(localStorage.getItem('th_' + k)); } catch (e) { return null; } };
+    const bkk = (o, d) => new Intl.DateTimeFormat('th-TH', Object.assign({ timeZone: 'Asia/Bangkok' }, o)).format(d);
+    const now = new Date(), me = read('session') && read('me'), board = read('homeBoard');
+    document.getElementById('helloName').textContent = me && me.nickname ? 'สวัสดี ' + me.nickname : 'หน้าแรก';
+    document.getElementById('helloDate').textContent = bkk({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, now);
+    const mine = !!(me && board && board.cards && board.who === me.memberId && (me.isAdmin === true || !Array.isArray(me.tools) || me.tools.indexOf('taskhub') !== -1));
+    document.getElementById('todayBox').hidden = !mine;
+    if (!mine) return;
+    const strip = document.getElementById('todayStrip');
+    strip.textContent = '';
+    HOME_CARDS.forEach(([key, label, tone]) => {
+        const n = Number(board.cards[key]) || 0;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = n ? tone : 'zero';
+        b.dataset.open = 'taskhub';
+        b.appendChild(document.createElement('b')).textContent = n;
+        b.appendChild(document.createElement('span')).textContent = label;
+        strip.appendChild(b);
+    });
+    const at = new Date(board.at), day = { day: 'numeric', month: 'short' };
+    const time = bkk({ hour: '2-digit', minute: '2-digit' }, at);
+    document.getElementById('todayAt').textContent = 'นับทุกงานที่คุณมองเห็นใน My Task · อัปเดต ' + (bkk(day, at) === bkk(day, now) ? '' : bkk(day, at) + ' ') + time;
+}
+// A card opens the same thing as its menu item (login check, new tab on phones).
+document.getElementById('dashboard-view').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-open]');
+    if (b) document.querySelector('.sidebar-tool-link[data-tool="' + b.dataset.open + '"]').click();
+});
+renderHome();
+window.addEventListener('storage', renderHome);
+window.addEventListener('focus', renderHome);
 
 // The iframe that hosts each tool needs an explicit pixel height (it's the
 // only reliable way to get a cross-origin iframe -- e.g. an Apps Script
@@ -124,6 +136,7 @@ function showToolBar(toolName, url) {
     currentToolUrl = url || '';
     bar.style.display = toolName ? 'flex' : 'none';
     document.getElementById('tool-bar-name').textContent = toolName || '';
+    bar.classList.toggle('own', TOOLS_WITH_OWN_REFRESH.indexOf(toolName) !== -1);
     document.getElementById('toolRefreshBtn').style.display = toolName && TOOLS_WITH_OWN_REFRESH.indexOf(toolName) === -1 ? '' : 'none';
     setToolRefreshBusy(false);
 }
@@ -205,6 +218,7 @@ window.addEventListener('message', (e) => {
 // read it) is a system admin. This only hides the menu; the Task Hub API
 // refuses admin actions for everyone else.
 function syncAdminMenu() {
+    renderHome();
     const group = document.getElementById('nav-admin-group');
     if (!group) return;
     let me = null;
@@ -327,6 +341,7 @@ window.addEventListener('message', (e) => {
 // KEEP_ALIVE_MAX of them (least recently used goes first). They do not poll
 // while hidden. Apps Script tools still reload each time for now.
 // A different login (or sign-out) drops every kept page.
+const THEMED_PAGES = ['task-hub.html', 'user-admin.html'];
 const KEEP_ALIVE_PAGES = ['task-hub.html', 'content-planner.html'];
 let keptFrames = [];   // [{ url, el, used }]
 let frameTemplate = null;
@@ -415,6 +430,8 @@ function loadToolInFrame(element, toolName, url, skipHash = false) {
         const frame = document.getElementById('tool-frame');
         document.getElementById('iframe-loader').style.display = 'flex';
         frame.dataset.url = url;
+        // Pages that follow light / dark (theme.js); the others still expect a white page behind them.
+        frame.classList.toggle('themed', THEMED_PAGES.indexOf(url.split('?')[0]) !== -1);
         frame.src = url;
     }
     sizeIframeView();
