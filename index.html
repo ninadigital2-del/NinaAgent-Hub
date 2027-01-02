@@ -11,36 +11,34 @@
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="dns-prefetch" href="https://script.google.com">
     <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;900&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css?v=23">
+    <script src="theme.js?v=1"></script>
+    <link rel="stylesheet" href="theme.css?v=1">
+    <link rel="stylesheet" href="style.css?v=24">
     <!-- Installable Hub (Add to Home Screen) — needed for notifications on iPhone -->
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-    <meta name="theme-color" content="#4f46e5">
+    <meta name="theme-color" content="#1b2b55">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="GEM Hub">
 </head>
 <body>
-    <!-- Background Animation Elements -->
-    <div class="bg-orb orb-1"></div>
-    <div class="bg-orb orb-2"></div>
-    <div class="bg-orb orb-3"></div>
 
     <!-- Mobile Header -->
     <div class="mobile-header">
         <div class="logo-area">
             <div class="logo-icon">
-                <i class="fa-solid fa-layer-group"></i>
+                <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
             </div>
             <div class="logo-text">
                 <h1>NinaAgent <span>Hub</span></h1>
             </div>
         </div>
         <button id="menuToggle" class="btn-icon" type="button" aria-label="เมนู NinaAgent Hub">
-            <i class="fa-solid fa-bars"></i>
+            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
         </button>
     </div>
 
@@ -49,7 +47,7 @@
 
     <!-- Floating button to bring back a collapsed sidebar (desktop) -->
     <button id="sidebarExpandBtn" class="btn-icon sidebar-expand-btn" title="แสดงแถบเมนู">
-        <i class="fa-solid fa-angles-right"></i>
+        <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg>
     </button>
 
     <div class="layout-wrapper">
@@ -58,72 +56,71 @@
             <div class="sidebar-header desktop-only">
                 <div class="logo-area">
                     <div class="logo-icon">
-                        <i class="fa-solid fa-layer-group"></i>
+                        <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
                     </div>
                     <div class="logo-text">
                         <h1>NinaAgent <span>Hub</span></h1>
-                        <p>AI Workflow Portal</p>
                     </div>
                 </div>
                 <button id="sidebarCollapseBtn" class="btn-icon" title="ซ่อนแถบเมนู">
-                    <i class="fa-solid fa-angles-left"></i>
+                    <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>
                 </button>
             </div>
             
             <div class="sidebar-scroll">
                 <nav class="sidebar-nav">
                     <div class="nav-group">
-                        <div class="nav-label">หน้าหลัก</div>
                         <a href="javascript:void(0);" class="nav-item active" id="nav-dashboard" onclick="showDashboard(this)">
-                            <i class="fa-solid fa-house"></i> Dashboard
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> หน้าแรก
                         </a>
                     </div>
-                    
+
                     <div class="nav-group">
-                        <div class="nav-label">เครื่องมือ AI ของคุณ</div>
-
+                        <div class="nav-label">งานประจำวัน</div>
                         <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="taskhub" onclick="openToolAdaptive(this, 'GEM Task Hub', 'task-hub.html')">
-                            <i class="fa-solid fa-bucket" style="color: #4f46e5;"></i> My Task
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg> My Task
                         </a>
-
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="capacity" onclick="openToolAdaptive(this, 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec')">
-                            <i class="fa-solid fa-users-rectangle" style="color: #6366f1;"></i> GEM Capacity Board
-                        </a>
-
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link access-hidden" data-tool="production" data-tool-strict onclick="openToolAdaptive(this, 'Production Hub', 'production.html')">
-                            <i class="fa-solid fa-pen-ruler" style="color: #4f46e5;"></i> Production Hub
-                        </a>
-
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="planner" onclick="openToolAdaptive(this, 'Content Planner', 'content-planner.html?v=1214d')">
-                            <i class="fa-solid fa-calendar-check" style="color: #16a34a;"></i> Content Planner
-                        </a>
-
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="queue" onclick="loadToolInFrame(this, 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec')">
-                            <i class="fa-solid fa-list-check" style="color: #3b82f6;"></i> GEM คิวงาน
-                        </a>
-
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-off" data-tool="meeting" onclick="openToolAdaptive(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
-                            <i class="fa-solid fa-briefcase" style="color: #3b82f6;"></i> Meeting Agent
-                        </a>
-
-                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="performance" onclick="openToolAdaptive(this, 'Content Performance', 'content-performance.html')">
-                            <i class="fa-solid fa-chart-line" style="color: #4a3aa7;"></i> Content Performance
-                        </a>
-
                         <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="statusboard" onclick="openToolAdaptive(this, 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board')">
-                            <i class="fa-solid fa-square-check" style="color: #0d9488;"></i> PM Task Status Board
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5"/><path d="m9 11 3 3L22 4"/></svg> PM Task Status Board
                         </a>
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="queue" onclick="loadToolInFrame(this, 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec')">
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg> GEM คิวงาน
+                        </a>
+                    </div>
 
+                    <div class="nav-group">
+                        <div class="nav-label">คอนเทนต์</div>
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="planner" onclick="openToolAdaptive(this, 'Content Planner', 'content-planner.html?v=1214d')">
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg> Content Planner
+                        </a>
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="performance" onclick="openToolAdaptive(this, 'Content Performance', 'content-performance.html')">
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg> Content Performance
+                        </a>
+                    </div>
+
+                    <div class="nav-group">
+                        <div class="nav-label">ทีมผลิต</div>
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link" data-tool="capacity" onclick="openToolAdaptive(this, 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec')">
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg> GEM Capacity Board
+                        </a>
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link access-hidden" data-tool="production" data-tool-strict onclick="openToolAdaptive(this, 'Production Hub', 'production.html')">
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg> Production Hub
+                        </a>
+                    </div>
+
+                    <!-- ซ่อนจากเมนู (menu-hidden / menu-off) แต่ลิงก์ตรงเดิมยังเปิดได้ -->
+                    <div class="nav-group">
                         <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-hidden" data-link="creator" onclick="loadToolInFrame(this, 'Content Creator', 'content-creator.html')">
                             <i class="fa-solid fa-wand-magic-sparkles" style="color: #a855f7;"></i> Content Creator
                         </a>
-
                         <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-hidden" data-link="brief" onclick="loadToolInFrame(this, 'Brief AI Engine', 'https://script.google.com/macros/s/AKfycbzZpN9N3nltiC0zSyl96mwJ0e7TaWvGiOxeO0VSx4KLsz005k5k8bzOFEsOzNLTONv0PA/exec')">
                             <i class="fa-solid fa-palette" style="color: #ec4899;"></i> Brief AI Engine
                         </a>
-
                         <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-hidden" data-link="mp3" onclick="loadToolInFrame(this, 'Video to MP3 Converter', 'https://script.google.com/macros/s/AKfycbx1TiPblwAjS1xOsKi5-nVz5ka-6OqOx8Cbkdj9bZApqGV6ESSJ21MdyGsPR9gOOyeQhA/exec')">
                             <i class="fa-solid fa-file-audio" style="color: #f97316;"></i> Video to MP3
+                        </a>
+                        <a href="javascript:void(0);" class="nav-item sidebar-tool-link menu-off" data-tool="meeting" onclick="openToolAdaptive(this, 'Meeting Agent', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec')">
+                            <i class="fa-solid fa-briefcase" style="color: #3b82f6;"></i> Meeting Agent
                         </a>
                     </div>
 
@@ -131,7 +128,7 @@
                     <div class="nav-group menu-hidden" id="nav-admin-group">
                         <div class="nav-label">ผู้ดูแลระบบ</div>
                         <a href="javascript:void(0);" class="nav-item sidebar-tool-link" onclick="openToolAdaptive(this, 'จัดการผู้ใช้', 'user-admin.html')">
-                            <i class="fa-solid fa-user-shield" style="color: #475569;"></i> จัดการผู้ใช้
+                            <svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="15" r="3"/><circle cx="9" cy="7" r="4"/><path d="M10 15H6a4 4 0 0 0-4 4v2"/><path d="m21.7 16.4-.9-.3"/><path d="m15.2 13.9-.9-.3"/><path d="m16.6 18.7.3-.9"/><path d="m19.1 12.2.3-.9"/><path d="m19.6 18.7-.4-1"/><path d="m16.8 12.3-.4-1"/><path d="m14.3 16.6 1-.4"/><path d="m20.7 13.8 1-.4"/></svg> จัดการผู้ใช้
                         </a>
                     </div>
                 </nav>
@@ -140,6 +137,11 @@
             <!-- Account, pinned at the bottom (does not scroll with the menu).
                  Sign in / who is signed in (hub-auth.js). Same login as Task Hub. -->
             <div class="sidebar-footer sidebar-account">
+                <div class="theme-set" role="group" aria-label="โหมดสี">
+                    <button type="button" data-theme-set="auto" aria-pressed="true"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>ตามเครื่อง</button>
+                    <button type="button" data-theme-set="light" aria-pressed="false"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>สว่าง</button>
+                    <button type="button" data-theme-set="dark" aria-pressed="false"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>มืด</button>
+                </div>
                 <div id="hub-account" class="hub-account" aria-live="polite"></div>
             </div>
         </aside>
@@ -150,245 +152,69 @@
                 
                 <!-- Dashboard View -->
                 <div id="dashboard-view">
-                    <!-- Mobile Time Widget -->
-                    <div class="time-widget mobile-only" id="mobile-clock">
-                        --:--:--
+                    <!-- แถบทักทาย: สว่าง = พระอาทิตย์ขึ้น, มืด = พระจันทร์ (D-126) -->
+                    <div class="hello">
+                        <svg class="sky day" viewBox="240 0 280 104" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="420" cy="92" r="50" fill="#fff1df"/><g stroke="#fff1df" stroke-width="5" stroke-linecap="round"><path d="M480.2 77.0L491.8 74.1"/><path d="M472.0 58.2L487.1 48.4"/><path d="M458.2 43.1L465.6 33.7"/><path d="M440.2 33.4L446.0 16.4"/><path d="M420.0 30.0L420.0 18.0"/><path d="M399.8 33.4L394.0 16.4"/><path d="M381.8 43.1L374.4 33.7"/><path d="M368.0 58.2L352.9 48.4"/><path d="M359.8 77.0L348.2 74.1"/></g><g class="wide"><path transform="translate(292 20) scale(0.62)" fill="#6f8bc6" d="M14 30a11 11 0 0 1 1-22 17 17 0 0 1 32-3 13 13 0 0 1 20 11 7 7 0 0 1-1 14z"/></g><path transform="translate(484 8) scale(0.5)" fill="#6f8bc6" d="M14 30a11 11 0 0 1 1-22 17 17 0 0 1 32-3 13 13 0 0 1 20 11 7 7 0 0 1-1 14z"/><path fill="#6f8bc6" d="M230 104C280 70 330 66 380 84s90 10 140-16v36z"/><path fill="#1b2b55" d="M250 104c60-22 110-22 160-6s80-4 110-14v20z"/></svg>
+                        <svg class="sky night" viewBox="240 0 280 104" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><path fill="#fff1df" d="M434 8a38 38 0 1 0 26 62 33 33 0 0 1-26-62z"/><path fill="#fff1df" d="M352 18q1.44 6.56 8 8q-6.56 1.44 -8 8q-1.44 -6.56 -8 -8q6.56 -1.44 8 -8z"/><path fill="#fff1df" d="M484 16q1.7999999999999998 8.2 10 10q-8.2 1.7999999999999998 -10 10q-1.7999999999999998 -8.2 -10 -10q8.2 -1.7999999999999998 10 -10z"/><path fill="#fff1df" d="M318 47q0.8999999999999999 4.1 5 5q-4.1 0.8999999999999999 -5 5q-0.8999999999999999 -4.1 -5 -5q4.1 -0.8999999999999999 5 -5z"/><path fill="#fff1df" d="M470 47q0.8999999999999999 4.1 5 5q-4.1 0.8999999999999999 -5 5q-0.8999999999999999 -4.1 -5 -5q4.1 -0.8999999999999999 5 -5z"/><path fill="#fff1df" d="M376 48q0.72 3.28 4 4q-3.28 0.72 -4 4q-0.72 -3.28 -4 -4q3.28 -0.72 4 -4z"/><path fill="#4a67ab" d="M230 104C280 74 330 70 380 88s90 8 140-16v32z"/><path fill="#0f1a35" d="M250 104c60-18 110-18 160-4s80-4 110-12v16z"/></svg>
+                        <h2 id="helloName">หน้าแรก</h2><span id="helloDate"></span>
                     </div>
-
-                    <div class="section-header">
-                        <h3>เครื่องมือทั้งหมด</h3>
-                    </div>
-                    
-                    <div class="cards-container">
-                        <!-- Tool Card 10: Task Hub -->
-                        <div class="glass-card tool-card" data-tool="taskhub">
-                            <div class="card-top">
-                                <div class="card-icon" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
-                                    <i class="fa-solid fa-bucket"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>My Task</h3>
-                                    <p>รวมงานที่รับปากลูกค้าและงานติดตามทั้งหมด มีเจ้าของ มี Next Action เห็นงานค้างทุกเช้าบน Morning Board</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelector('.sidebar-tool-link[data-tool="taskhub"]'), 'GEM Task Hub', 'task-hub.html');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                            </div>
+                    <section id="todayBox" aria-label="งานของฉันวันนี้" hidden>
+                        <div class="today" id="todayStrip"></div>
+                        <p class="asof" id="todayAt"></p>
+                    </section>
+                    <section class="tgroup">
+                        <h3>งานประจำวัน</h3>
+                        <div class="tools">
+                        <div class="tool" data-tool="taskhub">
+                            <!-- ผึ้ง -->
+                            <svg class="pet" viewBox="0 0 181.0 189.0" style="--ratio:0.958" aria-hidden="true"><path class="s" d="M75.1 187.3C72.0 187.1 68.7 186.5 61.8 185.2C46.1 182.1 31.2 173.0 22.2 161.2C10.5 145.6 8.4 120.2 17.4 102.2C20.9 95.3 26.2 88.6 32.1 83.8C38.5 78.6 38.5 78.4 33.8 72.3C27.0 63.4 19.2 59.2 8.8 58.8C2.6 58.5 1.7 58.0 1.7 54.6C1.7 50.6 5.6 49.1 12.8 50.5C24.6 52.7 35.1 60.2 40.8 70.5C43.3 75.0 44.1 75.5 46.9 74.1C48.0 73.5 49.8 72.8 50.9 72.4C54.8 70.9 55.3 70.0 54.0 65.8C50.0 51.9 40.7 41.2 29.8 37.8C25.4 36.5 24.6 35.8 24.4 33.3C23.7 26.4 32.8 26.9 42.8 34.2C50.5 39.9 57.7 51.6 60.2 62.4C61.2 66.7 62.2 68.2 63.7 67.9C64.1 67.8 66.5 67.2 69.0 66.7C75.1 65.4 75.8 64.7 74.6 61.5C71.8 54.0 71.0 51.3 70.0 46.7C67.6 35.4 68.4 25.1 72.2 17.2C83.1 -5.1 114.7 -3.0 125.0 20.7C126.0 23.0 127.7 25.3 128.4 25.3C128.6 25.3 129.6 24.8 130.6 24.2C138.9 19.1 148.6 19.1 156.9 24.0C171.5 32.8 172.7 56.6 159.5 75.7C156.8 79.7 156.7 79.5 160.4 82.6C180.1 99.0 185.3 123.7 173.7 146.3C164.7 164.1 146.1 176.5 118.1 183.5C105.3 186.7 87.6 188.3 75.1 187.3z"/><path class="n" fill-rule="evenodd" d="M75.1 188.0C72.0 187.7 68.7 187.2 61.8 185.8C42.3 181.9 24.8 169.4 17.0 153.5C9.2 137.6 9.1 117.5 16.7 102.2C20.7 94.2 27.2 86.6 34.6 81.1C37.4 79.0 37.2 77.6 33.2 72.3C26.6 63.9 19.1 59.9 8.7 59.4C2.4 59.2 1.0 58.3 1.0 54.6C1.0 50.4 5.1 48.6 11.9 49.7C24.4 51.7 35.2 59.4 41.8 71.0C43.8 74.6 44.1 74.8 46.6 73.6C47.4 73.1 49.4 72.3 50.9 71.7C54.7 70.2 54.7 70.3 53.4 65.9C49.4 52.2 40.5 41.8 29.9 38.5C25.1 37.0 23.9 36.0 23.8 33.1C23.2 24.1 37.6 27.2 48.1 38.4C53.7 44.3 59.0 54.2 60.8 62.2C61.3 64.2 61.8 66.2 62.0 66.6C62.4 67.5 61.9 67.6 69.5 65.9C75.3 64.7 75.1 64.8 73.9 61.4C71.1 54.0 70.3 51.3 69.3 46.7C65.7 29.5 69.6 14.5 79.7 6.9C95.6 -5.0 117.3 1.6 125.8 21.0C127.7 25.3 127.7 25.3 130.6 23.5C143.5 15.7 159.4 20.2 166.2 33.7C172.1 45.3 169.7 61.9 160.2 75.7C157.4 79.7 157.4 79.4 161.6 83.0C182.5 100.4 186.4 129.0 171.1 151.9C160.9 167.2 143.4 177.8 118.1 184.2C105.3 187.4 87.6 188.9 75.1 188.0zM97.5 181.8C99.5 181.6 101.2 181.3 101.2 181.3C101.7 181.3 102.1 179.4 103.3 169.2C104.4 160.4 104.6 140.4 103.7 134.0C103.5 132.8 103.1 128.7 102.7 124.9C102.3 121.0 101.6 116.1 101.1 113.9C100.7 111.6 99.9 107.7 99.3 105.0C97.1 94.0 90.0 72.4 87.8 69.9C86.4 68.4 71.9 70.7 61.5 74.0C32.8 83.1 16.9 102.2 16.9 127.7C16.8 155.3 35.2 174.8 67.2 181.0C76.1 182.7 88.6 183.1 97.5 181.8zM134.9 172.8C137.1 171.9 140.0 170.6 141.4 169.8C142.8 169.0 144.1 168.3 144.2 168.3C144.5 168.3 150.6 164.7 150.9 164.2C153.9 160.6 153.6 124.0 150.5 110.3C150.2 109.2 149.7 107.1 149.5 105.7C148.6 101.3 145.7 90.6 144.5 87.5C143.9 85.8 142.9 83.2 142.3 81.5C140.9 77.5 140.6 77.1 138.5 76.2C133.1 73.8 121.6 70.7 118.3 70.7C116.6 70.7 116.6 71.3 118.3 75.4C119.0 77.1 120.3 80.8 121.1 83.5C126.5 100.9 128.0 108.1 130.4 128.1C131.4 136.2 131.5 159.4 130.6 166.4C129.4 175.2 129.3 175.0 134.9 172.8zM43.6 117.0C37.6 115.3 37.5 107.2 43.4 105.7C48.2 104.3 52.4 109.8 49.9 114.1C48.6 116.3 45.7 117.6 43.6 117.0zM69.2 116.5C63.4 114.4 64.4 105.9 70.5 105.4C76.1 104.9 79.2 111.7 75.1 115.4C74.3 116.1 72.2 117.0 71.2 117.0C70.8 117.0 69.9 116.8 69.2 116.5zM153.2 75.8C154.9 75.1 159.8 66.1 161.8 60.2C164.7 50.9 164.7 44.5 161.5 37.0C156.4 24.7 141.1 21.1 131.2 29.8C129.5 31.2 129.5 31.2 130.3 35.0C131.8 42.3 131.7 53.8 129.9 62.4C129.0 67.2 128.8 67.0 134.8 68.7C138.0 69.6 143.7 71.9 148.3 74.1C152.5 76.1 152.4 76.1 153.2 75.8zM123.5 64.6C125.5 61.5 126.5 49.4 125.5 40.6C123.0 19.5 112.1 6.4 97.0 6.5C76.3 6.7 67.8 28.8 77.9 56.5C80.2 62.9 80.9 63.9 82.7 63.7C82.9 63.7 85.7 63.6 88.8 63.4C95.7 62.9 105.5 63.4 114.2 64.5C122.2 65.5 122.9 65.5 123.5 64.6z"/></svg>
+                            <button type="button" class="go" data-open="taskhub"><span class="tx"><b>My Task</b><span>งานที่รับปากลูกค้าและงานติดตาม</span></span></button>
                         </div>
-
-                        <!-- Tool Card: GEM Graphic Capacity Board -->
-                        <div class="glass-card tool-card" data-tool="capacity">
-                            <div class="card-top">
-                                <div class="card-icon gradient-purple">
-                                    <i class="fa-solid fa-users-rectangle"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>GEM Graphic Capacity Board</h3>
-                                    <p>ระบบจัดการและกระจายงาน Graphic อัจฉริยะเชื่อมต่อ Notion & Google Sheets</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelector('.sidebar-tool-link[data-tool="capacity"]'), 'GEM Graphic Capacity Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=manual', 'คู่มือ GEM Graphic Capacity Board')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
+                        <div class="tool" data-tool="statusboard">
+                            <!-- หมึก -->
+                            <svg class="pet" viewBox="0 0 197.7 170.7" style="--ratio:1.158" aria-hidden="true"><path class="s" d="M97.4 168.6C91.5 166.4 90.5 162.5 90.6 144.8C90.7 132.2 90.7 132.2 89.8 131.2C88.4 129.9 87.5 131.0 85.5 136.7C79.1 154.7 66.3 166.3 50.5 168.3C38.0 169.9 28.9 161.8 33.1 152.9C34.7 149.7 36.1 148.9 42.3 148.0C53.7 146.3 61.4 140.7 66.2 130.5C67.9 127.0 67.9 127.0 67.0 126.2C66.6 125.8 66.3 125.7 66.3 125.8C66.3 126.0 66.0 125.8 65.7 125.5C65.3 125.2 65.1 124.8 65.2 124.7C65.3 124.5 65.1 124.2 64.8 124.0C64.4 123.6 63.7 124.2 60.4 127.6C48.3 139.9 33.4 143.7 18.2 138.4C4.4 133.6 -3.1 117.2 5.0 109.4C8.6 105.9 14.8 106.8 17.8 111.5C23.8 120.8 32.4 122.6 41.4 116.4C45.0 114.0 50.3 107.0 50.3 104.8C50.3 104.6 49.4 103.2 48.3 101.8C43.7 95.9 40.8 90.9 38.8 85.5C37.0 80.6 36.7 79.5 36.0 75.9C28.4 36.8 57.9 2.1 98.8 1.9C151.5 1.7 180.6 60.9 148.1 102.4C146.0 105.0 146.6 106.9 151.0 111.9C160.1 122.4 172.3 122.3 179.8 111.6C184.2 105.4 193.2 106.1 195.5 112.8C199.9 125.9 186.3 139.9 168.5 140.6C157.6 141.0 145.8 135.9 137.6 127.2C135.8 125.2 134.8 125.0 134.8 126.4C134.8 126.6 134.4 127.0 134.0 127.2C132.2 128.1 132.2 128.4 133.6 131.3C138.3 140.5 146.7 146.3 158.1 148.1C170.0 150.1 169.6 164.7 157.5 167.8C141.5 172.1 122.2 157.3 115.3 135.5C111.7 124.2 109.5 132.3 111.2 150.5C111.9 157.6 111.6 160.6 110.0 163.9C107.7 168.6 102.5 170.6 97.4 168.6zM132.8 124.3C132.7 124.1 132.8 124.0 133.1 124.0C134.4 124.0 134.5 123.0 133.3 121.8C132.2 120.7 132.2 120.7 131.2 121.7C130.2 122.7 130.2 122.7 131.3 123.8C132.3 124.8 133.4 125.2 132.8 124.3zM68.1 120.7C67.1 119.7 67.1 119.7 66.2 120.7C64.7 122.2 66.6 124.2 68.2 122.6C69.2 121.7 69.2 121.7 68.1 120.7z"/><path class="n" fill-rule="evenodd" d="M97.4 169.3C95.2 168.4 92.8 166.2 91.8 164.0C90.0 160.0 89.8 158.6 89.8 142.8C89.8 126.4 89.7 125.4 88.0 131.2C81.7 152.9 68.0 166.8 50.5 169.0C37.9 170.6 28.1 161.9 32.5 152.9C34.2 149.3 36.1 148.2 42.3 147.3C55.4 145.4 65.3 136.5 67.9 124.4C69.0 118.9 68.3 118.5 65.3 122.6C60.7 128.9 53.8 134.7 47.4 137.7C29.9 146.0 8.9 139.6 2.3 124.2C-3.4 110.9 10.7 99.8 18.4 111.5C22.3 117.2 25.9 119.3 31.6 119.3C37.7 119.3 45.2 114.1 48.5 107.5C50.0 104.6 50.0 104.9 47.6 101.8C42.0 94.6 39.2 89.2 36.4 80.7C25.2 45.8 51.2 7.2 89.5 1.8C146.4 -6.2 183.9 57.5 148.8 102.4C147.1 104.6 147.0 104.8 148.4 107.4C155.1 119.9 170.7 122.9 178.1 113.0C181.9 107.8 183.6 106.7 187.3 106.7C197.4 106.7 200.2 120.2 192.1 130.1C177.9 147.6 148.6 143.9 133.5 122.8C130.4 118.4 129.9 119.3 131.9 125.4C135.8 137.9 145.4 145.9 158.3 147.5C170.7 149.0 170.1 165.2 157.5 168.5C141.4 172.8 121.6 157.5 114.7 135.5C112.8 129.8 112.0 128.2 111.5 129.5C111.1 130.6 111.3 144.7 111.9 150.5C112.4 155.4 112.4 156.9 112.1 159.1C110.9 167.4 104.3 171.9 97.4 169.3zM81.6 73.5C85.2 72.4 87.2 68.8 86.2 65.3C83.9 57.4 72.7 58.6 72.7 66.7C72.7 71.7 76.8 74.9 81.6 73.5zM121.4 73.5C124.8 72.3 126.8 68.8 126.0 65.4C124.7 59.4 116.3 58.2 113.1 63.5C110.0 68.9 115.5 75.6 121.4 73.5z"/></svg>
+                            <button type="button" class="go" data-open="statusboard"><span class="tx"><b>PM Task Status Board</b><span>อัปเดตสถานะงานหลายรายการพร้อมกัน</span></span></button>
                         </div>
-
-                        <!-- Tool Card: Production Hub (PH-9 · เห็นเฉพาะคนที่ติ๊กสิทธิ์ใน จัดการผู้ใช้) -->
-                        <div class="glass-card tool-card access-hidden" data-tool="production" data-tool-strict>
-                            <div class="card-top">
-                                <div class="card-icon" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
-                                    <i class="fa-solid fa-pen-ruler"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Production Hub</h3>
-                                    <p>งานกราฟิกของวันนี้ในที่เดียว กดเริ่ม · ส่งตรวจ · CD ตรวจ · PM ยืนยันส่งมอบ อัปเดต Notion และ Capacity Board ให้เอง</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelector('.sidebar-tool-link[data-tool=&quot;production&quot;]'), 'Production Hub', 'production.html');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                            </div>
+                        <div class="tool" data-tool="queue">
+                            <!-- เพนกวิน -->
+                            <svg class="pet stand" viewBox="0 0 242.7 166.0" style="--ratio:1.462" aria-hidden="true"><path class="s" d="M62.3 164.9C61.0 164.8 52.3 164.7 43.2 164.7C34.0 164.7 24.2 164.7 21.5 164.6C18.8 164.5 16.3 164.6 16.1 164.8C15.8 165.0 15.6 164.8 15.4 164.2C14.9 163.1 14.5 162.9 13.8 163.7C12.6 165.1 7.5 164.5 4.8 162.6C1.7 160.6 1.8 161.3 1.9 135.2C1.9 101.0 2.6 92.1 6.0 81.6C13.3 59.4 37.2 48.2 59.2 56.8C64.0 58.7 64.4 58.5 64.9 52.9C67.9 23.0 90.3 1.9 119.0 1.9C148.5 1.9 171.1 23.7 173.7 54.6C174.2 60.6 174.6 60.9 179.7 58.4C200.1 48.3 223.4 55.3 233.8 74.7C239.8 85.7 241.0 94.5 241.2 129.7C241.4 159.1 241.2 160.9 237.0 163.1C234.7 164.4 230.2 164.8 228.8 163.9C228.0 163.3 226.7 163.7 227.2 164.3C227.6 165.1 226.1 165.3 219.5 165.1C215.6 165.0 203.7 164.9 193.0 164.9C173.5 164.8 173.5 164.8 173.1 163.9C172.6 163.0 172.6 163.0 171.8 163.7C170.5 164.7 158.2 164.7 156.9 163.7C156.2 163.1 156.0 163.1 155.7 163.5C155.4 163.8 155.4 164.0 155.5 164.0C155.6 164.0 155.6 164.2 155.3 164.5C155.0 164.9 154.8 164.9 154.6 164.7C154.3 164.5 154.0 164.5 153.6 164.7C151.7 165.7 84.5 165.3 85.5 164.3C86.0 163.7 84.6 163.3 84.1 163.8C83.5 164.3 82.5 164.3 77.0 164.3C71.5 164.3 70.5 164.3 69.9 163.8C69.3 163.2 68.1 163.7 68.5 164.3C69.0 165.1 66.2 165.4 62.3 164.9z"/><path class="n" fill-rule="evenodd" d="M7.1 164.6C4.9 163.7 3.0 162.1 2.1 160.1C0.5 156.8 0.9 107.6 2.5 94.6C6.4 63.0 32.2 45.6 59.3 56.2C63.9 58.0 63.8 58.1 64.3 53.0C67.1 23.0 90.1 1.3 119.0 1.2C148.8 1.2 171.8 23.5 174.4 54.9C174.8 60.6 174.3 60.4 179.8 57.7C202.9 46.4 228.2 56.6 237.3 80.9C241.1 91.0 241.8 100.3 241.8 134.3C241.8 157.2 241.8 157.2 241.0 159.1C239.5 163.0 237.0 164.7 232.3 164.9C227.9 165.1 228.2 166.3 228.7 152.0C229.3 130.2 228.7 99.0 227.5 94.3C222.9 76.5 202.4 67.9 185.6 76.6C178.8 80.1 173.7 87.1 172.1 95.2C171.5 98.2 171.2 131.6 171.6 156.5C171.7 163.0 171.7 164.5 171.3 164.7C171.0 164.9 167.9 165.0 164.3 165.0C156.6 165.0 156.6 165.0 156.9 162.3C157.7 152.5 158.1 65.4 157.3 58.9C153.2 22.5 101.1 14.6 86.4 48.1C83.2 55.3 83.0 58.6 83.0 96.3C83.0 125.9 83.2 138.6 84.0 156.3C84.3 162.2 84.3 164.2 84.0 164.5C83.4 165.2 70.6 165.2 70.1 164.6C69.8 164.3 69.8 160.7 70.0 152.8C70.7 126.3 70.4 98.3 69.3 93.5C64.1 70.3 30.4 65.9 18.5 86.9C13.9 94.9 13.9 95.1 13.8 132.7C13.8 150.1 13.7 164.4 13.5 164.6C13.2 165.1 8.5 165.1 7.1 164.6zM41.6 115.3C41.3 115.0 40.2 113.4 39.1 111.7C33.9 103.3 34.2 102.5 42.6 102.5C51.2 102.5 51.4 103.0 46.4 111.2C43.7 115.6 42.9 116.3 41.6 115.3zM197.7 113.6C194.4 109.0 192.4 104.8 193.1 103.5C193.7 102.4 193.9 102.3 199.8 102.3C208.7 102.3 208.8 103.1 202.0 113.3C200.3 115.9 199.5 116.0 197.7 113.6zM29.1 97.0C24.5 94.2 28.2 87.1 33.2 89.3C37.6 91.2 36.2 97.7 31.4 97.7C30.7 97.7 29.7 97.4 29.1 97.0zM51.8 97.2C50.4 96.6 49.3 94.9 49.3 93.2C49.4 88.7 55.0 87.0 57.3 90.8C59.6 94.5 55.8 98.9 51.8 97.2zM186.5 97.1C184.2 95.6 183.4 93.4 184.5 91.3C186.5 87.4 192.1 88.3 192.8 92.7C193.4 95.9 189.2 98.8 186.5 97.1zM208.5 97.0C205.3 95.1 206.2 89.5 209.9 88.8C211.5 88.5 212.5 88.9 213.9 90.2C217.7 93.6 212.8 99.7 208.5 97.0zM118.9 82.0C116.8 79.6 111.0 68.8 111.0 67.4C111.0 65.2 111.0 65.2 120.2 65.1C132.8 64.9 132.7 64.9 126.3 75.7C121.6 83.6 120.8 84.3 118.9 82.0zM104.2 57.5C99.5 55.8 99.1 49.6 103.6 47.6C110.0 44.8 114.6 54.1 108.3 57.2C106.6 58.1 106.0 58.2 104.2 57.5zM133.8 57.6C132.3 57.2 130.8 55.6 130.3 53.9C128.5 47.1 138.5 44.1 140.7 50.8C142.1 55.2 138.2 59.0 133.8 57.6z"/></svg>
+                            <button type="button" class="go" data-open="queue"><span class="tx"><b>GEM คิวงาน</b><span>คิวงานรอรีวิวและการแจ้งเตือน</span></span></button>
+                            <button type="button" class="man" onclick="openManual('https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec?action=manual', 'คู่มือ GEM คิวงาน')" aria-label="คู่มือ GEM คิวงาน" title="คู่มือ"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></button>
                         </div>
-
-                        <!-- Tool Card: Content Planner -->
-                        <div class="glass-card tool-card" data-tool="planner">
-                            <div class="card-top">
-                                <div class="card-icon" style="background: linear-gradient(135deg, #22c55e 0%, #15803d 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
-                                    <i class="fa-solid fa-calendar-check"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Content Planner</h3>
-                                    <p>วางแผนคอนเทนต์ เตรียม Caption แยกตามแพลตฟอร์ม และแจ้งเตือนก่อนโพสต์ (Phase 1 · ข้อมูลจำลอง)</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelector('.sidebar-tool-link[data-tool="planner"]'), 'Content Planner', 'content-planner.html?v=1214d');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <a href="content-planner-manual.html" target="_blank" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </a>
-                            </div>
                         </div>
-
-                        <!-- Tool Card: GEM คิวงาน -->
-                        <div class="glass-card tool-card" data-tool="queue">
-                            <div class="card-top">
-                                <div class="card-icon gradient-blue">
-                                    <i class="fa-solid fa-list-check"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>GEM คิวงาน</h3>
-                                    <p>ระบบคิวงานรอรีวิว (Google Sheets) และการแจ้งเตือนอัตโนมัติ</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelector('.sidebar-tool-link[data-tool="queue"]'), 'GEM คิวงาน', 'https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('https://script.google.com/macros/s/AKfycbwWffrwgCbxM1Ox6ujhcD78qx19vmsLYsl7Try2HdeFqkZ2aUk8EJhQMrcArBX_NMKF/exec?action=manual', 'คู่มือ GEM คิวงาน')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
+                    </section>
+                    <section class="tgroup">
+                        <h3>คอนเทนต์</h3>
+                        <div class="tools">
+                        <div class="tool" data-tool="planner">
+                            <!-- นกฮูก -->
+                            <svg class="pet" viewBox="0 0 152.3 176.3" style="--ratio:0.864" aria-hidden="true"><path class="s" d="M64.8 175.2C61.4 174.8 57.5 174.8 55.4 175.2C54.0 175.4 52.4 174.7 52.8 174.0C53.2 173.4 51.6 172.7 48.9 172.2C30.3 168.7 15.0 155.7 7.6 137.0C7.1 135.6 6.3 133.8 6.0 132.9C2.4 124.0 0.6 103.7 2.3 92.2C3.1 86.8 5.4 76.0 6.6 71.9C7.2 69.6 7.9 67.1 8.2 66.1C8.4 65.2 9.1 62.9 9.6 61.1C11.9 53.5 13.1 38.9 13.6 15.0C13.8 -1.0 13.5 -0.6 22.2 5.4C40.7 18.4 54.0 23.1 72.7 23.6C92.4 24.0 106.2 19.7 125.4 6.9C136.3 -0.3 135.9 -0.4 136.4 9.5C136.5 13.0 136.9 18.8 137.1 22.5C137.4 26.2 137.7 30.6 137.8 32.3C138.8 46.6 140.3 54.6 144.5 67.7C145.5 70.9 146.8 75.5 147.3 77.8C147.9 80.2 148.6 83.4 149.0 84.8C150.8 92.2 151.4 108.8 150.2 117.8C146.3 147.7 126.6 170.4 102.8 172.5C100.3 172.7 98.8 173.4 99.2 174.0C99.7 174.8 98.0 175.4 96.4 175.0C95.1 174.7 94.3 174.7 92.0 175.1C88.6 175.8 70.1 175.8 64.8 175.2z"/><path class="n" fill-rule="evenodd" d="M47.9 172.7C29.4 168.7 14.3 155.6 6.9 137.0C6.4 135.6 5.6 133.8 5.3 132.9C1.8 124.0 -0.1 103.7 1.6 92.2C2.4 86.8 4.7 76.0 5.9 71.9C6.5 69.6 7.3 67.1 7.5 66.1C7.8 65.2 8.4 62.9 9.0 61.1C11.2 53.5 12.4 38.9 12.9 15.0C13.2 -1.5 13.2 -1.5 22.2 4.7C40.7 17.7 54.0 22.5 72.7 22.9C92.4 23.4 106.2 19.0 125.4 6.2C136.5 -1.1 136.6 -1.1 137.0 9.4C137.2 12.9 137.5 18.8 137.8 22.5C138.1 26.2 138.4 30.6 138.5 32.3C139.4 46.6 140.9 54.6 145.1 67.7C146.2 70.9 147.5 75.5 148.0 77.8C148.6 80.2 149.3 83.4 149.7 84.8C151.5 92.2 152.1 108.8 150.9 117.8C148.6 135.1 140.7 151.2 129.8 160.7C121.6 167.9 111.6 172.4 102.6 173.2C99.2 173.5 98.9 173.1 101.2 171.7C110.5 166.0 115.6 160.9 119.3 153.5C126.4 139.1 126.6 121.8 119.6 105.2C117.4 99.9 117.2 100.5 122.0 95.6C127.9 89.8 130.3 85.3 132.3 76.7C134.5 67.5 131.5 55.3 125.3 48.0C117.8 39.0 109.9 35.2 98.7 35.2C89.9 35.2 84.3 37.2 77.6 42.7C75.7 44.3 75.8 44.3 72.9 42.2C56.8 29.9 33.8 34.9 23.7 52.9C15.8 66.9 18.9 86.6 30.5 96.2C35.0 99.9 35.0 99.5 32.5 105.2C27.1 117.7 26.0 134.1 29.8 145.7C33.6 157.2 39.5 164.5 50.6 171.1C54.0 173.2 52.9 173.7 47.9 172.7zM71.5 155.9C67.7 155.0 64.9 153.0 63.5 150.3C61.2 145.6 64.0 143.1 67.5 146.6C72.2 151.4 79.7 151.4 84.8 146.7C87.2 144.5 87.2 144.5 88.5 145.0C92.2 146.7 88.3 153.3 82.2 155.5C80.3 156.3 74.1 156.4 71.5 155.9zM55.7 133.8C49.5 132.1 44.3 125.7 47.1 123.1C48.5 121.8 49.7 122.1 51.4 124.0C55.5 128.9 61.9 129.2 66.3 124.7C69.1 121.8 72.0 123.1 71.0 126.7C69.7 131.7 61.5 135.5 55.7 133.8zM90.2 134.0C84.3 132.5 79.3 126.4 81.8 123.8C83.1 122.6 84.2 122.8 85.9 124.5C90.3 129.0 96.6 128.9 101.0 124.3C104.5 120.5 107.8 122.7 105.5 127.3C103.0 132.2 95.7 135.4 90.2 134.0zM74.6 89.9C73.8 88.9 73.1 87.7 71.0 84.0C64.9 73.2 65.2 72.4 74.7 72.3C83.8 72.2 83.6 72.2 84.7 73.3C86.1 74.7 86.0 75.0 82.3 82.0C77.2 91.5 76.4 92.3 74.6 89.9zM45.9 68.0C42.2 66.0 41.8 60.7 45.2 58.1C49.1 55.1 54.9 58.3 54.6 63.2C54.3 67.5 49.8 70.0 45.9 68.0zM100.5 68.2C96.7 66.5 96.1 60.7 99.5 58.1C101.3 56.7 104.3 56.7 106.1 58.1C111.8 62.4 107.0 71.1 100.5 68.2z"/></svg>
+                            <button type="button" class="go" data-open="planner"><span class="tx"><b>Content Planner</b><span>วางแผนโพสต์และ Caption ทุกช่องทาง</span></span></button>
+                            <a class="man" href="content-planner-manual.html" target="_blank" aria-label="คู่มือ Content Planner" title="คู่มือ"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></a>
                         </div>
-
-                        <!-- Tool Card: Meeting → Notion Agent Pro (ซ่อนจากเมนูตาม COO 2026-12-15: เอา class menu-off ออกเพื่อเปิดกลับ) -->
-                        <div class="glass-card tool-card menu-off" data-tool="meeting">
-                            <div class="card-top">
-                                <div class="card-icon gradient-blue">
-                                    <i class="fa-solid fa-briefcase"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Meeting → Notion Agent Pro</h3>
-                                    <p>ระบบบันทึกการประชุมและสรุปงานลงฐานข้อมูล Notion</p>
-                                    <span class="badge badge-api">API Integration</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelector('.sidebar-tool-link[data-tool="meeting"]'), 'Meeting → Notion Agent Pro', 'https://script.google.com/macros/s/AKfycbzPkqKjpJWP8f4y7Uw5d0h-ClzrpGLKqk_JE-NeqTQvHDeBO0KwbIeiEU1fehjT_PQg/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('1fqfTMs6xC_E-m8zcS3ZCMLOHfvmuWKr0', 'คู่มือ Meeting → Notion Agent Pro')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
+                        <div class="tool" data-tool="performance">
+                            <!-- จิ้งจอก -->
+                            <svg class="pet" viewBox="0 0 164.0 165.0" style="--ratio:0.994" aria-hidden="true"><path class="s" d="M78.6 162.6C76.0 161.2 74.2 158.9 73.6 156.0C73.2 154.0 71.3 151.4 71.3 152.8C71.3 153.3 70.7 152.9 69.1 151.3C67.8 150.1 66.3 148.8 65.6 148.5C64.8 148.2 63.1 146.8 61.4 145.1C59.9 143.5 57.8 141.7 56.7 141.0C55.7 140.3 54.4 139.2 53.8 138.5C52.0 136.3 48.5 133.0 47.2 132.3C46.4 132.0 44.5 130.3 42.8 128.6C41.2 127.0 38.9 124.9 37.8 124.1C34.9 121.8 32.9 120.1 30.0 117.5C28.6 116.2 26.8 114.6 25.9 113.9C23.1 111.7 5.5 94.3 5.1 93.3C4.9 92.8 4.2 91.8 3.5 91.0C2.3 89.7 2.3 89.7 3.2 89.3C4.1 89.0 4.1 89.0 2.9 87.7C1.2 86.0 1.6 83.0 4.3 78.2C5.9 75.4 6.7 73.9 7.6 72.4C8.3 70.9 8.3 70.9 8.3 45.5C8.3 -1.5 8.2 3.4 9.2 2.4C10.6 1.1 12.5 1.4 16.4 3.9C23.3 8.1 28.9 11.7 38.8 18.2C51.2 26.4 51.9 26.9 59.3 31.8C62.5 33.9 65.7 36.0 66.4 36.5C67.6 37.4 67.6 37.4 73.3 36.9C80.1 36.2 85.4 36.2 91.5 36.8C96.6 37.3 96.6 37.3 98.5 35.8C100.0 34.7 106.1 30.4 111.8 26.7C113.9 25.3 116.9 23.3 118.4 22.3C119.9 21.3 122.7 19.5 124.5 18.3C126.3 17.1 130.6 14.3 134.0 12.1C137.4 9.9 140.9 7.6 141.8 7.0C149.2 2.2 151.2 1.3 153.1 1.8C154.9 2.2 154.8 1.1 155.0 37.2L155.2 70.8L156.8 73.6C161.0 80.9 163.1 85.9 162.3 86.6C160.1 88.3 159.4 89.1 159.5 89.4C159.6 89.5 159.8 89.6 160.0 89.5C161.2 88.8 160.9 90.4 159.6 91.9C158.8 92.8 157.7 94.2 157.1 95.0C154.9 98.1 141.7 111.1 130.2 121.3C128.0 123.3 124.5 126.5 122.3 128.5C120.2 130.5 117.4 133.0 116.2 134.0C115.0 135.0 112.1 137.7 109.6 140.0C102.5 146.6 95.6 152.0 94.5 151.7C93.6 151.6 92.7 153.2 92.6 155.3C92.1 162.0 84.9 165.8 78.6 162.6z"/><path class="n" fill-rule="evenodd" d="M78.8 163.4C71.9 160.1 70.7 152.3 76.2 146.7C79.2 143.7 79.1 144.1 76.7 139.1C67.8 120.7 52.7 105.4 35.0 96.9C26.8 92.9 13.6 89.1 5.0 88.2C1.8 87.8 1.0 87.3 1.0 85.6C1.0 84.3 2.4 80.4 3.6 78.2C5.2 75.4 6.0 73.9 6.9 72.4C7.7 70.9 7.7 70.9 7.7 37.3C7.6 0.3 7.5 2.2 9.7 1.3C11.3 0.6 13.0 1.1 16.4 3.2C23.3 7.4 28.9 11.0 38.8 17.6C51.2 25.7 51.9 26.2 59.3 31.1C62.5 33.2 65.7 35.3 66.4 35.8C67.6 36.8 67.6 36.8 73.3 36.2C80.1 35.5 85.4 35.5 91.5 36.1C96.6 36.7 96.6 36.7 98.5 35.2C100.0 34.0 106.1 29.8 111.8 26.0C113.9 24.6 116.9 22.7 118.4 21.6C119.9 20.6 122.7 18.8 124.5 17.6C126.3 16.4 130.6 13.6 134.0 11.4C137.4 9.2 140.9 6.9 141.8 6.3C149.9 1.1 152.0 0.3 153.8 1.5C155.6 2.6 155.5 1.1 155.7 37.2L155.8 70.8L157.7 74.2C164.6 86.2 164.6 87.5 158.7 88.3C128.6 92.2 103.6 109.7 90.1 136.2C86.6 143.2 86.4 144.2 88.1 145.1C94.1 148.6 95.3 156.9 90.3 161.6C87.2 164.4 82.5 165.1 78.8 163.4zM59.8 88.6C62.4 87.5 64.3 84.0 63.9 81.1C62.6 72.1 49.7 73.0 49.7 82.0C49.7 87.1 55.0 90.6 59.8 88.6zM112.1 88.2C116.6 85.6 117.2 80.1 113.4 76.6C106.6 70.4 97.0 80.6 103.7 86.9C106.2 89.2 109.5 89.7 112.1 88.2zM25.5 54.4C31.4 49.8 40.9 44.5 47.4 42.2C50.3 41.1 50.8 40.6 49.8 39.7C49.0 38.9 39.6 32.2 35.8 29.7C34.4 28.7 31.4 26.6 29.2 25.0C22.8 20.5 21.4 19.6 20.8 19.8C20.2 20.0 20.1 55.5 20.7 56.7C21.2 57.6 21.4 57.5 25.5 54.4zM143.0 56.5C143.2 56.2 143.3 51.0 143.3 37.8C143.2 16.6 143.5 18.2 139.4 21.1C138.1 22.1 134.3 24.7 131.1 27.0C127.8 29.3 123.7 32.2 122.0 33.5C120.3 34.8 117.6 36.7 116.1 37.8C112.1 40.6 112.1 40.7 116.9 42.3C123.3 44.6 132.3 49.6 139.0 54.6C142.4 57.2 142.4 57.2 143.0 56.5z"/></svg>
+                            <button type="button" class="go" data-open="performance"><span class="tx"><b>Content Performance</b><span>ผลตอบรับของคอนเทนต์แต่ละช่องทาง</span></span></button>
                         </div>
-
-                        <!-- Tool Card: Content Performance -->
-                        <div class="glass-card tool-card" data-tool="performance">
-                            <div class="card-top">
-                                <div class="card-icon" style="background: linear-gradient(135deg, #6d5bd0 0%, #4a3aa7 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
-                                    <i class="fa-solid fa-chart-line"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Content Performance</h3>
-                                    <p>ดูผลตอบรับคอนเทนต์แต่ละช่องทาง Reach/Engagement/รูปโพสต์จริง แยกมุมมอง CEO, ทีมคอนเทนต์ และทีมกราฟิก</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelector('.sidebar-tool-link[data-tool="performance"]'), 'Content Performance', 'content-performance.html');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                            </div>
                         </div>
-
-                        <!-- Tool Card: PM Task Status Board -->
-                        <div class="glass-card tool-card" data-tool="statusboard">
-                            <div class="card-top">
-                                <div class="card-icon" style="background: linear-gradient(135deg, #10b981 0%, #0d9488 100%); color: white; border-radius: 12px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">
-                                    <i class="fa-solid fa-square-check"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>PM Task Status Board</h3>
-                                    <p>อัปเดตสถานะงานหลายรายการพร้อมกัน เชื่อมตรงกับฐาน Tasks ใน Notion</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="openToolAdaptive(document.querySelector('.sidebar-tool-link[data-tool="statusboard"]'), 'PM Task Status Board', 'https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=status-board');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                            </div>
+                    </section>
+                    <section class="tgroup">
+                        <h3>ทีมผลิต</h3>
+                        <div class="tools">
+                        <div class="tool" data-tool="capacity">
+                            <!-- ช้าง -->
+                            <svg class="pet" viewBox="0 0 237.0 167.3" style="--ratio:1.417" aria-hidden="true"><path class="s" d="M109.7 165.8C91.4 163.0 83.2 152.6 81.5 130.2C81.0 123.8 80.7 122.4 79.2 119.5C77.9 116.9 76.0 115.5 76.0 117.1C76.0 117.4 75.8 117.8 75.5 118.0C75.1 118.3 75.0 118.3 75.0 117.9C75.0 116.8 74.3 116.7 73.1 117.6C65.2 123.6 49.6 124.9 37.5 120.5C4.9 108.7 -8.6 64.3 9.9 29.7C14.8 20.5 25.1 10.3 32.8 7.0C33.6 6.7 35.2 5.9 36.5 5.3C50.5 -1.2 70.2 1.7 81.1 11.9C82.2 13.0 83.8 13.0 83.2 12.0C82.7 11.3 83.7 11.4 84.3 12.2C84.8 12.6 85.0 13.0 84.8 13.0C84.7 13.0 84.8 13.3 85.1 13.6C85.7 14.3 85.8 14.3 87.2 13.2C105.7 -1.0 134.3 -0.6 151.3 14.1C152.4 15.0 153.3 14.9 153.3 13.8C153.3 13.0 154.5 12.3 155.0 12.8C155.4 13.3 155.7 13.1 157.3 11.6C164.3 4.9 177.6 0.7 187.4 2.0C227.0 7.3 247.6 54.4 227.7 94.0C216.2 116.8 190.5 128.8 170.3 120.8C166.8 119.4 162.2 116.9 161.0 115.8C160.1 114.9 159.7 115.1 159.2 116.5C159.0 117.2 158.0 116.6 158.0 115.8C158.0 113.3 154.6 117.5 151.2 124.3C150.1 126.5 148.6 131.1 147.7 135.4C145.0 148.1 138.5 156.9 128.2 162.1C122.2 165.1 114.8 166.6 109.7 165.8z"/><path class="n" fill-rule="evenodd" d="M109.7 166.5C91.2 163.7 82.5 152.7 80.8 130.2C80.3 122.3 79.9 121.2 75.3 113.5C58.0 84.9 56.6 55.4 71.3 30.5C96.2 -11.6 153.7 -6.0 169.5 40.1C174.1 53.5 174.9 66.4 171.9 80.4C170.0 88.8 164.9 101.6 160.1 109.9C159.1 111.7 157.8 114.0 157.2 115.0C156.6 116.0 155.4 118.0 154.6 119.3C151.3 124.7 149.9 128.5 148.4 135.4C145.6 148.2 138.8 157.4 128.2 162.7C122.2 165.7 114.8 167.2 109.7 166.5zM123.3 142.7C126.4 142.0 127.7 141.1 127.7 139.6C127.7 138.2 126.5 137.2 125.0 137.4C124.4 137.5 122.6 137.8 121.2 138.0C117.0 138.6 110.7 138.3 107.6 137.2C104.5 136.1 103.9 136.1 103.0 137.2C101.1 139.6 103.7 141.5 110.8 143.1C112.8 143.5 120.7 143.3 123.3 142.7zM131.4 123.7C132.6 122.2 131.8 120.2 129.7 119.7C126.7 118.9 103.0 119.1 102.3 120.0C101.4 121.1 101.5 122.4 102.5 123.4C103.4 124.2 103.4 124.2 114.9 124.4C130.6 124.6 130.6 124.6 131.4 123.7zM48.0 123.7C9.1 119.6 -11.7 68.8 9.4 29.4C14.3 20.3 25.1 9.7 32.8 6.3C33.6 6.0 35.2 5.3 36.5 4.7C50.4 -1.8 70.1 1.0 80.9 11.1C82.4 12.5 82.5 12.2 78.4 16.5C76.4 18.5 73.9 21.4 72.8 22.8C70.6 25.6 70.2 25.8 68.0 24.5C48.9 14.0 23.6 30.9 19.7 56.7C15.6 84.1 38.4 109.9 60.8 103.2C65.7 101.7 65.1 101.4 68.2 107.5C69.6 110.4 71.5 113.8 72.2 115.0C74.3 118.1 74.3 118.2 67.2 121.2C61.4 123.6 55.0 124.4 48.0 123.7zM178.9 123.7C174.1 123.1 169.6 121.5 164.6 118.8C160.3 116.4 160.1 116.2 161.5 114.1C161.9 113.4 163.6 110.3 165.3 107.2C168.8 100.5 168.7 100.6 171.1 101.6C198.7 113.7 226.8 76.6 213.5 45.4C204.8 25.1 184.2 15.5 168.8 24.7C167.2 25.6 166.5 25.5 165.6 24.1C164.4 22.1 159.5 16.3 157.6 14.7C155.6 12.9 155.6 12.5 157.6 10.6C164.5 4.2 177.8 0.0 187.4 1.3C227.3 6.6 248.3 54.3 228.3 94.0C218.5 113.6 197.7 126.0 178.9 123.7zM107.3 105.5C112.9 104.1 120.1 104.1 125.8 105.4C130.5 106.5 131.5 106.5 132.3 105.7C137.4 100.6 116.5 97.4 103.8 101.4C100.1 102.5 98.9 104.2 100.5 105.9C101.5 106.9 101.4 106.9 107.3 105.5zM139.7 69.6C144.7 67.1 144.8 60.1 139.9 57.3C134.4 54.2 128.3 59.4 130.0 65.7C131.1 69.7 135.8 71.6 139.7 69.6zM101.4 69.1C106.9 65.1 104.0 56.3 97.2 56.3C90.2 56.3 87.8 66.3 94.0 69.7C95.9 70.7 99.5 70.5 101.4 69.1z"/></svg>
+                            <button type="button" class="go" data-open="capacity"><span class="tx"><b>GEM Capacity Board</b><span>แจกงานกราฟิกและดูภาระงานของทีม</span></span></button>
+                            <button type="button" class="man" onclick="openManual('https://script.google.com/macros/s/AKfycbw8Wf0ja9wenm4yasuH10hbfr5Jxjv-NjLxUjz1yaZvOxqTcGEq_YrXz5R30UlHvr3N/exec?action=manual', 'คู่มือ GEM Graphic Capacity Board')" aria-label="คู่มือ GEM Capacity Board" title="คู่มือ"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></button>
                         </div>
-
-                        <!-- Tool Card: Content Creator -->
-                        <div class="glass-card tool-card menu-hidden">
-                            <div class="card-top">
-                                <div class="card-icon gradient-purple">
-                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Content Creator</h3>
-                                    <p>ผู้ช่วย AI เขียนแคปชั่นและกลยุทธ์คอนเทนต์บนโซเชียลมีเดีย</p>
-                                    <span class="badge badge-script">Google Apps Script</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelector('.sidebar-tool-link[data-link="creator"]'), 'Content Creator', 'content-creator.html');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('1UIn3oi60DCi9UWO6LiSAdr7pKbQk2DzF', 'คู่มือ Content Creator')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
+                        <div class="tool access-hidden" data-tool="production" data-tool-strict>
+                            <!-- นกยูง -->
+                            <svg class="pet stand" viewBox="0 0 228.3 196.3" style="--ratio:1.163" aria-hidden="true"><path class="s" d="M70.1 194.5C69.2 194.1 68.7 193.3 68.2 191.3C68.0 190.9 67.5 190.1 67.1 189.6C66.2 188.6 66.1 188.6 59.7 188.0C57.6 187.8 53.2 187.2 50.0 186.7C46.8 186.1 42.0 185.4 39.4 185.0C23.1 182.7 14.8 179.6 8.8 173.8C-1.1 164.1 -0.6 146.9 9.7 138.8C12.6 136.6 18.6 134.0 21.0 134.0C21.5 134.0 22.2 133.6 22.8 133.1C23.8 132.0 23.4 131.5 18.9 127.9C16.9 126.2 14.6 123.1 13.0 119.4C4.9 102.1 19.8 83.6 38.4 87.6C41.5 88.3 42.7 87.0 41.4 84.5C30.3 64.5 48.3 42.9 69.2 51.0C74.2 53.0 76.1 54.6 79.8 59.7C83.2 64.5 83.3 64.5 86.3 60.5C88.5 57.6 90.2 55.8 92.8 53.9C95.8 51.8 97.7 50.0 97.7 49.4C97.7 48.9 92.2 37.3 90.5 34.1C88.9 31.4 88.2 30.8 86.0 30.5C75.0 29.2 75.4 13.8 86.3 13.7C93.2 13.6 96.7 19.7 93.8 26.4C92.8 28.7 92.7 28.2 96.1 35.3C97.6 38.4 99.4 42.1 100.1 43.7C102.1 48.3 102.6 48.6 106.5 47.9C111.9 46.8 111.7 47.4 111.6 33.0L111.5 21.0L109.8 19.4C108.9 18.6 107.9 17.7 107.5 17.3C105.5 15.6 104.5 11.1 105.4 8.0C108.1 -1.2 121.8 0.2 122.9 9.8C123.2 12.7 121.1 17.4 119.0 18.4C116.2 19.7 116.3 19.0 116.3 33.0C116.3 47.7 115.9 46.7 120.9 47.7C126.1 48.8 125.6 49.2 131.1 37.8C135.8 28.1 135.7 28.6 134.5 25.8C132.0 19.7 135.8 13.7 142.1 13.7C152.9 13.7 153.3 29.3 142.5 30.2C139.7 30.5 139.4 30.8 135.6 38.7C129.6 50.9 129.7 49.6 135.2 53.7C138.5 56.1 139.6 57.2 141.6 60.0C144.8 64.4 145.4 64.4 148.2 60.0C159.6 42.4 186.5 47.1 190.3 67.4C191.3 72.7 189.7 81.1 187.0 85.0C185.8 86.7 187.6 87.9 190.6 87.4C211.3 84.0 225.6 107.7 212.8 124.2C211.5 125.9 210.6 126.7 206.2 130.5C204.6 131.8 204.6 131.8 205.5 132.7C206.1 133.3 206.8 133.7 207.3 133.7C209.6 133.7 216.4 136.5 219.0 138.6C231.1 148.2 229.2 167.9 215.5 176.8C209.6 180.7 202.0 182.6 182.2 185.5C178.9 186.0 175.9 186.4 175.7 186.5C174.8 186.7 168.7 187.6 166.1 187.8C163.3 188.1 162.2 189.0 161.9 191.1C161.5 193.2 161.0 193.9 159.6 194.5C157.8 195.2 71.8 195.3 70.1 194.5z"/><path class="n" fill-rule="evenodd" d="M70.1 195.2C68.9 194.6 67.8 193.1 67.5 191.4C67.2 189.7 66.9 189.4 64.9 189.2C63.9 189.1 61.5 188.9 59.5 188.7C57.5 188.5 53.2 187.9 50.0 187.3C46.8 186.8 42.0 186.1 39.4 185.7C23.7 183.4 16.2 180.8 9.6 175.2C-5.5 162.5 0.4 137.4 19.3 133.7C24.1 132.7 24.1 132.7 20.2 129.6C10.5 121.7 7.4 109.7 12.6 99.3C16.9 90.5 26.7 85.3 36.2 86.7C42.6 87.6 42.4 87.7 40.7 84.6C29.6 64.4 48.1 42.1 69.2 50.4C74.5 52.4 77.0 54.6 81.0 60.4C83.1 63.5 83.2 63.6 85.3 60.9C87.9 57.4 90.6 54.8 93.9 52.5C97.7 49.8 97.7 50.4 94.0 42.6C88.6 31.4 88.7 31.5 86.3 31.2C74.8 30.0 74.2 13.9 85.7 13.1C93.1 12.6 97.6 19.3 94.4 26.4C93.4 28.7 93.3 28.2 96.8 35.3C98.3 38.4 100.1 42.1 100.8 43.7C102.7 48.0 102.6 47.9 106.8 47.1C111.3 46.3 111.0 47.3 111.0 33.6C111.0 20.1 111.1 20.6 108.8 19.1C103.8 15.8 102.9 8.8 106.8 4.4C114.4 -4.0 127.4 5.0 122.4 15.1C121.4 17.2 119.4 19.3 118.5 19.3C117.1 19.3 117.0 20.0 117.0 33.1C116.9 40.8 117.1 45.9 117.2 46.0C118.3 47.1 125.6 47.9 126.0 47.0C128.0 43.3 134.7 28.9 134.7 28.5C134.7 28.1 134.3 26.9 133.8 25.8C130.1 16.8 140.8 8.8 148.0 15.3C154.0 20.6 150.6 30.2 142.5 30.9C141.4 31.0 140.3 31.3 140.0 31.5C139.2 32.1 131.3 48.7 131.3 49.8C131.3 50.1 132.6 51.2 134.2 52.3C138.0 55.1 139.9 56.9 142.4 60.2C144.9 63.7 145.2 63.7 147.2 60.6C155.0 48.4 168.7 44.9 180.5 52.0C191.4 58.6 194.7 74.4 187.4 85.4C186.2 87.2 186.6 87.4 190.0 86.8C209.3 83.4 223.7 101.7 216.0 119.7C214.2 124.0 212.5 126.0 206.4 130.9C205.2 131.9 205.0 132.6 206.1 132.8C206.5 132.9 207.7 133.1 208.7 133.3C227.2 136.7 234.0 159.7 220.6 173.3C213.8 180.2 206.6 182.6 182.2 186.2C178.9 186.6 175.9 187.1 175.7 187.2C174.8 187.4 168.6 188.3 166.1 188.5C163.4 188.8 162.9 189.2 162.5 191.2C162.1 193.3 161.4 194.3 159.9 195.0C158.0 195.9 72.0 196.0 70.1 195.2zM66.3 183.1C66.5 182.8 66.6 179.3 66.6 175.5C66.6 168.9 67.0 163.6 67.7 159.9C68.2 157.4 67.7 157.0 59.3 152.3C57.2 151.2 53.9 149.3 52.0 148.2C36.0 138.8 30.1 136.9 22.1 138.5C6.8 141.7 1.7 159.1 12.8 170.2C18.1 175.5 23.3 177.3 40.3 180.0C42.6 180.3 47.2 181.1 50.5 181.6C55.8 182.5 63.1 183.5 65.2 183.6C65.6 183.7 66.1 183.4 66.3 183.1zM171.2 182.2C205.0 177.1 209.9 175.8 215.9 169.8C227.1 158.6 222.2 141.7 206.7 138.5C198.8 136.9 190.9 139.0 179.3 146.0C178.5 146.5 176.2 147.8 174.2 149.0C160.5 156.9 161.8 155.6 162.3 160.9C163.0 168.7 163.3 173.4 163.3 177.8C163.3 183.7 162.8 183.4 171.2 182.2zM27.2 166.0C18.9 162.7 21.0 150.5 29.9 150.3C39.3 150.0 42.1 163.0 33.3 166.0C30.7 166.8 29.3 166.8 27.2 166.0zM197.5 166.3C194.2 165.7 192.6 164.5 191.3 161.9C187.3 153.4 197.3 145.9 204.3 152.2C210.3 157.6 205.4 167.7 197.5 166.3zM69.5 148.9C69.8 147.9 70.5 145.3 71.0 143.0C71.6 140.7 72.6 137.1 73.4 134.9C75.2 129.4 75.3 130.1 71.2 124.9C68.5 121.5 64.5 116.4 59.8 110.3C58.0 108.0 55.9 105.4 55.1 104.5C54.3 103.6 52.8 101.8 51.7 100.5C43.7 90.9 28.6 89.6 20.7 97.8C13.6 105.2 14.1 115.6 22.0 123.6C25.4 127.0 25.3 127.0 38.7 134.2C41.3 135.6 45.1 137.7 47.0 138.8C48.9 139.9 51.5 141.3 52.7 142.0C53.9 142.7 57.3 144.7 60.3 146.5C69.2 151.8 68.7 151.6 69.5 148.9zM163.8 148.4C165.3 147.6 167.8 146.1 169.3 145.2C174.2 142.4 177.4 140.6 179.8 139.3C181.1 138.7 183.6 137.3 185.3 136.4C187.1 135.4 191.3 133.1 194.7 131.2C201.0 127.8 203.6 126.2 205.7 124.3C220.8 110.5 208.6 87.9 188.8 92.9C182.7 94.4 179.0 97.2 172.9 105.0C171.1 107.3 168.2 110.9 166.5 113.0C164.7 115.1 162.0 118.5 160.5 120.5C158.9 122.5 156.9 125.1 156.0 126.3C154.0 128.9 154.0 129.3 155.3 132.7C156.4 135.5 159.2 145.1 159.5 147.2C160.0 150.3 160.4 150.4 163.8 148.4zM80.2 118.7C86.3 106.4 86.3 106.0 83.1 98.9C79.2 90.4 77.9 82.6 79.2 75.8C80.3 69.7 80.2 69.0 75.7 62.3C67.1 49.6 48.2 52.7 43.7 67.6C41.3 75.4 43.8 80.9 57.8 98.5C59.6 100.7 61.7 103.3 62.4 104.3C63.2 105.3 65.6 108.3 67.7 111.0C69.8 113.7 72.4 117.0 73.5 118.5C77.6 124.1 77.5 124.1 80.2 118.7zM152.9 121.2C153.4 120.6 155.3 118.3 157.0 116.0C158.7 113.8 162.0 109.7 164.2 106.9C166.4 104.1 169.1 100.5 170.3 99.0C171.5 97.4 173.4 95.0 174.5 93.7C183.6 82.4 185.9 77.6 185.6 71.5C184.5 53.7 162.7 47.8 152.7 62.6C148.7 68.5 148.3 70.2 149.2 74.7C150.9 82.6 150.1 88.8 146.2 98.6C143.3 105.9 143.4 107.3 148.1 116.5C151.6 123.2 151.4 123.0 152.9 121.2zM35.2 120.5C29.4 118.4 27.8 110.8 32.4 106.9C40.3 100.1 50.8 111.4 43.4 118.7C41.1 120.9 38.2 121.6 35.2 120.5zM187.8 120.3C181.8 117.3 181.2 109.6 186.8 106.2C190.9 103.6 196.5 105.3 198.5 109.8C201.6 116.3 194.2 123.5 187.8 120.3zM116.4 96.4C123.8 84.8 123.6 85.5 120.6 82.9C115.2 78.4 114.0 78.2 109.4 81.4C104.7 84.7 104.6 85.1 107.5 89.9C108.6 91.9 110.0 94.2 110.4 95.0C113.4 100.2 113.9 100.3 116.4 96.4zM59.3 81.2C52.4 77.7 54.6 67.3 62.3 67.3C70.1 67.2 73.3 77.3 66.7 81.2C64.2 82.7 62.2 82.7 59.3 81.2zM163.3 81.8C158.1 79.5 156.5 73.0 160.4 69.5C165.2 65.1 172.7 67.7 173.5 74.1C174.2 79.0 167.9 83.8 163.3 81.8zM102.2 77.5C104.6 76.8 105.5 73.0 103.7 71.1C100.5 67.6 95.0 71.8 97.2 76.0C97.5 76.6 97.7 77.0 97.8 77.0C97.8 77.0 98.4 77.2 99.2 77.5C99.9 77.8 100.7 77.9 101.0 77.8C101.3 77.8 101.8 77.6 102.2 77.5zM130.6 77.1C133.1 75.4 132.8 71.6 130.0 70.2C127.0 68.6 123.6 71.3 124.2 74.7C124.6 77.5 128.0 78.7 130.6 77.1z"/></svg>
+                            <button type="button" class="go" data-open="production"><span class="tx"><b>Production Hub</b><span>งานกราฟิกของวันนี้ ส่งตรวจ และส่งมอบ</span></span></button>
                         </div>
-
-                        <!-- Tool Card: Brief AI Engine -->
-                        <div class="glass-card tool-card menu-hidden">
-                            <div class="card-top">
-                                <div class="card-icon gradient-pink">
-                                    <i class="fa-solid fa-palette"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Brief AI Engine</h3>
-                                    <p>สร้างบรีฟงานออกแบบกราฟิกสุดสร้างสรรค์สำหรับทีมดีไซน์</p>
-                                    <span class="badge badge-html">HTML / JS</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelector('.sidebar-tool-link[data-link="brief"]'), 'Brief AI Engine', 'https://script.google.com/macros/s/AKfycbzZpN9N3nltiC0zSyl96mwJ0e7TaWvGiOxeO0VSx4KLsz005k5k8bzOFEsOzNLTONv0PA/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                                <button onclick="openManual('1_alPI1KEZL7fCBR7udN0AnBrh47wG9Ti', 'คู่มือ Brief AI Engine')" class="btn-secondary">
-                                    <i class="fa-solid fa-book"></i> อ่านคู่มือ
-                                </button>
-                            </div>
                         </div>
-
-                        <!-- Tool Card: Video to MP3 Converter -->
-                        <div class="glass-card tool-card menu-hidden">
-                            <div class="card-top">
-                                <div class="card-icon gradient-orange">
-                                    <i class="fa-solid fa-file-audio"></i>
-                                </div>
-                                <div class="card-content">
-                                    <h3>Video to MP3 Converter</h3>
-                                    <p>ระบบแปลงไฟล์วิดีโอเป็นเสียง MP3 (ประมวลผลบนเครื่อง 100% ปลอดภัย)</p>
-                                    <span class="badge badge-script" style="background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2);">Google Apps Script</span>
-                                </div>
-                            </div>
-                            <div class="card-actions">
-                                <a href="javascript:void(0);" onclick="loadToolInFrame(document.querySelector('.sidebar-tool-link[data-link="mp3"]'), 'Video to MP3 Converter', 'https://script.google.com/macros/s/AKfycbx1TiPblwAjS1xOsKi5-nVz5ka-6OqOx8Cbkdj9bZApqGV6ESSJ21MdyGsPR9gOOyeQhA/exec');" class="btn-primary">
-                                    <i class="fa-solid fa-rocket"></i> เครื่องมือ
-                                </a>
-                            </div>
-                        </div>
-
-                        
-                    </div>
+                    </section>
                 </div>
 
                 <!-- Tool bar: name + refresh just this tool (menu stays put) -->
@@ -403,9 +229,9 @@
                 <div id="iframe-view" style="display: none; height: calc(100vh - 6rem); width: 100%; position: relative; overflow: hidden;">
                     <div id="iframe-loader" class="loader" style="display: none;">
                         <div class="spinner"></div>
-                        <p style="margin-top: 1rem; color: var(--text-secondary); font-weight: 500;">กำลังโหลดเครื่องมือ...</p>
+                        <p style="margin-top: 1rem; color: var(--text-2); font-weight: 500;">กำลังโหลดเครื่องมือ...</p>
                     </div>
-                    <iframe id="tool-frame" src="" style="width: 100%; height: 100%; border: none; background: #fff; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.05);" onload="document.getElementById('iframe-loader').style.display='none';"></iframe>
+                    <iframe id="tool-frame" src="" style="width: 100%; height: 100%; border: none;" onload="document.getElementById('iframe-loader').style.display='none';"></iframe>
                 </div>
 
             </main>
@@ -427,7 +253,7 @@
             <div class="modal-body">
                 <div class="loader" id="pdfLoader">
                     <div class="spinner"></div>
-                    <p style="margin-top: 1rem; color: var(--text-secondary); font-weight: 500;">กำลังโหลดไฟล์ PDF...</p>
+                    <p style="margin-top: 1rem; color: var(--text-2); font-weight: 500;">กำลังโหลดไฟล์ PDF...</p>
                 </div>
                 <iframe id="pdfIframe" src="" frameborder="0" style="width: 100%; height: 100%; border: none;"></iframe>
             </div>
@@ -435,9 +261,9 @@
     </div>
 
     <!-- JS -->
-    <script src="app.js?v=19"></script>
+    <script src="app.js?v=20"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="hub-push.js?v=7"></script>
-    <script src="hub-auth.js?v=6"></script>
+    <script src="hub-auth.js?v=7"></script>
 </body>
 </html>

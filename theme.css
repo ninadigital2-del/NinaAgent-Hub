@@ -1,0 +1,62 @@
+/* NinaAgent Hub — shared colours, light and dark (D-126, docs/gem-os/16_DESIGN_SYSTEM.md §2).
+   theme.js sets data-theme on <html>. Never write a colour in a page: use these names. */
+:root {
+  color-scheme: light;
+  --bg: #fffcf6;
+  --card: #ffffff;
+  --sunken: #f1f4f9;
+  --hover: #f7f9fd;
+  --blue-bg: #e9eff9;
+  --band: #dbe4f3;
+  --primary: #2f4b8f;
+  --primary-hover: #1b2b55;
+  --primary-text: #2f4b8f;
+  --primary-deep: #1b2b55;
+  --primary-line: #2f4b8f;
+  --text: #15213f;
+  --text-2: #43506d;
+  --muted: #58647f;
+  --line: #dfe5ef;
+  --line-strong: #7d8cab;
+  --red: #b91c1c;
+  --red-bg: #fef2f2;
+  --amber: #b45309;
+  --amber-bg: #fffbeb;
+  --green: #047857;
+  --green-bg: #ecfdf5;
+  --menu: #1b2b55;
+  --menu-hover: #27396a;
+  --menu-line: #33457a;
+  --mint: #7df0e0;
+  --chev: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2358647f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111a30;
+  --card: #1a2541;
+  --sunken: #202c4c;
+  --hover: #202c4c;
+  --blue-bg: #283861;
+  --band: #25335a;
+  --primary: #3d5ea9;
+  --primary-hover: #4a6dbd;
+  --primary-text: #a9c2f5;
+  --primary-deep: #c9d8fa;
+  --primary-line: #7f9fe3;
+  --text: #eef2fb;
+  --text-2: #bcc7de;
+  --muted: #9daac5;
+  --line: #2f3d62;
+  --line-strong: #6d7ca0;
+  --red: #f68e8e;
+  --red-bg: #421f1f;
+  --amber: #f6bb8e;
+  --amber-bg: #423b1f;
+  --green: #8ef6d8;
+  --green-bg: #1f4231;
+  --menu: #0c1326;
+  --menu-hover: #1b2850;
+  --menu-line: #26335a;
+  --mint: #7df0e0;
+  --chev: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239daac5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 7.5 10 12.5 15 7.5'/></svg>");
+}

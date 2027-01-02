@@ -8,19 +8,22 @@
   <meta name="referrer" content="no-referrer">
   <title>GEM My Task</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap">
-  <link rel="stylesheet" href="task-hub.css?v=32">
+  <meta name="theme-color" content="#1b2b55">
+  <script src="theme.js?v=1"></script>
+  <link rel="stylesheet" href="theme.css?v=1">
+  <link rel="stylesheet" href="task-hub.css?v=33">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="task-hub.js?v=36" defer></script>
+  <script src="task-hub.js?v=37" defer></script>
   <script src="task-hub-capture.js?v=12" defer></script>
 </head>
 <body>
   <div id="netbar" class="netbar" aria-hidden="true"></div>
   <div id="app" class="app">
     <header class="topbar">
-      <div class="brand">GEM <span>My Task</span><em id="envBadge" class="env-badge" hidden>STAGING</em></div>
+      <div class="brand"><b class="bt"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></b>GEM <span>My Task</span><em id="envBadge" class="env-badge" hidden>STAGING</em></div>
       <a id="backToHub" class="btn btn-ghost back-to-hub" href="index.html" hidden>← NinaAgent Hub</a>
       <div class="topbar-right" id="userArea" hidden>
-        <button id="refreshBtn" class="btn btn-refresh" type="button"><span class="ico" aria-hidden="true">⟳</span> รีเฟรช</button>
+        <button id="refreshBtn" class="btn btn-refresh" type="button"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="rt">รีเฟรช</span></button>
         <button id="newTaskBtn" class="btn btn-primary">+ New Task</button>
         <span id="meName" class="me"></span>
         <button id="logoutBtn" class="btn btn-ghost">ออกจากระบบ</button>
@@ -40,7 +43,7 @@
     <main id="mainView" hidden>
       <section class="board" id="boardSection">
         <div class="section-head">
-          <h2>Morning Board</h2>
+          <h2>วันนี้</h2>
           <span id="boardTime" class="board-time"></span>
         </div>
         <div id="cards" class="cards"></div>
@@ -88,7 +91,7 @@
   <aside id="drawer" class="drawer" hidden aria-label="รายละเอียดงาน">
     <div class="drawer-head">
       <span id="dTaskId" class="task-id"></span>
-      <button id="drawerClose" class="btn btn-ghost" aria-label="ปิด">✕</button>
+      <button id="drawerClose" class="btn btn-ghost" aria-label="ปิด"><svg class="lu" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <div id="drawerBody" class="drawer-body"></div>
   </aside>
